@@ -1,0 +1,424 @@
+// games/charades.js — Seated Charades: act out a secret word using only face, hands and arms, sitting down.
+// The iPad holds the secret word, keeps time and score. 2 players play together against the clock.
+(function () {
+  'use strict';
+  const andList = (a) => (a.length < 3 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+
+  // [category, emoji, colour, { e: easy, m: medium, h: hard }]
+  const CATS = [
+    ['Animal', '🐾', '#2a9d8f', {
+      e: ['cat', 'dog', 'fish', 'bird', 'snake', 'monkey', 'elephant', 'rabbit', 'lion', 'crab', 'chicken', 'owl'],
+      m: ['giraffe', 'crocodile', 'penguin', 'butterfly', 'octopus', 'kangaroo', 'turtle', 'gorilla', 'bee', 'spider', 'mouse', 'horse', 'cow', 'frog', 'duck', 'pig'],
+      h: ['peacock', 'jellyfish', 'sloth', 'flamingo', 'chameleon', 'squirrel', 'bat', 'hedgehog', 'parrot', 'snail'] }],
+    ['Feeling', '🙂', '#e4572e', {
+      e: ['happy', 'sad', 'angry', 'scared', 'sleepy', 'surprised'],
+      m: ['bored', 'proud', 'shy', 'excited', 'confused', 'grumpy', 'worried', 'silly', 'disgusted', 'nervous', 'cold', 'hungry'],
+      h: ['jealous', 'embarrassed', 'homesick', 'disappointed', 'curious', 'calm', 'guilty', 'relieved', 'impatient', 'thankful'] }],
+    ['Job', '🧑‍🔧', '#2a6f97', {
+      e: ['doctor', 'chef', 'teacher', 'painter', 'singer', 'drummer'],
+      m: ['firefighter', 'pilot', 'hairdresser', 'photographer', 'dentist', 'magician', 'farmer', 'astronaut', 'waiter', 'builder', 'train driver', 'police officer directing traffic', 'lifeguard', 'juggler'],
+      h: ['orchestra conductor', 'scientist', 'librarian', 'tailor', 'news reader', 'sculptor', 'judge', 'surgeon', 'dog groomer', 'window cleaner'] }],
+    ['Action', '👐', '#7b5ea7', {
+      e: ['brushing teeth', 'eating', 'drinking', 'sleeping', 'waving', 'clapping', 'yawning', 'sneezing', 'reading', 'writing', 'combing hair', 'washing hands'],
+      m: ['rowing a boat', 'blowing up a balloon', 'typing', 'texting', 'peeling a banana', 'taking a photo', 'blowing out candles', 'wrapping a present',
+        'tying shoelaces', 'putting on a hat', 'knocking on a door', 'opening a jar', 'stroking a dog', 'threading a needle', 'flipping a pancake',
+        'putting on glasses', 'shuffling cards', 'painting nails', 'making a phone call', 'licking an ice cream', 'steering a car', 'rocking a baby'],
+      h: ['knitting', 'juggling', 'building a sandcastle', 'folding a paper plane', 'popping bubble wrap', 'untangling a knot', 'catching a fly',
+        'trying to stay awake', 'hiccupping', 'telling a secret', 'carrying a full cup of hot tea', 'sewing on a button', 'taking a selfie',
+        'testing if the bath is too hot', 'holding an umbrella in strong wind', 'pushing a door that says pull', 'eating something too spicy'] }],
+    ['Sport', '🏅', '#d07a12', {
+      e: ['swimming', 'boxing', 'tennis', 'rowing', 'fishing'],
+      m: ['basketball', 'badminton', 'cricket batting', 'cricket bowling', 'table tennis', 'archery', 'weightlifting', 'golf', 'skiing', 'cycling',
+        'kayaking', 'darts', 'baseball', 'rock climbing', 'volleyball'],
+      h: ['chess', 'surfing', 'fencing', 'ice hockey', 'tug of war', 'goalkeeping', 'snooker', 'horse riding', 'water polo', 'skipping rope'] }],
+    ['Object', '🧰', '#3f8f4f', {
+      e: ['umbrella', 'scissors', 'telephone', 'camera', 'toothbrush', 'spoon', 'hammer', 'guitar'],
+      m: ['hairdryer', 'binoculars', 'mirror', 'sunglasses', 'watch', 'kite', 'balloon', 'piano', 'violin', 'drum', 'trumpet', 'paintbrush', 'key',
+        'torch', 'remote control', 'newspaper'],
+      h: ['telescope', 'microscope', 'magnifying glass', 'typewriter', 'steering wheel', 'hand fan', 'rubber stamp', 'sewing machine', 'map on a windy day', 'vacuum cleaner'] }],
+    ['Food', '🍦', '#c2477a', {
+      e: ['ice cream cone', 'banana', 'spaghetti', 'soup', 'apple', 'popcorn'],
+      m: ['corn on the cob', 'lemon', 'very hot chilli', 'hot chocolate', 'sandwich', 'slice of pizza', 'noodles with chopsticks', 'lollipop', 'cereal',
+        'cracking an egg', 'candy floss', 'slice of watermelon', 'coconut'],
+      h: ['sticky toffee', 'a burger too big for your mouth', 'jelly', 'cutting a birthday cake', 'peeling an orange', 'pomegranate', 'a very sour sweet', 'crab legs'] }],
+  ];
+  const LV = { easy: 'e', medium: 'm', hard: 'h' };
+  function flatten(level) {
+    const out = [];
+    CATS.forEach(([cat, emoji, color, lists]) => lists[LV[level]].forEach((w) => out.push({ w, cat, emoji, color })));
+    return out;
+  }
+
+  const DIAGRAM = `<svg class="rd-charades" viewBox="0 0 360 190" role="img" aria-label="Example: Shakti sits and pretends to row a boat while Mum guesses">
+    <defs><filter id="rdch-sh" x="-10%" y="-10%" width="130%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="2" flood-opacity=".2"/></filter></defs>
+    <g filter="url(#rdch-sh)"><rect x="14" y="20" width="96" height="130" rx="12" fill="#fff" stroke="#23303a" stroke-width="2"/>
+    <path d="M14 32 a12 12 0 0 1 12 -12 h72 a12 12 0 0 1 12 12 v10 h-96 z" fill="#7b5ea7"/></g>
+    <text x="62" y="36" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">ACTION</text>
+    <text x="62" y="88" text-anchor="middle" font-size="30">👐</text>
+    <text x="62" y="118" text-anchor="middle" font-size="13" font-weight="800" fill="#23303a">rowing</text>
+    <text x="62" y="134" text-anchor="middle" font-size="13" font-weight="800" fill="#23303a">a boat</text>
+    <text x="62" y="170" text-anchor="middle" font-size="10" font-weight="700" fill="#66707a">Only the actor sees</text>
+    <rect x="140" y="110" width="80" height="12" rx="4" fill="#1f4e5f"/><rect x="198" y="58" width="14" height="64" rx="5" fill="#1f4e5f"/>
+    <rect x="146" y="122" width="8" height="40" fill="#163a47"/><rect x="204" y="122" width="8" height="40" fill="#163a47"/>
+    <g stroke="#e4572e" stroke-width="5" stroke-linecap="round" fill="none">
+      <circle cx="178" cy="56" r="13" fill="#fff"/><path d="M178 69 v38"/><path d="M178 80 l-22 10 l-6 -6"/><path d="M178 80 l-18 14 l-10 -2"/>
+    </g>
+    <path d="M146 100 l14 -30" stroke="#8a6400" stroke-width="4" stroke-linecap="round"/><path d="M152 108 l12 -28" stroke="#8a6400" stroke-width="4" stroke-linecap="round"/>
+    <path d="M128 92 q-6 -14 8 -22" stroke="#66707a" stroke-width="2" fill="none" stroke-dasharray="3 3"/><path d="M128 92 l-3 -6 M128 92 l6 -3" stroke="#66707a" stroke-width="2"/>
+    <text x="178" y="180" text-anchor="middle" font-size="10" font-weight="700" fill="#66707a">stays in the seat</text>
+    <g filter="url(#rdch-sh)"><path d="M256 26 h90 a8 8 0 0 1 8 8 v36 a8 8 0 0 1 -8 8 h-58 l-12 12 v-12 h-20 a8 8 0 0 1 -8 -8 v-36 a8 8 0 0 1 8 -8 z" fill="#fff" stroke="#7b5ea7" stroke-width="2"/></g>
+    <text x="303" y="48" text-anchor="middle" font-size="12" font-weight="800" fill="#23303a">Rowing</text>
+    <text x="303" y="64" text-anchor="middle" font-size="12" font-weight="800" fill="#23303a">a boat!</text>
+    <circle cx="290" cy="106" r="15" fill="#7b5ea7"/><text x="290" y="110" text-anchor="middle" font-size="9.5" font-weight="800" fill="#fff">Mum</text>
+    <text x="306" y="130" text-anchor="middle" font-size="12" font-weight="800" fill="#7b5ea7">+1 Mum</text>
+    <text x="306" y="148" text-anchor="middle" font-size="12" font-weight="800" fill="#e4572e">+1 Shakti</text>
+  </svg>`;
+
+  const COACH = [
+    'Actor: what does your face do when you feel this?',
+    'Actor: show the size of the thing with your hands first.',
+    'Guessers: is it an animal, a feeling, a job or an action? Ask with your eyes, guess out loud.',
+    'Actor: if they are close, nod fast and do it again bigger.',
+    'Which part of the action is the one nobody could mistake?',
+    'How could you act a long word one piece at a time?',
+  ];
+  const COACH_HTML = '<ul>' + COACH.map((q) => '<li>' + TD.esc(q) + '</li>').join('') + '</ul>';
+
+  TD.register({
+    id: 'charades',
+    title: 'Seated Charades',
+    icon: '🎭',
+    kind: 'table',
+    players: '2–3',
+    time: '15 min',
+    blurb: 'Act out a secret word with your face, hands and arms while sitting in your seat.',
+    skills: ['creativity', 'observation', 'words'],
+    coach: COACH,
+    debrief: [
+      'Which acting was the clearest? What made it easy to guess?',
+      'Which word was hardest to act sitting down? How else could you show it?',
+      'Did faces or hands help more today?',
+      'Was a wrong guess ever useful? How?',
+    ],
+    rules: `
+      <h3>What you need</h3>
+      <p>Just your seats and the iPad. You stay sitting down the whole time.</p>
+      <h3>Goal</h3>
+      <p>Act out a secret word so the others guess it before time runs out.</p>
+      <h3>Setting up</h3>
+      <ul>
+        <li>Pick <b>Easy</b>, <b>Medium</b> or <b>Hard</b> words and how long each turn lasts.</li>
+        <li>On Easy you can choose <b>Sounds allowed</b>, so animal noises and sound effects are fine.</li>
+        <li>With 3 players you take turns and score points. With 2 players you work together: how many words can you get in 5 minutes?</li>
+      </ul>
+      <h3>On your turn</h3>
+      <ol>
+        <li>The iPad says who acts. That person is the <b>actor</b>. Pass the iPad to them.</li>
+        <li>The actor reads the secret word. Everyone else looks away.</li>
+        <li>The actor taps <b>Start the clock</b> and acts. Use only your face, hands and arms. Stay in your seat.</li>
+        <li>No talking and no mouthing words. Nodding and pointing are fine.</li>
+        <li>The others guess out loud.</li>
+        <li>When someone says the word, tap <b>Guessed by</b> and their name. Stuck? Tap <b>Skip</b> for a new word. The clock keeps going.</li>
+      </ol>
+      <h3>How to win</h3>
+      <p>Each correct guess gives 1 point to the guesser and 1 point to the actor. After everyone has acted the same number of times, the most points wins. With 2 players, try to beat the number of words you got last time.</p>
+      <h3>Example</h3>
+      ${DIAGRAM}
+      <p class="small">Shakti gets "rowing a boat". She sits still, holds two pretend oars and pulls them back again and again. Mum says "Rowing a boat!" Mum and Shakti both get 1 point.</p>
+      <h3>Tips</h3>
+      <ul>
+        <li>Show the category first: flap your hands like ears for an animal, point at your face for a feeling.</li>
+        <li>Make your actions big and slow so people can see them.</li>
+        <li>On a train, keep your arms inside your own space.</li>
+      </ul>
+      <h3>Thinking cap questions</h3>
+      <p>Ask these out loud while you play. The 🧢 button at the top of the screen shows them one at a time.</p>
+      ${COACH_HTML}
+      <h3>Fun fact</h3>
+      <p>Charades started in France about 250 years ago as a word riddle. Acting it out without words came later, as a party game in Britain.</p>
+      <h3>Make it yours</h3>
+      <ul>
+        <li>Act with one hand only, or with your face only.</li>
+        <li>Make up your own word cards on paper and mix them in.</li>
+      </ul>`,
+    _cats: CATS,
+
+    mount(root) {
+      return guessEngine(root, {
+        id: 'charades', verb: 'act', role: 'actor', back: '🎭', words: flatten,
+        option: { title: 'Sounds (Easy only)', off: '🤫 No sounds', on: '🔊 Sounds allowed' },
+        ruleLine: (level, sounds) => sounds
+          ? 'Stay seated. Face, hands and arms. No words, but noises are fine.'
+          : 'Stay seated. Face, hands and arms only. No talking, no noises.',
+      });
+    },
+  });
+
+  // ---------- engine ----------
+  function guessEngine(root, cfg) {
+    const { h } = TD;
+    const ID = cfg.id;
+    if (!document.getElementById('css-' + ID)) {
+      const g = '.game-' + ID;
+      document.head.appendChild(h('style', { id: 'css-' + ID }, `
+${g} .gx-layout { display:grid; gap:14px; }
+@media (min-width: 760px) { ${g} .gx-layout { grid-template-columns: 1fr 1fr; align-items:start; } }
+${g} .gx-card { position:relative; border-radius:22px; min-height:230px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; padding:52px 18px 22px; background:var(--paper); border:3px solid var(--ink); box-shadow:0 6px 0 var(--ink), 0 12px 20px rgba(0,0,0,.12);
+  overflow:hidden; width:100%; animation: gx-flip .4s ease-out; font:inherit; color:inherit; }
+${g} .gx-card .band { position:absolute; left:0; right:0; top:0; height:40px; color:#fff; font-weight:800; letter-spacing:.08em; text-transform:uppercase; font-size:.85rem;
+  display:flex; align-items:center; justify-content:center; background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.12) 0 8px, transparent 8px 16px); }
+${g} .gx-card .art { width:84px; height:84px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:2.8rem;
+  background: radial-gradient(circle at 35% 30%, #fff, #f1ead9); box-shadow: inset 0 -3px 0 rgba(0,0,0,.08); margin-bottom:8px; }
+${g} .gx-card .word { font-size:2.3rem; font-weight:800; line-height:1.15; }
+${g} .gx-card .rule { font-size:.95rem; color:var(--muted); font-weight:700; margin-top:10px; }
+${g} .gx-back { background: radial-gradient(circle at 30% 20%, rgba(255,255,255,.18), transparent 60%), repeating-linear-gradient(45deg, #24607a 0 14px, #1f4e5f 14px 28px);
+  border-color:#163a47; box-shadow:0 6px 0 #163a47, 0 12px 20px rgba(0,0,0,.15); color:#fff; padding-top:22px; animation: gx-deal .35s ease-out; }
+${g} .gx-back .art { background: radial-gradient(circle at 35% 30%, #fff8e3, #f2b632); }
+${g} .gx-back .hint { font-weight:800; opacity:.9; }
+${g} .gx-ring { width:96px; height:96px; border-radius:50%; border:6px dashed rgba(255,255,255,.55); display:flex; align-items:center; justify-content:center; font-size:2.6rem; margin-bottom:10px;
+  background: radial-gradient(circle at 35% 30%, #fff8e3, #f2b632); }
+${g} .gx-who { display:grid; gap:10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+${g} .gx-who .btn { min-height:64px; font-size:1.15rem; }
+${g} .gx-count { font-size:4rem; font-weight:800; line-height:1; color:var(--leaf); }
+${g} .gx-msg { font-size:1.2rem; font-weight:800; }
+${g} .gx-seg-note { margin-top:6px; }
+@keyframes gx-flip { from { transform: perspective(800px) rotateY(85deg); opacity:.3; } to { transform:none; opacity:1; } }
+@keyframes gx-deal { from { transform: translateY(-30px) rotate(-4deg); opacity:0; } to { transform:none; opacity:1; } }
+@media (max-width: 520px) { ${g} .gx-card { min-height:190px; padding-top:48px; } ${g} .gx-back { min-height:140px; padding-top:14px; } ${g} .gx-ring { width:72px; height:72px; font-size:2rem; margin-bottom:6px; } ${g} .gx-card .word { font-size:1.9rem; } ${g} .gx-card .art { width:64px; height:64px; font-size:2.1rem; } }
+.rd-${ID} { display:block; width:100%; max-width:380px; height:auto; margin:10px auto; background:#fffdf8; border:2px solid #e4dccd; border-radius:14px; }
+`));
+    }
+
+    let timer = null, peekT = null, token = 0;
+    const stopAll = () => { if (timer) { timer.stop(); timer = null; } if (peekT) { clearTimeout(peekT); peekT = null; } token++; };
+
+    const K = (k) => ID + ':' + k;
+    let level = TD.store.get(K('level'), 'easy');
+    let secs = TD.store.get(K('secs'), 60);
+    let turnsEach = TD.store.get(K('turns'), 2);
+    let opt = TD.store.get(K('opt'), false); // optional extra (charades: sounds allowed)
+
+    const extra = h('div', { class: 'stack' });
+    const seg = (opts, cur, set) => h('div', { class: 'seg' }, opts.map(([v, label]) =>
+      h('button', { class: 'seg-btn' + (cur === v ? ' on' : ''), onclick: () => { set(v); drawExtra(); } }, label)));
+    function drawExtra() {
+      TD.clear(extra);
+      extra.appendChild(h('div', null, h('h3', null, 'Words'),
+        seg([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], level, (v) => { level = v; TD.store.set(K('level'), v); })));
+      if (cfg.option && level === 'easy') {
+        extra.appendChild(h('div', null, h('h3', null, cfg.option.title),
+          seg([[false, cfg.option.off], [true, cfg.option.on]], opt, (v) => { opt = v; TD.store.set(K('opt'), v); })));
+      }
+      extra.appendChild(h('div', null, h('h3', null, 'Time for each turn (3 players)'),
+        seg([[60, '60 seconds'], [90, '90 seconds']], secs, (v) => { secs = v; TD.store.set(K('secs'), v); })));
+      extra.appendChild(h('div', null, h('h3', null, 'Turns each (3 players)'),
+        seg([[2, '2'], [3, '3'], [4, '4']], turnsEach, (v) => { turnsEach = v; TD.store.set(K('turns'), v); }),
+        h('p', { class: 'small muted gx-seg-note' }, 'With 2 players you work together: how many words can you get in 5 minutes?')));
+    }
+    drawExtra();
+
+    function setup() {
+      stopAll();
+      TD.clear(root);
+      TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => (ps.length === 2 ? coop(ps) : versus(ps)));
+    }
+
+    const deckFor = () => TD.deck(ID + '-' + level, cfg.words(level));
+    const ruleLine = () => cfg.ruleLine(level, level === 'easy' && opt);
+    const lvName = () => ({ easy: 'Easy', medium: 'Medium', hard: 'Hard' }[level]);
+
+    function faceCard(item) {
+      return h('div', { class: 'gx-card' },
+        h('div', { class: 'band', style: 'background-color:' + item.color }, item.cat),
+        h('div', { class: 'art' }, item.emoji),
+        h('div', { class: 'word' }, item.w),
+        h('div', { class: 'rule' }, ruleLine()));
+    }
+    function backCard(item, sub) {
+      const el = h('button', { class: 'gx-card gx-back', 'aria-label': 'Secret word. Tap to peek.' },
+        h('div', { class: 'gx-ring' }, cfg.back),
+        h('div', { class: 'hint' }, sub || 'Secret word'),
+        h('div', { class: 'small', style: 'opacity:.85;margin-top:4px' }, 'Only the ' + cfg.role + ': tap to peek'));
+      el.onclick = () => {
+        const f = faceCard(item);
+        el.replaceWith(f);
+        if (peekT) clearTimeout(peekT);
+        peekT = setTimeout(() => { peekT = null; if (f.isConnected) f.replaceWith(backCard(item, sub)); }, 2500);
+      };
+      return el;
+    }
+
+    // ===== 3 players: take turns, score points =====
+    function versus(players) {
+      stopAll();
+      const deck = deckFor();
+      const G = { scores: players.map(() => 0), turn: 0, total: players.length * turnsEach };
+      intro();
+
+      function head(active, text, p) {
+        TD.clear(root);
+        const sb = TD.scorebar(players); sb.update(G.scores, active); root.appendChild(sb);
+        const b = TD.turnBanner(); b.set(p, text); root.appendChild(b);
+      }
+
+      function intro() {
+        stopAll();
+        if (G.turn >= G.total) return over();
+        const di = G.turn % players.length, d = players[di];
+        head(di, d.name + ' ' + cfg.verb + 's next', d);
+        root.appendChild(h('div', { class: 'gx-layout' },
+          h('div', { class: 'gx-card gx-back' }, h('div', { class: 'gx-ring' }, cfg.back),
+            h('div', { class: 'hint' }, 'Turn ' + (G.turn + 1) + ' of ' + G.total + ' · ' + lvName() + ' words')),
+          h('div', { class: 'card stack center' },
+            h('p', null, 'Everyone else, look away while ' + d.name + ' reads the secret word.'),
+            h('button', { class: 'btn primary big wide', onclick: () => { const t = token; TD.passTo(d, 'Only you look. Everyone else, look away.').then(() => { if (t === token) ready(di, deck.next(), true); }); } }, 'Pass to ' + d.name))));
+      }
+
+      // pre: the clock has not started yet
+      function ready(di, item, pre) {
+        const d = players[di];
+        head(di, d.name + ': ' + cfg.verb + ' this', d);
+        const side = h('div', { class: 'card stack center' });
+        if (pre) {
+          side.appendChild(h('p', null, 'Ready? When you start the clock, the word hides. Tap the card to peek.'));
+          side.appendChild(h('button', { class: 'btn primary big wide', onclick: () => playing(di, item) }, '⏱ Start the clock'));
+          side.appendChild(h('button', { class: 'btn ghost', onclick: () => ready(di, deck.next(), true) }, 'Different word'));
+        } else {
+          side.appendChild(h('p', null, 'Here is your new word. The clock is still running.'));
+          side.appendChild(h('button', { class: 'btn primary big wide', onclick: () => playing(di, item) }, 'Hide it and go'));
+        }
+        root.appendChild(h('div', { class: 'gx-layout' }, faceCard(item), side));
+      }
+
+      function playing(di, item) {
+        const d = players[di];
+        if (!timer) {
+          const t = token;
+          timer = TD.timer({ seconds: secs, label: d.name + ' is ' + (cfg.verb === 'draw' ? 'drawing' : 'acting'), onDone: () => { if (t === token) timeUp(di, item); } });
+          timer.start();
+        }
+        head(di, d.name + ' ' + cfg.verb + 's. Everyone else, guess.', d);
+        const cur = { item };
+        const who = h('div', { class: 'gx-who' }, players.map((p, i) => i === di ? null :
+          h('button', { class: 'btn', style: 'border-color:' + p.color + ';box-shadow:0 3px 0 ' + p.color, onclick: () => guessed(di, i, cur.item) }, '✅ Guessed by ' + p.name)));
+        root.appendChild(h('div', { class: 'gx-layout' },
+          h('div', { class: 'stack' }, backCard(item), timer),
+          h('div', { class: 'stack' }, who,
+            h('button', { class: 'btn ghost wide', onclick: () => {
+              const t = token;
+              TD.passTo(d, 'New word for ' + d.name + '. Everyone else, look away.').then(() => { if (t === token) ready(di, deck.next(), false); });
+            } }, '⏭ Skip (new word)'),
+            h('p', { class: 'small muted center' }, ruleLine()))));
+      }
+
+      function guessed(di, gi, item) {
+        stopAll();
+        G.scores[gi]++; G.scores[di]++;
+        TD.beep('good');
+        G.turn++;
+        result(di, item, players[gi].name + ' guessed it.', '+1 ' + players[gi].name + ', +1 ' + players[di].name);
+      }
+      function timeUp(di, item) {
+        document.querySelectorAll('.pass-cover').forEach((n) => n.remove());
+        stopAll();
+        G.turn++;
+        result(di, item, "Time's up.", 'No points this turn. What would have helped?');
+      }
+      function result(di, item, title, sub) {
+        head(-1, title, null);
+        root.appendChild(h('div', { class: 'gx-layout' }, faceCard(item),
+          h('div', { class: 'card stack center' },
+            h('div', { class: 'gx-msg' }, title), h('p', null, sub),
+            h('button', { class: 'btn primary big wide', onclick: intro }, G.turn >= G.total ? 'See results' : 'Next turn ›'))));
+      }
+      function over() {
+        stopAll();
+        head(-1, 'Game over', null);
+        const best = Math.max(...G.scores);
+        const win = players.filter((_, i) => G.scores[i] === best);
+        const msg = best === 0 ? 'No words guessed this time' : win.length > 1 ? 'A tie: ' + andList(win.map((p) => p.name)) : win[0].name + ' wins!';
+        root.appendChild(h('div', { class: 'card game-over' }, h('h2', null, msg),
+          h('p', { class: 'muted' }, best === 0 ? 'Try Easy words, or the longer turn time.' : 'Every point needed a good ' + (cfg.verb === 'draw' ? 'drawer' : 'actor') + ' and a good guesser.'),
+          h('div', { class: 'row center' },
+            h('button', { class: 'btn primary big', onclick: () => versus(players.slice(1).concat(players[0])) }, 'Play again'),
+            h('button', { class: 'btn ghost', onclick: setup }, 'Change players'))));
+        TD.gameOver({ title: msg, sub: best + (best === 1 ? ' point' : ' points'), color: win.length === 1 && best > 0 ? win[0].color : null });
+      }
+    }
+
+    // ===== 2 players: together against a 5-minute clock =====
+    function coop(players) {
+      stopAll();
+      const deck = deckFor();
+      const C = { got: 0, skipped: 0, di: 0, words: [] };
+      const T = token;
+
+      function head(text, p) {
+        TD.clear(root);
+        const b = TD.turnBanner(); b.set(p, text); root.appendChild(b);
+      }
+      const counter = () => h('div', { class: 'card center' }, h('div', { class: 'gx-count' }, String(C.got)), h('div', { class: 'muted' }, C.got === 1 ? 'word guessed' : 'words guessed'));
+
+      head('Together: ' + lvName() + ' words, 5 minutes', null);
+      root.appendChild(h('div', { class: 'gx-layout' },
+        h('div', { class: 'gx-card gx-back' }, h('div', { class: 'gx-ring' }, cfg.back), h('div', { class: 'hint' }, 'How many words in 5 minutes?')),
+        h('div', { class: 'card stack center' },
+          h('p', null, 'Take turns: ' + players[0].name + ' ' + cfg.verb + 's the first word, ' + players[1].name + ' the next, and so on.'),
+          h('p', { class: 'small muted' }, ruleLine()),
+          h('button', { class: 'btn primary big wide', onclick: () => pass() }, 'Pass to ' + players[0].name))));
+
+      function pass() {
+        const d = players[C.di];
+        TD.passTo(d, 'Only you look. ' + players[1 - C.di].name + ', look away.').then(() => { if (T === token) ready(deck.next()); });
+      }
+      function ready(item) {
+        const d = players[C.di];
+        head(d.name + ': ' + cfg.verb + ' this', d);
+        const side = h('div', { class: 'card stack center' });
+        if (!timer) {
+          side.appendChild(h('p', null, 'When you start the clock, the word hides. Tap the card to peek.'));
+          side.appendChild(h('button', { class: 'btn primary big wide', onclick: () => {
+            timer = TD.timer({ seconds: 300, label: 'Together', onDone: () => { if (T === token) done(); } });
+            timer.start();
+            playing(item);
+          } }, '⏱ Start the clock'));
+          side.appendChild(h('button', { class: 'btn ghost', onclick: () => ready(deck.next()) }, 'Different word'));
+        } else {
+          side.appendChild(h('p', null, 'The clock is running. Read it, then hide it.'));
+          side.appendChild(h('button', { class: 'btn primary big wide', onclick: () => playing(item) }, 'Hide it and go'));
+          side.appendChild(timer);
+        }
+        root.appendChild(h('div', { class: 'gx-layout' }, faceCard(item), side));
+      }
+      function playing(item) {
+        const d = players[C.di], o = players[1 - C.di];
+        head(d.name + ' ' + cfg.verb + 's, ' + o.name + ' guesses', d);
+        root.appendChild(h('div', { class: 'gx-layout' },
+          h('div', { class: 'stack' }, backCard(item), timer),
+          h('div', { class: 'stack' }, counter(),
+            h('button', { class: 'btn primary big wide', onclick: () => {
+              C.got++; C.words.push(item.w); TD.beep('good'); C.di = 1 - C.di; pass();
+            } }, '✅ ' + o.name + ' got it'),
+            h('button', { class: 'btn ghost wide', onclick: () => { C.skipped++; TD.beep('tick'); pass(); } }, '⏭ Skip (same ' + cfg.role + ', new word)'),
+            h('p', { class: 'small muted center' }, ruleLine()))));
+      }
+      function done() {
+        document.querySelectorAll('.pass-cover').forEach((n) => n.remove());
+        stopAll();
+        head("Time's up", null);
+        const msg = C.got === 0 ? 'No words this time' : 'You got ' + C.got + (C.got === 1 ? ' word' : ' words') + ' together!';
+        root.appendChild(h('div', { class: 'card game-over' }, h('h2', null, msg),
+          C.words.length ? h('p', null, C.words.join(' · ')) : null,
+          h('p', { class: 'muted' }, C.got === 0 ? 'Try Easy words and keep each one simple.' : 'Play again and try to beat ' + C.got + '.'),
+          h('div', { class: 'row center' },
+            h('button', { class: 'btn primary big', onclick: () => coop(players.slice(1).concat(players[0])) }, 'Play again'),
+            h('button', { class: 'btn ghost', onclick: setup }, 'Change players'))));
+        TD.gameOver({ title: msg, sub: C.skipped ? C.skipped + ' skipped' : 'No skips', color: '#2a9d8f' });
+      }
+    }
+
+    setup();
+    return stopAll;
+  }
+})();

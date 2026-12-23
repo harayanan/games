@@ -1,0 +1,449 @@
+// games/fiveinrow.js — Five in a Row (gomoku), pass-the-iPad, 2–3 players.
+// 13×13 or 15×15. Target length 4 or 5 ("or more" counts unless "exactly" is chosen). Winning line highlighted.
+// Draw when the board fills. Threat hints ask a question first and show the spot only on a second tap.
+(function () {
+  'use strict';
+  const ID = 'fiveinrow';
+  const SAVE = 'fiveinrow:game';
+  const DIRS = [[0, 1], [1, 0], [1, 1], [1, -1]];
+
+  // ---------- engine (pure) ----------
+  // cfg: { N, k (players), target (4|5), exact (bool), head (bool: first player places two stones on her first turn) }
+  const turnOf = (cfg, m) => (cfg.head ? (m < 2 ? 0 : (m - 1) % cfg.k) : m % cfg.k);
+  function runAt(b, N, p, who, dr, dc) {
+    const r0 = (p / N) | 0, c0 = p % N, cells = [p];
+    for (const s of [1, -1]) {
+      let r = r0 + dr * s, c = c0 + dc * s;
+      while (r >= 0 && r < N && c >= 0 && c < N && b[r * N + c] === who) { cells.push(r * N + c); r += dr * s; c += dc * s; }
+    }
+    return cells;
+  }
+  // Would a stone of `who` at p make a winning line? Returns the line cells or null.
+  function winLine(b, N, p, who, cfg) {
+    for (const [dr, dc] of DIRS) {
+      const cells = runAt(b, N, p, who, dr, dc);
+      if (cfg.exact ? cells.length === cfg.target : cells.length >= cfg.target) return cells;
+    }
+    return null;
+  }
+  function init(cfg) {
+    return { b: Array(cfg.N * cfg.N).fill(-1), moveNo: 0, turn: 0, last: -1, phase: 'play', winner: -1, line: null };
+  }
+  function play(st, p, cfg) {
+    if (st.phase !== 'play' || st.b[p] !== -1) return null;
+    const b = st.b.slice(), who = st.turn;
+    b[p] = who;
+    const s = { b, moveNo: st.moveNo + 1, last: p, phase: 'play', winner: -1, line: null };
+    const line = winLine(b, cfg.N, p, who, cfg);
+    if (line) { s.phase = 'over'; s.winner = who; s.line = line; }
+    else if (s.moveNo === cfg.N * cfg.N) { s.phase = 'over'; s.winner = -1; }
+    s.turn = turnOf(cfg, s.moveNo);
+    return s;
+  }
+  function replay(cfg, moves) {
+    let st = init(cfg);
+    for (const m of moves) { const s = play(st, m, cfg); if (!s) throw new Error('bad move ' + m); st = s; }
+    return st;
+  }
+  // Empty points where player `who` would win by playing next.
+  function threats(st, cfg, who) {
+    const out = [];
+    for (let p = 0; p < st.b.length; p++) {
+      if (st.b[p] !== -1) continue;
+      st.b[p] = who;
+      const w = winLine(st.b, cfg.N, p, who, cfg);
+      st.b[p] = -1;
+      if (w) out.push(p);
+    }
+    return out;
+  }
+  // Longest run each player has on the board (for the score strip).
+  function longest(st, cfg) {
+    const N = cfg.N, best = Array(cfg.k).fill(0);
+    for (let p = 0; p < N * N; p++) {
+      const who = st.b[p];
+      if (who < 0) continue;
+      for (const [dr, dc] of DIRS) best[who] = Math.max(best[who], runAt(st.b, N, p, who, dr, dc).length);
+    }
+    return best;
+  }
+  const engine = { init, play, replay, threats, longest, winLine, turnOf };
+
+  // ---------- rules diagrams ----------
+  const DCOL = { O: '#e4572e', G: '#2a9d8f', P: '#7b5ea7' };
+  // rows: '.' empty, O/G/P stones; opts.line = [[r,c],[r,c]] ends of a winning line; opts.x = [r,c] mark
+  function dia(rows, caption, opts) {
+    opts = opts || {};
+    const n = rows.length, m = rows[0].length, S = 36, M = 22, Wd = (m - 1) * S + 2 * M, Hd = (n - 1) * S + 2 * M;
+    let out = `<figure class="rd-fiveinrow"><svg viewBox="0 0 ${Wd} ${Hd}" width="${Wd}" height="${Hd}" aria-hidden="true">` +
+      `<rect width="${Wd}" height="${Hd}" rx="10" fill="#f0dcb4"/>`;
+    for (let i = 0; i < n; i++) out += `<line x1="${M - 12}" y1="${M + i * S}" x2="${Wd - M + 12}" y2="${M + i * S}" stroke="#a88a5c" stroke-width="2"/>`;
+    for (let i = 0; i < m; i++) out += `<line x1="${M + i * S}" y1="${M - 12}" x2="${M + i * S}" y2="${Hd - M + 12}" stroke="#a88a5c" stroke-width="2"/>`;
+    if (opts.line) {
+      const [[r1, c1], [r2, c2]] = opts.line;
+      out += `<line x1="${M + c1 * S}" y1="${M + r1 * S}" x2="${M + c2 * S}" y2="${M + r2 * S}" stroke="#f2b632" stroke-width="22" stroke-linecap="round" opacity=".7"/>`;
+    }
+    rows.forEach((row, r) => [...row].forEach((ch, c) => {
+      const x = M + c * S, y = M + r * S;
+      if (DCOL[ch]) out += `<circle cx="${x + 1.5}" cy="${y + 2.5}" r="15" fill="rgba(0,0,0,.22)"/><circle cx="${x}" cy="${y}" r="15" fill="${DCOL[ch]}"/>` +
+        `<circle cx="${x - 5}" cy="${y - 5}" r="5" fill="#fff" opacity=".45"/>`;
+    }));
+    if (opts.x) { const x = M + opts.x[1] * S, y = M + opts.x[0] * S;
+      out += `<circle cx="${x}" cy="${y}" r="14" fill="none" stroke="#e4572e" stroke-width="4" stroke-dasharray="6 4"/>`; }
+    return out + `</svg><figcaption>${caption}</figcaption></figure>`;
+  }
+
+  // ---------- styles ----------
+  const CSS = `
+.game-fiveinrow .fr-layout { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "score" "turn" "board" "status" "ctrl" "over"; gap: 8px; }
+.game-fiveinrow .scorebar, .game-fiveinrow .turn { margin-bottom: 0; }
+.game-fiveinrow .scorebar { grid-area: score; }
+.game-fiveinrow .turn { grid-area: turn; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.game-fiveinrow .game-over { grid-area: over; }
+.game-fiveinrow .fr-board { grid-area: board; display: flex; justify-content: center; }
+.game-fiveinrow .fr-board svg { display: block; width: min(100%, calc(100vh - 340px), 780px); width: min(100%, calc(100dvh - 340px), 780px);
+  height: auto; touch-action: manipulation; border-radius: 14px; box-shadow: 0 4px 0 #b08a52, 0 10px 22px rgba(0,0,0,.12); }
+.game-fiveinrow .fr-status { grid-area: status; text-align: center; font-weight: 700; min-height: 1.5em; line-height: 1.35; }
+.game-fiveinrow .fr-status.warn { color: #b23a12; }
+.game-fiveinrow .fr-ctrl { grid-area: ctrl; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: center; }
+.game-fiveinrow .fr-ctrl .btn { min-height: 46px; padding: 8px 14px; }
+.game-fiveinrow .fr-ctrl .btn.on { background: #e3f1ee; border-color: var(--leaf); color: #145c52; box-shadow: 0 3px 0 var(--leaf); }
+.game-fiveinrow .fr-ctrl .ask { font-weight: 800; width: 100%; text-align: center; }
+.game-fiveinrow .fr-st { display: inline-block; width: 1.05em; height: 1.05em; border-radius: 50%; flex: none; margin-right: 6px; box-shadow: inset -2px -3px 0 rgba(0,0,0,.18), 0 0 0 2px #fff; }
+.game-fiveinrow .pscore span { display: flex; align-items: center; }
+.game-fiveinrow .pscore b small { font-size: .65rem; color: var(--muted); font-weight: 700; margin-right: 4px; }
+.game-fiveinrow .fr-resume { max-width: 520px; margin: 0 auto 14px; }
+.game-fiveinrow .fr-opts .seg { margin-bottom: 6px; }
+.game-fiveinrow .fr-opts p { margin-bottom: 4px; }
+.game-fiveinrow .fr-new { transform-box: fill-box; transform-origin: center; animation: fr-in .22s ease-out; }
+@keyframes fr-in { from { transform: scale(.4); opacity: .3; } to { transform: scale(1); opacity: 1; } }
+.game-fiveinrow .fr-win { animation: fr-glow 1.2s ease-in-out infinite alternate; }
+@keyframes fr-glow { from { opacity: .55; } to { opacity: .95; } }
+.rd-fiveinrow { margin: 10px 0 14px; display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1 1 200px; }
+.rd-fiveinrow svg { width: 100%; max-width: 250px; height: auto; border-radius: 10px; box-shadow: 0 3px 0 #b08a52; }
+.rd-fiveinrow figcaption { font-size: .92rem; color: var(--muted); text-align: center; max-width: 270px; line-height: 1.35; }
+.rd-fiveinrow-row { display: flex; gap: 12px; flex-wrap: wrap; }
+@media (orientation: landscape) and (min-width: 640px) {
+  .game-fiveinrow .fr-layout { grid-template-columns: auto minmax(210px, 1fr); grid-template-rows: auto auto auto auto 1fr;
+    grid-template-areas: "board score" "board turn" "board status" "board ctrl" "board over"; align-items: start; column-gap: 16px; }
+  .game-fiveinrow .fr-board svg { width: min(calc(100vh - 110px), 720px); width: min(calc(100dvh - 110px), 720px); }
+  .game-fiveinrow .scorebar { flex-direction: column; }
+  .game-fiveinrow .fr-ctrl { justify-content: flex-start; }
+  .game-fiveinrow .fr-status { text-align: left; }
+}
+.game-fiveinrow .pscore { min-width: 0; }
+@media (max-width: 520px) { .game-fiveinrow .pscore b small { display: none; } .game-fiveinrow .pscore { padding: 6px 8px; } .game-fiveinrow .fr-board { margin: 0 -10px; } .game-fiveinrow .fr-board svg { width: min(100%, calc(100vh - 330px)); width: min(100%, calc(100dvh - 330px)); } }
+`;
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const sv = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+  TD.register({
+    id: ID,
+    title: 'Five in a Row',
+    icon: '⭕',
+    kind: 'board',
+    players: '2–3',
+    time: '10 min',
+    blurb: 'Take turns placing stones. First to make a straight line of five wins.',
+    rules: `
+    <h3>What you need</h3>
+    <p>Two or three players and this iPad. Each player has stones of one colour: orange, green or purple.</p>
+    <h3>Goal</h3>
+    <p>Be the first to make a straight line of five of your stones (or four, if you choose four in a row).</p>
+    <h3>Setting up</h3>
+    <ul>
+      <li>Pick the board: 13×13, or 15×15 if you have an iPad.</li>
+      <li>Pick how long the line must be. For two players, use five. For three players, use four: with three people blocking each other, five is very hard to make.</li>
+      <li>The board starts empty. The first name on the list goes first.</li>
+    </ul>
+    <h3>On your turn</h3>
+    <ol>
+      <li>Look for any line that is one stone away from winning, for you or for someone else.</li>
+      <li>Tap an empty point where the lines cross. On a small screen, tap it twice: the first tap shows a see-through stone.</li>
+      <li>Your stone stays there for the rest of the game. Stones are never captured or moved.</li>
+    </ol>
+    <h3>How to win</h3>
+    <ul>
+      <li>Make a line of five (or four) of your stones in a row: across, up and down, or on a slant. The iPad lights up the winning line.</li>
+      <li>A longer line (six or more) also wins, unless you choose "Exactly" on the setup screen.</li>
+      <li>If the board fills up and nobody has a line, it is a draw.</li>
+    </ul>
+    <h3>Example</h3>
+    <div class="rd-fiveinrow-row">
+      ${dia(['......', '.O....', '..O.G.', '...O..', '....O.', '.G..GO'], 'Orange has five on a slant and wins.', { line: [[1, 1], [5, 5]] })}
+      ${dia(['......', '......', '.OOO..', '......', '..G...', '......'], 'Orange has an open three: both ends are empty. Green must block one end now, or orange makes an open four next turn. Then green can only block one end.', { x: [2, 4] })}
+    </div>
+    <h3>Tips</h3>
+    <ul>
+      <li>An "open" line has empty points at both ends. Open lines are dangerous. Blocked lines are much less so.</li>
+      <li>Try to make two threats with one stone. The other player can only block one of them.</li>
+      <li>Turn on <b>Threat check</b>. When someone can win next move, the iPad asks you to find where. Tap <b>Show me</b> only if you are stuck.</li>
+      <li>With three players, watch who is closest to winning. Sometimes you must block for someone else.</li>
+    </ul>
+    <h3>Playing an adult vs a child</h3>
+    <p>Choose <b>Head start</b> on the setup screen and put the child first: she places two stones on her first turn. If she still finds it hard, she may take back one move each game with Undo, and the adult may not.</p>
+    <h3>Where it comes from</h3>
+    <p>This game is often played with Go stones on a Go board. In Japan it is called gomoku; "go" means five. Computers have shown that on a 15×15 board, when five or more wins, the first player can always win if she plays perfectly, which is why expert players add extra rules.</p>
+    <h3>Make it yours</h3>
+    <ul>
+      <li>Try "Exactly five": a line of six does not count. Does it change how you play?</li>
+      <li>Invent a rule, for example "a line that touches the edge does not count". Try it for a few games on paper and decide if it is better.</li>
+    </ul>`,
+    skills: ['strategy', 'observation'],
+    coach: [
+      'Does anyone have three in a row with both ends empty? Who must block it?',
+      'Can one stone make two threats at once?',
+      'Where would the other player most like to play next? Can you take that point first?',
+      'Which of your lines still has room to grow to the full length?',
+      'Is this a time to attack or a time to block?',
+      'With three players: who is closest to winning? Who should block them?',
+    ],
+    debrief: [
+      'When did the winner set up the winning line? Did anyone see it coming?',
+      'Was there one block that would have saved the game?',
+      'Did anyone make two threats at once?',
+      'With three players: did two players work together against the leader? Was that fair?',
+    ],
+
+    engine,
+
+    mount(root) {
+      const { h } = TD;
+      if (!document.getElementById('css-' + ID)) document.head.appendChild(h('style', { id: 'css-' + ID }, CSS));
+
+      const opt = Object.assign({ N: 13, target: 5, targetSet: false, exact: false, head: false, threats: true },
+        TD.store.get('fiveinrow:opts', {}));
+      const saveOpt = () => TD.store.set('fiveinrow:opts', opt);
+      let setupCount = 2;
+
+      function segRow(items, cur, onPick) {
+        const seg = h('div', { class: 'seg' });
+        items.forEach(([v, label]) => seg.appendChild(h('button', { class: 'seg-btn' + (v === cur ? ' on' : ''), onclick: () => onPick(v) }, label)));
+        return seg;
+      }
+      let drawExtra = () => {};
+      function buildExtra() {
+        const box = h('div', { class: 'fr-opts' });
+        drawExtra = () => {
+          TD.clear(box);
+          if (!opt.targetSet) opt.target = setupCount === 3 ? 4 : 5;
+          box.appendChild(h('h3', null, 'Line to win'));
+          box.appendChild(segRow([[4, 'Four in a row'], [5, 'Five in a row']], opt.target, (v) => { opt.target = v; opt.targetSet = true; saveOpt(); drawExtra(); }));
+          box.appendChild(h('p', { class: 'small muted' }, setupCount === 3
+            ? 'Recommended for 3 players: four in a row. Three players block a lot.'
+            : 'Recommended for 2 players: five in a row.'));
+          box.appendChild(segRow([[false, opt.target + ' or more'], [true, 'Exactly ' + opt.target]], opt.exact, (v) => { opt.exact = v; saveOpt(); drawExtra(); }));
+          box.appendChild(h('h3', null, 'Board'));
+          box.appendChild(segRow([[13, '13×13'], [15, '15×15 (iPad)']], opt.N, (v) => { opt.N = v; saveOpt(); drawExtra(); }));
+          box.appendChild(h('h3', null, 'Head start'));
+          box.appendChild(segRow([[false, 'None'], [true, 'First player places 2 stones']], opt.head, (v) => { opt.head = v; saveOpt(); drawExtra(); }));
+        };
+        drawExtra();
+        return box;
+      }
+
+      function setupScreen() {
+        TD.clear(root);
+        const s0 = TD.store.get(SAVE, null);
+        if (s0 && s0.players && s0.cfg && Array.isArray(s0.moves)) {
+          let st = null;
+          try { st = replay(s0.cfg, s0.moves); } catch (e) { st = null; }
+          if (st && st.phase === 'play') {
+            root.appendChild(h('div', { class: 'card fr-resume center' },
+              h('h2', null, 'Game in progress'),
+              h('p', null, s0.players.map((p) => p.name).join(', ') + '. ' + s0.cfg.target + ' in a row, move ' + st.moveNo + '.'),
+              h('div', { class: 'row center mt' },
+                h('button', { class: 'btn primary big', onclick: () => start(s0.players, s0.cfg, s0.moves) }, 'Continue'),
+                h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); newSetup(); } }, 'New game'))));
+            return;
+          }
+        }
+        newSetup();
+      }
+      function newSetup() {
+        TD.clear(root);
+        setupCount = Math.min(3, Math.max(2, TD.store.get('count:' + ID, 2)));
+        const extra = buildExtra();
+        const wrap = TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => {
+          start(ps, { N: opt.N, k: ps.length, target: opt.target, exact: opt.exact, head: opt.head }, []);
+        });
+        // playerSetup redraws itself when the player count changes; follow it so the recommended line length updates.
+        wrap.addEventListener('click', () => setTimeout(() => {
+          const n = wrap.querySelectorAll('.name-input').length;
+          if (n && n !== setupCount) { setupCount = n; opt.targetSet = false; drawExtra(); }
+        }, 0));
+      }
+
+      let G = null;
+      function start(players, cfg, moves) { G = { players, cfg, moves: moves.slice() }; playScreen(); }
+      const persist = () => TD.store.set(SAVE, G);
+
+      function playScreen() {
+        TD.clear(root);
+        const { players, cfg } = G;
+        const N = cfg.N, SP = 100, M = 60, W = (N - 1) * SP + 2 * M;
+        const xy = (p) => [M + (p % N) * SP, M + ((p / N) | 0) * SP];
+        let st = replay(cfg, G.moves);
+        let pending = -1, msg = '', msgWarn = false, asking = false, ended = false, fresh = false, reveal = false;
+
+        const bar = TD.scorebar(players);
+        Array.from(bar.children).forEach((c, i) => c.querySelector('span').prepend(h('i', { class: 'fr-st', style: 'background:' + players[i].color })));
+        const banner = TD.turnBanner();
+        const status = h('div', { class: 'fr-status' });
+        const ctrl = h('div', { class: 'fr-ctrl' });
+        const over = h('div', { class: 'game-over hidden' });
+
+        const svg = sv('svg', { viewBox: `0 0 ${W} ${W}`, role: 'img', 'aria-label': 'Five in a Row board' });
+        const defs = sv('defs', {});
+        let grads = `<linearGradient id="fr-wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e4bd"/><stop offset=".55" stop-color="#eed6a6"/><stop offset="1" stop-color="#e2c48d"/></linearGradient>
+          <pattern id="fr-grain" width="${W}" height="120" patternUnits="userSpaceOnUse">
+            <path d="M0 26 C ${W * .3} 10, ${W * .6} 44, ${W} 22" fill="none" stroke="#b8925a" stroke-opacity=".13" stroke-width="6"/>
+            <path d="M0 80 C ${W * .25} 92, ${W * .7} 64, ${W} 86" fill="none" stroke="#b8925a" stroke-opacity=".09" stroke-width="12"/>
+          </pattern>`;
+        players.forEach((p, i) => {
+          grads += `<radialGradient id="fr-s${i}" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="${p.color}" stop-opacity="1"/><stop offset="1" stop-color="${p.color}"/></radialGradient>`;
+        });
+        defs.innerHTML = grads;
+        svg.appendChild(defs);
+        svg.appendChild(sv('rect', { x: 0, y: 0, width: W, height: W, rx: 26, fill: 'url(#fr-wood)' }));
+        svg.appendChild(sv('rect', { x: 0, y: 0, width: W, height: W, rx: 26, fill: 'url(#fr-grain)' }));
+        for (let i = 0; i < N; i++) {
+          const a = M + i * SP, edge = i === 0 || i === N - 1;
+          svg.appendChild(sv('line', { x1: M, y1: a, x2: M + (N - 1) * SP, y2: a, stroke: '#a88a5c', 'stroke-width': edge ? 5 : 3 }));
+          svg.appendChild(sv('line', { x1: a, y1: M, x2: a, y2: M + (N - 1) * SP, stroke: '#a88a5c', 'stroke-width': edge ? 5 : 3 }));
+        }
+        const mid = (N - 1) / 2, q = N === 13 ? 3 : 3;
+        [[q, q], [q, N - 1 - q], [N - 1 - q, q], [N - 1 - q, N - 1 - q], [mid, mid]].forEach(([r, c]) =>
+          svg.appendChild(sv('circle', { cx: M + c * SP, cy: M + r * SP, r: 11, fill: '#a88a5c' })));
+        const layer = sv('g', {});
+        svg.appendChild(layer);
+        const hit = sv('rect', { x: 0, y: 0, width: W, height: W, fill: 'transparent', style: 'cursor:pointer' });
+        svg.appendChild(hit);
+        hit.addEventListener('click', (e) => {
+          const r = svg.getBoundingClientRect();
+          const x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * W / r.height;
+          const c = Math.round((x - M) / SP), rr = Math.round((y - M) / SP);
+          if (c < 0 || rr < 0 || c >= N || rr >= N) return;
+          tap(rr * N + c, r.width / N);
+        });
+
+        function tap(p, cellPx) {
+          if (asking || st.phase !== 'play') return;
+          if (st.b[p] !== -1) { pending = -1; render(); return; }
+          if (cellPx < 40 && pending !== p) { pending = p; msg = 'Tap the same point again to place your stone.'; msgWarn = false; TD.beep('tick'); render(); return; }
+          pending = -1;
+          st = play(st, p, cfg); G.moves.push(p); fresh = true; reveal = false;
+          TD.beep('tick');
+          persist(); render();
+        }
+        function undo() {
+          if (!G.moves.length) return;
+          G.moves.pop(); st = replay(cfg, G.moves); pending = -1; reveal = false;
+          msg = 'Move taken back.'; msgWarn = false; persist(); render();
+        }
+        function ask(text, yes, onYes) {
+          asking = true; TD.clear(ctrl);
+          ctrl.appendChild(h('div', { class: 'ask' }, text));
+          ctrl.appendChild(h('button', { class: 'btn primary', onclick: () => { asking = false; onYes(); } }, yes));
+          ctrl.appendChild(h('button', { class: 'btn ghost', onclick: () => { asking = false; render(); } }, 'No'));
+        }
+        const goal = (cfg.exact ? 'exactly ' : '') + cfg.target + ' in a row';
+
+        function result() {
+          if (st.winner < 0) return { title: 'A draw', sub: 'The board is full and nobody made ' + goal + '.' };
+          const w = players[st.winner];
+          return { title: w.name + ' wins!', sub: w.name + ' made ' + (st.line.length > cfg.target ? st.line.length : cfg.target) + ' in a row.', p: w };
+        }
+
+        function stone(p, who, cls, extra) {
+          const [x, y] = xy(p);
+          const g = sv('g', { class: cls || '' });
+          g.appendChild(sv('circle', { cx: x + 3, cy: y + 5, r: 44, fill: 'rgba(60,40,10,.25)' }));
+          g.appendChild(sv('circle', Object.assign({ cx: x, cy: y, r: 44, fill: `url(#fr-s${who})`, stroke: 'rgba(0,0,0,.25)', 'stroke-width': 2 }, extra || {})));
+          layer.appendChild(g);
+          return g;
+        }
+
+        function threatInfo() {
+          if (st.phase !== 'play' || !opt.threats) return null;
+          const me = st.turn, mine = threats(st, cfg, me);
+          const theirs = [];
+          players.forEach((p, i) => { if (i !== me) threats(st, cfg, i).forEach((x) => theirs.push([x, i])); });
+          return { mine, theirs };
+        }
+
+        function render() {
+          bar.update(longest(st, cfg), st.phase === 'play' ? st.turn : -1);
+          bar.querySelectorAll('b').forEach((b) => b.prepend(h('small', null, 'longest')));
+          if (st.phase === 'play') {
+            const p = players[st.turn];
+            banner.set(p, p.name + "'s turn" + (cfg.head && st.moveNo === 0 ? ' (stone 1 of 2)' : cfg.head && st.moveNo === 1 ? ' (stone 2 of 2)' : ''));
+            banner.prepend(h('i', { class: 'fr-st', style: 'background:' + p.color }));
+          } else { const r = result(); banner.set(r.p || null, r.title); }
+
+          // board
+          TD.clear(layer);
+          if (st.line) {
+            const ends = st.line.map(xy).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+            const [a, b] = [ends[0], ends[ends.length - 1]];
+            layer.appendChild(sv('line', { class: 'fr-win', x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: '#f2b632', 'stroke-width': 112, 'stroke-linecap': 'round' }));
+          }
+          for (let p = 0; p < N * N; p++) if (st.b[p] >= 0) stone(p, st.b[p], fresh && p === st.last ? 'fr-new' : '');
+          fresh = false;
+          if (st.line) st.line.forEach((p) => { const [x, y] = xy(p); layer.appendChild(sv('circle', { cx: x, cy: y, r: 50, fill: 'none', stroke: '#fff', 'stroke-width': 6 })); });
+          if (st.last >= 0) { const [x, y] = xy(st.last); layer.appendChild(sv('circle', { cx: x, cy: y, r: 13, fill: '#fff', stroke: 'rgba(0,0,0,.35)', 'stroke-width': 3 })); }
+          const ti = threatInfo();
+          if (ti && reveal) {
+            ti.mine.forEach((p) => { const [x, y] = xy(p); layer.appendChild(sv('circle', { cx: x, cy: y, r: 36, fill: 'none', stroke: players[st.turn].color, 'stroke-width': 9, 'stroke-dasharray': '16 10' })); });
+            ti.theirs.forEach(([p, i]) => { const [x, y] = xy(p); layer.appendChild(sv('circle', { cx: x, cy: y, r: 26, fill: 'none', stroke: players[i].color, 'stroke-width': 9, 'stroke-dasharray': '12 8' })); });
+          }
+          if (pending >= 0) stone(pending, st.turn, '', { opacity: 0.55 }).firstChild.setAttribute('opacity', 0);
+
+          // status
+          let t = msg, warn = msgWarn, showBtn = false;
+          if (st.phase === 'over') { t = result().sub; warn = false; }
+          else if (!t && ti && (ti.mine.length || ti.theirs.length)) {
+            if (ti.mine.length) t = reveal ? 'Your ringed point wins.' : 'You can win with this move. Can you find where?';
+            else {
+              const who = [...new Set(ti.theirs.map(([, i]) => players[i].name))].join(' and ');
+              t = reveal ? 'Block the ringed point, or ' + who + ' wins.' : who + ' can win on the next turn. Where?';
+              warn = true;
+            }
+            showBtn = !reveal;
+          } else if (!t && st.moveNo === 0) t = 'First to make ' + goal + ' wins.';
+          status.textContent = t; status.classList.toggle('warn', !!warn);
+          msg = '';
+
+          if (!asking) {
+            TD.clear(ctrl);
+            const btn = (label, cls, fn) => ctrl.appendChild(h('button', { class: 'btn ' + cls, onclick: fn }, label));
+            if (st.phase === 'play') {
+              if (showBtn) btn('Show me', 'sun', () => { reveal = true; render(); });
+              btn('Undo', 'ghost', () => G.moves.length && ask('Take back the last move?', 'Yes, undo', undo));
+              btn((opt.threats ? '✓ ' : '') + 'Threat check', opt.threats ? 'ghost on' : 'ghost', () => { opt.threats = !opt.threats; saveOpt(); render(); });
+              btn('Menu', 'ghost', () => ask('Leave this game? It stays saved.', 'Yes, leave', setupScreen));
+            }
+          }
+          if (st.phase === 'over' && !ended) {
+            ended = true;
+            TD.store.del(SAVE);
+            const r = result();
+            setTimeout(() => { if (root.isConnected) TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f' }); }, 900);
+            TD.clear(over);
+            over.appendChild(h('div', { class: 'row center' },
+              h('button', { class: 'btn primary big', onclick: () => start(cfg.head ? players : players.slice(1).concat(players[0]), cfg, []) }, 'Play again'),
+              h('button', { class: 'btn ghost', onclick: newSetup }, 'Change players')));
+            over.classList.remove('hidden');
+          }
+        }
+
+        root.appendChild(h('div', { class: 'fr-layout' }, bar, banner, h('div', { class: 'fr-board' }, svg), status, ctrl, over));
+        persist();
+        render();
+      }
+
+      setupScreen();
+    },
+  });
+})();

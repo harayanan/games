@@ -1,0 +1,132 @@
+// .dev/test-all.js — full test suite for Train Day. Run from the train-day folder:
+//   python3 -m http.server 9131 &   (once)
+//   NODE_PATH=$(npm root -g) node .dev/test-all.js [outDir]
+// Checks: every game's registry fields and design-principle fields, loads at three sizes with no errors and no
+// sideways scrolling, Start works, rules drawer opens, rule book renders, offline reload works, single-file copy works.
+// Exits 1 on any failure. Screenshots go to outDir (default /tmp/td-test).
+const pw = require('playwright');
+const fs = require('fs');
+const path = require('path');
+
+const BASE = process.env.TD_BASE || 'http://localhost:9131/';
+const OUT = process.argv[2] || '/tmp/td-test';
+fs.mkdirSync(OUT, { recursive: true });
+const SIZES = [['ipad', 820, 1180], ['ipadland', 1180, 820], ['phone', 390, 844]];
+const SKILLS = ['strategy', 'logic', 'numbers', 'observation', 'creativity', 'words', 'teamwork'];
+const fails = [];
+const warn = [];
+const fail = (id, msg) => fails.push(`${id}: ${msg}`);
+
+(async () => {
+  const browser = await pw.chromium.launch({ executablePath: process.env.CHROME || '/usr/local/bin/chromium' });
+
+  // 1. registry + principles
+  const ctx0 = await browser.newContext({ viewport: { width: 820, height: 1180 } });
+  const p0 = await ctx0.newPage();
+  const errs0 = [];
+  p0.on('pageerror', (e) => errs0.push(e.message));
+  await p0.goto(BASE + 'index.html');
+  await p0.waitForTimeout(500);
+  const games = await p0.evaluate(() => TD.games.map((g) => ({
+    id: g.id, title: g.title, icon: g.icon, kind: g.kind, players: g.players, time: g.time, blurb: g.blurb,
+    rulesLen: (g.rules || '').length, rulesSvg: /<svg/i.test(g.rules || ''), makeIt: /make it yours/i.test(g.rules || ''),
+    skills: g.skills || [], coach: (g.coach || []).length, debrief: (g.debrief || []).length,
+  })));
+  const files = await p0.evaluate(() => (window.TD_FILES || []).filter((f) => f.startsWith('games/')).length);
+  if (errs0.length) fail('home', 'page errors: ' + errs0.join(' | '));
+  if (games.length !== files) fail('registry', `${games.length} games registered but ${files} game files`);
+  const ids = new Set();
+  for (const g of games) {
+    if (ids.has(g.id)) fail(g.id, 'duplicate id'); ids.add(g.id);
+    for (const k of ['title', 'icon', 'kind', 'players', 'time', 'blurb']) if (!g[k]) fail(g.id, 'missing ' + k);
+    if (!['board', 'table'].includes(g.kind)) fail(g.id, 'bad kind ' + g.kind);
+    if (g.rulesLen < 800) fail(g.id, 'rules too short (' + g.rulesLen + ')');
+    if (!g.rulesSvg) fail(g.id, 'rules have no diagram');
+    if (!g.makeIt) fail(g.id, 'rules missing "Make it yours"');
+    if (!g.skills.length || g.skills.some((s) => !SKILLS.includes(s))) fail(g.id, 'bad skills ' + JSON.stringify(g.skills));
+    if (g.coach < 3) fail(g.id, 'coach questions: ' + g.coach);
+    if (g.debrief < 3) fail(g.id, 'debrief questions: ' + g.debrief);
+  }
+  // hooks scan
+  for (const f of fs.readdirSync('games')) {
+    const src = fs.readFileSync(path.join('games', f), 'utf8');
+    if (/\b(coins?|gems?|daily reward|unlock(ed|able)?|streak)\b/i.test(src.replace(/\/\/.*$/gm, '')))
+      warn.push(`${f}: mentions coins/gems/unlock/streak — check it is not a hook`);
+    if (!/TD\.gameOver\(/.test(src)) warn.push(`${f}: never calls TD.gameOver`);
+  }
+  await ctx0.close();
+
+  // 2. each game at each size
+  for (const [sz, w, h] of SIZES) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true });
+    for (const g of games) {
+      const p = await ctx.newPage();
+      const errs = [];
+      p.on('pageerror', (e) => errs.push(e.message));
+      p.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
+      await p.goto(BASE + 'index.html#/g/' + g.id);
+      await p.waitForTimeout(250);
+      const start = await p.$('main button.btn.primary.big');
+      if (start) { await start.click().catch(() => {}); await p.waitForTimeout(350); }
+      // dismiss pass covers so we see the game
+      for (let i = 0; i < 2; i++) { const c = await p.$('.pass-cover button'); if (c) { await c.click(); await p.waitForTimeout(150); } }
+      const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (over > 2) fail(g.id, `${sz}: page scrolls sideways by ${over}px`);
+      if (sz === 'ipad') {
+        await p.click('#rules-btn');
+        await p.waitForTimeout(150);
+        const ok = await p.$('.rules-panel .rules-body');
+        if (!ok) fail(g.id, 'rules drawer did not open');
+      }
+      await p.screenshot({ path: path.join(OUT, `${g.id}-${sz}.png`) });
+      if (errs.length) fail(g.id, `${sz}: ` + errs.slice(0, 3).join(' | '));
+      await p.close();
+    }
+    await ctx.close();
+  }
+
+  // 3. rule book
+  {
+    const ctx = await browser.newContext({ viewport: { width: 820, height: 1180 } });
+    const p = await ctx.newPage(); const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto(BASE + 'index.html#/manual'); await p.waitForTimeout(400);
+    const n = await p.$$eval('.manual-game', (a) => a.length);
+    if (n !== games.length) fail('manual', `rule book shows ${n} of ${games.length} games`);
+    if (errs.length) fail('manual', errs.join(' | '));
+    await ctx.close();
+  }
+
+  // 4. offline: load once, go offline, reload, open a game
+  {
+    const ctx = await browser.newContext({ viewport: { width: 820, height: 1180 } });
+    const p = await ctx.newPage();
+    await p.goto(BASE);
+    await p.waitForFunction(() => /Ready offline/.test(document.querySelector('.offline-pill')?.textContent || ''), null, { timeout: 30000 })
+      .catch(() => fail('offline', 'never showed "Ready offline"'));
+    await ctx.setOffline(true);
+    await p.reload(); await p.waitForTimeout(800);
+    const n = await p.evaluate(() => (window.TD ? TD.games.length : 0));
+    if (n !== games.length) fail('offline', `offline reload shows ${n} games`);
+    await p.goto(BASE + '#/g/chess').catch(() => {}); await p.waitForTimeout(400);
+    await ctx.close();
+  }
+
+  // 5. single-file copy
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const p = await ctx.newPage(); const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto('file://' + path.resolve('download/train-day.html')); await p.waitForTimeout(600);
+    const n = await p.evaluate(() => (window.TD ? TD.games.length : 0));
+    if (n !== games.length) fail('single-file', `shows ${n} games`);
+    if (errs.length) fail('single-file', errs.join(' | '));
+    await ctx.close();
+  }
+
+  await browser.close();
+  console.log(`games: ${games.length}`);
+  if (warn.length) console.log('WARNINGS\n  ' + warn.join('\n  '));
+  if (fails.length) { console.log('FAILURES (' + fails.length + ')\n  ' + fails.join('\n  ')); process.exit(1); }
+  console.log('ALL PASSED');
+})();

@@ -1,0 +1,409 @@
+// games/npat.js — Name Place Animal Thing: the classic paper game. The iPad picks letters, keeps time and adds up scores.
+(function () {
+  'use strict';
+
+  const CATS = [
+    ['name', 'Name', '🙂', '#e4572e'], ['place', 'Place', '🗺️', '#1f4e5f'], ['animal', 'Animal', '🐾', '#2a9d8f'],
+    ['thing', 'Thing', '🧸', '#7b5ea7'], ['food', 'Food', '🍎', '#c2410c'], ['colour', 'Colour', '🎨', '#d1495b'],
+    ['job', 'Job', '👷', '#b9860f'], ['body', 'Body part', '🦶', '#a0522d'], ['sport', 'Sport', '⚽', '#2f7d4f'],
+    ['country', 'Country', '🌍', '#3b6ea8'], ['famous', 'Famous person', '⭐', '#8a5a00'], ['kitchen', 'Something in a kitchen', '🍳', '#5a6b7a'],
+  ];
+  const CLASSIC = ['name', 'place', 'animal', 'thing'];
+  const HARD = ['Q', 'X', 'Z', 'Y'];
+  const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  const KEY = 'npat:game';
+  const cat = (k) => CATS.find((c) => c[0] === k);
+
+  const COACH = [
+    'Think of the alphabet song in your head for names: who do you know whose name starts with this letter?',
+    'For Place, try countries, then cities, then rivers and mountains.',
+    'Which answer would nobody else think of? Unusual answers score 10.',
+    'Stuck on Animal? Think of a zoo, a farm, the sea, then insects.',
+    'For Thing, look around the train. Is there something here starting with the letter?',
+    'Fill in the easy ones first, then come back to the hard ones.',
+  ];
+
+  const CSS = `
+  .game-npat .np-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  .game-npat .np-stage { display:flex; flex-direction:column; align-items:center; gap:14px; }
+  .game-npat .np-tile { width:min(46vw, 200px); aspect-ratio:1; border-radius:28px; display:flex; align-items:center; justify-content:center;
+    font-size:min(30vw, 130px); font-weight:900; color:#fff; line-height:1; position:relative;
+    background:radial-gradient(circle at 30% 25%, rgba(255,255,255,.35), transparent 45%), linear-gradient(160deg, #2b6b80, #163a47);
+    box-shadow:0 10px 0 #0f2a33, 0 22px 30px rgba(0,0,0,.25); text-shadow:0 4px 0 rgba(0,0,0,.25); }
+  .game-npat .np-tile.q { color:rgba(255,255,255,.55); }
+  .game-npat .np-tile.tick { animation:np-tick .09s ease-out; }
+  @keyframes np-tick { from { transform:translateY(-6px) scale(.96); } to { transform:none; } }
+  .game-npat .np-tile.land { animation:np-land .6s cubic-bezier(.2,1.5,.4,1); background:radial-gradient(circle at 30% 25%, rgba(255,255,255,.4), transparent 45%), linear-gradient(160deg, #f2b632, #c98b0b); box-shadow:0 10px 0 #8d6006, 0 22px 30px rgba(0,0,0,.25); }
+  @keyframes np-land { 0% { transform:perspective(500px) rotateY(90deg) scale(.8); } 100% { transform:none; } }
+  .game-npat .np-spinner { font-weight:800; color:var(--muted); }
+  .game-npat .np-spinner b { color:var(--pc); }
+  .game-npat .np-cats { display:grid; grid-template-columns:repeat(auto-fit, minmax(118px, 1fr)); gap:10px; width:100%; }
+  .game-npat .np-cat { --cc:#1f4e5f; border-radius:16px; overflow:hidden; background:#fff; border:3px solid var(--cc); text-align:center;
+    box-shadow:0 4px 0 color-mix(in srgb, var(--cc) 70%, black); animation:np-deal .4s ease-out backwards; }
+  .game-npat .np-cat .ce { font-size:2rem; padding:8px 0 2px; background:linear-gradient(180deg, color-mix(in srgb, var(--cc) 18%, white), #fff); }
+  .game-npat .np-cat .cn { font-weight:800; padding:0 6px 8px; font-size:.95rem; line-height:1.15; }
+  @keyframes np-deal { from { opacity:0; transform:translateY(-20px) rotate(-6deg); } to { opacity:1; transform:none; } }
+  .game-npat .np-timeup { background:#fff0ea; border:3px solid var(--coral); color:#8a2d0e; border-radius:14px; padding:10px 14px; font-weight:800; text-align:center; font-size:1.2rem; }
+  .game-npat .np-picks { display:flex; flex-wrap:wrap; gap:8px; }
+  .game-npat .np-pick { --cc:#1f4e5f; border:2px solid var(--line); background:#fff; border-radius:999px; padding:8px 14px; min-height:44px; font-weight:800; }
+  .game-npat .np-pick.on { background:color-mix(in srgb, var(--cc) 16%, white); border-color:var(--cc); }
+  .game-npat .np-toggle { display:flex; align-items:center; gap:10px; min-height:44px; font-weight:700; border:2px solid var(--line); border-radius:12px; padding:6px 12px; background:#fff; text-align:left; width:100%; }
+  .game-npat .np-toggle .box { width:26px; height:26px; border-radius:8px; border:2px solid var(--rail); display:flex; align-items:center; justify-content:center; flex:none; font-weight:900; color:#fff; }
+  .game-npat .np-toggle.on .box { background:var(--rail); }
+  .game-npat .np-sheets { display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:12px; }
+  .game-npat .np-sheet { --pc:#888; border:3px solid var(--pc); border-radius:18px; background:#fffdf8; overflow:hidden;
+    background-image:repeating-linear-gradient(180deg, transparent 0 51px, #e9e2d3 51px 52px); }
+  .game-npat .np-sheet-h { background:var(--pc); color:#fff; font-weight:800; padding:8px 12px; display:flex; justify-content:space-between; align-items:center; }
+  .game-npat .np-sheet-h .tot { font-size:1.5rem; }
+  .game-npat .np-row { display:flex; align-items:center; gap:6px; padding:4px 8px; min-height:52px; }
+  .game-npat .np-row .lab { flex:1; font-weight:800; font-size:.92rem; line-height:1.1; min-width:0; }
+  .game-npat .np-pts { display:flex; gap:4px; }
+  .game-npat .np-pts button { width:46px; height:44px; border-radius:10px; border:2px solid var(--line); background:#fff; font-weight:900; font-size:1rem; }
+  .game-npat .np-pts button.on { background:var(--pc); border-color:var(--pc); color:#fff; }
+  .game-npat .np-sheet-f { padding:6px 8px 10px; display:flex; gap:8px; }
+  .game-npat .np-sheet-f .btn { min-height:44px; padding:6px 12px; font-size:.9rem; flex:1; }
+  .game-npat .np-key { display:flex; flex-wrap:wrap; gap:8px 16px; justify-content:center; font-size:.92rem; margin:0 0 12px; }
+  .game-npat .np-key b { display:inline-block; min-width:30px; text-align:center; border-radius:8px; background:var(--rail); color:#fff; padding:0 6px; }
+  .game-npat .np-table { width:100%; border-collapse:collapse; margin:10px 0; font-variant-numeric:tabular-nums; }
+  .game-npat .np-table th, .game-npat .np-table td { padding:6px 8px; border-bottom:1px solid var(--line); text-align:center; }
+  .game-npat .np-table tfoot td { font-weight:900; font-size:1.2rem; border-bottom:0; }
+  .rd-npat { display:block; width:100%; max-width:480px; height:auto; margin:10px auto; }
+  @media (max-width:520px) { .game-npat .np-cats { grid-template-columns:repeat(3, 1fr); gap:8px; } .game-npat .np-cat .ce { font-size:1.6rem; } .game-npat .np-cat .cn { font-size:.82rem; } }`;
+
+  TD.register({
+    id: 'npat',
+    title: 'Name Place Animal Thing',
+    icon: '🔤',
+    kind: 'table',
+    players: '2–3',
+    time: '15 min',
+    needs: 'pencil and paper',
+    skills: ['words', 'creativity'],
+    coach: COACH,
+    debrief: [
+      'Which answer today was the most surprising?',
+      'Which letter was the hardest? Can you think of more answers for it now?',
+      'Did anyone have an answer the family voted on? Was the vote fair?',
+      'Which category would you add next time?',
+    ],
+    blurb: 'A letter, a timer, and a race to write a name, a place, an animal and a thing that start with it.',
+    rules: `
+      <h3>What you need</h3>
+      <p>A pencil and paper for each player. The iPad picks the letter, keeps the time and adds up the scores.</p>
+      <h3>Goal</h3>
+      <p>Write a word for every category that starts with the letter, and think of words nobody else will write.</p>
+      <h3>Setting up</h3>
+      <ol>
+        <li>Type in the players' names.</li>
+        <li>Choose 4 to 6 categories. A category is a kind of thing, like Animal or Food. Name, Place, Animal and Thing are the classic four.</li>
+        <li>Choose how long each round lasts and how many rounds to play.</li>
+        <li>Everyone writes the categories as headings across the top of their paper.</li>
+      </ol>
+      <h3>On each round</h3>
+      <ol>
+        <li>The spinner taps "Spin for a letter". The iPad shows who the spinner is.</li>
+        <li>Tap "Start" on the timer. Everyone writes one word for each category starting with that letter. For the letter B you might write Bella, Berlin, Bear, Ball.</li>
+        <li>When the time runs out, pencils down. If everyone has finished early, you can stop sooner.</li>
+        <li>Take turns reading your answers out loud, one category at a time.</li>
+        <li>Tap "Score this round" and give each answer its points.</li>
+      </ol>
+      <h3>Points</h3>
+      <ul>
+        <li><b>10</b>: a good answer that nobody else wrote.</li>
+        <li><b>5</b>: a good answer that someone else wrote too.</li>
+        <li><b>0</b>: blank, or the family voted it out.</li>
+      </ul>
+      <h3>Is it allowed?</h3>
+      <p>If someone is not sure about an answer, everyone votes. The person who wrote it explains why it fits. Most votes wins. Some house rules to agree before you start:</p>
+      <ul>
+        <li>The word must start with the letter. "The Beach" does not count for T.</li>
+        <li>Small spelling mistakes are fine.</li>
+        <li>You can't use the same word in two categories.</li>
+        <li>Made-up words don't count, but names from books and films do if everyone has heard of them.</li>
+      </ul>
+      <h3>How to win</h3>
+      <p>After the last round, the player with the most points wins.</p>
+      <h3>Example</h3>
+      <p>The letter is B. Here is how the iPad score sheet looks after the round:</p>
+      <svg class="rd-npat" viewBox="0 0 480 210" role="img" aria-label="Example score sheet for the letter B">
+        <rect x="1" y="1" width="478" height="208" rx="16" fill="#fffdf8" stroke="#e4dccd" stroke-width="2"/>
+        <g font-size="15" font-weight="800" fill="#66707a" text-anchor="middle">
+          <text x="140" y="30">🙂 Name</text><text x="230" y="30">🗺️ Place</text><text x="320" y="30">🐾 Animal</text><text x="410" y="30">🧸 Thing</text>
+        </g>
+        <rect x="14" y="10" width="44" height="30" rx="8" fill="#f2b632"/><text x="36" y="32" text-anchor="middle" font-size="20" font-weight="900" fill="#fff">B</text>
+        <g font-size="15" text-anchor="middle" fill="#23303a">
+          <text x="14" y="78" text-anchor="start" font-weight="800" fill="#e4572e">Shakti</text>
+          <text x="140" y="70">Bella</text><text x="230" y="70">Berlin</text><text x="320" y="70">Bear</text><text x="410" y="70">Ball</text>
+          <text x="14" y="148" text-anchor="start" font-weight="800" fill="#2a9d8f">Dad</text>
+          <text x="140" y="140">Ben</text><text x="230" y="140">Brazil</text><text x="320" y="140">Bear</text><text x="410" y="140" fill="#9aa3ab">(blank)</text>
+        </g>
+        <g font-size="16" font-weight="900" text-anchor="middle" fill="#fff">
+          <rect x="122" y="80" width="36" height="24" rx="7" fill="#e4572e"/><text x="140" y="98">10</text>
+          <rect x="212" y="80" width="36" height="24" rx="7" fill="#e4572e"/><text x="230" y="98">10</text>
+          <rect x="302" y="80" width="36" height="24" rx="7" fill="#e4572e"/><text x="320" y="98">5</text>
+          <rect x="392" y="80" width="36" height="24" rx="7" fill="#e4572e"/><text x="410" y="98">10</text>
+          <rect x="122" y="150" width="36" height="24" rx="7" fill="#2a9d8f"/><text x="140" y="168">10</text>
+          <rect x="212" y="150" width="36" height="24" rx="7" fill="#2a9d8f"/><text x="230" y="168">10</text>
+          <rect x="302" y="150" width="36" height="24" rx="7" fill="#2a9d8f"/><text x="320" y="168">5</text>
+          <rect x="392" y="150" width="36" height="24" rx="7" fill="#2a9d8f"/><text x="410" y="168">0</text>
+        </g>
+        <line x1="14" y1="118" x2="466" y2="118" stroke="#e4dccd" stroke-width="2"/>
+        <text x="466" y="200" text-anchor="end" font-size="15" font-weight="800" fill="#23303a">Shakti 35 · Dad 25</text>
+      </svg>
+      <p>Both wrote Bear, so each gets 5. Everything else was different, so it gets 10. Dad left Thing blank, so he gets 0 there.</p>
+      <h3>Tips</h3>
+      <ul>
+        <li>Fill in the easy categories first, then go back to the hard ones.</li>
+        <li>An unusual answer is worth more. Everyone writes Bear for B. Who will think of Beaver or Butterfly?</li>
+        <li>For Place, a town, a river, a mountain or a country all count.</li>
+      </ul>
+      <h3>Thinking cap questions</h3>
+      <ul>${COACH.map((c) => '<li>' + c + '</li>').join('')}</ul>
+      <h3>Playing an adult vs a child</h3>
+      <p>Grown-ups know more words. Try this: a child may leave out hard letters, or grown-ups must write answers with at least 5 letters.</p>
+      <h3>Make it yours</h3>
+      <ul>
+        <li>Invent your own category, like "Something on this train" or "A word that sounds funny".</li>
+        <li>Try a bonus rule: 5 extra points for the first person to fill every box.</li>
+      </ul>
+      <h3>Fun fact</h3>
+      <p>Families play this game all over the world. In France it is called Le Petit Bac. In many Spanish-speaking countries it is called Stop or Basta, because the first person to finish shouts it.</p>`,
+
+    mount(root) {
+      const { h } = TD;
+      if (!document.getElementById('css-npat')) document.head.appendChild(h('style', { id: 'css-npat' }, CSS));
+
+      let opts = Object.assign({ cats: CLASSIC.slice(), secs: 90, rounds: 3, skipHard: true, noRepeat: true }, TD.store.get('npat:opts', {}));
+      let game = null;
+      let spinT = null, timerEl = null;
+      const save = () => game && TD.store.set(KEY, game);
+      const saveOpts = () => TD.store.set('npat:opts', opts);
+      const stopAll = () => { if (spinT) { clearTimeout(spinT); spinT = null; } if (timerEl) { timerEl.stop(); timerEl = null; } };
+
+      function settings() {
+        const box = h('div', { class: 'stack' });
+        const draw = () => {
+          TD.clear(box);
+          const picks = h('div', { class: 'np-picks' }, CATS.map(([k, label, e, c]) => h('button', {
+            class: 'np-pick' + (opts.cats.includes(k) ? ' on' : ''), style: '--cc:' + c,
+            onclick: () => {
+              if (opts.cats.includes(k)) { if (opts.cats.length > 4) opts.cats = opts.cats.filter((x) => x !== k); else return TD.beep('bad'); }
+              else { if (opts.cats.length < 6) opts.cats = opts.cats.concat(k); else return TD.beep('bad'); }
+              saveOpts(); draw();
+            },
+          }, e + ' ' + label)));
+          const seg = (vals, key, fmt) => h('div', { class: 'seg' }, vals.map((v) => h('button', {
+            class: 'seg-btn' + (opts[key] === v ? ' on' : ''), onclick: () => { opts[key] = v; saveOpts(); draw(); },
+          }, fmt(v))));
+          const toggle = (key, label) => h('button', { class: 'np-toggle' + (opts[key] ? ' on' : ''), onclick: () => { opts[key] = !opts[key]; saveOpts(); draw(); } },
+            h('span', { class: 'box' }, opts[key] ? '✓' : ''), label);
+          box.append(
+            h('h3', null, 'Categories (' + opts.cats.length + ' of 4 to 6)'), picks,
+            h('h3', null, 'Time for each round'), seg([60, 90, 120], 'secs', (v) => v + ' seconds'),
+            h('h3', null, 'Rounds'), seg([3, 5, 8], 'rounds', (v) => v + ' rounds'),
+            toggle('skipHard', 'Leave out the hard letters Q, X, Z and Y'),
+            toggle('noRepeat', 'No letter twice in one game'));
+        };
+        draw();
+        return box;
+      }
+
+      function setup() {
+        stopAll();
+        TD.clear(root);
+        TD.playerSetup(root, { id: 'npat', min: 2, max: 3, extra: settings() }, (players) => start(players));
+      }
+
+      function start(players) {
+        game = Object.assign({}, opts, { cats: opts.cats.slice(), players, totals: players.map(() => 0), used: [], history: [], round: 1, letter: null, phase: 'spin' });
+        save();
+        roundScreen();
+      }
+
+      function pool() {
+        let p = ABC.filter((l) => !(game.skipHard && HARD.includes(l)));
+        if (game.noRepeat) {
+          const left = p.filter((l) => !game.used.includes(l));
+          if (left.length) p = left;
+        }
+        return p;
+      }
+
+      function top() {
+        const bar = TD.scorebar(game.players);
+        bar.update(game.totals, (game.round - 1) % game.players.length);
+        return bar;
+      }
+
+      function roundScreen() {
+        stopAll();
+        TD.clear(root);
+        window.scrollTo(0, 0);
+        const spinner = game.players[(game.round - 1) % game.players.length];
+        root.appendChild(top());
+        const last = game.history[game.history.length - 1];
+        root.appendChild(h('div', { class: 'np-head' },
+          h('span', { class: 'chip' }, 'Round ' + game.round + ' of ' + game.rounds),
+          last ? h('span', { class: 'muted small' }, 'Last round (' + last.letter + '): ' + game.players.map((p, i) => p.name + ' ' + last.scores[i]).join(' · ')) : null));
+
+        const stage = h('div', { class: 'np-stage' });
+        root.appendChild(stage);
+        const tile = h('div', { class: 'np-tile' + (game.letter ? ' land' : ' q') }, game.letter || '?');
+        stage.appendChild(h('div', { class: 'np-spinner', style: '--pc:' + spinner.color }, h('b', null, spinner.name), game.letter ? ' spun the letter' : ' spins the letter'));
+        stage.appendChild(tile);
+
+        const cats = h('div', { class: 'np-cats' }, game.cats.map((k, i) => {
+          const [, label, e, c] = cat(k);
+          return h('div', { class: 'np-cat', style: '--cc:' + c + ';animation-delay:' + (i * 0.07) + 's' }, h('div', { class: 'ce' }, e), h('div', { class: 'cn' }, label));
+        }));
+
+        if (!game.letter) {
+          stage.appendChild(h('p', { class: 'center muted' }, 'Write these headings across the top of your paper while you wait:'));
+          stage.appendChild(cats);
+          const btn = h('button', { class: 'btn sun big wide' }, '🎲 Spin for a letter');
+          btn.onclick = () => { btn.disabled = true; spin(tile); };
+          stage.appendChild(btn);
+          return;
+        }
+
+        stage.appendChild(cats);
+        const up = h('div', { class: 'np-timeup hidden' }, "⏰ Time's up. Pencils down.");
+        let started = false;
+        const again = h('button', { class: 'btn ghost', onclick: () => {
+          game.used = game.used.filter((l) => l !== game.letter);
+          game.letter = null; save(); roundScreen();
+        } }, 'Different letter');
+        timerEl = TD.timer({ seconds: game.secs, label: 'Writing time', onStart: () => { started = true; again.classList.add('hidden'); },
+          onDone: () => { up.classList.remove('hidden'); } });
+        stage.appendChild(h('div', { style: 'width:100%' }, timerEl));
+        stage.appendChild(up);
+        stage.appendChild(h('div', { class: 'row center' },
+          again,
+          h('button', { class: 'btn primary big', onclick: () => { stopAll(); scoreScreen(); } }, 'Score this round')));
+        if (started) again.classList.add('hidden');
+      }
+
+      function spin(tile) {
+        const p = pool();
+        const final = TD.pick(p);
+        const steps = 16;
+        let i = 0;
+        const step = () => {
+          i++;
+          if (i >= steps) {
+            game.letter = final;
+            if (!game.used.includes(final)) game.used.push(final);
+            save();
+            TD.beep('good');
+            roundScreen();
+            return;
+          }
+          tile.textContent = TD.pick(p);
+          tile.classList.remove('tick'); void tile.offsetWidth; tile.classList.add('tick');
+          if (i % 2) TD.beep('tick');
+          spinT = setTimeout(step, 50 + i * i * 1.6);
+        };
+        step();
+      }
+
+      function scoreScreen() {
+        stopAll();
+        TD.clear(root);
+        window.scrollTo(0, 0);
+        root.appendChild(top());
+        root.appendChild(h('div', { class: 'np-head' },
+          h('span', { class: 'chip' }, 'Round ' + game.round + ' of ' + game.rounds),
+          h('span', { class: 'chip' }, 'Letter ' + game.letter)));
+        root.appendChild(h('h2', { class: 'center' }, 'Score this round'));
+        root.appendChild(h('p', { class: 'center muted small' }, 'Read your answers out loud, one category at a time. Then tap the points.'));
+        root.appendChild(h('div', { class: 'np-key' },
+          h('span', null, h('b', null, '10'), ' nobody else wrote it'),
+          h('span', null, h('b', null, '5'), ' someone else wrote it too'),
+          h('span', null, h('b', null, '0'), ' blank or voted out')));
+
+        const pts = game.pending || game.players.map(() => game.cats.map(() => null));
+        const persist = () => { game.pending = pts; save(); };
+        const sheets = h('div', { class: 'np-sheets' });
+        const totalOf = (i) => pts[i].reduce((a, b) => a + (b || 0), 0);
+        game.players.forEach((p, pi) => {
+          const tot = h('span', { class: 'tot' }, String(totalOf(pi)));
+          const rows = game.cats.map((k, ci) => {
+            const [, label, e] = cat(k);
+            const btns = [10, 5, 0].map((v) => h('button', { 'aria-label': label + ' ' + v + ' points', onclick: () => {
+              pts[pi][ci] = v; TD.beep('tick'); paint(); persist();
+            } }, String(v)));
+            return { btns, el: h('div', { class: 'np-row' }, h('span', { class: 'lab' }, e + ' ' + label), h('span', { class: 'np-pts' }, btns)) };
+          });
+          const paint = () => {
+            rows.forEach((r, ci) => r.btns.forEach((b, bi) => b.classList.toggle('on', pts[pi][ci] === [10, 5, 0][bi])));
+            tot.textContent = String(totalOf(pi));
+          };
+          const all = (v) => { pts[pi] = game.cats.map(() => v); TD.beep('tick'); paint(); persist(); };
+          sheets.appendChild(h('div', { class: 'np-sheet', style: '--pc:' + p.color },
+            h('div', { class: 'np-sheet-h' }, h('span', null, p.name), tot),
+            rows.map((r) => r.el),
+            h('div', { class: 'np-sheet-f' },
+              h('button', { class: 'btn ghost', onclick: () => all(10) }, 'All 10'),
+              h('button', { class: 'btn ghost', onclick: () => all(null) }, 'Clear'))));
+          paint();
+        });
+        root.appendChild(sheets);
+        root.appendChild(h('p', { class: 'center muted small mt' }, 'Any square left empty counts as 0.'));
+        const lastRound = game.round >= game.rounds;
+        root.appendChild(h('button', { class: 'btn primary big wide mt', onclick: () => {
+          const scores = game.players.map((_, i) => totalOf(i));
+          scores.forEach((s, i) => { game.totals[i] += s; });
+          game.history.push({ letter: game.letter, scores });
+          game.pending = null;
+          game.letter = null;
+          TD.beep('good');
+          if (lastRound) { game.phase = 'done'; save(); finish(); return; }
+          game.round++;
+          save();
+          roundScreen();
+        } }, lastRound ? 'Save and see the winner' : 'Save scores and start round ' + (game.round + 1)));
+        root.appendChild(h('div', { class: 'row center mt' },
+          h('button', { class: 'btn ghost', onclick: () => { persist(); roundScreen(); } }, 'Back to the letter')));
+      }
+
+      function finish() {
+        stopAll();
+        TD.store.del(KEY);
+        TD.clear(root);
+        window.scrollTo(0, 0);
+        const best = Math.max(...game.totals);
+        const winners = game.players.filter((_, i) => game.totals[i] === best);
+        const msg = winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(', ').replace(/, (?=[^,]*$)/, ' and ') : winners[0].name + ' wins';
+        const g = game;
+        root.appendChild(h('div', { class: 'card game-over' },
+          h('div', { style: 'font-size:3.5rem' }, '🔤'),
+          h('h2', null, msg + '!'),
+          h('table', { class: 'np-table' },
+            h('thead', null, h('tr', null, h('th', null, 'Letter'), g.players.map((p) => h('th', { style: 'color:' + p.color }, p.name)))),
+            h('tbody', null, g.history.map((r) => h('tr', null, h('td', null, h('b', null, r.letter)), r.scores.map((s) => h('td', null, String(s)))))),
+            h('tfoot', null, h('tr', null, h('td', null, 'Total'), g.totals.map((t, i) => h('td', { style: 'color:' + g.players[i].color }, String(t)))))),
+          h('div', { class: 'row center' },
+            h('button', { class: 'btn primary big', onclick: () => start(g.players.slice(1).concat(g.players[0])) }, 'Play again'),
+            h('button', { class: 'btn ghost', onclick: () => {
+              game = g; game.rounds++; game.round++; game.phase = 'spin'; save(); roundScreen();
+            } }, 'One more round'),
+            h('button', { class: 'btn ghost', onclick: setup }, 'Change settings'))));
+        TD.gameOver({ title: msg + '!', sub: best + ' points after ' + g.history.length + ' rounds', color: winners[0].color });
+      }
+
+      const saved = TD.store.get(KEY, null);
+      if (saved && saved.players && saved.phase !== 'done') {
+        TD.clear(root);
+        root.appendChild(h('div', { class: 'setup card center' },
+          h('h2', null, 'Carry on?'),
+          h('p', null, 'A game is in progress: round ' + saved.round + ' of ' + saved.rounds + '.'),
+          h('p', { class: 'muted' }, saved.players.map((p, i) => p.name + ' ' + saved.totals[i]).join(' · ')),
+          h('button', { class: 'btn primary big', onclick: () => { game = saved; if (game.pending) scoreScreen(); else roundScreen(); } }, 'Carry on'),
+          h('button', { class: 'btn ghost', onclick: () => { TD.store.del(KEY); setup(); } }, 'New game')));
+      } else {
+        setup();
+      }
+      return stopAll;
+    },
+  });
+})();

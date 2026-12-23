@@ -1,0 +1,440 @@
+// games/reversi.js — Reversi on 8×8, pass-the-iPad, 2 players.
+// A move must flip at least one line; flips are animated; automatic pass when a player has no move;
+// game over when neither can move. Legal-move dots and optional flip counts as learning aids.
+(function () {
+  'use strict';
+  const ID = 'reversi';
+  const SAVE = 'reversi:game';
+  const N = 8, EMPTY = 0, BLACK = 1, WHITE = 2;
+  const other = (c) => 3 - c;
+  const CNAME = { 1: 'black', 2: 'white' };
+  const DIRS = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+
+  // ---------- engine (pure) ----------
+  function flipsFor(b, p, me) {
+    if (b[p] !== EMPTY) return [];
+    const r0 = (p / N) | 0, c0 = p % N, opp = other(me), out = [];
+    for (const [dr, dc] of DIRS) {
+      let r = r0 + dr, c = c0 + dc;
+      const line = [];
+      while (r >= 0 && r < N && c >= 0 && c < N && b[r * N + c] === opp) { line.push(r * N + c); r += dr; c += dc; }
+      if (line.length && r >= 0 && r < N && c >= 0 && c < N && b[r * N + c] === me) out.push(...line);
+    }
+    return out;
+  }
+  function legalMoves(b, me) {
+    const m = new Map();
+    for (let p = 0; p < N * N; p++) { const f = flipsFor(b, p, me); if (f.length) m.set(p, f); }
+    return m;
+  }
+  const count = (b, c) => b.reduce((a, v) => a + (v === c), 0);
+
+  // cfg: { corners: 0|1|2, goal: 'most'|'fewest' }
+  function init(cfg) {
+    const b = Array(N * N).fill(EMPTY);
+    b[27] = WHITE; b[36] = WHITE; b[28] = BLACK; b[35] = BLACK;
+    if (cfg.corners >= 1) b[0] = BLACK;
+    if (cfg.corners >= 2) b[63] = BLACK;
+    return { b, turn: BLACK, phase: 'play', last: -1, flipped: [], passed: 0, moveNo: 0, winner: 0, goal: cfg.goal || 'most' };
+  }
+  // Returns new state, or null if illegal. Handles automatic passing and game end.
+  function play(st, p) {
+    if (st.phase !== 'play') return null;
+    const f = flipsFor(st.b, p, st.turn);
+    if (!f.length) return null;
+    const b = st.b.slice(), me = st.turn;
+    b[p] = me; f.forEach((q) => { b[q] = me; });
+    const s = Object.assign({}, st, { b, last: p, flipped: f, passed: 0, moveNo: st.moveNo + 1 });
+    if (legalMoves(b, other(me)).size) s.turn = other(me);
+    else if (legalMoves(b, me).size) { s.turn = me; s.passed = other(me); }
+    else {
+      s.phase = 'over';
+      const nb = count(b, BLACK), nw = count(b, WHITE);
+      const blackWins = s.goal === 'fewest' ? nb < nw : nb > nw;
+      s.winner = nb === nw ? 0 : blackWins ? BLACK : WHITE;
+    }
+    return s;
+  }
+  function replay(cfg, moves) {
+    let st = init(cfg);
+    for (const m of moves) { const s = play(st, m); if (!s) throw new Error('bad move ' + m); st = s; }
+    return st;
+  }
+  const engine = { init, play, replay, legalMoves, flipsFor, count, N, BLACK, WHITE };
+
+  // ---------- rules diagrams ----------
+  // rows: '.' empty, 'B'/'W' disc, 'x' red X target, 'd' legal-move dot for black. opts.flip: [[r,c]] marked as just flipped.
+  function dia(rows, caption, opts) {
+    opts = opts || {};
+    const R = rows.length, C = rows[0].length, S = 44, M = 10, Wd = C * S + 2 * M, Hd = R * S + 2 * M;
+    let out = `<figure class="rd-reversi"><svg viewBox="0 0 ${Wd} ${Hd}" width="${Wd}" height="${Hd}" aria-hidden="true">` +
+      `<rect width="${Wd}" height="${Hd}" rx="10" fill="#7a4f2a"/><rect x="${M}" y="${M}" width="${C * S}" height="${R * S}" fill="#2e8b57"/>`;
+    for (let i = 0; i <= C; i++) out += `<line x1="${M + i * S}" y1="${M}" x2="${M + i * S}" y2="${M + R * S}" stroke="#1d5e3a" stroke-width="2"/>`;
+    for (let i = 0; i <= R; i++) out += `<line x1="${M}" y1="${M + i * S}" x2="${M + C * S}" y2="${M + i * S}" stroke="#1d5e3a" stroke-width="2"/>`;
+    const flip = new Set((opts.flip || []).map(([r, c]) => r * 100 + c));
+    rows.forEach((row, r) => [...row].forEach((ch, c) => {
+      const x = M + c * S + S / 2, y = M + r * S + S / 2;
+      if (ch === 'B' || ch === 'W') out += `<circle cx="${x + 1.5}" cy="${y + 2.5}" r="17" fill="rgba(0,0,0,.3)"/>` +
+        `<circle cx="${x}" cy="${y}" r="17" fill="${ch === 'B' ? '#1c1c1c' : '#f6f6f1'}" stroke="${ch === 'B' ? '#000' : '#999'}" stroke-width="1.5"/>` +
+        `<circle cx="${x - 5}" cy="${y - 6}" r="5" fill="#fff" opacity="${ch === 'B' ? 0.22 : 0.8}"/>`;
+      if (flip.has(r * 100 + c)) out += `<circle cx="${x}" cy="${y}" r="21" fill="none" stroke="#f2b632" stroke-width="3" stroke-dasharray="6 4"/>`;
+      if (ch === 'x') out += `<path d="M${x - 10} ${y - 10}L${x + 10} ${y + 10}M${x + 10} ${y - 10}L${x - 10} ${y + 10}" stroke="#ff6b4a" stroke-width="5" stroke-linecap="round"/>`;
+      if (ch === 'd') out += `<circle cx="${x}" cy="${y}" r="7" fill="#111" opacity=".55"/>`;
+    }));
+    return out + `</svg><figcaption>${caption}</figcaption></figure>`;
+  }
+
+  // ---------- styles ----------
+  const CSS = `
+.game-reversi .rv-layout { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "score" "turn" "board" "status" "ctrl" "over"; gap: 8px; }
+.game-reversi .scorebar, .game-reversi .turn { margin-bottom: 0; }
+.game-reversi .scorebar { grid-area: score; }
+.game-reversi .turn { grid-area: turn; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.game-reversi .game-over { grid-area: over; }
+.game-reversi .rv-board { grid-area: board; display: flex; justify-content: center; }
+.game-reversi .rv-board svg { display: block; width: min(100%, calc(100vh - 340px), 740px); width: min(100%, calc(100dvh - 340px), 740px);
+  height: auto; touch-action: manipulation; border-radius: 16px; box-shadow: 0 5px 0 #4a2d14, 0 10px 24px rgba(0,0,0,.18); }
+.game-reversi .rv-status { grid-area: status; text-align: center; font-weight: 700; min-height: 1.5em; line-height: 1.35; }
+.game-reversi .rv-status.warn { color: #b23a12; }
+.game-reversi .rv-ctrl { grid-area: ctrl; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: center; }
+.game-reversi .rv-ctrl .btn { min-height: 46px; padding: 8px 14px; }
+.game-reversi .rv-ctrl .btn.on { background: #e3f1ee; border-color: var(--leaf); color: #145c52; box-shadow: 0 3px 0 var(--leaf); }
+.game-reversi .rv-ctrl .ask { font-weight: 800; width: 100%; text-align: center; }
+.game-reversi .rv-st { display: inline-block; width: 1.05em; height: 1.05em; border-radius: 50%; flex: none; vertical-align: -0.15em; margin-right: 6px; }
+.game-reversi .rv-st.b { background: radial-gradient(circle at 35% 35%, #666, #111 70%); }
+.game-reversi .rv-st.w { background: radial-gradient(circle at 35% 35%, #fff, #d6d6d6 75%); box-shadow: inset 0 0 0 1px #999; }
+.game-reversi .pscore span { display: flex; align-items: center; }
+.game-reversi .pscore b small { font-size: .65rem; color: var(--muted); font-weight: 700; margin-right: 4px; }
+.game-reversi .rv-resume { max-width: 520px; margin: 0 auto 14px; }
+.game-reversi .rv-opts .seg { margin-bottom: 6px; }
+.game-reversi .rv-flip { transform-box: fill-box; transform-origin: center; animation: rv-flip .42s ease-in-out both; }
+.game-reversi .rv-flip .rv-old { animation: rv-hide .42s step-end both; animation-delay: inherit; }
+@keyframes rv-flip { 0% { transform: scaleX(1); } 50% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
+@keyframes rv-hide { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 0; } }
+.game-reversi .rv-new { transform-box: fill-box; transform-origin: center; animation: rv-in .22s ease-out; }
+@keyframes rv-in { from { transform: scale(.4); opacity: .3; } to { transform: scale(1); opacity: 1; } }
+.rd-reversi { margin: 10px 0 14px; display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1 1 200px; }
+.rd-reversi svg { width: 100%; max-width: 240px; height: auto; border-radius: 10px; box-shadow: 0 3px 0 #4a2d14; }
+.rd-reversi figcaption { font-size: .92rem; color: var(--muted); text-align: center; max-width: 270px; line-height: 1.35; }
+.rd-reversi-row { display: flex; gap: 12px; flex-wrap: wrap; }
+@media (orientation: landscape) and (min-width: 640px) {
+  .game-reversi .rv-layout { grid-template-columns: auto minmax(210px, 1fr); grid-template-rows: auto auto auto auto 1fr;
+    grid-template-areas: "board score" "board turn" "board status" "board ctrl" "board over"; align-items: start; column-gap: 16px; }
+  .game-reversi .rv-board svg { width: min(calc(100vh - 110px), 700px); width: min(calc(100dvh - 110px), 700px); }
+  .game-reversi .scorebar { flex-direction: column; }
+  .game-reversi .rv-ctrl { justify-content: flex-start; }
+  .game-reversi .rv-status { text-align: left; }
+}
+.game-reversi .pscore { min-width: 0; }
+@media (max-width: 520px) { .game-reversi .pscore b small { display: none; } .game-reversi .pscore { padding: 6px 8px; } .game-reversi .rv-board { margin: 0 -10px; } .game-reversi .rv-board svg { width: min(100%, calc(100vh - 330px)); width: min(100%, calc(100dvh - 330px)); } }
+`;
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const sv = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+  TD.register({
+    id: ID,
+    title: 'Reversi',
+    icon: '⚪',
+    kind: 'board',
+    players: '2',
+    time: '15 min',
+    blurb: 'Trap the other colour between yours to flip it. Most discs at the end wins.',
+    rules: `
+    <h3>What you need</h3>
+    <p>Two players and this iPad. Each disc is black on one side and white on the other. One player is black, the other is white.</p>
+    <h3>Goal</h3>
+    <p>Have more discs showing your colour than the other player when the game ends.</p>
+    <h3>Setting up</h3>
+    <ul>
+      <li>The iPad puts four discs in the middle: two black and two white, corner to corner.</li>
+      <li>The first name on the list plays black. Black goes first.</li>
+    </ul>
+    <h3>Special words</h3>
+    <ul>
+      <li><b>Flip:</b> turn a disc over so it shows your colour.</li>
+      <li><b>Outflank:</b> trap a straight line of the other colour between your new disc and one of your discs already on the board. Lines can go across, up and down, or on a slant.</li>
+    </ul>
+    <h3>On your turn</h3>
+    <ol>
+      <li>Look at the dots. Each dot is a square where you are allowed to play.</li>
+      <li>Tap a dot. Your new disc must outflank at least one line.</li>
+      <li>Every disc in every trapped line flips to your colour. One move can flip lines in several directions at once.</li>
+      <li>If you have no allowed move, the iPad passes for you and the other player goes again.</li>
+    </ol>
+    <h3>Example</h3>
+    <div class="rd-reversi-row">
+      ${dia(['....', 'BWWx', '....'], 'Black plays on the X. The two white discs are trapped between black discs.')}
+      ${dia(['....', 'BBBB', '....'], 'Both white discs flip to black (yellow rings).', { flip: [[1, 1], [1, 2]] })}
+    </div>
+    ${dia(['.....', '..d..', '.dWB.', '..BWd', '...d.'], 'Dots show where black may play. A square that traps nothing has no dot.')}
+    <h3>How to win</h3>
+    <ul>
+      <li>The game ends when neither player can move, usually when the board is full.</li>
+      <li>Count the discs. The iPad does this for you. Most discs wins. The same number is a tie.</li>
+    </ul>
+    <h3>Tips</h3>
+    <ul>
+      <li>A disc in a corner can never be flipped. Watch who gets the corners and see if it decides the game.</li>
+      <li>The squares right next to an empty corner can be risky. Test it: after you play there, can the other player take the corner?</li>
+      <li>Lots of discs in the middle of the game does not always help. Count how many moves the other player has after your move. Fewer is often better for you.</li>
+      <li>Turn on <b>Count flips</b> to see how many discs each move would flip. Is the biggest flip always the best move?</li>
+    </ul>
+    <h3>Playing an adult vs a child</h3>
+    <p>Give the child a head start: she plays black and starts with one or two corner discs already placed (choose it on the setup screen). Remove one head-start corner each time she wins.</p>
+    <h3>Where it comes from</h3>
+    <p>Reversi was invented in England in the 1880s. The board has 60 empty squares at the start, so a game can never last more than 60 moves.</p>
+    <h3>Make it yours</h3>
+    <ul>
+      <li>Play "fewest discs wins" (a setup option). Does your plan change?</li>
+      <li>Make up a rule about the corners, for example "a corner disc counts as 3 at the end". Count on paper and decide if it is a better game.</li>
+    </ul>`,
+    skills: ['strategy', 'observation'],
+    coach: [
+      'Can you take a corner? Can the other player take one after your move?',
+      'If you play next to an empty corner, what will the other player do next?',
+      'After your move, how many moves will the other player have? Can you make it fewer?',
+      'Which of your discs can never be flipped again?',
+      'Find the move that flips the most discs. Is it really the best one?',
+    ],
+    debrief: [
+      'Who took the first corner? Did it matter in the end?',
+      'Was the player with the most discs halfway through the winner?',
+      'Did anyone have to pass? How did that happen?',
+      'Which move flipped the most discs? Was it a good move?',
+    ],
+
+    engine,
+
+    mount(root) {
+      const { h } = TD;
+      if (!document.getElementById('css-' + ID)) document.head.appendChild(h('style', { id: 'css-' + ID }, CSS));
+
+      const opt = Object.assign({ corners: 0, goal: 'most', dots: true, counts: false }, TD.store.get('reversi:opts', {}));
+      const saveOpt = () => TD.store.set('reversi:opts', opt);
+
+      function segRow(items, cur, onPick) {
+        const seg = h('div', { class: 'seg' });
+        items.forEach(([v, label]) => seg.appendChild(h('button', { class: 'seg-btn' + (v === cur ? ' on' : ''), onclick: () => onPick(v) }, label)));
+        return seg;
+      }
+      function buildExtra() {
+        const box = h('div', { class: 'rv-opts' });
+        const draw = () => {
+          TD.clear(box);
+          box.appendChild(h('h3', null, 'Who wins'));
+          box.appendChild(segRow([['most', 'Most discs'], ['fewest', 'Fewest discs']], opt.goal, (v) => { opt.goal = v; saveOpt(); draw(); }));
+          box.appendChild(h('h3', null, 'Head-start corners for black'));
+          box.appendChild(segRow([[0, 'None'], [1, '1 corner'], [2, '2 corners']], opt.corners, (v) => { opt.corners = v; saveOpt(); draw(); }));
+          box.appendChild(h('p', { class: 'small muted' }, 'The first name plays black and goes first.'));
+        };
+        draw();
+        return box;
+      }
+
+      function setupScreen() {
+        TD.clear(root);
+        const s0 = TD.store.get(SAVE, null);
+        if (s0 && s0.players && s0.cfg && Array.isArray(s0.moves)) {
+          let st = null;
+          try { st = replay(s0.cfg, s0.moves); } catch (e) { st = null; }
+          if (st && st.phase === 'play') {
+            root.appendChild(h('div', { class: 'card rv-resume center' },
+              h('h2', null, 'Game in progress'),
+              h('p', null, s0.players[0].name + ' (black) ' + count(st.b, BLACK) + ', ' + s0.players[1].name + ' (white) ' + count(st.b, WHITE) + ', move ' + st.moveNo + '.'),
+              h('div', { class: 'row center mt' },
+                h('button', { class: 'btn primary big', onclick: () => start(s0.players, s0.cfg, s0.moves) }, 'Continue'),
+                h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); newSetup(); } }, 'New game'))));
+            return;
+          }
+        }
+        newSetup();
+      }
+      function newSetup() {
+        TD.clear(root);
+        TD.playerSetup(root, { id: ID, min: 2, max: 2, extra: buildExtra() }, (ps) => start(ps, { corners: opt.corners, goal: opt.goal }, []));
+      }
+
+      let G = null;
+      function start(players, cfg, moves) { G = { players, cfg, moves: moves.slice() }; playScreen(); }
+      const persist = () => TD.store.set(SAVE, G);
+
+      function playScreen() {
+        TD.clear(root);
+        const { players, cfg } = G;
+        const S = 100, M = 34, W = N * S + 2 * M;
+        const pOf = (c) => players[c - 1];
+        const cxy = (p) => [M + (p % N) * S + S / 2, M + ((p / N) | 0) * S + S / 2];
+        let st = replay(cfg, G.moves);
+        let animate = false, msg = '', msgWarn = false, asking = false, ended = false;
+
+        const bar = TD.scorebar(players);
+        Array.from(bar.children).forEach((c, i) => c.querySelector('span').prepend(h('i', { class: 'rv-st ' + (i === 0 ? 'b' : 'w') })));
+        const banner = TD.turnBanner();
+        const status = h('div', { class: 'rv-status' });
+        const ctrl = h('div', { class: 'rv-ctrl' });
+        const over = h('div', { class: 'game-over hidden' });
+
+        const svg = sv('svg', { viewBox: `0 0 ${W} ${W}`, role: 'img', 'aria-label': 'Reversi board' });
+        const defs = sv('defs', {});
+        defs.innerHTML = `
+          <linearGradient id="rv-frame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9a6535"/><stop offset=".5" stop-color="#7a4f2a"/><stop offset="1" stop-color="#5e3a1d"/></linearGradient>
+          <radialGradient id="rv-felt" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#3aa56a"/><stop offset="1" stop-color="#22774a"/></radialGradient>
+          <radialGradient id="rv-gb" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#5d5d5d"/><stop offset=".55" stop-color="#1c1c1c"/><stop offset="1" stop-color="#050505"/></radialGradient>
+          <radialGradient id="rv-gw" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#ecece6"/><stop offset="1" stop-color="#c4c4bb"/></radialGradient>`;
+        svg.appendChild(defs);
+        svg.appendChild(sv('rect', { x: 0, y: 0, width: W, height: W, rx: 30, fill: 'url(#rv-frame)' }));
+        svg.appendChild(sv('rect', { x: 8, y: 8, width: W - 16, height: W - 16, rx: 24, fill: 'none', stroke: 'rgba(255,220,170,.25)', 'stroke-width': 4 }));
+        svg.appendChild(sv('rect', { x: M, y: M, width: N * S, height: N * S, fill: 'url(#rv-felt)' }));
+        for (let i = 0; i <= N; i++) {
+          svg.appendChild(sv('line', { x1: M + i * S, y1: M, x2: M + i * S, y2: M + N * S, stroke: '#17573a', 'stroke-width': 3 }));
+          svg.appendChild(sv('line', { x1: M, y1: M + i * S, x2: M + N * S, y2: M + i * S, stroke: '#17573a', 'stroke-width': 3 }));
+        }
+        [[2, 2], [2, 6], [6, 2], [6, 6]].forEach(([r, c]) => svg.appendChild(sv('circle', { cx: M + c * S, cy: M + r * S, r: 8, fill: '#17573a' })));
+        const layer = sv('g', {});
+        svg.appendChild(layer);
+        const hit = sv('rect', { x: M, y: M, width: N * S, height: N * S, fill: 'transparent', style: 'cursor:pointer' });
+        svg.appendChild(hit);
+        hit.addEventListener('click', (e) => {
+          const r = svg.getBoundingClientRect();
+          const x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * W / r.height;
+          const c = Math.floor((x - M) / S), rr = Math.floor((y - M) / S);
+          if (c < 0 || rr < 0 || c >= N || rr >= N) return;
+          tap(rr * N + c);
+        });
+
+        function tap(p) {
+          if (asking || st.phase !== 'play') return;
+          const s = play(st, p);
+          if (!s) {
+            TD.beep('bad');
+            msg = st.b[p] ? 'That square is taken.' : 'Not allowed: a move must trap at least one ' + CNAME[other(st.turn)] + ' line.';
+            msgWarn = true; render(); return;
+          }
+          const who = pOf(st.turn);
+          st = s; G.moves.push(p); animate = true;
+          TD.beep(s.flipped.length >= 4 ? 'good' : 'tick');
+          msg = who.name + ' flipped ' + s.flipped.length + (s.flipped.length === 1 ? ' disc.' : ' discs.');
+          msgWarn = false;
+          if (s.passed && s.phase === 'play') {
+            msg = pOf(s.passed).name + ' has no move and must pass. ' + pOf(s.turn).name + ' plays again.';
+            msgWarn = true;
+          }
+          persist(); render();
+        }
+        function undo() {
+          if (!G.moves.length) return;
+          G.moves.pop(); st = replay(cfg, G.moves); animate = false;
+          msg = 'Move taken back.'; msgWarn = false; persist(); render();
+        }
+        function ask(text, yes, onYes) {
+          asking = true; TD.clear(ctrl);
+          ctrl.appendChild(h('div', { class: 'ask' }, text));
+          ctrl.appendChild(h('button', { class: 'btn primary', onclick: () => { asking = false; onYes(); } }, yes));
+          ctrl.appendChild(h('button', { class: 'btn ghost', onclick: () => { asking = false; render(); } }, 'No'));
+        }
+
+        function result() {
+          const nb = count(st.b, BLACK), nw = count(st.b, WHITE);
+          const line = 'Black ' + nb + ', white ' + nw + '.' + (cfg.goal === 'fewest' ? ' Fewest discs wins.' : '');
+          if (!st.winner) return { title: 'A tie', sub: line };
+          const w = pOf(st.winner);
+          return { title: w.name + ' wins!', sub: w.name + ' (' + CNAME[st.winner] + ') wins. ' + line, p: w };
+        }
+
+        function disc(p, color, cls, delay) {
+          const [x, y] = cxy(p);
+          const g = sv('g', { class: cls || '' });
+          if (delay) g.style.animationDelay = delay + 'ms';
+          layer.appendChild(sv('circle', { cx: x + 3, cy: y + 6, r: 40, fill: 'rgba(0,0,0,.28)' }));
+          g.appendChild(sv('circle', { cx: x, cy: y, r: 40, fill: color === BLACK ? 'url(#rv-gb)' : 'url(#rv-gw)', stroke: color === BLACK ? '#000' : '#9a9a92', 'stroke-width': 2 }));
+          layer.appendChild(g);
+          return g;
+        }
+
+        function drawBoard() {
+          TD.clear(layer);
+          const flipSet = new Map();
+          if (animate) {
+            st.flipped.forEach((q) => {
+              const [r0, c0] = [(st.last / N) | 0, st.last % N], [r1, c1] = [(q / N) | 0, q % N];
+              flipSet.set(q, 120 + 90 * (Math.max(Math.abs(r1 - r0), Math.abs(c1 - c0)) - 1));
+            });
+          }
+          for (let p = 0; p < N * N; p++) {
+            const c = st.b[p];
+            if (!c) continue;
+            if (flipSet.has(p)) {
+              const g = disc(p, c, 'rv-flip', flipSet.get(p));
+              const [x, y] = cxy(p);
+              g.appendChild(sv('circle', { class: 'rv-old', cx: x, cy: y, r: 40, fill: c === BLACK ? 'url(#rv-gw)' : 'url(#rv-gb)', stroke: c === BLACK ? '#9a9a92' : '#000', 'stroke-width': 2 }));
+              g.lastChild.style.animationDelay = flipSet.get(p) + 'ms';
+            } else disc(p, c, animate && p === st.last ? 'rv-new' : '');
+          }
+          if (st.last >= 0) {
+            const [x, y] = cxy(st.last);
+            layer.appendChild(sv('circle', { cx: x, cy: y, r: 11, fill: '#e4572e', stroke: '#fff', 'stroke-width': 3 }));
+          }
+          if (st.phase === 'play' && (opt.dots || opt.counts)) {
+            legalMoves(st.b, st.turn).forEach((f, p) => {
+              const [x, y] = cxy(p);
+              layer.appendChild(sv('circle', { cx: x, cy: y, r: opt.counts ? 24 : 14, fill: st.turn === BLACK ? 'rgba(0,0,0,.38)' : 'rgba(255,255,255,.6)' }));
+              if (opt.counts) {
+                const t = sv('text', { x, y: y + 11, 'text-anchor': 'middle', 'font-size': 32, 'font-weight': 800,
+                  fill: st.turn === BLACK ? '#fff' : '#1c1c1c', 'font-family': 'system-ui, sans-serif', 'pointer-events': 'none' });
+                t.textContent = f.length;
+                layer.appendChild(t);
+              }
+            });
+          }
+          animate = false;
+        }
+
+        function render() {
+          bar.update([count(st.b, BLACK), count(st.b, WHITE)], st.phase === 'play' ? st.turn - 1 : -1);
+          bar.querySelectorAll('b').forEach((b) => b.prepend(h('small', null, 'discs')));
+          if (st.phase === 'play') {
+            const p = pOf(st.turn);
+            banner.set(p, p.name + "'s turn");
+            banner.prepend(h('i', { class: 'rv-st ' + (st.turn === BLACK ? 'b' : 'w') }));
+          } else { const r = result(); banner.set(r.p || null, r.title); }
+          drawBoard();
+          // status
+          let t = msg, warn = msgWarn;
+          if (st.phase === 'over') { t = (st.b.includes(EMPTY) ? 'Neither player can move. ' : 'The board is full. ') + result().sub; warn = false; }
+          else if (!t && st.moveNo === 0) t = pOf(BLACK).name + ' (black) goes first. Tap a dot.';
+          status.textContent = t; status.classList.toggle('warn', !!warn);
+          msg = '';
+          // controls
+          if (!asking) {
+            TD.clear(ctrl);
+            const btn = (label, cls, fn) => ctrl.appendChild(h('button', { class: 'btn ' + cls, onclick: fn }, label));
+            if (st.phase === 'play') {
+              btn('Undo', 'ghost', () => G.moves.length && ask('Take back the last move?', 'Yes, undo', undo));
+              btn((opt.dots ? '✓ ' : '') + 'Show moves', opt.dots ? 'ghost on' : 'ghost', () => { opt.dots = !opt.dots; saveOpt(); render(); });
+              btn((opt.counts ? '✓ ' : '') + 'Count flips', opt.counts ? 'ghost on' : 'ghost', () => { opt.counts = !opt.counts; saveOpt(); render(); });
+              btn('Menu', 'ghost', () => ask('Leave this game? It stays saved.', 'Yes, leave', setupScreen));
+            }
+          }
+          if (st.phase === 'over' && !ended) {
+            ended = true;
+            TD.store.del(SAVE);
+            const r = result();
+            setTimeout(() => { if (root.isConnected) TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f' }); }, 700);
+            TD.clear(over);
+            over.appendChild(h('div', { class: 'row center' },
+              h('button', { class: 'btn primary big', onclick: () => start(cfg.corners ? players : players.slice(1).concat(players[0]), cfg, []) }, 'Play again'),
+              h('button', { class: 'btn ghost', onclick: newSetup }, 'Change players')));
+            over.classList.remove('hidden');
+          }
+        }
+
+        root.appendChild(h('div', { class: 'rv-layout' }, bar, banner, h('div', { class: 'rv-board' }, svg), status, ctrl, over));
+        persist();
+        render();
+      }
+
+      setupScreen();
+    },
+  });
+})();

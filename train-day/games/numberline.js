@@ -1,0 +1,573 @@
+// games/numberline.js — Number Line. Everyone sees a number; each player marks it on a ruler in secret;
+// then all marks are shown with the true spot. Positions are stored as whole steps of 1/1000 of the line,
+// and distances are compared exactly as fractions.
+(function () {
+  'use strict';
+
+  const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) { const t = a % b; a = b; b = t; } return a; };
+  const R = (n, d) => { d = d == null ? 1 : d; if (d < 0) { n = -n; d = -d; } const g = gcd(n, d) || 1; return { n: n / g, d: d / g }; };
+  const M = '−';
+  const ri = (a, b) => a + TD.rand(b - a + 1);
+  const terminates = (d) => { while (d % 2 === 0) d /= 2; while (d % 5 === 0) d /= 5; return d === 1; };
+  const sgn = (x) => (x < 0 ? M : '');
+  function decExact(r) {
+    let k = 0; while (k < 8 && (r.d / gcd(r.d, Math.pow(10, k))) !== 1) k++;
+    let s = String(Math.round(Math.abs(r.n) * Math.pow(10, k) / r.d)).padStart(k + 1, '0');
+    if (k) s = s.slice(0, -k) + '.' + s.slice(-k);
+    return sgn(r.n) + s;
+  }
+  const decStr = (r) => (terminates(r.d) ? decExact(r) : '≈ ' + sgn(r.n) + (Math.abs(r.n) / r.d).toFixed(3).replace(/0+$/, ''));
+  const fracStr = (r) => sgn(r.n) + Math.abs(r.n) + '/' + r.d;
+  const mixedStr = (r) => { const w = Math.floor(Math.abs(r.n) / r.d), rem = Math.abs(r.n) % r.d; return sgn(r.n) + w + (rem ? ' ' + rem + '/' + r.d : ''); };
+  const pctStr = (r) => { const p = R(r.n * 100, r.d); return (p.d === 1 || terminates(p.d) ? decExact(p) : '≈ ' + sgn(p.n) + (Math.abs(p.n) / p.d).toFixed(1)) + '%'; };
+  const intStr = (n) => sgn(n) + Math.abs(n);
+
+  // HTML for the number card
+  const fracH = (a, b) => `<span class="nl-fr"><i>${a}</i><i>${b}</i></span>`;
+  function showH(v, kind, disp) {
+    const s = v.n < 0 ? M : '';
+    if (kind === 'frac' && disp) return s + fracH(disp[0], disp[1]);
+    if (kind === 'frac') return s + fracH(Math.abs(v.n), v.d);
+    if (kind === 'mixed') { const w = Math.floor(Math.abs(v.n) / v.d), rem = Math.abs(v.n) % v.d; return s + w + ' ' + fracH(rem, v.d); }
+    if (kind === 'pct') return pctStr(v);
+    if (kind === 'int') return intStr(v.n);
+    return decExact(v);
+  }
+  const showText = (v, kind) => (kind === 'frac' ? fracStr(v) : kind === 'mixed' ? mixedStr(v) : kind === 'pct' ? pctStr(v) : kind === 'int' ? intStr(v.n) : decExact(v));
+
+  // Line types: [lo, hi], tick step and label step (as fractions) for the full scale shown after the reveal.
+  const LINES = {
+    unit: { lo: 0, hi: 1, tick: R(1, 20), label: R(1, 10) },
+    hundred: { lo: 0, hi: 100, tick: R(5), label: R(10) },
+    thousand: { lo: 0, hi: 1000, tick: R(50), label: R(100) },
+    ten: { lo: -10, hi: 10, tick: R(1), label: R(2) },
+    two: { lo: 0, hi: 2, tick: R(1, 10), label: R(1, 2) },
+    pm1: { lo: -1, hi: 1, tick: R(1, 10), label: R(1, 2) },
+    unitA: { lo: 0, hi: 1, tick: R(1, 20), label: R(1, 10) },
+    tenA: { lo: 0, hi: 10, tick: R(1, 2), label: R(1) },
+  };
+  const LEVEL_LINES = { medium: ['unit', 'hundred', 'thousand', 'unit', 'hundred', 'thousand'], advanced: ['ten', 'two', 'pm1', 'unitA', 'tenA'] };
+
+  const pickOne = (a) => TD.pick(a);
+  // Each returns { v, kind }
+  const GEN = {
+    unit() {
+      const f = ri(0, 2);
+      if (f === 0) { const v = pickOne([R(1, 2), R(1, 4), R(3, 4)]); return { v, kind: pickOne(['frac', 'dec']) }; }
+      if (f === 1) { let k; do { k = ri(1, 9); } while (k === 5); return { v: R(k, 10), kind: pickOne(['frac', 'dec']), disp: [k, 10] }; }
+      return { v: pickOne([R(1, 4), R(3, 4), R(1, 2), R(1, 10), R(9, 10), R(3, 10), R(7, 10)]), kind: 'dec' };
+    },
+    hundred() { let k; do { k = ri(3, 97); } while (k === 50); return { v: R(k), kind: 'int' }; },
+    thousand() { let k; do { k = Math.random() < 0.5 ? ri(1, 99) * 10 : ri(12, 988); } while (k === 500); return { v: R(k), kind: 'int' }; },
+    ten() {
+      const f = ri(0, 2);
+      if (f === 0) { let k; do { k = ri(-9, 9); } while (!k); return { v: R(k), kind: 'int' }; }
+      if (f === 1) { const k = ri(-19, 19) | 1; return { v: R(k, 2), kind: 'dec' }; }
+      let k; do { k = ri(-39, 39); } while (k % 2 === 0); return { v: R(k, 4), kind: 'dec' };
+    },
+    two() {
+      const f = ri(0, 3);
+      if (f === 0) { const d = pickOne([3, 4, 5, 8]); let t; do { t = ri(1, d - 1); } while (gcd(t, d) !== 1); return { v: R(d + t, d), kind: 'mixed' }; }
+      if (f === 1) { const d = pickOne([3, 4, 5]); let t; do { t = ri(d + 1, 2 * d - 1); } while (gcd(t, d) !== 1); return { v: R(t, d), kind: 'frac' }; }
+      if (f === 2) { let k; do { k = ri(5, 195); } while (k % 10 === 0); return { v: R(k, 100), kind: 'dec' }; }
+      return { v: R(pickOne([110, 120, 125, 140, 150, 160, 175, 180, 30, 45, 60, 85]), 100), kind: 'pct' };
+    },
+    pm1() {
+      const f = ri(0, 2);
+      if (f === 0) { let k; do { k = ri(-9, 9); } while (!k || k === 5 || k === -5); return { v: R(k, 10), kind: 'dec' }; }
+      if (f === 1) { const d = pickOne([3, 4, 5]); let t; do { t = ri(1, d - 1); } while (gcd(t, d) !== 1); return { v: R(Math.random() < 0.7 ? -t : t, d), kind: 'frac' }; }
+      let k; do { k = ri(-95, 95); } while (k % 5 !== 0 || k % 10 === 0); return { v: R(k, 100), kind: 'dec' };
+    },
+    unitA() {
+      const f = ri(0, 3);
+      if (f === 0) { let k; do { k = ri(3, 97); } while (k % 10 === 0 || k === 25 || k === 75); return { v: R(k, 100), kind: 'pct' }; }
+      if (f === 1) { let k; do { k = ri(1, 99); } while (k % 10 === 0); return { v: R(k, 100), kind: 'dec' }; }
+      if (f === 2) return { v: pickOne([R(1, 3), R(2, 3), R(1, 8), R(3, 8), R(5, 8), R(7, 8), R(1, 6), R(5, 6), R(2, 5), R(3, 5), R(7, 20), R(9, 20)]), kind: 'frac' };
+      return { v: R(ri(1, 9), 100), kind: 'dec' }; // 0.01 to 0.09
+    },
+    tenA() {
+      const f = ri(0, 2);
+      if (f === 0) { const d = pickOne([2, 3, 4, 5]); let t; do { t = ri(d + 1, 10 * d - 1); } while (gcd(t, d) !== 1); return { v: R(t, d), kind: 'frac' }; }
+      if (f === 1) { const d = pickOne([3, 4, 5]), w = ri(1, 9); let t; do { t = ri(1, d - 1); } while (gcd(t, d) !== 1); return { v: R(w * d + t, d), kind: 'mixed' }; }
+      let k; do { k = ri(11, 989); } while (k % 100 === 0); return { v: R(k, 100), kind: 'dec' };
+    },
+  };
+
+  function makeItem(type) {
+    const L = LINES[type];
+    for (let t = 0; t < 50; t++) {
+      const it = GEN[type]();
+      const x = it.v.n / it.v.d;
+      if (x > L.lo && x < L.hi) return Object.assign({ type }, it);
+    }
+    return { type, v: R(L.lo + L.hi, 2), kind: 'dec' };
+  }
+
+  // Exact geometry. Position k is an integer 0..1000 along the line.
+  // True position K = 1000 (v - lo) / (hi - lo) = num / den.
+  function truePos(item) {
+    const L = LINES[item.type];
+    return { num: 1000 * (item.v.n - L.lo * item.v.d), den: item.v.d * (L.hi - L.lo) };
+  }
+  const TOL = 10; // within 1% of the line counts as spot on
+  function scoreMarks(item, ks) {
+    const T = truePos(item);
+    const off = ks.map((k) => Math.abs(k * T.den - T.num)); // distance in units, times den (exact integers)
+    const min = Math.min(...off);
+    const pts = off.map((o) => (o <= TOL * T.den ? 3 : o === min ? 2 : 0));
+    return { off, den: T.den, pts };
+  }
+
+  function ways(item) {
+    const v = item.v, out = [];
+    if (v.d === 1) {
+      const n = v.n;
+      if (item.type === 'hundred' || item.type === 'thousand') {
+        const parts = []; const hu = Math.floor(n / 100), te = Math.floor((n % 100) / 10), on = n % 10;
+        if (hu) parts.push(hu + ' hundred' + (hu > 1 ? 's' : ''));
+        if (te) parts.push(te + ' ten' + (te > 1 ? 's' : ''));
+        if (on) parts.push(on + ' one' + (on > 1 ? 's' : ''));
+        out.push(n + ' = ' + parts.join(' + '));
+        const L = LINES[item.type];
+        out.push(n + ' is ' + pctStr(R(n - L.lo, L.hi - L.lo)) + ' of the way along this line');
+      } else {
+        out.push(n < 0 ? intStr(n) + ' is ' + -n + ' below zero' : n + ' is ' + n + ' above zero');
+        out.push(intStr(n) + ' is ' + (n + 10) + ' more than ' + M + '10');
+      }
+      return out;
+    }
+    let forms = [];
+    if (item.disp && item.disp[1] !== v.d) forms.push(item.disp[0] + '/' + item.disp[1]);
+    forms.push(fracStr(v));
+    if (Math.abs(v.n) > v.d) forms.push(mixedStr(v));
+    forms.push(decStr(v));
+    if (item.type !== 'ten' && item.type !== 'tenA') forms.push(pctStr(v));
+    // the form that was shown goes first
+    const shown = item.disp ? item.disp[0] + '/' + item.disp[1] : showText(v, item.kind);
+    forms = [shown].concat(forms.filter((x) => x !== shown));
+    out.push(forms.join(' = ').replace(/= ≈/g, '≈'));
+    const x = v.n / v.d, lo = Math.floor(x), hi = lo + 1;
+    if (Math.abs(x) >= 1 || x < 0) out.push('It is between ' + intStr(lo) + ' and ' + intStr(hi) + '.');
+    return out;
+  }
+
+  // Tick positions for a line (k units) with labels.
+  function scale(type) {
+    const L = LINES[type], ticks = [];
+    const span = L.hi - L.lo;
+    const step = L.tick, lab = L.label;
+    // k = 1000 * i * step / span
+    const nSteps = span * step.d / step.n;
+    for (let i = 0; i <= nSteps; i++) {
+      const val = R(L.lo * step.d + i * step.n, step.d);
+      const k = 1000 * i * step.n / (step.d * span);
+      const q = R(val.n * lab.d, val.d * lab.n); // val / labelStep
+      const isLab = q.d === 1;
+      let text = null;
+      if (isLab) text = val.d === 1 ? intStr(val.n) : decExact(val);
+      ticks.push({ k, text, major: isLab });
+    }
+    return ticks;
+  }
+
+  const NS = 'http://www.w3.org/2000/svg';
+  // W is the drawing width. Phones use a narrower drawing so labels and pins stay big enough to read and tap.
+  let W = 1000, X0 = 50, X1 = 950;
+  const kx = (k) => X0 + (X1 - X0) * k / 1000;
+  const setWidth = () => { W = window.innerWidth < 600 ? 520 : 1000; X0 = W * 0.05; X1 = W * 0.95; };
+  const sx = (x) => (x * W / 1000).toFixed(1);
+  function svgEl(tag, attrs) { const e = document.createElementNS(NS, tag); for (const a in attrs) e.setAttribute(a, attrs[a]); return e; }
+
+  // Builds the ruler. Returns { svg, layer, setMark(k, color, label), kFromEvent(e) }
+  function ruler(type, full) {
+    const L = LINES[type];
+    setWidth();
+    const svg = svgEl('svg', { viewBox: full ? `0 -50 ${W} 302` : `0 0 ${W} 250`, class: 'nl-svg' });
+    svg.innerHTML = `<defs>
+      <linearGradient id="nlwood" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f0cf96"/><stop offset=".55" stop-color="#ddb174"/><stop offset="1" stop-color="#c4914f"/></linearGradient>
+      <linearGradient id="nlgrain" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".18"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <filter id="nlshadow" x="-5%" y="-20%" width="110%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#5a3d1a" flood-opacity=".35"/></filter>
+    </defs>
+    <rect x="6" y="120" width="${W - 12}" height="96" rx="14" fill="url(#nlwood)" filter="url(#nlshadow)"/>
+    <path d="M${sx(30)} 150 C ${sx(200)} 140, ${sx(380)} 160, ${sx(560)} 148 S ${sx(860)} 140, ${sx(970)} 152" stroke="#b07d40" stroke-opacity=".35" stroke-width="3" fill="none"/>
+    <path d="M${sx(30)} 188 C ${sx(240)} 196, ${sx(420)} 178, ${sx(640)} 190 S ${sx(880)} 198, ${sx(970)} 186" stroke="#b07d40" stroke-opacity=".3" stroke-width="2" fill="none"/>
+    <rect x="6" y="120" width="${W - 12}" height="30" rx="12" fill="url(#nlgrain)"/>
+    <line x1="${X0}" y1="120" x2="${X1}" y2="120" stroke="#5a3d1a" stroke-width="5" stroke-linecap="round"/>`;
+    const ticks = svgEl('g', { class: 'nl-ticks' });
+    if (full) {
+      for (const t of scale(type)) {
+        ticks.appendChild(svgEl('line', { x1: kx(t.k), y1: 120, x2: kx(t.k), y2: t.major ? 152 : 138, stroke: '#5a3d1a', 'stroke-width': t.major ? 3 : 2 }));
+        if (t.text != null && t.k > 0 && t.k < 1000) { const tx = svgEl('text', { x: kx(t.k), y: 184, class: 'nl-lab sm' }); tx.textContent = t.text; ticks.appendChild(tx); }
+      }
+      ticks.setAttribute('class', 'nl-ticks nl-fade');
+    } else {
+      ticks.appendChild(svgEl('line', { x1: kx(500), y1: 120, x2: kx(500), y2: 146, stroke: '#5a3d1a', 'stroke-width': 3 }));
+    }
+    svg.appendChild(ticks);
+    for (const [k, v] of [[0, L.lo], [1000, L.hi]]) {
+      svg.appendChild(svgEl('line', { x1: kx(k), y1: 112, x2: kx(k), y2: 160, stroke: '#5a3d1a', 'stroke-width': 5, 'stroke-linecap': 'round' }));
+      const edge = W < 1000 || intStr(v).length > 2; // long labels hug the ends of the ruler
+      const tx = svgEl('text', { x: edge ? (k ? W - 14 : 14) : kx(k), y: 204, class: 'nl-lab', 'text-anchor': edge ? (k ? 'end' : 'start') : 'middle' }); tx.textContent = intStr(v); svg.appendChild(tx);
+    }
+    if (W < 1000) svg.classList.add('narrow');
+    const layer = svgEl('g', {});
+    svg.appendChild(layer);
+    const kFromEvent = (e) => {
+      const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+      return Math.max(0, Math.min(1000, Math.round((p.x - X0) / (X1 - X0) * 1000)));
+    };
+    return { svg, layer, kFromEvent };
+  }
+
+  function pin(k, color, label, headY, cls) {
+    const g = svgEl('g', { class: 'nl-pin' + (cls ? ' ' + cls : '') });
+    const x = kx(k);
+    g.appendChild(svgEl('line', { x1: x, y1: headY + 18, x2: x, y2: 120, stroke: color, 'stroke-width': 5 }));
+    g.appendChild(svgEl('path', { d: `M${x} 124 l-9 -16 h18 z`, fill: color }));
+    g.appendChild(svgEl('circle', { cx: x, cy: headY, r: 24, fill: color, stroke: '#fff', 'stroke-width': 4 }));
+    g.appendChild(svgEl('circle', { cx: x - 8, cy: headY - 8, r: 7, fill: '#fff', 'fill-opacity': '.35' }));
+    const t = svgEl('text', { x, y: headY + 9, class: 'nl-pinlab' }); t.textContent = label; g.appendChild(t);
+    return g;
+  }
+  function star(x, y) {
+    const pts = [];
+    for (let i = 0; i < 10; i++) { const r = i % 2 ? 12 : 28, a = Math.PI / 5 * i - Math.PI / 2; pts.push((x + r * Math.cos(a)).toFixed(1) + ',' + (y + r * Math.sin(a)).toFixed(1)); }
+    return svgEl('polygon', { points: pts.join(' '), fill: '#f2b632', stroke: '#8a6100', 'stroke-width': 3, 'stroke-linejoin': 'round' });
+  }
+
+  const CSS = `
+.game-numberline .nl-meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.game-numberline .nl-tag { position: relative; margin: 6px auto 14px; width: max-content; max-width: 100%; min-width: 200px; background: linear-gradient(#fffaf0, #f5e8cc);
+  border: 3px solid #b9860f; border-radius: 18px 18px 18px 18px; padding: 14px 34px 14px 48px; text-align: center; box-shadow: 0 6px 0 #b9860f, 0 10px 18px rgba(0,0,0,.1);
+  animation: nl-swing .6s cubic-bezier(.3,1.5,.5,1); transform-origin: 50% -20px; }
+.game-numberline .nl-tag::before { content: ''; position: absolute; left: 16px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--bg); border: 3px solid #b9860f; }
+.game-numberline .nl-tag .lbl { font-size: .8rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #8a6100; }
+.game-numberline .nl-num { font-size: 3rem; font-weight: 900; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+@keyframes nl-swing { 0% { transform: rotate(-8deg); } 60% { transform: rotate(3deg); } 100% { transform: none; } }
+.game-numberline .nl-fr { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1; font-size: .78em; margin: 0 2px; }
+.game-numberline .nl-fr i { font-style: normal; padding: 0 4px; }
+.game-numberline .nl-fr i:first-child { border-bottom: 4px solid currentColor; }
+.game-numberline .nl-svg { display: block; width: 100%; max-width: 940px; margin: 0 auto; height: auto; touch-action: none; -webkit-user-select: none; user-select: none; }
+.game-numberline .nl-svg.live { cursor: crosshair; }
+.game-numberline .nl-lab { font: 800 34px var(--font); fill: #3b2a12; }
+.game-numberline .nl-lab.sm { text-anchor: middle; }
+.game-numberline .nl-lab.sm { font-size: 24px; fill: #5a3d1a; }
+.game-numberline .nl-svg.narrow .nl-lab.sm { font-size: 20px; }
+.game-numberline .nl-pinlab { font: 900 26px var(--font); fill: #fff; text-anchor: middle; pointer-events: none; }
+.game-numberline .nl-pin { animation: nl-drop .45s cubic-bezier(.3,1.5,.5,1) both; }
+.game-numberline .nl-pin.live { animation: none; }
+@keyframes nl-drop { from { transform: translateY(-80px); opacity: 0; } to { transform: none; opacity: 1; } }
+.game-numberline .nl-true { animation: nl-pop .5s cubic-bezier(.3,1.6,.5,1) both; transform-box: fill-box; transform-origin: center; }
+@keyframes nl-pop { from { transform: scale(0); } to { transform: scale(1); } }
+.game-numberline .nl-gap { stroke-dasharray: 8 6; animation: nl-fadein .4s ease-out both; }
+.game-numberline .nl-fade { animation: nl-fadein .6s ease-out both; }
+@keyframes nl-fadein { from { opacity: 0; } to { opacity: 1; } }
+.game-numberline .nl-ctrl { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.game-numberline .nl-nudge { min-width: 64px; }
+.game-numberline .nl-help { text-align: center; color: var(--muted); font-weight: 700; margin-top: 4px; min-height: 1.5em; }
+.game-numberline .nl-res { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.game-numberline .nl-pr { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; background: #fff; border-left: 8px solid var(--pc);
+  border-radius: 12px; padding: 8px 14px; box-shadow: 0 2px 0 var(--line); font-weight: 800; animation: nl-fadein .4s ease-out both; }
+.game-numberline .nl-pr .d { color: var(--muted); font-weight: 700; font-size: .92rem; }
+.game-numberline .nl-pr .pts { background: var(--pc); color: #fff; border-radius: 99px; padding: 2px 12px; }
+.game-numberline .nl-pr .pts.zero { background: #ddd5c6; color: var(--ink); }
+.game-numberline .nl-ways { margin-top: 12px; }
+.game-numberline .nl-ways .big { font-size: 1.35rem; font-weight: 900; }
+@media (max-width: 520px) {
+  .game-numberline .nl-num { font-size: 2.3rem; }
+  .game-numberline .nl-tag { padding: 10px 22px 10px 40px; }
+  .game-numberline .nl-pr { grid-template-columns: 1fr auto; }
+  .game-numberline .nl-pr .d { grid-column: 1 / -1; grid-row: 2; font-size: .85rem; }
+  .game-numberline .nl-pr { padding: 6px 12px; gap: 2px 10px; }
+  .game-numberline .nl-ways { padding: 10px 12px; }
+  .game-numberline .nl-ways .big { font-size: 1.15rem; }
+}
+.rd-numberline { display: block; width: 100%; max-width: 440px; height: auto; margin: 8px 0; }
+.rd-numberline text { font-family: var(--font); font-weight: 800; }
+`;
+
+  const COACH = [
+    'Where is halfway along this line? Is your number more or less than that?',
+    'Is the number nearer the start or the end of the line?',
+    'Split the line into quarters in your head. Which quarter is your number in?',
+    'For a fraction: how many equal pieces does the line need? How many do you count?',
+    'Is the number more than 1 or less than 1? More than 0 or less than 0?',
+    'Can you write the number another way that is easier to picture?',
+  ];
+
+  // Rules diagram: 0 to 1 line, target 3/4, two marks
+  const RD = (() => {
+    const x = (f) => 30 + 380 * f;
+    return `<svg class="rd-numberline" viewBox="0 0 440 170" role="img" aria-label="A line from 0 to 1 with marks near three quarters">
+      <rect x="14" y="82" width="412" height="46" rx="8" fill="#e2b777"/>
+      <line x1="30" y1="82" x2="410" y2="82" stroke="#5a3d1a" stroke-width="3"/>
+      <line x1="30" y1="76" x2="30" y2="104" stroke="#5a3d1a" stroke-width="3"/><line x1="410" y1="76" x2="410" y2="104" stroke="#5a3d1a" stroke-width="3"/>
+      <line x1="220" y1="82" x2="220" y2="98" stroke="#5a3d1a" stroke-width="2"/>
+      <text x="30" y="120" text-anchor="middle" font-size="16" fill="#3b2a12">0</text><text x="410" y="120" text-anchor="middle" font-size="16" fill="#3b2a12">1</text>
+      <text x="220" y="20" text-anchor="middle" font-size="16" fill="#23303a">The number: 3/4</text>
+      <line x1="${x(0.74)}" y1="44" x2="${x(0.74)}" y2="82" stroke="#e4572e" stroke-width="3"/><circle cx="${x(0.74)}" cy="44" r="11" fill="#e4572e"/><text x="${x(0.74)}" y="49" text-anchor="middle" font-size="13" fill="#fff">S</text>
+      <line x1="${x(0.62)}" y1="58" x2="${x(0.62)}" y2="82" stroke="#2a9d8f" stroke-width="3"/><circle cx="${x(0.62)}" cy="58" r="11" fill="#2a9d8f"/><text x="${x(0.62)}" y="63" text-anchor="middle" font-size="13" fill="#fff">D</text>
+      <polygon points="${x(0.75)},66 ${x(0.75) + 4},76 ${x(0.75) + 12},76 ${x(0.75) + 6},82 ${x(0.75) + 8},92 ${x(0.75)},86 ${x(0.75) - 8},92 ${x(0.75) - 6},82 ${x(0.75) - 12},76 ${x(0.75) - 4},76" fill="#f2b632" stroke="#8a6100" stroke-width="1.5"/>
+      <text x="20" y="150" font-size="13" fill="#e4572e">Shakti: 0.01 away, inside the spot-on zone: 3 points</text>
+      <text x="20" y="166" font-size="13" fill="#2a9d8f">Dad: 0.13 away: 0 points</text>
+    </svg>`;
+  })();
+
+  TD.register({
+    id: 'numberline',
+    title: 'Number Line',
+    icon: '📏',
+    kind: 'board',
+    players: '2–3',
+    time: '10 min',
+    skills: ['numbers', 'observation'],
+    blurb: 'Everyone marks the same number on a ruler in secret. Then see whose mark is closest.',
+    coach: COACH,
+    debrief: [
+      'Which number was hardest to place? Why?',
+      'How did you find halfway, or a quarter, on the line?',
+      'Which way of writing a number (fraction, decimal, percent) is easiest for you to picture?',
+      'Did anyone use a trick for negative numbers? Share it.',
+    ],
+    rules: `
+      <h3>What you need</h3>
+      <p>The iPad.</p>
+      <h3>Goal</h3>
+      <p>Put your mark as close as you can to where the number really belongs on the line.</p>
+      <h3>Setting up</h3>
+      <ul>
+        <li>Type your names. Pick a level and how many rounds to play.</li>
+        <li><b>Medium</b>: lines from 0 to 1 (halves, quarters, tenths), 0 to 100 and 0 to 1000.</li>
+        <li><b>Advanced</b>: lines from −10 to 10, 0 to 2, −1 to 1, 0 to 1 and 0 to 10, with negative numbers, fractions, mixed numbers (like 1 1/4), decimals and percentages.</li>
+      </ul>
+      <h3>Each round</h3>
+      <ol>
+        <li>The iPad shows a number. Everyone can see it.</li>
+        <li>Pass the iPad to the first player. Everyone else looks away.</li>
+        <li>Tap the ruler where you think the number goes. You can drag your mark, or use ◀ and ▶ to move it a tiny bit.</li>
+        <li>Only the two ends have numbers. The small mark in the middle shows halfway.</li>
+        <li>Tap <b>Lock it in</b> and pass the iPad on. Nobody sees your mark yet.</li>
+        <li>When everyone has marked, put the iPad in the middle. All the marks appear, with a gold star where the number really is.</li>
+      </ol>
+      <h3>Scoring</h3>
+      <ul>
+        <li><b>Spot on</b> (within 1% of the line's length, a very small gap): <b>3</b> points. Everyone who is spot on gets 3.</li>
+        <li>Otherwise the closest player scores <b>2</b>. If two are equally close, both score.</li>
+      </ul>
+      <h3>How to win</h3>
+      <p>After the last round, the player with the most points wins.</p>
+      <h3>Example</h3>
+      ${RD}
+      <h3>Tips</h3>
+      <ul>
+        <li>Find halfway first. Then halfway again gives you quarters.</li>
+        <li>Change the number into a form you can picture: 75% is 3/4, which is 0.75.</li>
+        <li>On a line from −10 to 10, zero is in the middle. Negative numbers are on the left.</li>
+      </ul>
+      <h3>The maths inside</h3>
+      <p>A number line shows how big numbers are compared to each other. Fractions, decimals and percentages are three ways to write the same amount. After each round the iPad shows the number written several ways.</p>
+      <h3>Playing an adult vs a child</h3>
+      <p>An open handicap: the adult only scores when spot on, never for just being closest. Or the adult may not use the ◀ ▶ fine-tune buttons.</p>
+      <h3>Did you know?</h3>
+      <p>People who are good at placing numbers on a line also tend to be good at estimating, like guessing how long a train trip will take.</p>
+      <h3>Make it yours</h3>
+      <ul>
+        <li>Before revealing, everyone says out loud how they found their spot. The others vote for the best reason.</li>
+        <li>Invent a new line, like 0 to 24 for the hours in a day, and call out times for each other on paper.</li>
+      </ul>`,
+    _test: { R, makeItem, truePos, scoreMarks, ways, scale, LINES, LEVEL_LINES, TOL },
+
+    mount(root) {
+      const { h } = TD;
+      if (!document.getElementById('css-numberline')) document.head.appendChild(h('style', { id: 'css-numberline' }, CSS));
+      const SAVE = 'numberline:game';
+      let level = TD.store.get('numberline:level', 'medium');
+      let rounds = TD.store.get('numberline:rounds', 6);
+      let alive = true;
+      const self = TD.get('numberline');
+
+      const seg = (opts, get, set) => {
+        const el = h('div', { class: 'seg' });
+        const draw = () => { TD.clear(el); opts.forEach(([v, label]) => el.appendChild(h('button', { class: 'seg-btn' + (get() === v ? ' on' : ''), onclick: () => { set(v); draw(); } }, label))); };
+        draw();
+        return el;
+      };
+
+      function setup() {
+        TD.clear(root);
+        const saved = TD.store.get(SAVE, null);
+        if (saved && saved.players && saved.round <= saved.rounds) {
+          root.appendChild(h('div', { class: 'card setup mb' },
+            h('h2', null, 'Finish your last game?'),
+            h('p', null, saved.players.map((p, i) => p.name + ' ' + saved.scores[i]).join(', ') + '. Round ' + saved.round + ' of ' + saved.rounds + ' is next.'),
+            h('div', { class: 'row' },
+              h('button', { class: 'btn primary', onclick: () => round(saved) }, 'Continue'),
+              h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
+        }
+        const extra = h('div', { class: 'stack' },
+          h('div', null, h('h3', null, 'Level'),
+            seg([['medium', 'Medium'], ['advanced', 'Advanced']], () => level, (v) => { level = v; TD.store.set('numberline:level', v); })),
+          h('div', null, h('h3', null, 'Rounds'),
+            seg([[4, '4'], [6, '6'], [8, '8']], () => rounds, (v) => { rounds = v; TD.store.set('numberline:rounds', v); })));
+        TD.playerSetup(root, { id: 'numberline', min: 2, max: 3, extra }, (players) => {
+          const types = TD.shuffle(LEVEL_LINES[level]);
+          round({ players, level, rounds, round: 1, scores: players.map(() => 0), starter: 0, types });
+        });
+      }
+
+      function header(g, active) {
+        const bar = TD.scorebar(g.players); bar.update(g.scores, active);
+        const L = LINES[g.item.type];
+        return h('div', null, bar, h('div', { class: 'nl-meta' },
+          h('span', { class: 'chip' }, 'Round ' + g.round + ' of ' + g.rounds),
+          h('span', { class: 'chip' }, 'Line from ' + intStr(L.lo) + ' to ' + intStr(L.hi))));
+      }
+      const tag = (item) => h('div', { class: 'nl-tag' }, h('div', { class: 'lbl' }, 'Find this number'), h('div', { class: 'nl-num', html: showH(item.v, item.kind, item.disp) }));
+
+      function round(g) {
+        if (!alive) return;
+        TD.clear(root);
+        const types = g.types && g.types.length ? g.types : TD.shuffle(LEVEL_LINES[g.level]);
+        g.item = makeItem(types[(g.round - 1) % types.length]);
+        g.types = types;
+        self._current = g.item; // read by the self-test only
+        const n = g.players.length;
+        const order = Array.from({ length: n }, (_, i) => (g.starter + g.round - 1 + i) % n);
+        const marks = [];
+        root.appendChild(header(g, -1));
+        root.appendChild(tag(g.item));
+        root.appendChild(ruler(g.item.type, false).svg);
+        root.appendChild(h('div', { class: 'card center mt stack' },
+          h('p', null, 'Everyone looks at the number. Then each player marks it in secret, starting with ' + g.players[order[0]].name + '.'),
+          h('button', { class: 'btn primary big', onclick: () => next(0) }, 'Start marking')));
+
+        async function next(j) {
+          if (!alive) return;
+          if (j >= n) {
+            TD.clear(root);
+            await TD.passTo(null, 'Everyone has marked. Put the iPad where everyone can see it.');
+            if (alive) reveal();
+            return;
+          }
+          const p = g.players[order[j]];
+          TD.clear(root);
+          await TD.passTo(p, 'Everyone else, look away while ' + p.name + ' marks the line.');
+          if (!alive) return;
+          mark(p, (k) => { marks[order[j]] = k; TD.beep('good'); next(j + 1); });
+        }
+
+        function mark(p, done) {
+          TD.clear(root);
+          root.appendChild(header(g, p.index));
+          const banner = TD.turnBanner(); banner.set(p, p.name + ': tap where the number goes');
+          root.appendChild(banner);
+          root.appendChild(tag(g.item));
+          const r = ruler(g.item.type, false);
+          r.svg.classList.add('live');
+          root.appendChild(r.svg);
+          let k = null, down = false;
+          const lock = h('button', { class: 'btn primary big', disabled: true, onclick: () => { if (k != null) done(k); } }, 'Lock it in');
+          const help = h('div', { class: 'nl-help' }, 'Tap or drag on the ruler.');
+          const draw = () => {
+            TD.clear(r.layer);
+            if (k == null) return;
+            r.layer.appendChild(pin(k, p.color, p.name[0].toUpperCase(), 50, 'live'));
+            lock.disabled = false;
+            help.textContent = 'Drag, or use ◀ ▶ to fine-tune. Then lock it in.';
+          };
+          const set = (e) => { k = r.kFromEvent(e); draw(); };
+          r.svg.addEventListener('pointerdown', (e) => { down = true; try { r.svg.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ } set(e); TD.beep('tick'); });
+          r.svg.addEventListener('pointermove', (e) => { if (down) set(e); });
+          const up = () => { down = false; };
+          r.svg.addEventListener('pointerup', up);
+          r.svg.addEventListener('pointercancel', up);
+          const nudge = (d) => { if (k == null) k = 500; k = Math.max(0, Math.min(1000, k + d)); draw(); TD.beep('tick'); };
+          root.appendChild(help);
+          root.appendChild(h('div', { class: 'nl-ctrl' },
+            h('button', { class: 'btn ghost nl-nudge', 'aria-label': 'Move left', onclick: () => nudge(-2) }, '◀'),
+            lock,
+            h('button', { class: 'btn ghost nl-nudge', 'aria-label': 'Move right', onclick: () => nudge(2) }, '▶')));
+        }
+
+        function reveal() {
+          TD.clear(root);
+          const { off, den, pts } = scoreMarks(g.item, g.players.map((_, i) => marks[i]));
+          pts.forEach((x, i) => { g.scores[i] += x; });
+          const last = g.round >= g.rounds;
+          if (!last) TD.store.set(SAVE, { players: g.players, level: g.level, rounds: g.rounds, round: g.round + 1, scores: g.scores, starter: g.starter, types: g.types });
+          else TD.store.del(SAVE);
+          root.appendChild(header(g, -1));
+          root.appendChild(tag(g.item));
+          const r = ruler(g.item.type, true);
+          root.appendChild(r.svg);
+          const T = truePos(g.item), tk = T.num / T.den;
+          // spot-on zone, gaps, pins, star
+          const zone = svgEl('rect', { x: kx(Math.max(0, tk - TOL)), y: 112, width: kx(Math.min(1000, tk + TOL)) - kx(Math.max(0, tk - TOL)), height: 104, fill: '#f2b632', 'fill-opacity': '.28', class: 'nl-fade' });
+          r.layer.appendChild(zone);
+          const L = LINES[g.item.type], span = L.hi - L.lo;
+          const dp = span <= 2 ? 2 : span <= 20 ? 1 : 0;
+          order.forEach((i, j) => {
+            const p = g.players[i], kk = marks[i];
+            const headY = -18 + j * 50;
+            const gy = 228 + j * 9;
+            const gap = svgEl('line', { x1: kx(kk), y1: gy, x2: kx(tk), y2: gy, stroke: p.color, 'stroke-width': 6, class: 'nl-gap', style: 'animation-delay:' + (0.9 + j * 0.2) + 's' });
+            r.layer.appendChild(gap);
+            const pg = pin(kk, p.color, p.name[0].toUpperCase(), headY);
+            pg.style.animationDelay = (j * 0.25) + 's';
+            r.layer.appendChild(pg);
+          });
+          const st = star(kx(tk), 120);
+          st.setAttribute('class', 'nl-true');
+          st.style.animationDelay = (n * 0.25 + 0.1) + 's';
+          r.layer.appendChild(svgEl('line', { x1: kx(tk), y1: 96, x2: kx(tk), y2: 216, stroke: '#8a6100', 'stroke-width': 3, class: 'nl-fade' }));
+          r.layer.appendChild(st);
+
+          const fmtD = (o) => { const units = o / den; const val = units * span / 1000; return val === 0 ? '0' : (Math.round(val * Math.pow(10, dp)) / Math.pow(10, dp)).toString(); };
+          const markVal = (kk) => { const val = L.lo + kk * span / 1000; return (Math.round(val * Math.pow(10, dp)) / Math.pow(10, dp)).toString().replace('-', M); };
+          const list = h('div', { class: 'nl-res' });
+          order.forEach((i, j) => {
+            const p = g.players[i], spot = pts[i] === 3;
+            list.appendChild(h('div', { class: 'nl-pr', style: '--pc:' + p.color + ';animation-delay:' + (0.6 + j * 0.15) + 's' },
+              h('span', null, p.name),
+              h('span', { class: 'd' }, 'marked about ' + markVal(marks[i]) + ' · ' + (spot ? 'spot on' : fmtD(off[i]) + ' away')),
+              h('span', { class: 'pts' + (pts[i] ? '' : ' zero') }, '+' + pts[i])));
+          });
+          root.appendChild(list);
+          const ws = ways(g.item);
+          root.appendChild(h('div', { class: 'reveal nl-ways' },
+            h('div', { class: 'big' }, ws[0]),
+            ws.slice(1).map((w) => h('div', null, w))));
+          const anySpot = pts.includes(3);
+          TD.beep(anySpot ? 'win' : 'good');
+          root.appendChild(h('div', { class: 'row center mt' }, last
+            ? h('button', { class: 'btn primary big', onclick: () => over(g) }, 'Final scores')
+            : h('button', { class: 'btn primary big', onclick: () => round(Object.assign({}, g, { round: g.round + 1 })) }, 'Next round')));
+        }
+      }
+
+      function over(g) {
+        TD.store.del(SAVE);
+        TD.clear(root);
+        const best = Math.max(...g.scores);
+        const winners = g.players.filter((_, i) => g.scores[i] === best);
+        const bar = TD.scorebar(g.players); bar.update(g.scores, -1);
+        const title = winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(' and ') : winners[0].name + ' wins!';
+        const ranked = g.players.map((p, i) => [p, g.scores[i]]).sort((a, b) => b[1] - a[1]);
+        root.appendChild(bar);
+        root.appendChild(h('div', { class: 'card game-over' },
+          h('h2', null, title),
+          h('ul', { class: 'stack mt', style: 'list-style:none' }, ranked.map(([p, s]) => h('li', { style: 'font-weight:800;color:' + p.color }, p.name + ': ' + s + ' points'))),
+          h('div', { class: 'row center mt' },
+            h('button', { class: 'btn primary big', onclick: () => round({ players: g.players, level: g.level, rounds: g.rounds, round: 1, scores: g.players.map(() => 0), starter: (g.starter + 1) % g.players.length, types: TD.shuffle(LEVEL_LINES[g.level]) }) }, 'Play again'),
+            h('button', { class: 'btn ghost', onclick: setup }, 'Change players'))));
+        TD.gameOver({ title, sub: best + ' points after ' + g.rounds + ' rounds', color: winners[0].color });
+      }
+
+      setup();
+      return () => { alive = false; };
+    },
+  });
+})();

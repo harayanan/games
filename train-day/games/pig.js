@@ -1,0 +1,577 @@
+// games/pig.js — Pig, the dice game of pushing your luck. 2–3 players, pass the iPad.
+// Medium: one die. Advanced: two dice (a 1 loses the turn, double 1s lose everything, doubles must roll again).
+// Optional Thinking panel: chance of busting and the exact average change from one more roll.
+(function () {
+  'use strict';
+
+  // Pip positions on a 3x3 grid (0..8, row by row).
+  const PIPS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+
+  // Small flat die as an SVG string, for the rules diagrams.
+  function dieSvg(v, x, y, s, bad) {
+    let out = `<g transform="translate(${x},${y})"><rect x="1" y="3" width="${s}" height="${s}" rx="${s * 0.18}" fill="#c9bba3"/>` +
+      `<rect x="0" y="0" width="${s}" height="${s}" rx="${s * 0.18}" fill="#fffaf0" stroke="${bad ? '#e4572e' : '#b9a98d'}" stroke-width="${bad ? 3 : 1.5}"/>`;
+    for (const p of PIPS[v]) {
+      const cx = s * (0.25 + 0.25 * (p % 3)), cy = s * (0.25 + 0.25 * Math.floor(p / 3));
+      out += `<circle cx="${cx}" cy="${cy}" r="${s * (v === 1 ? 0.12 : 0.085)}" fill="${v === 1 ? '#d13b2a' : '#23303a'}"/>`;
+    }
+    return out + '</g>';
+  }
+
+  const RULES_SVG = `<svg class="rd-pig" viewBox="0 0 340 210" role="img" aria-label="Two example turns">
+    <text x="0" y="16" class="rd-h">Shakti's turn</text>
+    ${dieSvg(4, 0, 26, 36)}${dieSvg(6, 44, 26, 36)}${dieSvg(3, 88, 26, 36)}
+    <text x="134" y="50">4 + 6 + 3 = 13</text>
+    <rect x="252" y="27" width="86" height="32" rx="10" fill="#2a9d8f"/><text x="295" y="49" text-anchor="middle" style="fill:#fff" font-weight="800">Bank 13</text>
+    <text x="0" y="88" class="rd-s">She banks. Her score goes from 0 to 13.</text>
+    <text x="0" y="122" class="rd-h">Dad's turn</text>
+    ${dieSvg(5, 0, 132, 36)}${dieSvg(2, 44, 132, 36)}${dieSvg(1, 88, 132, 36, true)}
+    <text x="134" y="156">5 + 2, then a 1</text>
+    <text x="252" y="156" style="fill:#e4572e" font-weight="800">Lost 7</text>
+    <text x="0" y="194" class="rd-s">He rolled once too often. His score stays at 0.</text>
+  </svg>`;
+
+  const RULES = `
+    <h3>What you need</h3>
+    <p>This iPad and 2 or 3 players. Nothing else.</p>
+    <h3>Goal</h3>
+    <p>Be the first to reach 100 points (or 50 in a short game).</p>
+    <h3>Setting up</h3>
+    <p>Pick <b>Medium</b> (one die) or <b>Advanced</b> (two dice). Pick 100 or 50. Type your names and tap Start.</p>
+    <h3>On your turn (Medium, one die)</h3>
+    <ol>
+      <li>Tap <b>Roll</b>. The number is added to your <b>turn total</b> (the points you have collected this turn).</li>
+      <li>Roll again as many times as you like.</li>
+      <li>If you roll a 1, your turn total is lost and your turn ends.</li>
+      <li>Tap <b>Bank</b> to add your turn total to your score. Banked points are safe. Then the next player goes.</li>
+    </ol>
+    <h3>Advanced (two dice)</h3>
+    <ul>
+      <li>Both dice are added to your turn total.</li>
+      <li>A 1 on one die: you lose your turn total and your turn ends.</li>
+      <li>A 1 on both dice: your whole score goes back to 0.</li>
+      <li>Doubles (like 4 and 4) mean you must roll again before you can bank.</li>
+    </ul>
+    <h3>How to win</h3>
+    <p>As soon as your score plus your turn total reaches the target, you win. You do not need to bank.</p>
+    <h3>Example</h3>
+    ${RULES_SVG}
+    <h3>Tips</h3>
+    <ul>
+      <li>A simple plan: keep rolling until your turn total is 20 or more, then bank.</li>
+      <li>If someone is close to winning and you are far behind, take more risks.</li>
+      <li>Turn on the <b>Thinking panel</b> to see your chance of losing on the next roll.</li>
+    </ul>
+    <h3>Playing an adult vs a child</h3>
+    <p>The adult agrees to bank as soon as their turn total reaches 15. The child can roll as long as they like.</p>
+    <h3>The maths inside</h3>
+    <p>With one die, each roll has a 1 in 6 chance of being a 1. The other five faces add up to 2 + 3 + 4 + 5 + 6 = 20. So one more roll gains 20 ÷ 6 points on average, but loses your turn total (call it T) 1 time in 6. The average change is (20 − T) ÷ 6. That is more than zero while T is under 20, which is where the "bank at 20" idea comes from.</p>
+    <p>With two dice, 11 of the 36 ways the dice can land contain a 1. The Thinking panel works out the same kind of average for you.</p>
+    <h3>Test a plan</h3>
+    <p>Open the Thinking panel. Pick a bank number, like 20. The panel tells you what your plan says on every roll. Then try the experiment: the iPad plays 5,000 pretend games by itself with your plan, and counts how many turns it takes to reach the target. Guess first which bank number is fastest, then test a few.</p>
+    <h3>Fun fact</h3>
+    <p>Mathematicians have used computers to find the very best way to play Pig. The best plan changes near the end of the game, depending on who is ahead. "Bank at 20" is a good simple plan, but not the best one.</p>
+    <h3>Make it yours</h3>
+    <ul>
+      <li>Change the bad number: a 6 loses the turn instead of a 1. Does the best bank number change?</li>
+      <li>Everyone gets the same number of turns: if the first player reaches 100, the others get one last turn to beat them.</li>
+    </ul>`;
+
+  // ---------- pure game logic (exposed for tests) ----------
+  function newState(players, level, target, starter) {
+    return { players, level, target, starter, turn: starter, scores: players.map(() => 0), tt: 0, rolls: [], must: false, hist: [], over: false, winner: -1 };
+  }
+  function endTurn(S, result, pts) {
+    S.hist.push({ p: S.turn, rolls: S.rolls, result, pts });
+    if (S.hist.length > 40) S.hist.shift();
+    S.rolls = []; S.tt = 0; S.must = false;
+    if (!S.over) S.turn = (S.turn + 1) % S.players.length;
+  }
+  // Apply one roll. Returns an event describing what happened.
+  function step(S, dice) {
+    const p = S.turn;
+    S.rolls.push(dice.slice());
+    const ones = dice.filter((d) => d === 1).length;
+    if (dice.length === 2 && ones === 2) {
+      const ev = { type: 'wipe', lost: S.tt, lostScore: S.scores[p], p };
+      S.scores[p] = 0; endTurn(S, 'wipe', 0); return ev;
+    }
+    if (ones) { const ev = { type: 'bust', lost: S.tt, p }; endTurn(S, 'bust', 0); return ev; }
+    const sum = dice.reduce((a, b) => a + b, 0);
+    S.tt += sum;
+    S.must = dice.length === 2 && dice[0] === dice[1];
+    if (S.scores[p] + S.tt >= S.target) {
+      const pts = S.tt;
+      S.scores[p] += S.tt; S.over = true; S.winner = p; endTurn(S, 'win', pts);
+      return { type: 'win', sum, p };
+    }
+    return { type: 'add', sum, doubles: S.must, p };
+  }
+  function bank(S) {
+    if (S.over || S.must || S.tt === 0) return null;
+    const p = S.turn, pts = S.tt;
+    S.scores[p] += pts; endTurn(S, 'bank', pts);
+    return { type: 'bank', pts, p };
+  }
+  // Exact average change of the turn total from one more roll: returns {num, den} and the break-even T.
+  function odds(level, T, S) {
+    if (level === 'advanced') return { bust: [11, 36], wipe: [1, 36], num: 200 - 11 * T - S, den: 36, even: (200 - S) / 11 };
+    return { bust: [1, 6], wipe: null, num: 20 - T, den: 6, even: 20 };
+  }
+
+  // Solo experiment: always bank at `at`. Returns the average number of turns to reach `target` over `games` games.
+  function simulate(level, at, target, games, rnd) {
+    rnd = rnd || (() => 1 + Math.floor(Math.random() * 6));
+    let turns = 0;
+    for (let g = 0; g < games; g++) {
+      let score = 0, n = 0;
+      while (score < target && n < 2000) {
+        n++;
+        let tt = 0, must = false;
+        for (;;) {
+          const d = level === 'advanced' ? [rnd(), rnd()] : [rnd()];
+          const ones = d.filter((x) => x === 1).length;
+          if (d.length === 2 && ones === 2) { score = 0; break; }
+          if (ones) break;
+          tt += d[0] + (d[1] || 0);
+          must = d.length === 2 && d[0] === d[1];
+          if (score + tt >= target) { score += tt; break; }
+          if (tt >= at && !must) { score += tt; break; }
+        }
+      }
+      turns += n;
+    }
+    return turns / games;
+  }
+
+  TD.register({
+    id: 'pig',
+    title: 'Pig',
+    icon: '🐷',
+    kind: 'board',
+    players: '2–3',
+    time: '10 min',
+    blurb: 'Roll and roll again, but a 1 wipes out your turn. When do you stop?',
+    rules: RULES,
+    skills: ['strategy', 'numbers'],
+    coach: [
+      'What is your turn total now? What would losing it cost you?',
+      'What is your bank number? Why that number?',
+      'How far is everyone from the target? Should that change your plan?',
+      'With one die, what is the chance the next roll is a 1?',
+      'If you were far behind, would you roll more or less? Why?',
+      'Two dice: you rolled doubles. What does that mean for you now?',
+    ],
+    debrief: [
+      'Which bank number did you use? Did it work?',
+      'Was there a turn where you should have stopped sooner? Or kept going?',
+      'Did being far ahead or far behind change how you played?',
+      'Was this game won by luck or by choices? Some of each?',
+    ],
+    _test: { newState, step, bank, odds, simulate },
+
+    mount(root) {
+      const { h } = TD;
+      const SAVE = 'pig:game';
+      let level = TD.store.get('pig:level', 'medium');
+      let target = TD.store.get('pig:target', 100);
+      let think = TD.store.get('pig:think', false);
+      let plan = TD.store.get('pig:plan', 20);
+      const tests = {}; // experiment results for this visit only: key level:target:at -> average turns
+      const timers = [];
+      const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
+      const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      injectCss();
+
+      function seg(options, value, onPick) {
+        const el = h('div', { class: 'seg' });
+        const draw = (v) => {
+          TD.clear(el);
+          options.forEach(([k, label]) => el.appendChild(h('button', { class: 'seg-btn' + (k === v ? ' on' : ''), onclick: () => { onPick(k); draw(k); } }, label)));
+        };
+        draw(value);
+        return el;
+      }
+
+      function setup() {
+        TD.clear(root);
+        const saved = TD.store.get(SAVE, null);
+        if (saved && saved.players && !saved.over) {
+          root.appendChild(h('div', { class: 'card pg-resume' },
+            h('h2', null, 'Finish your last game?'),
+            h('p', null, saved.players.map((p, i) => p.name + ' ' + saved.scores[i]).join(', ') + '. Playing to ' + saved.target + '.'),
+            h('div', { class: 'row' },
+              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.starter, saved) }, 'Continue'),
+              h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
+        }
+        const extra = h('div', { class: 'stack' },
+          h('div', null, h('h3', null, 'Level'),
+            seg([['medium', 'Medium: one die'], ['advanced', 'Advanced: two dice']], level, (v) => { level = v; TD.store.set('pig:level', v); })),
+          h('div', null, h('h3', null, 'Play to'),
+            seg([[100, '100 points'], [50, '50 points (short)']], target, (v) => { target = v; TD.store.set('pig:target', v); })),
+          h('div', null, h('h3', null, 'Thinking panel'),
+            seg([[false, 'Off'], [true, 'On']], think, (v) => { think = v; TD.store.set('pig:think', v); }),
+            h('p', { class: 'muted small mt' }, 'Shows the chance of losing on the next roll and the average gain. You can switch it during the game too.')));
+        TD.playerSetup(root, { id: 'pig', min: 2, max: 3, extra }, (ps) => play(ps, 0, null));
+      }
+
+      function play(players, starter, saved) {
+        TD.clear(root);
+        const S = saved || newState(players, level, target, starter);
+        S.players = players;
+        const two = S.level === 'advanced';
+        let busy = false;
+        const save = () => (S.over ? TD.store.del(SAVE) : TD.store.set(SAVE, S));
+
+        // --- dice (CSS 3D cubes) ---
+        const FACE_ROT = { 1: [0, 0], 2: [-90, 0], 3: [0, -90], 4: [0, 90], 5: [90, 0], 6: [0, 180] };
+        const dice = [];
+        const mkDie = () => {
+          const cube = h('div', { class: 'pg-cube' });
+          for (let v = 1; v <= 6; v++) {
+            const f = h('div', { class: 'pg-face pg-f' + v });
+            for (let c = 0; c < 9; c++) f.appendChild(h('i', { class: PIPS[v].includes(c) ? (v === 1 ? 'pip one' : 'pip') : '' }));
+            cube.appendChild(f);
+          }
+          const scene = h('div', { class: 'pg-scene' }, h('div', { class: 'pg-tilt' }, cube));
+          const wrap = h('div', { class: 'pg-diewrap' }, scene, h('div', { class: 'pg-shadow' }));
+          const d = { wrap, scene, cube, ax: 0, ay: 0, v: 1 };
+          d.set = (v, animate) => {
+            const [tx, ty] = FACE_ROT[v];
+            const fwd = (cur, t, turns) => cur + 360 * turns + ((((t - cur) % 360) + 360) % 360);
+            if (animate && !reduce) { d.ax = fwd(d.ax, tx, 1 + TD.rand(2)); d.ay = fwd(d.ay, ty, 1 + TD.rand(2)); }
+            else { d.ax = tx; d.ay = ty; }
+            cube.style.transition = animate && !reduce ? '' : 'none';
+            cube.style.transform = `rotateX(${d.ax}deg) rotateY(${d.ay}deg)`;
+            d.v = v;
+            if (animate && !reduce) { wrap.classList.remove('rolling'); void wrap.offsetWidth; wrap.classList.add('rolling'); }
+          };
+          return d;
+        };
+        const nDice = two ? 2 : 1;
+        for (let i = 0; i < nDice; i++) dice.push(mkDie());
+        const lastRoll = S.lastDice || (two ? [5, 2] : [6]);
+        dice.forEach((d, i) => d.set(lastRoll[i] || 1, false));
+
+        const ttNum = h('div', { class: 'pg-tt-num' }, '0');
+        const tray = h('div', { class: 'pg-tray' },
+          h('div', { class: 'pg-dice' }, dice.map((d) => d.wrap)),
+          h('div', { class: 'pg-tt' }, h('div', { class: 'pg-tt-label' }, 'Turn total'), ttNum));
+
+        const bar = TD.scorebar(players);
+        const banner = TD.turnBanner();
+        const track = h('div', { class: 'pg-track' });
+        const chips = h('div', { class: 'pg-chips' });
+        const msg = h('div', { class: 'pg-msg' }, '');
+        const rollBtn = h('button', { class: 'btn primary big pg-roll', onclick: roll }, '🎲 Roll');
+        const bankBtn = h('button', { class: 'btn sun big pg-bank', onclick: doBank }, 'Bank');
+        const btnRow = h('div', { class: 'row center pg-btns' }, rollBtn, bankBtn);
+        const thinkBtn = h('button', { class: 'btn ghost pg-think-btn', onclick: () => { think = !think; TD.store.set('pig:think', think); paint(); } });
+        const thinkPanel = h('div', { class: 'pg-think' });
+        const hist = h('div', { class: 'pg-hist' });
+        const over = h('div', { class: 'game-over hidden mt' },
+          h('div', { class: 'row center' },
+            h('button', { class: 'btn primary big', onclick: () => { TD.store.del(SAVE); play(players.slice(1).concat(players[0]), 0, null); } }, 'Play again'),
+            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
+
+        root.appendChild(h('div', { class: 'pg-play' },
+          bar, track, banner, tray, chips, msg,
+          btnRow,
+          over,
+          h('div', { class: 'row center' }, thinkBtn),
+          thinkPanel,
+          hist));
+
+        function roll() {
+          if (busy || S.over) return;
+          busy = true;
+          const vals = dice.map(() => 1 + TD.rand(6));
+          dice.forEach((d, i) => d.set(vals[i], true));
+          TD.beep('tick');
+          paintButtons();
+          later(() => {
+            S.lastDice = vals;
+            const ev = step(S, vals);
+            const p = players[ev.p];
+            if (ev.type === 'add') {
+              TD.beep('tick');
+              msg.className = 'pg-msg';
+              msg.textContent = '+' + ev.sum + (ev.doubles ? '. Doubles: you must roll again.' : '');
+              busy = false;
+            } else if (ev.type === 'bust') {
+              TD.beep('bad');
+              msg.className = 'pg-msg bad';
+              msg.textContent = ev.lost ? `A 1. ${p.name} loses ${ev.lost} point${ev.lost === 1 ? '' : 's'}. Next player.` : `A 1. No points for ${p.name} this turn.`;
+              tray.classList.remove('shake'); void tray.offsetWidth; tray.classList.add('shake');
+              later(() => { busy = false; paintButtons(); }, reduce ? 50 : 900);
+            } else if (ev.type === 'wipe') {
+              TD.beep('bad');
+              msg.className = 'pg-msg bad';
+              msg.textContent = `Double 1s. ${p.name}'s score goes back to 0.`;
+              tray.classList.remove('shake'); void tray.offsetWidth; tray.classList.add('shake');
+              later(() => { busy = false; paintButtons(); }, reduce ? 50 : 1100);
+            } else if (ev.type === 'win') {
+              busy = false;
+              msg.className = 'pg-msg good';
+              msg.textContent = `${p.name} reaches ${S.scores[ev.p]}.`;
+            }
+            save();
+            paint();
+            if (ev.type === 'win') {
+              TD.gameOver({ title: p.name + ' wins!', sub: S.scores[ev.p] + ' points. ' + players.filter((_, i) => i !== ev.p).map((q) => q.name + ' ' + S.scores[q.index]).join(', ') + '.', color: p.color });
+            }
+          }, reduce ? 120 : 950);
+        }
+
+        function doBank() {
+          if (busy) return;
+          const ev = bank(S);
+          if (!ev) return;
+          TD.beep('good');
+          msg.className = 'pg-msg good';
+          msg.textContent = `${players[ev.p].name} banks ${ev.pts}. Score: ${S.scores[ev.p]}.`;
+          save();
+          paint();
+        }
+
+        function paintButtons() {
+          btnRow.classList.toggle('hidden', S.over);
+          thinkBtn.classList.toggle('hidden', S.over);
+          rollBtn.disabled = busy || S.over;
+          bankBtn.disabled = busy || S.over || S.must || S.tt === 0;
+          bankBtn.textContent = S.must ? 'Roll again' : 'Bank' + (S.tt ? ' ' + S.tt : '');
+        }
+
+        function paintTrack() {
+          const W = 600, X0 = 24, X1 = 560, n = players.length;
+          const x = (v) => X0 + (X1 - X0) * Math.min(v, S.target) / S.target;
+          let s = `<svg viewBox="0 0 ${W} 58" class="pg-track-svg" aria-hidden="true">
+            <rect x="${X0 - 12}" y="20" width="${X1 - X0 + 24}" height="16" rx="8" fill="#e9dcc3"/>
+            <rect x="${X0 - 12}" y="20" width="${X1 - X0 + 24}" height="16" rx="8" fill="none" stroke="#cdb991"/>`;
+          for (let v = 0; v <= S.target; v += 10) s += `<line x1="${x(v)}" y1="22" x2="${x(v)}" y2="34" stroke="#cdb991" stroke-width="${v % 50 ? 1 : 2}"/>` + (v % 50 === 0 ? `<text x="${x(v)}" y="54" text-anchor="middle" font-size="12" fill="#8a7a5c">${v}</text>` : '');
+          s += `<text x="${X1 + 22}" y="35" font-size="20" text-anchor="middle">🏁</text>`;
+          players.forEach((p, i) => {
+            const cy = 28 + (i - (n - 1) / 2) * 7;
+            if (i === S.turn && S.tt && !S.over) {
+              s += `<line x1="${x(S.scores[i])}" y1="${cy}" x2="${x(S.scores[i] + S.tt)}" y2="${cy}" stroke="${p.color}" stroke-width="3" stroke-dasharray="4 4"/>` +
+                `<circle cx="${x(S.scores[i] + S.tt)}" cy="${cy}" r="7" fill="#fff" stroke="${p.color}" stroke-width="3"/>`;
+            }
+            s += `<circle cx="${x(S.scores[i])}" cy="${cy}" r="9" fill="${p.color}" stroke="#fff" stroke-width="2.5"/>`;
+          });
+          track.innerHTML = s + '</svg>';
+        }
+
+        function fmt1(num, den) {
+          const v = num / den;
+          const r = Math.round(Math.abs(v) * 10) / 10;
+          return (v > 0 ? '+' : v < 0 ? '−' : '') + r.toFixed(1);
+        }
+
+        function paintThink() {
+          thinkBtn.textContent = think ? '🧠 Hide the Thinking panel' : '🧠 Show the Thinking panel';
+          thinkPanel.classList.toggle('hidden', !think || S.over);
+          if (!think || S.over) return;
+          const T = S.tt, Sc = S.scores[S.turn];
+          const o = odds(S.level, T, Sc);
+          const pct = (a, b) => Math.round(100 * a / b);
+          const verdict = o.num > 0 ? 'On average, one more roll helps.' : o.num < 0 ? 'On average, one more roll costs you. The maths says bank.' : 'Exactly even: rolling and banking are worth the same on average.';
+          const maxBar = 40;
+          const fillW = Math.min(T, maxBar) / maxBar * 100, evenX = Math.min(o.even, maxBar) / maxBar * 100;
+          const why = two
+            ? `25 of the 36 ways to land have no 1. Together they add up to 200 points. 10 ways lose your turn total (${T}). 1 way (double 1s) also loses your score (${Sc}). Average change = (200 − 11 × ${T} − ${Sc}) ÷ 36.`
+            : `The faces 2 to 6 add up to 20. A 1 loses your turn total (${T}). Average change = (20 − ${T}) ÷ 6.`;
+          TD.clear(thinkPanel);
+          thinkPanel.appendChild(h('div', { class: 'pg-think-grid' },
+            h('div', { class: 'pg-stat' }, h('span', null, 'Chance of losing your turn total on the next roll'),
+              h('b', null, `${o.bust[0]} in ${o.bust[1]}`), h('small', null, 'about ' + pct(o.bust[0], o.bust[1]) + '%')),
+            o.wipe ? h('div', { class: 'pg-stat' }, h('span', null, 'Chance of double 1s (score back to 0)'),
+              h('b', null, `${o.wipe[0]} in ${o.wipe[1]}`), h('small', null, 'about ' + pct(o.wipe[0], o.wipe[1]) + '%')) : null,
+            h('div', { class: 'pg-stat' }, h('span', null, 'Average change from one more roll'),
+              h('b', { class: o.num > 0 ? 'pos' : o.num < 0 ? 'neg' : '' }, fmt1(o.num, o.den)), h('small', null, 'points'))));
+          thinkPanel.appendChild(h('div', { class: 'pg-meter' },
+            h('div', { class: 'pg-meter-fill', style: `width:${fillW}%` }),
+            h('div', { class: 'pg-meter-even', style: `left:${evenX}%` }),
+            h('div', { class: 'pg-meter-lab', style: `left:${evenX}%` }, 'break-even ' + (Number.isInteger(o.even) ? o.even : o.even.toFixed(1)))));
+          thinkPanel.appendChild(h('p', { class: 'pg-verdict' }, verdict + (S.must ? ' (You rolled doubles, so you must roll anyway.)' : '')));
+          thinkPanel.appendChild(h('p', { class: 'muted small' }, why));
+          // Your plan: a bank number to test.
+          const says = S.must ? 'roll (doubles)' : T >= plan ? 'bank now' : 'keep rolling';
+          thinkPanel.appendChild(h('div', { class: 'pg-plan' },
+            h('span', { class: 'pg-plan-lab' }, 'My plan: bank at'),
+            h('button', { class: 'btn ghost pg-pm', 'aria-label': 'Lower', onclick: () => { plan = Math.max(5, plan - 5); TD.store.set('pig:plan', plan); paintThink(); } }, '−'),
+            h('b', { class: 'pg-plan-n' }, String(plan)),
+            h('button', { class: 'btn ghost pg-pm', 'aria-label': 'Higher', onclick: () => { plan = Math.min(50, plan + 5); TD.store.set('pig:plan', plan); paintThink(); } }, '+'),
+            h('span', { class: 'pg-plan-says' }, 'Turn total ' + T + ': your plan says ', h('b', null, says), '.')));
+          const key = (at) => S.level + ':' + S.target + ':' + at;
+          const rows = Object.keys(tests).filter((k) => k.startsWith(S.level + ':' + S.target + ':')).map((k) => [+k.split(':')[2], tests[k]]).sort((a, b) => a[0] - b[0]);
+          const best = rows.length ? Math.min(...rows.map((r) => r[1])) : null;
+          thinkPanel.appendChild(h('div', { class: 'pg-exp' },
+            h('b', null, '🔬 Experiment'),
+            h('p', { class: 'small' }, rows.length ? 'Fewer turns is better. Try a few more bank numbers. Can you explain the pattern?'
+              : `Guess first: which bank number reaches ${S.target} in the fewest turns? Say it out loud, then test it.`),
+            h('button', { class: 'btn ghost', onclick: () => { tests[key(plan)] = simulate(S.level, plan, S.target, 5000); TD.beep('tick'); paintThink(); } },
+              `Test "bank at ${plan}" in 5,000 pretend games`),
+            rows.length ? h('div', { class: 'pg-exp-rows' }, rows.map(([at, avg]) => h('div', { class: 'pg-exp-row' + (avg === best && rows.length > 1 ? ' best' : '') },
+              h('span', null, 'Bank at ' + at), h('i', { style: `width:${Math.min(100, 100 * best / avg)}%` }), h('b', null, avg.toFixed(1) + ' turns')))) : null));
+        }
+
+        const miniDice = (r) => r.map((v) => h('span', { class: 'pg-mini' + (v === 1 ? ' one' : '') }, String(v)));
+        const pairCls = two ? 'pg-pair two' : 'pg-pair';
+
+        function paintHist() {
+          TD.clear(hist);
+          if (!S.hist.length) return;
+          hist.appendChild(h('h3', null, 'Turns so far'));
+          const list = h('div', { class: 'pg-hist-list' });
+          S.hist.slice(-12).reverse().forEach((t) => {
+            const p = players[t.p];
+            const res = t.result === 'bank' ? 'banked ' + t.pts : t.result === 'win' ? 'reached the target' : t.result === 'wipe' ? 'double 1s: score to 0' : 'rolled a 1: lost the turn';
+            list.appendChild(h('div', { class: 'pg-hist-row' + (t.result === 'bust' || t.result === 'wipe' ? ' bad' : '') },
+              h('span', { class: 'dot', style: 'background:' + p.color }),
+              h('b', null, p.name),
+              h('span', { class: 'pg-hist-rolls' }, t.rolls.map((r) => h('span', { class: pairCls }, miniDice(r)))),
+              h('span', { class: 'pg-hist-res' }, res)));
+          });
+          hist.appendChild(list);
+        }
+
+        function paint() {
+          bar.update(S.scores, S.over ? -1 : S.turn);
+          ttNum.textContent = S.tt;
+          tray.style.setProperty('--pc', players[S.over ? S.winner : S.turn].color);
+          if (S.over) {
+            const w = players[S.winner];
+            banner.set(w, w.name + ' wins with ' + S.scores[S.winner] + ' points!');
+            over.classList.remove('hidden');
+          } else {
+            const p = players[S.turn];
+            banner.set(p, p.name + "'s turn" + (S.tt ? ' · turn total ' + S.tt : ''));
+          }
+          TD.clear(chips);
+          if (S.rolls.length && !S.over) {
+            chips.appendChild(h('span', { class: 'muted small' }, 'This turn:'));
+            S.rolls.forEach((r) => chips.appendChild(h('span', { class: pairCls }, miniDice(r))));
+          } else if (!S.over) {
+            chips.appendChild(h('span', { class: 'muted small' }, 'Tap Roll to start your turn.'));
+          }
+          paintTrack();
+          paintButtons();
+          paintThink();
+          paintHist();
+        }
+
+        paint();
+        if (saved) { msg.textContent = 'Welcome back.'; }
+      }
+
+      setup();
+      return () => timers.forEach(clearTimeout);
+    },
+  });
+
+  function injectCss() {
+    if (document.getElementById('css-pig')) return;
+    const st = document.createElement('style');
+    st.id = 'css-pig';
+    st.textContent = `
+.game-pig .pg-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
+.game-pig .pg-play { max-width: 760px; margin: 0 auto; }
+.game-pig .scorebar { margin-bottom: 4px; }
+.game-pig .pg-track-svg { display: block; width: 100%; height: auto; max-height: 52px; margin-bottom: 6px; }
+.game-pig .pg-tray {
+  --pc: #888; --ds: 104px;
+  display: flex; align-items: center; justify-content: space-around; gap: 16px; padding: 22px 18px; min-height: 190px;
+  border: 12px solid transparent; border-radius: 26px;
+  background: radial-gradient(ellipse at 45% 35%, #3a9a78, #23705a 60%, #185443) padding-box,
+              linear-gradient(135deg, #b98149, #7a4b22 45%, #a46d38 70%, #6c401c) border-box;
+  box-shadow: inset 0 6px 18px rgba(0,0,0,.45), 0 6px 0 #5a3618, 0 12px 22px rgba(0,0,0,.22);
+}
+.game-pig .pg-tray.shake { animation: pg-shake .45s; }
+@keyframes pg-shake { 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
+.game-pig .pg-dice { display: flex; gap: 26px; align-items: center; }
+.game-pig .pg-diewrap { position: relative; width: var(--ds); height: calc(var(--ds) + 14px); }
+.game-pig .pg-scene { width: var(--ds); height: var(--ds); perspective: 700px; position: relative; z-index: 1; }
+.game-pig .pg-tilt { width: 100%; height: 100%; transform-style: preserve-3d; transform: rotateX(-16deg) rotateY(-22deg); }
+.game-pig .pg-cube { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform .9s cubic-bezier(.18,.75,.25,1); }
+.game-pig .pg-face {
+  position: absolute; inset: 0; border-radius: 17%; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  padding: 13%; gap: 2%; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  background: radial-gradient(circle at 30% 22%, #ffffff, #f7f0e2 55%, #e4d7bf);
+  box-shadow: inset 0 0 0 1.5px rgba(120,95,60,.18), inset -5px -7px 12px rgba(110,85,50,.18);
+}
+.game-pig .pg-f1 { transform: translateZ(calc(var(--ds) / 2)); }
+.game-pig .pg-f6 { transform: rotateY(180deg) translateZ(calc(var(--ds) / 2)); }
+.game-pig .pg-f3 { transform: rotateY(90deg) translateZ(calc(var(--ds) / 2)); }
+.game-pig .pg-f4 { transform: rotateY(-90deg) translateZ(calc(var(--ds) / 2)); }
+.game-pig .pg-f2 { transform: rotateX(90deg) translateZ(calc(var(--ds) / 2)); }
+.game-pig .pg-f5 { transform: rotateX(-90deg) translateZ(calc(var(--ds) / 2)); }
+.game-pig .pg-face i { display: block; border-radius: 50%; }
+.game-pig .pg-face i.pip { background: radial-gradient(circle at 38% 32%, #5a6670, #1b252d 70%); box-shadow: inset 0 1px 2px rgba(0,0,0,.6); margin: 6%; }
+.game-pig .pg-face i.pip.one { background: radial-gradient(circle at 38% 32%, #ff7a64, #b8261a 70%); margin: -8%; }
+.game-pig .pg-shadow { position: absolute; left: 10%; right: 10%; bottom: 0; height: 16px; border-radius: 50%; background: rgba(0,0,0,.35); filter: blur(4px); }
+.game-pig .pg-diewrap.rolling .pg-scene { animation: pg-hop .9s ease-out; }
+.game-pig .pg-diewrap.rolling .pg-shadow { animation: pg-shad .9s ease-out; }
+@keyframes pg-hop { 0% { transform: translateY(0); } 28% { transform: translateY(-46px); } 58% { transform: translateY(0); } 72% { transform: translateY(-10px); } 86%, 100% { transform: translateY(0); } }
+@keyframes pg-shad { 0% { transform: scale(1); opacity: 1; } 28% { transform: scale(.55); opacity: .5; } 58% { transform: scale(1); opacity: 1; } 72% { transform: scale(.85); } 100% { transform: scale(1); } }
+.game-pig .pg-tt { text-align: center; color: #fff; min-width: 120px; }
+.game-pig .pg-tt-label { font-weight: 800; font-size: .95rem; opacity: .85; text-transform: uppercase; letter-spacing: .06em; }
+.game-pig .pg-tt-num { font-size: 4rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 3px 0 rgba(0,0,0,.3); }
+.game-pig .pg-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; min-height: 40px; margin-top: 12px; }
+.game-pig .pg-pair { display: inline-flex; gap: 2px; }
+.game-pig .pg-pair.two { background: #ece2cf; padding: 3px; border-radius: 9px; }
+.game-pig .pg-mini { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 7px; background: #fffaf0;
+  border: 1.5px solid #cdbd9f; box-shadow: 0 2px 0 #cdbd9f; font-weight: 800; font-size: .95rem; }
+.game-pig .pg-mini.one { color: #fff; background: #d13b2a; border-color: #9d2318; box-shadow: 0 2px 0 #9d2318; }
+.game-pig .pg-msg { text-align: center; font-weight: 800; min-height: 30px; margin: 4px 0 6px; color: var(--muted); }
+.game-pig .pg-msg.bad { color: #c2401f; }
+.game-pig .pg-msg.good { color: #1f7a6e; }
+.game-pig .pg-btns .btn { min-width: 150px; }
+.game-pig .pg-think-btn { margin-top: 12px; }
+.game-pig .pg-think { margin-top: 10px; background: #fff; border: 2px solid var(--line); border-radius: 16px; padding: 14px; }
+.game-pig .pg-think-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.game-pig .pg-stat { background: #f7f1e4; border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; }
+.game-pig .pg-stat span { font-size: .82rem; color: var(--muted); font-weight: 700; line-height: 1.25; }
+.game-pig .pg-stat b { font-size: 1.6rem; line-height: 1.2; }
+.game-pig .pg-stat b.pos { color: #1f7a6e; } .game-pig .pg-stat b.neg { color: #c2401f; }
+.game-pig .pg-stat small { color: var(--muted); }
+.game-pig .pg-meter { position: relative; height: 16px; background: #ece4d5; border-radius: 99px; margin: 14px 0 26px; }
+.game-pig .pg-meter-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: var(--leaf); transition: width .3s; }
+.game-pig .pg-meter-even { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; background: var(--ink); border-radius: 2px; }
+.game-pig .pg-meter-lab { position: absolute; top: 18px; transform: translateX(-50%); font-size: .8rem; font-weight: 800; white-space: nowrap; color: var(--ink); }
+.game-pig .pg-verdict { font-weight: 800; margin-bottom: 4px; }
+.game-pig .pg-plan { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1.5px dashed var(--line); }
+.game-pig .pg-plan-lab { font-weight: 800; }
+.game-pig .pg-pm { min-width: 44px; padding: 0 10px; }
+.game-pig .pg-plan-n { font-size: 1.5rem; min-width: 2ch; text-align: center; }
+.game-pig .pg-plan-says { flex-basis: 100%; }
+.game-pig .pg-exp { margin-top: 12px; background: #f3f7f6; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.game-pig .pg-exp-rows { width: 100%; display: flex; flex-direction: column; gap: 4px; }
+.game-pig .pg-exp-row { display: grid; grid-template-columns: 6.5em 1fr 6.5em; gap: 8px; align-items: center; font-size: .92rem; }
+.game-pig .pg-exp-row i { display: block; height: 12px; border-radius: 99px; background: #9fc9c1; }
+.game-pig .pg-exp-row.best i { background: var(--leaf); }
+.game-pig .pg-exp-row.best b { color: #1f7a6e; }
+.game-pig .pg-hist { margin-top: 16px; }
+.game-pig .pg-hist-list { display: flex; flex-direction: column; gap: 6px; }
+.game-pig .pg-hist-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 6px 10px; font-size: .95rem; }
+.game-pig .pg-hist-row.bad { background: #fff4ef; }
+.game-pig .pg-hist-rolls { display: inline-flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+.game-pig .pg-hist-row .pg-mini { width: 22px; height: 22px; font-size: .8rem; border-radius: 5px; }
+.game-pig .pg-hist-res { color: var(--muted); font-weight: 700; }
+@media (max-width: 520px) {
+  .game-pig .pg-tray { --ds: 74px; min-height: 140px; padding: 14px 10px; border-width: 9px; gap: 8px; }
+  .game-pig .pg-dice { gap: 16px; }
+  .game-pig .pg-tt { min-width: 84px; }
+  .game-pig .pg-tt-num { font-size: 3rem; }
+  .game-pig .pg-tt-label { font-size: .75rem; }
+  .game-pig .pg-btns .btn { min-width: 0; flex: 1; }
+  .game-pig .pg-hist-rolls { order: 3; flex-basis: 100%; }
+  .game-pig .pg-hist-res { margin-left: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .game-pig .pg-cube { transition: none; } }
+.rd-pig { display: block; width: 100%; max-width: 340px; height: auto; margin: 8px 0; font-family: inherit; font-size: 15px; fill: #23303a; }
+.rd-pig .rd-h { font-weight: 800; font-size: 15px; }
+.rd-pig .rd-s { font-size: 13px; fill: #66707a; }
+`;
+    document.head.appendChild(st);
+  }
+})();

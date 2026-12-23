@@ -1,0 +1,701 @@
+// games/digitdash.js — Digit Dash: place-value strategy. 2–3 players, pass the iPad (or play on paper).
+// Each round has a goal and a row of boxes. The iPad spins digits 0–9 one at a time; every player puts
+// each digit in one of their empty boxes. Digits never move. Afterwards the iPad shows the best
+// possible placement for that sequence of digits, worked out exactly.
+(function () {
+  'use strict';
+
+  // ---------- goals ----------
+  const MINUS = '−';
+  const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a; };
+  const numOf = (d, i, j) => { let v = 0; for (let k = i; k < j; k++) v = v * 10 + d[k]; return v; };
+  const strOf = (d, i, j) => d.slice(i, j).join('');
+  const sgn = (v) => (v < 0 ? MINUS + Math.abs(v) : String(v));
+  const away = (off, target) => (off === 0 ? 'exactly ' + target : off + ' away from ' + target);
+
+  // Each goal: n boxes (not counting the reject box), a template, and ev(digits) -> { bad: [num, den], line }.
+  // "bad" is an exact fraction: lower is better. den 0 means "no answer" (worst).
+  const GOALS = {
+    big4: {
+      short: 'Biggest 4-digit number.',
+      level: 'medium', icon: '⬆️', title: 'Biggest number', n: 4, tpl: [[0, 1, 2, 3]],
+      text: 'Make the biggest 4-digit number you can.',
+      hint: 'A 6 comes first. Is 6 big enough for the first box, or could a bigger digit still come?',
+      ev: (d) => { const v = numOf(d, 0, 4); return { bad: [-v, 1], line: strOf(d, 0, 4) + (d[0] === 0 ? ' (that is ' + v + ')' : '') }; },
+    },
+    small4: {
+      short: 'Smallest number. A 0 first is allowed.',
+      level: 'medium', icon: '⬇️', title: 'Smallest number', n: 4, tpl: [[0, 1, 2, 3]],
+      text: 'Make the smallest number you can with 4 boxes. A 0 in the first box is allowed.',
+      hint: 'Where should a 0 go? Where should a 9 go? What about a 5?',
+      ev: (d) => { const v = numOf(d, 0, 4); return { bad: [v, 1], line: strOf(d, 0, 4) + (d[0] === 0 ? ' (that is ' + v + ')' : '') }; },
+    },
+    sum3: {
+      short: 'Two 3-digit numbers. Biggest total.',
+      level: 'medium', icon: '➕', title: 'Biggest sum', n: 6, tpl: [[0, 1, 2], '+', [3, 4, 5]],
+      text: 'Make two 3-digit numbers. Their total should be as big as you can make it.',
+      hint: 'There are two hundreds boxes now. Does it matter which number a big digit goes in?',
+      ev: (d) => { const a = numOf(d, 0, 3), b = numOf(d, 3, 6), v = a + b; return { bad: [-v, 1], line: strOf(d, 0, 3) + ' + ' + strOf(d, 3, 6) + ' = ' + v }; },
+    },
+    close500: {
+      short: 'A 3-digit number closest to 500.',
+      level: 'medium', icon: '🎯', title: 'Close to 500', n: 3, tpl: [[0, 1, 2], '≈ 500'],
+      text: 'Make a 3-digit number as close to 500 as you can. Just above or just below both count.',
+      hint: 'Which digits are good for the first box? What do you want in the tens box if you start with a 4? With a 5?',
+      ev: (d) => { const v = numOf(d, 0, 3), off = Math.abs(v - 500); return { bad: [off, 1], line: strOf(d, 0, 3) + ' is ' + away(off, 500) }; },
+    },
+    prod2: {
+      short: '2-digit × 2-digit. Biggest answer.',
+      level: 'advanced', icon: '✖️', title: 'Biggest product', n: 4, tpl: [[0, 1], '×', [2, 3]],
+      text: 'Make two 2-digit numbers. Multiply them. The answer should be as big as you can make it.',
+      hint: 'You have the two biggest digits in the tens boxes. Where should the next one go: with the bigger tens digit or the smaller one?',
+      ev: (d) => { const a = numOf(d, 0, 2), b = numOf(d, 2, 4), v = a * b; return { bad: [-v, 1], line: strOf(d, 0, 2) + ' × ' + strOf(d, 2, 4) + ' = ' + v }; },
+    },
+    frac1: {
+      short: 'Digit over a 2-digit number. Closest to 1.',
+      level: 'advanced', icon: '½', title: 'Close to 1', n: 3, tpl: [{ frac: [[0], [1, 2]] }, '≈ 1'],
+      text: 'Make a fraction: one digit on top, a 2-digit number below. Get it as close to 1 as you can.',
+      hint: 'A fraction is 1 when the top and bottom are equal. What must the first bottom box be for that to happen?',
+      ev: (d) => {
+        const top = d[0], bot = numOf(d, 1, 3), f = d[0] + '/' + strOf(d, 1, 3);
+        if (bot === 0) return { bad: [1, 0], line: f + ': you cannot divide by 0, so no answer' };
+        const off = Math.abs(top - bot), g = gcd(off, bot) || 1;
+        const offS = off === 0 ? '' : (bot / g === 1 ? String(off / g) : off / g + '/' + bot / g);
+        return { bad: [off, bot], line: f + (off === 0 ? ' is exactly 1' : ' is ' + offS + ' away from 1') };
+      },
+    },
+    dec3: {
+      short: 'Biggest decimal 0.□□□',
+      level: 'advanced', icon: '🔹', title: 'Biggest decimal', n: 3, tpl: ['0.', [0, 1, 2]],
+      text: 'Make the biggest decimal you can: 0 point, then three digits.',
+      hint: 'Which box is worth the most: tenths, hundredths or thousandths?',
+      ev: (d) => { const v = numOf(d, 0, 3); return { bad: [-v, 1], line: '0.' + strOf(d, 0, 3) }; },
+    },
+    diff1000: {
+      short: '4-digit minus 3-digit. Closest to 1000.',
+      level: 'advanced', icon: '➖', title: 'Difference of 1000', n: 7, tpl: [[0, 1, 2, 3], MINUS, [4, 5, 6], '≈ 1000'],
+      text: 'Make a 4-digit number and take away a 3-digit number. Get the answer as close to 1000 as you can.',
+      hint: 'If the top number starts with 1, what must the bottom number be close to? What if it starts with 2?',
+      ev: (d) => {
+        const a = numOf(d, 0, 4), b = numOf(d, 4, 7), v = a - b, off = Math.abs(v - 1000);
+        return { bad: [off, 1], line: strOf(d, 0, 4) + ' ' + MINUS + ' ' + strOf(d, 4, 7) + ' = ' + sgn(v) + ', ' + away(off, 1000) };
+      },
+    },
+  };
+  const ORDER = { medium: ['big4', 'small4', 'sum3', 'close500'], advanced: ['prod2', 'frac1', 'dec3', 'diff1000'] };
+
+  // Compare two "bad" fractions exactly. Negative: a is better.
+  function cmp(a, b) {
+    if (a[1] === 0 || b[1] === 0) return (a[1] === 0 ? 1 : 0) - (b[1] === 0 ? 1 : 0);
+    return Math.sign(a[0] * b[1] - b[0] * a[1]);
+  }
+  const evaluate = (id, slots) => GOALS[id].ev(slots.slice(0, GOALS[id].n));
+
+  // ---------- solvers ----------
+  // Smart solver: exact. Closed-form placements where a rule is known, otherwise a search over the
+  // multiset of digits (each distinct value tried once per box). With a reject box, tries each distinct digit to reject.
+  function solveSmart(id, digits, reject) {
+    const G = GOALS[id];
+    if (reject) {
+      let best = null;
+      for (let v = 0; v <= 9; v++) {
+        const i = digits.indexOf(v);
+        if (i < 0) continue;
+        const rest = digits.slice(0, i).concat(digits.slice(i + 1));
+        const r = solveSmart(id, rest, false);
+        if (!best || cmp(r.bad, best.bad) < 0) best = { bad: r.bad, slots: r.slots.concat([v]) };
+      }
+      return best;
+    }
+    const desc = digits.slice().sort((a, b) => b - a), asc = desc.slice().reverse();
+    let slots = null;
+    if (id === 'big4' || id === 'dec3') slots = desc;
+    else if (id === 'small4') slots = asc;
+    else if (id === 'sum3') slots = [desc[0], desc[2], desc[4], desc[1], desc[3], desc[5]];
+    else if (id === 'prod2') slots = [desc[0], desc[3], desc[1], desc[2]]; // (10a+d)(10b+c) for a>=b>=c>=d
+    if (slots) return { bad: G.ev(slots).bad, slots };
+    const cnt = Array(10).fill(0); digits.forEach((d) => cnt[d]++);
+    const cur = []; let best = null;
+    (function rec(i) {
+      if (i === G.n) { const e = G.ev(cur); if (!best || cmp(e.bad, best.bad) < 0) best = { bad: e.bad, slots: cur.slice() }; return; }
+      for (let v = 0; v <= 9; v++) if (cnt[v]) { cnt[v]--; cur[i] = v; rec(i + 1); cnt[v]++; }
+    })(0);
+    return best;
+  }
+  // Brute force: every ordering of the rolled digits into the boxes (last box = reject box if used).
+  function solveBrute(id, digits, reject) {
+    const G = GOALS[id], N = digits.length, used = Array(N).fill(false), cur = [];
+    let best = null;
+    (function rec(i) {
+      if (i === N) { const e = G.ev(cur); if (!best || cmp(e.bad, best.bad) < 0) best = { bad: e.bad, slots: cur.slice() }; return; }
+      for (let k = 0; k < N; k++) if (!used[k]) { used[k] = true; cur[i] = digits[k]; rec(i + 1); used[k] = false; }
+    })(0);
+    return best;
+  }
+
+  // ---------- rules diagram ----------
+  function rulesSvg() {
+    const box = (x, y, v, fill, stroke) => `<rect x="${x}" y="${y}" width="34" height="40" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="2"/>` +
+      (v === '' ? '' : `<text x="${x + 17}" y="${y + 28}" text-anchor="middle" class="rd-d">${v}</text>`);
+    const row = (y, label, vals, fill, stroke, note) => `<text x="0" y="${y + 26}" class="rd-l">${label}</text>` +
+      vals.map((v, i) => box(92 + i * 40, y, v, fill, stroke)).join('') + (note ? `<text x="258" y="${y + 26}" class="rd-l">${note}</text>` : '');
+    return `<svg class="rd-digitdash" viewBox="0 0 340 276" role="img" aria-label="Biggest number example">
+      <text x="0" y="16" class="rd-h">Goal: biggest number. Digits spun: 6, 2, 9, 4</text>
+      ${row(30, 'After 6', [6, '', '', ''], '#fffaf0', '#c9b48d', 'risky?')}
+      ${row(78, 'After 2', [6, '', '', 2], '#fffaf0', '#c9b48d', '2 is small')}
+      ${row(126, 'After 9', [6, 9, '', 2], '#fffaf0', '#c9b48d', '')}
+      ${row(182, 'Shakti', [6, 9, 4, 2], '#e8f5f2', '#2a9d8f', '= 6942')}
+      ${row(230, 'Best', [9, 6, 4, 2], '#fff3cf', '#d9a21b', '= 9642')}
+    </svg>`;
+  }
+
+  const RULES = `
+    <h3>What you need</h3>
+    <p>This iPad and 2 or 3 players. If you like, each player can use pencil and paper instead of the screen.</p>
+    <h3>Goal</h3>
+    <p>Put digits in boxes to make the best number for each round's goal.</p>
+    <h3>Words to know</h3>
+    <ul>
+      <li>A <b>digit</b> is one of 0, 1, 2, 3, 4, 5, 6, 7, 8, 9.</li>
+      <li><b>Place value</b>: where a digit sits changes what it is worth. In 952 the 9 is worth 900, but in 295 it is worth 90.</li>
+      <li>The <b>reject box</b> (🗑, Advanced) is a box for one digit you want to throw away.</li>
+    </ul>
+    <h3>Setting up</h3>
+    <p>Pick <b>Medium</b> or <b>Advanced</b>. Pick "On the iPad" (the iPad keeps score) or "On paper". Type your names and tap Start. A game has 4 rounds, each with a different goal.</p>
+    <h3>On your turn</h3>
+    <ol>
+      <li>Read the goal and look at the boxes.</li>
+      <li>Tap <b>Spin</b>. The wheel picks a digit from 0 to 9. The same digit can come up again.</li>
+      <li>Each player, one after the other, taps an empty box in their own row to put the digit there.</li>
+      <li>Once a digit is in a box, it stays there. (Tapped the wrong box? Undo works until the next spin.)</li>
+      <li>Spin again until every box is full.</li>
+    </ol>
+    <h3>How to win</h3>
+    <p>Each round, the best answer scores 2 points (if two players tie, both score 2). Matching "the best you could have done" scores 1 more point. After 4 rounds, the most points wins.</p>
+    <h3>Example</h3>
+    ${rulesSvg()}
+    <p>Shakti put the 6 first, hoping no bigger digit would come. Then a 9 came. Knowing all four digits, the best number was 9642. But nobody knows the next digit when they place one. That is the game.</p>
+    <h3>Tips</h3>
+    <ul>
+      <li>Count what could still beat your digit. If you have a 7, only 8 and 9 are bigger: 2 digits out of 10.</li>
+      <li>Middle digits are the hardest. Try keeping the middle boxes for them.</li>
+      <li>In Advanced, ask: which box changes the answer the most?</li>
+    </ul>
+    <h3>Playing an adult vs a child</h3>
+    <p>The child starts with 3 points. Say it out loud at the start, so everyone knows.</p>
+    <h3>The maths inside</h3>
+    <p>Place value: each box to the left is worth 10 times more than the box to its right. And chance: there are 10 digits, so the chance that the next digit is bigger than 6 is 3 in 10 (7, 8 or 9). Good players mix both ideas on every spin.</p>
+    <h3>Fun fact</h3>
+    <p>The digits 0 to 9 that we use first came from India. The Indian mathematician Brahmagupta wrote rules for calculating with zero about 1,400 years ago.</p>
+    <h3>Make it yours</h3>
+    <ul>
+      <li>Invent a goal on paper, like "closest to 250" or "biggest odd number", and use the iPad just for spinning.</li>
+      <li>Each player gets one swap per game: swap two of your own digits once.</li>
+    </ul>`;
+
+  TD.register({
+    id: 'digitdash',
+    title: 'Digit Dash',
+    icon: '🎲',
+    kind: 'board',
+    players: '2–3',
+    time: '10 min',
+    needs: 'pencil and paper (optional)',
+    blurb: 'Spin a digit, pick a box, no moving it later. Can you build the biggest number?',
+    rules: RULES,
+    skills: ['numbers', 'strategy'],
+    coach: [
+      'Which digits could still come? Could a better one come later?',
+      'Is this digit big, small or in the middle? Where do middle digits go?',
+      'If you use this box now, which boxes are left for the next digits?',
+      'What is the worst digit that could come next? Would your plan still work?',
+      'Should this one go in the reject box? Why?',
+      'Which box changes the answer the most?',
+    ],
+    debrief: [
+      'Which placement was the hardest choice? Why?',
+      'Look at the best you could have done. Could you have known that at the time?',
+      'Is it ever smart to put a 5 in the first box? When?',
+      'Which goal was hardest? What made it hard?',
+    ],
+    _test: { GOALS, ORDER, cmp, evaluate, solveSmart, solveBrute },
+
+    mount(root) {
+      const { h } = TD;
+      const SAVE = 'digitdash:game';
+      let level = TD.store.get('digitdash:level', 'medium');
+      let mode = TD.store.get('digitdash:mode', 'screen');
+      const rejectFor = (lv) => TD.store.get('digitdash:reject:' + lv, lv === 'advanced');
+      const timers = [];
+      const later = (fn, ms) => { timers.push(setTimeout(fn, ms)); };
+      const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let token = { dead: false };
+      injectCss();
+
+      function seg(options, value, onPick) {
+        const el = h('div', { class: 'seg' });
+        const draw = (v) => {
+          TD.clear(el);
+          options.forEach(([k, label]) => el.appendChild(h('button', { class: 'seg-btn' + (k === v ? ' on' : ''), onclick: () => { onPick(k); draw(k); } }, label)));
+        };
+        draw(value);
+        return el;
+      }
+
+      function setup() {
+        token.dead = true; token = { dead: false };
+        TD.clear(root);
+        const saved = TD.store.get(SAVE, null);
+        if (saved && saved.players && !saved.over) {
+          root.appendChild(h('div', { class: 'card dd-resume' },
+            h('h2', null, 'Finish your last game?'),
+            h('p', null, 'Round ' + (saved.round + 1) + ' of ' + saved.goals.length + '. ' +
+              (saved.mode === 'screen' ? saved.players.map((p, i) => p.name + ' ' + saved.scores[i]).join(', ') + '.' : 'Playing on paper.')),
+            h('div', { class: 'row' },
+              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved) }, 'Continue'),
+              h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
+        }
+        const goalsNote = h('p', { class: 'muted small mt' });
+        const rejWrap = h('div');
+        const drawLevelBits = () => {
+          goalsNote.textContent = 'Goals: ' + ORDER[level].map((id) => GOALS[id].title.toLowerCase()).join(', ') + '.';
+          TD.clear(rejWrap);
+          rejWrap.appendChild(h('h3', null, 'Reject box 🗑'));
+          rejWrap.appendChild(seg([[false, 'Off'], [true, 'On']], rejectFor(level), (v) => TD.store.set('digitdash:reject:' + level, v)));
+          rejWrap.appendChild(h('p', { class: 'muted small mt' }, 'One extra spin, and one box for a digit you want to throw away.'));
+        };
+        drawLevelBits();
+        const extra = h('div', { class: 'stack' },
+          h('div', null, h('h3', null, 'Level'),
+            seg([['medium', 'Medium'], ['advanced', 'Advanced']], level, (v) => { level = v; TD.store.set('digitdash:level', v); drawLevelBits(); }), goalsNote),
+          rejWrap,
+          h('div', null, h('h3', null, 'Where do you write?'),
+            seg([['screen', 'On the iPad'], ['paper', 'On paper']], mode, (v) => { mode = v; TD.store.set('digitdash:mode', v); }),
+            h('p', { class: 'muted small mt' }, 'On the iPad, it keeps score. On paper, everyone copies the boxes, the iPad only spins and shows the best answer.')));
+        TD.playerSetup(root, { id: 'digitdash', min: 2, max: 3, extra }, (ps) => play(ps, null));
+      }
+
+      function startRound(D) {
+        const id = D.goals[D.round], N = GOALS[id].n + (D.reject ? 1 : 0);
+        const n = D.players.length, first = (D.starter + D.round) % n;
+        D.order = D.players.map((_, i) => (first + i) % n);
+        D.rolls = []; D.boards = D.players.map(() => Array(N).fill(null));
+        D.pi = 0; D.placed = []; D.phase = 'intro'; D.N = N;
+      }
+
+      function play(players, saved) {
+        token.dead = true; token = { dead: false };
+        const my = token;
+        TD.clear(root);
+        let D = saved;
+        if (!D) {
+          D = { players, level, mode, reject: rejectFor(level), goals: ORDER[level].slice(), round: 0, starter: 0,
+            scores: players.map(() => 0), results: [], over: false };
+          startRound(D);
+        }
+        D.players = players;
+        const paper = D.mode === 'paper';
+        let busy = false, hintOpen = false, popNext = false;
+        const save = () => (D.over ? TD.store.del(SAVE) : TD.store.set(SAVE, D));
+        save();
+
+        // --- spinner wheel ---
+        const COLS = ['#e4572e', '#f2b632', '#2a9d8f', '#7b5ea7', '#1f4e5f'];
+        let wheelSvg = '<svg viewBox="-100 -100 200 200" class="dd-wheel-svg" aria-hidden="true"><defs>' +
+          '<radialGradient id="dd-rim" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#c18a52"/><stop offset="1" stop-color="#6e4420"/></radialGradient>' +
+          '<radialGradient id="dd-gloss" cx="40%" cy="30%" r="70%"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient>' +
+          '<radialGradient id="dd-hub" cx="40%" cy="35%" r="65%"><stop offset="0" stop-color="#fff3c4"/><stop offset=".5" stop-color="#e0b44a"/><stop offset="1" stop-color="#8f6614"/></radialGradient></defs>' +
+          '<circle r="98" fill="url(#dd-rim)"/>';
+        for (let k = 0; k < 10; k++) {
+          const a0 = (k * 36 - 18) * Math.PI / 180, a1 = (k * 36 + 18) * Math.PI / 180, R = 88;
+          const p = (a, r) => (r * Math.sin(a)).toFixed(2) + ',' + (-r * Math.cos(a)).toFixed(2);
+          wheelSvg += `<path d="M0,0 L${p(a0, R)} A${R},${R} 0 0 1 ${p(a1, R)} Z" fill="${COLS[k % 5]}" stroke="#fffaf0" stroke-width="1.5"/>`;
+          // 6 and 9 get a bar underneath so they can be told apart when the wheel is turned.
+          wheelSvg += `<g transform="rotate(${k * 36})"><text x="0" y="-53" text-anchor="middle" class="dd-wd">${k}</text>` +
+            (k === 6 || k === 9 ? '<rect x="-7" y="-48" width="14" height="3.5" rx="1.5" fill="#fff"/>' : '') + '</g>';
+        }
+        wheelSvg += '<circle r="88" fill="url(#dd-gloss)"/><circle r="17" fill="url(#dd-hub)" stroke="#6e4420" stroke-width="1.5"/></svg>';
+        const wheel = h('div', { class: 'dd-wheel', html: wheelSvg });
+        let rot = 0;
+        const spinTo = (k, animate) => {
+          const target = -36 * k;
+          if (animate && !reduce) rot = rot + 360 * 3 + ((((target - rot) % 360) + 360) % 360);
+          else rot = target;
+          wheel.style.transition = animate && !reduce ? '' : 'none';
+          wheel.style.transform = `rotate(${rot}deg)`;
+        };
+        if (D.rolls.length) spinTo(D.rolls[D.rolls.length - 1], false);
+        const wheelBox = h('div', { class: 'dd-wheelbox' }, wheel, h('div', { class: 'dd-pointer' }));
+
+        const bar = TD.scorebar(players);
+        const banner = TD.turnBanner();
+        const goalBox = h('div', { class: 'dd-goal dd-a-goal' });
+        const digitTile = h('div', { class: 'dd-digit' }, '?');
+        const seqBox = h('div', { class: 'dd-seq' });
+        const spinBtn = h('button', { class: 'btn primary big dd-spin', onclick: spin }, 'Spin');
+        const undoBtn = h('button', { class: 'btn ghost dd-undo', onclick: undo }, '↶ Undo');
+        const rowsBox = h('div', { class: 'dd-rows dd-a-main' });
+        const resultBox = h('div', { class: 'dd-result dd-a-main' });
+        bar.classList.add('dd-a-top');
+        banner.classList.add('dd-a-banner');
+        const spinArea = h('div', { class: 'dd-spinarea dd-a-spin' }, wheelBox,
+          h('div', { class: 'dd-spinside' }, h('div', { class: 'row dd-digitrow' }, digitTile, seqBox), h('div', { class: 'row dd-spinbtns' }, spinBtn, undoBtn)));
+
+        root.appendChild(h('div', { class: 'dd-play' + (paper ? ' paper' : '') },
+          paper ? null : bar, goalBox, spinArea, banner, rowsBox, resultBox));
+
+        function spin() {
+          if (busy || D.over) return;
+          if (!(D.phase === 'intro' || D.phase === 'ready')) return;
+          const k = TD.rand(10);
+          D.rolls.push(k);
+          D.pi = 0; D.placed = []; D.lastSlot = null;
+          D.phase = paper ? 'ready' : 'place';
+          save();
+          busy = true;
+          spinTo(k, true);
+          TD.beep('tick');
+          digitTile.classList.add('spinning');
+          paint();
+          later(() => {
+            if (my.dead) return;
+            busy = false;
+            digitTile.classList.remove('spinning');
+            digitTile.classList.remove('pop'); void digitTile.offsetWidth; digitTile.classList.add('pop');
+            TD.beep('good');
+            if (paper && D.rolls.length >= D.N) { finishRound(); save(); }
+            paint();
+          }, reduce ? 80 : 1350);
+        }
+
+        function place(pIdx, slot) {
+          if (busy || D.phase !== 'place') return;
+          if (D.order[D.pi] !== pIdx) return;
+          const b = D.boards[pIdx];
+          if (b[slot] != null) return;
+          b[slot] = D.rolls[D.rolls.length - 1];
+          D.placed.push([pIdx, slot]);
+          D.lastSlot = [pIdx, slot];
+          popNext = true;
+          D.pi++;
+          TD.beep('tick');
+          if (D.pi >= D.order.length) {
+            if (D.rolls.length >= D.N) finishRound();
+            else D.phase = 'ready';
+          }
+          save();
+          paint();
+        }
+
+        function undo() {
+          if (busy || !D.placed || !D.placed.length) return;
+          if (!(D.phase === 'place' || D.phase === 'ready')) return;
+          if (!confirm('Undo the last placement?')) return;
+          const [p, s] = D.placed.pop();
+          D.boards[p][s] = null;
+          D.pi--;
+          D.phase = 'place';
+          D.lastSlot = null;
+          save();
+          paint();
+        }
+
+        function finishRound() {
+          const id = D.goals[D.round];
+          const best = solveSmart(id, D.rolls, D.reject);
+          const res = { id, rolls: D.rolls.slice(), best: best.slots, bestLine: evaluate(id, best.slots).line, players: [] };
+          if (!paper) {
+            const ev = D.boards.map((b) => evaluate(id, b));
+            let top = null;
+            ev.forEach((e) => { if (!top || cmp(e.bad, top) < 0) top = e.bad; });
+            ev.forEach((e, i) => {
+              const win = cmp(e.bad, top) === 0, perfect = cmp(e.bad, best.bad) === 0;
+              const pts = (win ? 2 : 0) + (perfect ? 1 : 0);
+              D.scores[i] += pts;
+              res.players.push({ line: e.line, pts, win, perfect, board: D.boards[i].slice() });
+            });
+          }
+          D.results.push(res);
+          D.phase = 'done';
+          if (D.round + 1 >= D.goals.length) {
+            D.over = true;
+            later(() => {
+              if (my.dead) return;
+              if (paper) TD.gameOver({ title: 'All ' + D.goals.length + ' rounds done', sub: 'Compare your papers with the best answers.', color: '#1f4e5f' });
+              else {
+                const top = Math.max(...D.scores), win = players.filter((_, i) => D.scores[i] === top);
+                TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' wins!',
+                  sub: players.map((p, i) => p.name + ' ' + D.scores[i]).join(', ') + ' points.', color: win[0].color });
+              }
+            }, 400);
+          }
+        }
+
+        function nextRound() {
+          if (D.over) return;
+          D.round++;
+          startRound(D);
+          digitTile.textContent = '?';
+          hintOpen = false;
+          save();
+          paint();
+        }
+
+        // --- template rendering ---
+        function tpl(id, board, opts) {
+          const G = GOALS[id];
+          const wrap = h('div', { class: 'dd-tpl' + (opts.gold ? ' gold' : '') });
+          const slotEl = (s) => {
+            const v = board[s];
+            const last = opts.lastSlot != null && opts.lastSlot === s;
+            const b = h('button', {
+              class: 'dd-slot' + (v != null ? ' full' : '') + (opts.active && v == null ? ' open' : '') + (last ? ' pop' : '') + (s === G.n ? ' rej' : ''),
+              disabled: !opts.active || v != null,
+              'aria-label': (s === G.n ? 'Reject box' : 'Box ' + (s + 1)) + (v != null ? ': ' + v : ''),
+              onclick: () => opts.onTap && opts.onTap(s),
+            }, v != null ? String(v) : '');
+            return b;
+          };
+          const grp = (arr) => h('div', { class: 'dd-grp' }, arr.map(slotEl));
+          G.tpl.forEach((t) => {
+            if (Array.isArray(t)) wrap.appendChild(grp(t));
+            else if (typeof t === 'string') wrap.appendChild(h('span', { class: 'dd-op' + (t.startsWith('≈') ? ' tgt' : '') + (t === '0.' ? ' dot' : '') }, t));
+            else if (t.frac) wrap.appendChild(h('div', { class: 'dd-frac' }, grp(t.frac[0]), h('div', { class: 'dd-fbar' }), grp(t.frac[1])));
+          });
+          if (board.length > G.n) wrap.appendChild(h('div', { class: 'dd-rejwrap' }, h('span', { class: 'dd-rejlab' }, '🗑'), slotEl(G.n)));
+          return wrap;
+        }
+
+        // --- paint ---
+        function paint() {
+          if (my.dead) return;
+          const id = D.goals[D.round], G = GOALS[id];
+          if (!paper) bar.update(D.scores, D.phase === 'place' ? D.order[D.pi] : -1);
+          // goal
+          TD.clear(goalBox);
+          goalBox.appendChild(h('div', { class: 'dd-goal-ic' }, G.icon));
+          goalBox.appendChild(h('div', { class: 'dd-goal-tx' },
+            h('div', { class: 'dd-goal-k' }, 'Round ' + (D.round + 1) + ' of ' + D.goals.length + (D.reject ? ' · with reject box' : '')),
+            h('b', null, G.title), h('span', { class: 'full' }, ' ' + G.text), h('span', { class: 'short' }, ' ' + G.short)));
+          goalBox.classList.toggle('playing', D.phase === 'place' || D.phase === 'ready');
+          if (D.phase !== 'done') {
+            goalBox.appendChild(hintOpen ? h('div', { class: 'dd-hint' }, '💡 ' + G.hint)
+              : h('button', { class: 'btn ghost dd-hintbtn', onclick: () => { hintOpen = true; paint(); } }, '💡 Think'));
+          }
+          // digit + sequence
+          const lastD = D.rolls[D.rolls.length - 1];
+          if (!busy) digitTile.textContent = D.rolls.length && D.phase !== 'intro' ? String(lastD) : '?';
+          else digitTile.textContent = '…';
+          TD.clear(seqBox);
+          seqBox.appendChild(h('span', { class: 'small muted' }, 'Spun ' + D.rolls.length + ' of ' + D.N + ': '));
+          D.rolls.forEach((r, i) => seqBox.appendChild(h('span', { class: 'dd-chip' + (i === D.rolls.length - 1 ? ' last' : '') }, String(r))));
+          const canSpin = (D.phase === 'intro' || D.phase === 'ready') && !busy && !D.over;
+          spinBtn.disabled = !canSpin;
+          spinBtn.textContent = D.phase === 'intro' ? 'Spin the first digit' : D.rolls.length >= D.N ? 'All digits spun' : 'Spin';
+          spinArea.classList.toggle('hidden', D.phase === 'done');
+          undoBtn.classList.toggle('hidden', paper || !D.placed || !D.placed.length || D.phase === 'done');
+          // banner
+          if (D.phase === 'done') {
+            if (D.over && !paper) {
+              const best = Math.max(...D.scores), win = players.filter((_, i) => D.scores[i] === best);
+              banner.set(win.length > 1 ? null : win[0], win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') + '!' : win[0].name + ' wins with ' + best + ' points!');
+            } else banner.set(null, paper ? 'Compare your papers' : 'Round ' + (D.round + 1) + ' results');
+          } else if (paper) {
+            banner.set(null, D.phase === 'intro' ? 'Copy the boxes onto your paper, then spin' : 'Write ' + lastD + ' in one of your boxes, then spin again');
+          } else if (D.phase === 'place') {
+            const p = players[D.order[D.pi]];
+            banner.set(p, busy ? 'Spinning…' : p.name + ': place the ' + lastD);
+          } else if (D.phase === 'ready') {
+            banner.set(null, 'Everyone placed the ' + lastD + '. Spin again.');
+          } else {
+            banner.set(players[D.order[0]], players[D.order[0]].name + ' places first this round. Spin to start.');
+          }
+          // rows
+          TD.clear(rowsBox);
+          if (paper) {
+            rowsBox.appendChild(h('div', { class: 'dd-prow paper' }, h('div', { class: 'dd-pname' }, '✏️ Copy these boxes'), tpl(id, Array(D.N).fill(null), {})));
+          } else if (D.phase !== 'done') {
+            D.order.forEach((pi) => {
+              const p = players[pi];
+              const active = D.phase === 'place' && !busy && D.order[D.pi] === pi;
+              const doneThis = D.phase === 'place' && D.order.indexOf(pi) < D.pi;
+              rowsBox.appendChild(h('div', { class: 'dd-prow live' + (active ? ' active' : ''), style: '--pc:' + p.color },
+                h('div', { class: 'dd-pname' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name,
+                  doneThis ? h('span', { class: 'small muted' }, ' ✓ placed') : null),
+                tpl(id, D.boards[pi], { active, onTap: (s) => place(pi, s), lastSlot: popNext && D.lastSlot && D.lastSlot[0] === pi ? D.lastSlot[1] : null })));
+            });
+          }
+          popNext = false;
+          // results
+          TD.clear(resultBox);
+          resultBox.classList.toggle('hidden', D.phase !== 'done');
+          if (D.phase === 'done') paintResult();
+        }
+
+        function paintResult() {
+          const res = D.results[D.results.length - 1], id = res.id;
+          resultBox.appendChild(h('div', { class: 'dd-res-seq' }, 'Digits spun: ', res.rolls.map((r) => h('span', { class: 'dd-chip' }, String(r)))));
+          if (!paper) {
+            D.order.forEach((pi) => {
+              const p = players[pi], r = res.players[pi];
+              resultBox.appendChild(h('div', { class: 'dd-prow' + (r.win ? ' win' : ''), style: '--pc:' + p.color },
+                h('div', { class: 'dd-pname' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name,
+                  h('span', { class: 'dd-pts' }, '+' + r.pts),
+                  r.win ? h('span', { class: 'dd-badge' }, 'Best answer') : null,
+                  r.perfect ? h('span', { class: 'dd-badge gold' }, '⭐ Matched the best') : null),
+                tpl(id, r.board, {}),
+                h('div', { class: 'dd-line' }, r.line)));
+            });
+          }
+          resultBox.appendChild(h('div', { class: 'dd-prow best' },
+            h('div', { class: 'dd-pname' }, '⭐ The best you could have done'),
+            tpl(id, res.best, { gold: true }),
+            h('div', { class: 'dd-line' }, res.bestLine),
+            h('p', { class: 'small muted' }, 'This answer is worked out knowing every digit in advance. Nobody knows that while playing. Could you have guessed it?')));
+          if (D.over) {
+            resultBox.appendChild(h('div', { class: 'game-over mt' }, h('div', { class: 'row center' },
+              h('button', { class: 'btn primary big', onclick: () => { TD.store.del(SAVE); play(players.slice(1).concat(players[0]), null); } }, 'Play again'),
+              h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players'))));
+          } else {
+            resultBox.appendChild(h('button', { class: 'btn primary big wide mt', onclick: nextRound }, 'Next round: ' + GOALS[D.goals[D.round + 1]].title));
+          }
+        }
+
+        if (paper && D.phase === 'ready' && D.rolls.length >= D.N) { finishRound(); save(); }
+        paint();
+      }
+
+      setup();
+      return () => { token.dead = true; timers.forEach(clearTimeout); };
+    },
+  });
+
+  function injectCss() {
+    if (document.getElementById('css-digitdash')) return;
+    const st = document.createElement('style');
+    st.id = 'css-digitdash';
+    st.textContent = `
+.game-digitdash .dd-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
+.game-digitdash .dd-play { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.game-digitdash .dd-play .scorebar, .game-digitdash .dd-play .turn { margin-bottom: 0; }
+.game-digitdash .dd-goal { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: #fff; border: 2px solid var(--line); border-radius: 16px; padding: 10px 14px; }
+.game-digitdash .dd-goal-ic { font-size: 1.9rem; width: 52px; height: 52px; border-radius: 14px; background: #f6ecd8; display: flex; align-items: center; justify-content: center; font-weight: 800; flex: none; }
+.game-digitdash .dd-goal-tx { flex: 1; min-width: 200px; line-height: 1.3; }
+.game-digitdash .dd-goal-tx b { font-size: 1.15rem; }
+.game-digitdash .dd-goal .short { display: none; }
+.game-digitdash .dd-goal-k { font-size: .8rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.game-digitdash .dd-hintbtn { min-height: 44px; padding: 6px 14px; }
+.game-digitdash .dd-hint { flex-basis: 100%; background: #fff8e3; border: 2px dashed #d9b14a; border-radius: 12px; padding: 8px 12px; font-weight: 700; }
+.game-digitdash .dd-spinarea { display: flex; gap: 16px; align-items: center; justify-content: center; }
+.game-digitdash .dd-wheelbox { position: relative; width: 150px; height: 150px; flex: none; filter: drop-shadow(0 6px 8px rgba(0,0,0,.25)); }
+.game-digitdash .dd-wheel { width: 100%; height: 100%; transition: transform 1.3s cubic-bezier(.12,.7,.18,1); }
+.game-digitdash .dd-wheel-svg { display: block; width: 100%; height: 100%; }
+.game-digitdash .dd-wd { font-size: 25px; font-weight: 800; fill: #fff; font-family: var(--font); paint-order: stroke; stroke: rgba(0,0,0,.25); stroke-width: 2px; }
+.game-digitdash .dd-pointer { position: absolute; left: 50%; top: -6px; margin-left: -12px; width: 0; height: 0;
+  border-left: 12px solid transparent; border-right: 12px solid transparent; border-top: 24px solid var(--ink); filter: drop-shadow(0 2px 1px rgba(0,0,0,.3)); }
+.game-digitdash .dd-spinside { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.game-digitdash .dd-digitrow { flex-wrap: nowrap; align-items: center; }
+.game-digitdash .dd-digit { width: 84px; height: 96px; flex: none; border-radius: 16px; display: flex; align-items: center; justify-content: center;
+  font-size: 3.6rem; font-weight: 800; color: var(--ink); background: linear-gradient(#fffdf6, #f1e5cc); border: 2px solid #cdb88f; box-shadow: 0 5px 0 #b59c6c, 0 8px 14px rgba(0,0,0,.15); }
+.game-digitdash .dd-digit.spinning { color: var(--muted); }
+.game-digitdash .dd-digit.pop { animation: dd-pop .35s ease-out; }
+@keyframes dd-pop { 0% { transform: scale(.6); } 70% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.game-digitdash .dd-seq { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.game-digitdash .dd-chip { display: inline-flex; width: 30px; height: 30px; align-items: center; justify-content: center; border-radius: 8px; background: #f3ead8; font-weight: 800; }
+.game-digitdash .dd-chip.last { background: var(--ink); color: #fff; }
+.game-digitdash .dd-spinbtns { flex-wrap: nowrap; }
+.game-digitdash .dd-spin { min-width: 160px; }
+.game-digitdash .dd-rows { display: flex; flex-direction: column; gap: 8px; }
+.game-digitdash .dd-prow { --pc: #c9b48d; background: #fff; border: 2.5px solid var(--line); border-radius: 16px; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+.game-digitdash .dd-prow.active { border-color: var(--pc); box-shadow: 0 0 0 4px color-mix(in srgb, var(--pc) 22%, transparent); }
+.game-digitdash .dd-prow.win { border-color: var(--pc); }
+.game-digitdash .dd-prow.best { background: #fffaf0; border: 2.5px dashed #d9a21b; }
+.game-digitdash .dd-pname { display: flex; align-items: center; gap: 8px; font-weight: 800; flex-wrap: wrap; }
+.game-digitdash .dd-pts { margin-left: auto; font-size: 1.2rem; color: var(--pc); }
+.game-digitdash .dd-badge { font-size: .78rem; font-weight: 800; background: color-mix(in srgb, var(--pc) 15%, white); color: var(--ink); padding: 2px 8px; border-radius: 99px; }
+.game-digitdash .dd-badge.gold { background: #fff0bf; }
+.game-digitdash .dd-line { font-weight: 800; font-variant-numeric: tabular-nums; }
+.game-digitdash .dd-tpl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.game-digitdash .dd-grp { display: flex; gap: 5px; }
+.game-digitdash .dd-slot { --sz: 58px; width: var(--sz); height: calc(var(--sz) * 1.12); border-radius: 12px; border: 0; font-size: 2rem; font-weight: 800; color: var(--ink);
+  background: linear-gradient(#e9dfcb, #f4ecdc); box-shadow: inset 0 3px 6px rgba(90,60,20,.28), inset 0 -1px 0 rgba(255,255,255,.7); transition: transform .15s; padding: 0; }
+.game-digitdash .dd-slot.open { background: linear-gradient(#fff, #fbf5e8); box-shadow: inset 0 2px 4px rgba(90,60,20,.18), 0 0 0 3px var(--pc); cursor: pointer; }
+.game-digitdash .dd-slot.open:active { transform: scale(.94); }
+.game-digitdash .dd-slot:disabled { opacity: 1; pointer-events: none; }
+.game-digitdash .dd-slot.full { background: linear-gradient(160deg, #fffdf7, #f0e2c4 70%, #e2cfa6); box-shadow: 0 4px 0 #bca274, 0 6px 10px rgba(80,55,20,.18); transform: translateY(-2px); }
+.game-digitdash .dd-slot.pop { animation: dd-pop .3s ease-out; }
+.game-digitdash .dd-slot.rej { background: repeating-linear-gradient(45deg, #f7e1da, #f7e1da 6px, #fbeee9 6px, #fbeee9 12px); box-shadow: inset 0 0 0 2px #e4572e55; }
+.game-digitdash .dd-slot.rej.full { background: #fbeee9; color: #b3261e; text-decoration: line-through; box-shadow: inset 0 0 0 2px #e4572e; transform: none; }
+.game-digitdash .dd-slot.rej.open { box-shadow: 0 0 0 3px var(--pc); }
+.game-digitdash .dd-tpl.gold .dd-slot.full { background: linear-gradient(160deg, #fff7d6, #f4d77a 70%, #e2b53c); box-shadow: 0 4px 0 #b88b17, 0 6px 10px rgba(120,80,0,.2); }
+.game-digitdash .dd-tpl.gold .dd-slot.rej.full { background: #fbeee9; box-shadow: inset 0 0 0 2px #e4572e; transform: none; }
+.game-digitdash .dd-op { font-size: 1.8rem; font-weight: 800; color: var(--ink); }
+.game-digitdash .dd-op.dot { font-size: 2.2rem; margin-right: -6px; }
+.game-digitdash .dd-op.tgt { font-size: 1.1rem; color: var(--muted); background: #f3ead8; padding: 4px 10px; border-radius: 99px; }
+.game-digitdash .dd-frac { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+.game-digitdash .dd-fbar { width: 100%; height: 4px; border-radius: 2px; background: var(--ink); }
+.game-digitdash .dd-rejwrap { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding-left: 10px; border-left: 2px dashed var(--line); }
+.game-digitdash .dd-rejlab { font-size: 1.3rem; }
+.game-digitdash .dd-result { display: flex; flex-direction: column; gap: 8px; }
+.game-digitdash .dd-res-seq { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; font-weight: 800; }
+.game-digitdash .dd-prow.paper .dd-slot { --sz: 52px; }
+@media (min-width: 900px) and (orientation: landscape) {
+  .game-digitdash .dd-play { max-width: 1140px; display: grid; grid-template-columns: 310px minmax(0, 1fr); column-gap: 16px; row-gap: 10px; align-items: start;
+    grid-template-areas: "top top" "goal banner" "goal main" "spin main" "rest main"; grid-template-rows: auto auto auto auto 1fr; }
+  .game-digitdash .dd-play.paper { grid-template-areas: "goal banner" "goal main" "spin main" "rest main"; }
+  .game-digitdash .dd-a-top { grid-area: top; }
+  .game-digitdash .dd-a-goal { grid-area: goal; }
+  .game-digitdash .dd-a-banner { grid-area: banner; }
+  .game-digitdash .dd-a-spin { grid-area: spin; flex-wrap: wrap; justify-content: flex-start; }
+  .game-digitdash .dd-a-main { grid-area: main; }
+  .game-digitdash .dd-goal-tx { min-width: 0; flex: 1 1 180px; }
+  .game-digitdash .dd-spinside { flex: 1; }
+  .game-digitdash .dd-spinbtns { flex-wrap: wrap; }
+  .game-digitdash .dd-spinbtns .btn { flex: 1 1 100%; }
+  .game-digitdash .dd-prow.live .dd-op.tgt { display: none; }
+  .game-digitdash .dd-wheelbox { width: 130px; height: 130px; }
+  .game-digitdash .dd-digit { width: 72px; height: 84px; font-size: 3rem; }
+  .game-digitdash .dd-spin { min-width: 0; flex: 1; }
+}
+@media (max-width: 520px) {
+  .game-digitdash .dd-play { gap: 8px; }
+  .game-digitdash .dd-goal { padding: 6px 10px; gap: 8px; flex-wrap: nowrap; align-items: flex-start; }
+  .game-digitdash .dd-goal.playing .full { display: none; }
+  .game-digitdash .dd-goal.playing .short { display: inline; }
+  .game-digitdash .dd-goal .dd-hintbtn { padding: 4px 10px; font-size: .9rem; }
+  .game-digitdash .dd-goal { flex-wrap: wrap; }
+  .game-digitdash .dd-goal-tx { min-width: 0; flex: 1 1 150px; }
+  .game-digitdash .dd-goal-k { font-size: .7rem; }
+  .game-digitdash .dd-goal-tx b { font-size: 1rem; }
+  .game-digitdash .dd-prow.live { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; column-gap: 6px; }
+  .game-digitdash .dd-prow.live .dd-pname { flex-direction: column; align-items: flex-start; gap: 0; font-size: .9rem; line-height: 1.15; overflow: hidden; }
+  .game-digitdash .dd-prow.live .dd-pname .dot { width: 14px; height: 14px; }
+  .game-digitdash .dd-prow.live .dd-op.tgt { display: none; }
+  .game-digitdash .dd-slot { height: 48px; }
+  .game-digitdash .dd-rejwrap { margin-left: 0; padding-left: 6px; }
+  .game-digitdash .dd-rejlab { font-size: 1rem; }
+  .game-digitdash .turn { font-size: 1.05rem; padding: 8px 10px; }
+  .game-digitdash .dd-goal-ic { width: 40px; height: 40px; font-size: 1.4rem; }
+  .game-digitdash .dd-goal-tx { font-size: .92rem; }
+  .game-digitdash .dd-wheelbox { width: 96px; height: 96px; }
+  .game-digitdash .dd-pointer { top: -4px; margin-left: -9px; border-left-width: 9px; border-right-width: 9px; border-top-width: 18px; }
+  .game-digitdash .dd-seq .small { display: none; }
+  .game-digitdash .dd-chip { width: 24px; height: 26px; font-size: .9rem; }
+  .game-digitdash .dd-spinarea { gap: 10px; }
+  .game-digitdash .dd-digit { width: 54px; height: 62px; font-size: 2.3rem; border-radius: 12px; }
+  .game-digitdash .dd-spin { min-width: 0; flex: 1; }
+  .game-digitdash .dd-slot { --sz: 44px; font-size: 1.6rem; border-radius: 10px; }
+  .game-digitdash .dd-grp { gap: 4px; }
+  .game-digitdash .dd-tpl { gap: 6px 6px; }
+  .game-digitdash .dd-op { font-size: 1.4rem; }
+  .game-digitdash .dd-prow { padding: 6px 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .game-digitdash .dd-wheel { transition: none; } }
+.rd-digitdash { display: block; width: 100%; max-width: 340px; height: auto; margin: 8px 0; font-family: inherit; }
+.rd-digitdash .rd-h { font-size: 13px; font-weight: 800; fill: #23303a; }
+.rd-digitdash .rd-l { font-size: 13px; font-weight: 700; fill: #66707a; }
+.rd-digitdash .rd-d { font-size: 22px; font-weight: 800; fill: #23303a; }
+`;
+    document.head.appendChild(st);
+  }
+})();

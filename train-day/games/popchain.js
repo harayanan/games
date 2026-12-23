@@ -1,0 +1,483 @@
+// games/popchain.js — Pop Chain: a chain-reaction territory game. Pass-the-iPad, 2–3 players.
+// Each square has as many holes as it has neighbours (corner 2, edge 3, middle 4).
+// Fill the last hole and the square pops, sending one orb to each neighbour and taking it over.
+(function () {
+  'use strict';
+  const ID = 'popchain';
+  const SAVE = 'popchain:save';
+  const SIZES = {
+    small: { rows: 7, cols: 5, label: 'Small 5×7' },
+    large: { rows: 9, cols: 6, label: 'Large 6×9' },
+  };
+  const WAVE_MS = 150;      // time per wave of pops
+  const MAX_WAVES = 3000;   // hard safety stop
+
+  // Hole positions (percent of the square) for 2, 3 and 4 holes.
+  const SLOTS = {
+    2: [[32, 50], [68, 50]],
+    3: [[50, 31], [30, 67], [70, 67]],
+    4: [[32, 32], [68, 32], [32, 68], [68, 68]],
+  };
+
+  const CSS = `
+.game-popchain .pc-frame { --pc: #888; margin: 0 auto; width: max-content; max-width: 100%; padding: 9px;
+  border-radius: 26px; border: 6px solid var(--pc);
+  background: repeating-linear-gradient(97deg, rgba(255,255,255,.025) 0 5px, rgba(0,0,0,0) 5px 13px),
+    linear-gradient(160deg, #2f414e 0%, #22303a 55%, #1b262e 100%);
+  box-shadow: 0 0 0 5px rgba(255,255,255,.92), 0 0 24px 5px var(--pc), inset 0 2px 8px rgba(0,0,0,.5);
+  transition: border-color .35s, box-shadow .35s; }
+.game-popchain .pc-grid { position: relative; display: grid; gap: 5px; --cs: 60px; }
+.game-popchain .pc-cell { --oc: transparent; position: relative; width: var(--cs); height: var(--cs); padding: 0;
+  border: 0; border-radius: 30%; overflow: visible; touch-action: manipulation;
+  background: linear-gradient(170deg, #4a5d6b 0%, #3a4b58 55%, #33424e 100%);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.12), 0 3px 0 #18222a, 0 4px 6px rgba(0,0,0,.3);
+  transition: transform .12s; }
+.game-popchain .pc-cell:active { transform: translateY(2px); }
+.game-popchain .pc-cell::before { content: ''; position: absolute; inset: 0; border-radius: inherit;
+  background: radial-gradient(circle at 50% 35%, rgba(255,255,255,.18), rgba(255,255,255,0) 70%), var(--oc);
+  opacity: 0; transition: opacity .2s; }
+.game-popchain .pc-cell.own::before { opacity: .32; }
+.game-popchain .pc-cell.ready::before { opacity: .6; }
+.game-popchain .pc-cell.ready { box-shadow: inset 0 0 0 3px rgba(255,255,255,.55), 0 3px 0 #18222a, 0 0 14px var(--oc);
+  animation: pc-wobble 1s ease-in-out infinite; }
+.game-popchain .pc-cell.full::before { opacity: .9; }
+.game-popchain .pc-slot { position: absolute; width: 27%; height: 27%; border-radius: 50%; transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 50% 38%, rgba(0,0,0,.5), rgba(0,0,0,.22) 70%);
+  box-shadow: inset 0 2px 3px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.14); transition: transform .15s; }
+.game-popchain .pc-slot.on, .game-popchain .pc-fly { background: var(--oc);
+  background-image: radial-gradient(circle at 34% 30%, rgba(255,255,255,.95) 0 13%, rgba(255,255,255,0) 45%),
+    radial-gradient(circle at 60% 72%, rgba(0,0,0,0) 38%, rgba(0,0,0,.38) 100%);
+  box-shadow: 0 2px 3px rgba(0,0,0,.45); }
+.game-popchain .pc-cell.ready .pc-slot:not(.on) { box-shadow: inset 0 0 0 2.5px #fff, 0 0 8px #fff; background: rgba(255,255,255,.12); }
+.game-popchain .pc-cell.pop::after { content: ''; position: absolute; inset: -7px; border-radius: 34%;
+  border: 4px solid #fff; animation: pc-burst .32s ease-out forwards; pointer-events: none; }
+.game-popchain .pc-cell.nope { animation: pc-shake .3s; }
+.game-popchain .pc-cell.got { animation: pc-got .22s ease-out; }
+.game-popchain .pc-fly { position: absolute; border-radius: 50%; pointer-events: none; z-index: 3; }
+.game-popchain .pc-grid.busy .pc-cell { cursor: wait; }
+.game-popchain .pc-msg { text-align: center; margin-top: 12px; font-weight: 800; min-height: 1.5em; color: var(--muted); }
+.game-popchain .pc-resume { max-width: 520px; margin: 0 auto 14px; }
+.game-popchain .pscore.out { opacity: .35; text-decoration: line-through; }
+@keyframes pc-wobble { 0%,100% { transform: rotate(0) scale(1); } 25% { transform: rotate(-5deg) scale(1.04); } 75% { transform: rotate(5deg) scale(1.04); } }
+@keyframes pc-burst { 0% { transform: scale(.7); opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
+@keyframes pc-shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+@keyframes pc-got { 0% { transform: scale(1.14); } 100% { transform: scale(1); } }
+.rd-popchain { margin: 12px 0 16px; text-align: center; }
+.rd-popchain svg { width: 100%; max-width: 380px; height: auto; display: block; margin: 0 auto; }
+.rd-popchain figcaption { font-size: .92rem; color: var(--muted); margin-top: 6px; line-height: 1.4; text-align: left; }
+.rd-popchain-note { background: #fff8e3; border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
+`;
+
+  // ---------- manual diagrams (inline SVG strings, no CSS needed for the drawing itself) ----------
+  const OR = '#e4572e', GR = '#2a9d8f';
+  function dTile(x, y, sz, holes, color, orbs, ready) {
+    let o = `<rect x="${x}" y="${y + 3}" width="${sz}" height="${sz}" rx="${sz * 0.3}" fill="#18222a"/>` +
+      `<rect x="${x}" y="${y}" width="${sz}" height="${sz}" rx="${sz * 0.3}" fill="#40525f"/>`;
+    if (color) o += `<rect x="${x}" y="${y}" width="${sz}" height="${sz}" rx="${sz * 0.3}" fill="${color}" opacity="${ready ? 0.6 : 0.33}"/>`;
+    if (ready) o += `<rect x="${x + 1.5}" y="${y + 1.5}" width="${sz - 3}" height="${sz - 3}" rx="${sz * 0.29}" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="3"/>`;
+    const r = sz * 0.135;
+    SLOTS[holes].forEach(([px, py], j) => {
+      const cx = x + sz * px / 100, cy = y + sz * py / 100;
+      if (j < orbs) {
+        o += `<circle cx="${cx}" cy="${cy + 1.5}" r="${r}" fill="#000" opacity=".35"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="${color}"/>` +
+          `<circle cx="${cx - r * 0.32}" cy="${cy - r * 0.36}" r="${r * 0.34}" fill="#fff" opacity=".85"/>`;
+      } else {
+        o += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#000" opacity=".38"/>` +
+          (ready ? `<circle cx="${cx}" cy="${cy}" r="${r - 1}" fill="none" stroke="#fff" stroke-width="2.5"/>` : '');
+      }
+    });
+    return o;
+  }
+  const dText = (x, y, t, size, weight, fill) =>
+    `<text x="${x}" y="${y}" text-anchor="middle" font-family="system-ui, sans-serif" font-size="${size || 13}" font-weight="${weight || 700}" fill="${fill || '#23303a'}">${t}</text>`;
+
+  const DIAG_HOLES = (() => {
+    const items = [[2, null, 0, false, 'Corner', '2 holes'], [3, null, 0, false, 'Edge', '3 holes'],
+      [4, null, 0, false, 'Middle', '4 holes'], [2, OR, 1, true, 'Wobbly', '1 hole left']];
+    let o = '<svg viewBox="0 0 360 140" role="img" aria-label="Corner squares have 2 holes, edge squares 3, middle squares 4. A square with one hole left wobbles.">';
+    items.forEach(([holes, c, n, rd, a, b], i) => {
+      const x = 12 + i * 88;
+      o += `<rect x="${x - 6}" y="4" width="82" height="82" rx="20" fill="#263540"/>` + dTile(x, 10, 70, holes, c, n, rd) +
+        dText(x + 35, 108, a, 14, 800) + dText(x + 35, 126, b, 12, 600, '#66707a');
+    });
+    return o + '</svg>';
+  })();
+
+  const DIAG_POP = (() => {
+    const S = 60, G = 6;
+    const panel = (x0, y0, cells) => {
+      let o = `<rect x="${x0}" y="${y0}" width="${2 * S + G + 12}" height="${2 * S + G + 12}" rx="22" fill="#263540"/>`;
+      cells.forEach(([holes, c, n, rd], k) => {
+        o += dTile(x0 + 6 + (k % 2) * (S + G), y0 + 6 + Math.floor(k / 2) * (S + G), S, holes, c, n, rd);
+      });
+      return o;
+    };
+    let o = '<svg viewBox="0 0 360 200" role="img" aria-label="Before and after a pop in a corner.">' +
+      '<defs><marker id="rdpcArrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#23303a"/></marker>' +
+      `<marker id="rdpcArrowO" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="${OR}"/></marker></defs>` +
+      dText(75, 18, 'Before', 15, 800) + dText(285, 18, 'After the pop', 15, 800);
+    // Before: orange corner with 1 orb (1 hole left), green edge with 1, empty edge, green middle with 2.
+    o += panel(6, 30, [[2, OR, 1, true], [3, GR, 1, false], [3, null, 0, false], [4, GR, 2, false]]);
+    o += `<circle cx="42" cy="66" r="36" fill="none" stroke="${OR}" stroke-width="3" stroke-dasharray="6 5"/>` + dText(75, 192, 'Orange taps here', 12, 800, OR);
+    o += `<path d="M156 98 L200 98" stroke="#23303a" stroke-width="4" marker-end="url(#rdpcArrow)"/>`;
+    // After: corner empty, its two neighbours are orange now.
+    o += panel(216, 30, [[2, null, 0, false], [3, OR, 2, true], [3, OR, 1, false], [4, GR, 2, false]]);
+    o += `<path d="M254 66 L276 66" stroke="${OR}" stroke-width="4" marker-end="url(#rdpcArrowO)"/>` +
+      `<path d="M252 76 L252 98" stroke="${OR}" stroke-width="4" marker-end="url(#rdpcArrowO)"/>`;
+    return o + '</svg>';
+  })();
+
+  // Manual styles must exist even before the game is opened, because the "How to play" panel sits outside the game.
+  function injectCss() {
+    if (document.getElementById('css-' + ID)) return;
+    const st = document.createElement('style');
+    st.id = 'css-' + ID; st.textContent = CSS;
+    document.head.appendChild(st);
+  }
+  injectCss();
+
+  TD.register({
+    id: ID,
+    title: 'Pop Chain',
+    icon: '💥',
+    kind: 'board',
+    players: '2–3',
+    time: '10 min',
+    blurb: 'Fill a square and it pops, grabbing the squares next to it. Pops can set off more pops.',
+    skills: ['strategy', 'observation'],
+    coach: [
+      'Which squares are wobbling? Whose are they?',
+      'If you tap that square, which squares turn your colour? Trace the chain with your finger first.',
+      "Is one of your squares next to someone else's wobbling square? Who should pop first?",
+      'Where could the next player start a chain that takes your squares?',
+      'Corner, edge or middle: which is the best place to add an orb right now? Why?',
+      'Count the orbs. Who is ahead, and could one chain change that?',
+    ],
+    debrief: [
+      'Which chain changed the game the most? Who started it?',
+      'Did anyone fill a square next to a wobbling square and lose it? What happened?',
+      'Which squares would you start in next time: corners, edges or the middle?',
+      'Was the player who was ahead halfway through the winner at the end? Why or why not?',
+    ],
+    rules: `
+      <h3>What you need</h3>
+      <p>This iPad or phone and 2 or 3 players. Nothing else.</p>
+      <h3>Goal</h3>
+      <p>Be the last player who still has orbs on the board.</p>
+      <h3>Special words</h3>
+      <ul>
+        <li><b>Orb</b>: a shiny ball in your colour.</li>
+        <li><b>Hole</b>: a dark dip in a square where an orb can sit.</li>
+        <li><b>Pop</b>: what a square does when its last hole is filled.</li>
+      </ul>
+      <figure class="rd-popchain">${DIAG_HOLES}
+        <figcaption>A square has one hole for each square next to it. Corners have 2, edges have 3, middle squares have 4. A square with one hole left wobbles.</figcaption></figure>
+      <h3>Setting up</h3>
+      <ol>
+        <li>Pick 2 or 3 players and type the names. Each player gets a colour.</li>
+        <li>Pick a board. Small is quicker. Large takes longer and has bigger chains.</li>
+        <li>Tap Start. The first name on the list goes first.</li>
+      </ol>
+      <h3>On your turn</h3>
+      <ol>
+        <li>Check the colour around the board. It shows whose turn it is.</li>
+        <li>Tap an empty square or one of your own squares. One orb drops into a hole.</li>
+        <li>You can't tap a square that has another player's colour.</li>
+        <li>If you filled the last hole, the square pops (see below).</li>
+        <li>When the pops stop, pass the iPad to the next player.</li>
+      </ol>
+      <h3>What a pop does</h3>
+      <ol>
+        <li>The full square empties.</li>
+        <li>One orb flies to each square next to it: up, down, left and right. Not corner to corner.</li>
+        <li>Each square that gets an orb turns your colour, with every orb already in it. You have taken it.</li>
+        <li>If one of those squares is now full, it pops too. This is a <b>chain</b>. It keeps going until no square is full.</li>
+      </ol>
+      <h3>How to win</h3>
+      <p>Once everyone has had a turn, a player with no orbs left is out. The last player with orbs on the board wins.</p>
+      <h3>Example</h3>
+      <figure class="rd-popchain">${DIAG_POP}
+        <figcaption>Orange has 1 orb in a corner, so the corner has 1 hole left and wobbles. Orange taps it. The second orb fills it and it pops. One orb goes right and one goes down. The green square on the right turns orange. Its old orb turns orange too, so it now has 2 orbs and wobbles. The empty square below gets 1 orange orb.</figcaption></figure>
+      <h3>Tips</h3>
+      <ul>
+        <li>Look for wobbling squares. One more orb makes them pop.</li>
+        <li>If your wobbling square is next to someone else's wobbling square, pop yours first. Theirs fills up and pops for you, and the chain carries on in your colour.</li>
+        <li>Be careful about filling a square next to an opponent's wobbling square. They can pop and take it.</li>
+        <li>Corners only need 2 orbs. They are good places to start.</li>
+        <li>Big chains often happen near the end, so a player who is behind can still win.</li>
+      </ul>
+      <h3>Playing an adult vs a child</h3>
+      <ul>
+        <li>Use the small board for the first games. The child goes first.</li>
+        <li>Before each of the child's turns, the adult can point to one wobbling square and ask: "What happens if this pops?"</li>
+        <li>For a bigger head start, the adult does not pop into the child's squares during the adult's first 5 turns.</li>
+      </ul>
+      <h3>Fun fact</h3>
+      <p>When one thing sets off the next, and that sets off the next, it is called a chain reaction. A row of falling dominoes is one.</p>
+      <h3>Make it yours</h3>
+      <p>Try one of these house rules, play a game, then decide together if it made the game better.</p>
+      <ul>
+        <li><b>Corner start:</b> everyone's first orb must go in a corner.</li>
+        <li><b>Call the chain:</b> before you tap a wobbling square, say which squares will turn your colour. Keep a tally on paper of who calls it right.</li>
+      </ul>`,
+
+    mount(root) {
+      const { h } = TD;
+      injectCss();
+
+      let dead = false;
+      const timers = new Set();
+      const sleep = (ms) => new Promise((res) => {
+        const t = setTimeout(() => { timers.delete(t); res(); }, ms);
+        timers.add(t);
+      });
+      let onResize = null;
+      const unbindResize = () => { if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
+
+      let sizeKey = TD.store.get('popchain:size', 'small');
+      if (!SIZES[sizeKey]) sizeKey = 'small';
+      const sizes = h('div', { class: 'seg' });
+      const drawSizes = () => {
+        TD.clear(sizes);
+        Object.entries(SIZES).forEach(([k, s]) => sizes.appendChild(h('button', {
+          class: 'seg-btn' + (k === sizeKey ? ' on' : ''),
+          onclick: () => { sizeKey = k; TD.store.set('popchain:size', k); drawSizes(); },
+        }, s.label)));
+      };
+      drawSizes();
+      const extra = h('div', null, h('h3', null, 'Board size'), sizes);
+
+      function setup() {
+        unbindResize();
+        TD.clear(root);
+        const saved = TD.store.get(SAVE, null);
+        if (saved && saved.players && SIZES[saved.size] && Array.isArray(saved.owner)) {
+          root.appendChild(h('div', { class: 'card pc-resume center' },
+            h('h3', null, 'A game is still going'),
+            h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(', ') + ' on the ' + SIZES[saved.size].label.toLowerCase() + ' board.'),
+            h('div', { class: 'row center mt' },
+              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved) }, 'Keep playing'),
+              h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Throw it away'))));
+        }
+        TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => { TD.store.del(SAVE); play(ps, null); });
+      }
+
+      function play(players, saved) {
+        unbindResize();
+        TD.clear(root);
+        const size = saved ? saved.size : sizeKey;
+        const R = SIZES[size].rows, C = SIZES[size].cols, N = R * C;
+        const nb = [], limit = [];
+        for (let i = 0; i < N; i++) {
+          const r = Math.floor(i / C), c = i % C, list = [];
+          if (r > 0) list.push(i - C);
+          if (r < R - 1) list.push(i + C);
+          if (c > 0) list.push(i - 1);
+          if (c < C - 1) list.push(i + 1);
+          nb.push(list); limit.push(list.length);
+        }
+        const P = players.length;
+        let owner = saved ? saved.owner.slice() : Array(N).fill(-1);
+        let n = saved ? saved.n.slice() : Array(N).fill(0);
+        let turn = saved ? saved.turn : 0;
+        let moved = saved ? saved.moved.slice() : Array(P).fill(false);
+        let alive = saved ? saved.alive.slice() : Array(P).fill(true);
+        let busy = false, over = false;
+
+        const bar = TD.scorebar(players);
+        const banner = TD.turnBanner();
+        const grid = h('div', { class: 'pc-grid', 'data-turn': turn, 'data-busy': '0' });
+        const frame = h('div', { class: 'pc-frame' }, grid);
+        const msg = h('div', { class: 'pc-msg' });
+        const cellEls = [];
+        for (let i = 0; i < N; i++) {
+          const el = h('button', { class: 'pc-cell', 'aria-label': 'square', onclick: () => tap(i) });
+          SLOTS[limit[i]].forEach(([x, y]) => el.appendChild(h('i', { class: 'pc-slot', style: `left:${x}%;top:${y}%` })));
+          el.style.animationDelay = (-Math.random()).toFixed(2) + 's';
+          cellEls.push(el);
+          grid.appendChild(el);
+        }
+
+        const over_ = h('div', { class: 'game-over hidden mt' },
+          h('div', { class: 'row center' },
+            h('button', { class: 'btn primary big', onclick: () => { sizeKey = size; play(players.slice(1).concat(players[0]), null); } }, 'Play again'),
+            h('button', { class: 'btn ghost', onclick: setup }, 'Change players')));
+
+        root.appendChild(bar);
+        root.appendChild(banner);
+        root.appendChild(frame);
+        root.appendChild(msg);
+        root.appendChild(over_);
+
+        // ----- layout: portrait board, turned sideways on wide screens -----
+        let cs = 60;
+        function layout() {
+          if (dead) return;
+          const land = window.innerWidth > window.innerHeight * 1.05;
+          const dr = land ? C : R, dc = land ? R : C;
+          for (let i = 0; i < N; i++) {
+            const r = Math.floor(i / C), c = i % C;
+            cellEls[i].style.gridRow = String((land ? c : r) + 1);
+            cellEls[i].style.gridColumn = String((land ? r : c) + 1);
+          }
+          const gap = 5, pad = 14 + 6; // frame padding + border, plus a little room for the glow
+          const top = frame.getBoundingClientRect().top + window.scrollY;
+          const availH = window.innerHeight - top - 2 * pad - 34;
+          const availW = root.clientWidth - 2 * pad;
+          cs = Math.floor(Math.min((availW - gap * (dc - 1)) / dc, (availH - gap * (dr - 1)) / dr, 104));
+          cs = Math.max(cs, 40);
+          grid.style.setProperty('--cs', cs + 'px');
+          grid.style.gridTemplateColumns = `repeat(${dc}, var(--cs))`;
+          grid.style.gridTemplateRows = `repeat(${dr}, var(--cs))`;
+        }
+        onResize = () => layout();
+        window.addEventListener('resize', onResize);
+
+        const colorOf = (o) => (o >= 0 ? players[o].color : 'transparent');
+        function paintCell(i) {
+          const el = cellEls[i], o = owner[i], k = n[i], L = limit[i];
+          el.style.setProperty('--oc', colorOf(o));
+          el.classList.toggle('own', o >= 0);
+          el.classList.toggle('ready', o >= 0 && k === L - 1);
+          el.classList.toggle('full', k >= L);
+          el.dataset.owner = String(o);
+          const slots = el.children;
+          for (let j = 0; j < slots.length; j++) slots[j].classList.toggle('on', j < k);
+        }
+        const counts = () => {
+          const c = Array(P).fill(0);
+          for (let i = 0; i < N; i++) if (owner[i] >= 0) c[owner[i]] += n[i];
+          return c;
+        };
+        function paintStatus() {
+          const c = counts();
+          bar.update(c.map((x, i) => (alive[i] ? x : 'out')), over ? -1 : turn);
+          bar.querySelectorAll('.pscore').forEach((el, i) => el.classList.toggle('out', !alive[i]));
+          if (!over) {
+            const p = players[turn];
+            banner.set(p, p.name + "'s turn");
+            frame.style.setProperty('--pc', p.color);
+          }
+          grid.dataset.turn = String(turn);
+        }
+        function paintAll() { for (let i = 0; i < N; i++) paintCell(i); paintStatus(); }
+
+        function flash(el, cls, ms) {
+          el.classList.remove(cls);
+          void el.offsetWidth;
+          el.classList.add(cls);
+          const t = setTimeout(() => { timers.delete(t); el.classList.remove(cls); }, ms);
+          timers.add(t);
+        }
+        function fly(from, to, color) {
+          const a = cellEls[from], b = cellEls[to];
+          if (!a.animate) return;
+          const d = cs * 0.27;
+          const x0 = a.offsetLeft + cs / 2 - d / 2, y0 = a.offsetTop + cs / 2 - d / 2;
+          const dx = b.offsetLeft - a.offsetLeft, dy = b.offsetTop - a.offsetTop;
+          const dot = h('i', { class: 'pc-fly', style: `left:${x0}px;top:${y0}px;width:${d}px;height:${d}px;--oc:${color}` });
+          grid.appendChild(dot);
+          const anim = dot.animate([{ transform: 'translate(0,0)' }, { transform: `translate(${dx}px,${dy}px)` }],
+            { duration: WAVE_MS - 20, easing: 'ease-out' });
+          anim.onfinish = () => dot.remove();
+          anim.oncancel = () => dot.remove();
+        }
+
+        const allMine = () => {
+          for (let i = 0; i < N; i++) if (owner[i] >= 0 && owner[i] !== turn) return false;
+          return true;
+        };
+
+        let msgTimer = null;
+        function say(text) {
+          msg.textContent = text;
+          if (msgTimer) { clearTimeout(msgTimer); timers.delete(msgTimer); }
+          msgTimer = setTimeout(() => { timers.delete(msgTimer); msg.textContent = ''; }, 2500);
+          timers.add(msgTimer);
+        }
+
+        async function tap(i) {
+          if (busy || over || dead) return;
+          if (owner[i] >= 0 && owner[i] !== turn) {
+            flash(cellEls[i], 'nope', 320);
+            TD.beep('bad');
+            say("That square belongs to " + players[owner[i]].name + '.');
+            return;
+          }
+          busy = true; grid.classList.add('busy'); grid.dataset.busy = '1';
+          moved[turn] = true;
+          owner[i] = turn; n[i]++;
+          paintCell(i); flash(cellEls[i], 'got', 220);
+          TD.beep('tick');
+          paintStatus();
+
+          let waves = 0;
+          while (!dead) {
+            const pops = [];
+            for (let k = 0; k < N; k++) if (n[k] >= limit[k]) pops.push(k);
+            if (!pops.length) break;
+            if (allMine()) break;            // one player owns everything: stop the chain
+            if (++waves > MAX_WAVES) break;  // safety stop
+            await sleep(waves === 1 ? 170 : 15);
+            if (dead) return;
+            const got = new Set();
+            for (const p of pops) {
+              n[p] -= limit[p];
+              if (n[p] === 0) owner[p] = -1;
+              for (const q of nb[p]) { n[q]++; owner[q] = turn; got.add(q); fly(p, q, players[turn].color); }
+            }
+            pops.forEach((p) => { paintCell(p); flash(cellEls[p], 'pop', 300); });
+            TD.beep(waves === 1 ? 'good' : 'tick');
+            await sleep(WAVE_MS - 15);
+            if (dead) return;
+            got.forEach((q) => { paintCell(q); flash(cellEls[q], 'got', 200); });
+            paintStatus();
+          }
+          if (dead) return;
+          paintAll();
+          endTurn();
+        }
+
+        function endTurn() {
+          const c = counts();
+          const out = [];
+          if (moved.every((m, i) => m || !alive[i])) {
+            for (let i = 0; i < P; i++) if (alive[i] && c[i] === 0) { alive[i] = false; out.push(players[i].name); }
+          }
+          if (out.length) { TD.beep('bad'); say(out.join(' and ') + (out.length > 1 ? ' are' : ' is') + ' out.'); }
+          const left = alive.map((a, i) => (a ? i : -1)).filter((i) => i >= 0);
+          busy = false; grid.classList.remove('busy'); grid.dataset.busy = '0';
+          if (left.length === 1) { finish(left[0]); return; }
+          do { turn = (turn + 1) % P; } while (!alive[turn]);
+          paintStatus();
+          TD.store.set(SAVE, { size, players, owner, n, turn, moved, alive });
+        }
+
+        function finish(w) {
+          over = true;
+          TD.store.del(SAVE);
+          const p = players[w];
+          grid.dataset.winner = String(w);
+          paintStatus();
+          banner.set(p, p.name + ' wins!');
+          frame.style.setProperty('--pc', p.color);
+          const orbs = counts()[w];
+          TD.gameOver({ title: p.name + ' wins!', sub: 'Last player with orbs on the board, with ' + orbs + ' orbs. Everyone else: next time, look for wobbling squares next to yours before you tap.', color: p.color });
+          over_.classList.remove('hidden');
+        }
+
+        paintAll();
+        layout();
+        requestAnimationFrame(layout);
+      }
+
+      setup();
+      return () => {
+        dead = true;
+        timers.forEach((t) => clearTimeout(t));
+        timers.clear();
+        unbindResize();
+      };
+    },
+  });
+})();

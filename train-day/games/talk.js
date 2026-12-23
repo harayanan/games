@@ -1,0 +1,416 @@
+// games/talk.js — Table Talk: conversation question deck for the whole family.
+TD.register({
+  id: 'talk',
+  title: 'Table Talk',
+  icon: '💬',
+  kind: 'table',
+  players: '2–3',
+  time: 'any time',
+  blurb: 'Question cards for chatting. Everyone answers, grown-ups too.',
+  skills: ['words', 'teamwork'],
+  coach: [
+    'Ask one follow-up question: "Why?" or "What happened next?"',
+    'Listen to the whole answer before you start yours.',
+    'Can you give an example from your own life?',
+    'Grown-ups: give a real answer, not a quick one.',
+  ],
+  debrief: [
+    'Which answer surprised you most today?',
+    'What did you learn about someone at this table?',
+    'Which question would you like to ask again another day?',
+    'Make up a new question card for next time. What is it?',
+  ],
+  rules: `
+    <h3>What you need</h3>
+    <p>Nothing. Just the iPad and the people at your table.</p>
+    <h3>Goal</h3>
+    <p>Have a good chat and find out things you didn't know about each other.</p>
+    <h3>Setting up</h3>
+    <ul>
+      <li>Type in the names of everyone playing. Tap <b>Draw a question</b>.</li>
+      <li>Pick a <b>category</b> (a group of questions, like Silly or Remember), or tap <b>Mix</b> for all of them.</li>
+    </ul>
+    <h3>On your turn</h3>
+    <ol>
+      <li>Read the card out loud.</li>
+      <li>The person named on the card answers first.</li>
+      <li>Then everyone else answers too, grown-ups as well.</li>
+      <li>Ask a follow-up question if you want to hear more. ("Why?" works well.)</li>
+      <li>Tap <b>Next question</b>. A new person answers first each time.</li>
+    </ol>
+    <h3>How to win</h3>
+    <p>Nobody wins or loses. There are no wrong answers, and you can always say "pass".</p>
+    <h3>Example</h3>
+    <div class="rd-talk">
+      <svg viewBox="0 0 320 170" role="img" aria-label="A question card and the order of answers">
+        <defs><filter id="rdtk-sh" x="-10%" y="-10%" width="130%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="2" flood-opacity=".2"/></filter></defs>
+        <rect x="18" y="20" width="170" height="130" rx="14" fill="#f9d7c9" transform="rotate(-4 100 85)"/>
+        <g filter="url(#rdtk-sh)"><rect x="14" y="14" width="170" height="130" rx="14" fill="#fff" stroke="#23303a" stroke-width="2.5"/>
+        <path d="M14 28 a14 14 0 0 1 14 -14 h142 a14 14 0 0 1 14 14 v12 h-170 z" fill="#e4572e"/></g>
+        <text x="99" y="35" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">🤪 SILLY</text>
+        <text x="99" y="72" text-anchor="middle" font-size="12.5" font-weight="800" fill="#23303a">What would be the worst</text>
+        <text x="99" y="89" text-anchor="middle" font-size="12.5" font-weight="800" fill="#23303a">flavour of ice cream?</text>
+        <circle cx="52" cy="120" r="6" fill="#e4572e"/><text x="64" y="124" font-size="11.5" font-weight="700" fill="#23303a">Shakti answers first</text>
+        <g font-size="12" font-weight="800">
+          <circle cx="250" cy="38" r="17" fill="#e4572e"/><text x="250" y="42" text-anchor="middle" fill="#fff">1</text>
+          <circle cx="285" cy="118" r="17" fill="#2a9d8f"/><text x="285" y="122" text-anchor="middle" fill="#fff">2</text>
+          <circle cx="215" cy="118" r="17" fill="#7b5ea7"/><text x="215" y="122" text-anchor="middle" fill="#fff">3</text>
+          <text x="250" y="68" text-anchor="middle" font-size="10" fill="#66707a">Shakti</text>
+          <text x="285" y="150" text-anchor="middle" font-size="10" fill="#66707a">Dad</text>
+          <text x="215" y="150" text-anchor="middle" font-size="10" fill="#66707a">Mum</text>
+        </g>
+        <path d="M265 52 Q283 75 285 96" fill="none" stroke="#66707a" stroke-width="2" marker-end="url(#rdtk-ar)"/>
+        <path d="M266 122 H236" fill="none" stroke="#66707a" stroke-width="2" marker-end="url(#rdtk-ar)"/>
+        <defs><marker id="rdtk-ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#66707a"/></marker></defs>
+      </svg>
+      <p class="small">Shakti answers first: "Broccoli and jam." Then Dad, then Mum. On the next card, Dad goes first.</p>
+    </div>
+    <h3>Tips</h3>
+    <ul>
+      <li>Ask one follow-up question each time: "Why?" or "What happened next?"</li>
+      <li>Tap the heart to keep a question you liked. Find them all under <b>Favourites</b>.</li>
+      <li><b>Ask a parent</b> cards are for the grown-ups to answer. The first player on the list asks.</li>
+      <li>Tap <b>Back</b> to go to the card before.</li>
+      <li>When you have talked enough, tap <b>We're done talking</b>.</li>
+    </ul>
+    <h3>Make it yours</h3>
+    <ul>
+      <li>Each person makes up one new question and asks it.</li>
+      <li>Play "guess the answer": before someone answers, the others guess what they will say.</li>
+    </ul>`,
+
+  mount(root) {
+    const { h } = TD;
+    if (!document.getElementById('css-talk')) {
+      document.head.appendChild(h('style', { id: 'css-talk' }, `
+.game-talk .talk-cats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.game-talk .talk-cat { --cc: var(--rail); border: 2px solid color-mix(in srgb, var(--cc) 35%, white); background: var(--paper); border-radius: 999px; padding: 8px 14px; min-height: 44px; font-weight: 800; font-size: .95rem; }
+.game-talk .talk-cat.on { background: var(--cc); border-color: var(--cc); color: #fff; box-shadow: 0 3px 0 color-mix(in srgb, var(--cc) 70%, black); }
+.game-talk .talk-first { display: flex; align-items: center; gap: 10px; justify-content: center; font-weight: 800; margin-bottom: 14px; font-size: 1.1rem; }
+.game-talk .talk-first .dot { width: 20px; height: 20px; box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--line); }
+.game-talk .talk-deck { position: relative; perspective: 1200px; margin: 6px 6px 0 0; }
+.game-talk .talk-deck::before, .game-talk .talk-deck::after { content: ''; position: absolute; inset: 0; border-radius: 24px; border: 3px solid var(--ink);
+  background: repeating-linear-gradient(135deg, var(--cc) 0 14px, color-mix(in srgb, var(--cc) 82%, white) 14px 28px); }
+.game-talk .talk-deck::before { transform: rotate(2.5deg) translate(6px, 6px); opacity: .55; }
+.game-talk .talk-deck::after { transform: rotate(-1.5deg) translate(3px, 3px); opacity: .8; }
+.game-talk .talk-card { --cc: var(--rail); position: relative; z-index: 1; background: #fff; border: 3px solid var(--ink); border-radius: 24px; box-shadow: 0 6px 0 var(--ink);
+  min-height: 300px; display: flex; flex-direction: column; overflow: hidden; transform-origin: 50% 50%; }
+.game-talk .talk-band { background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 88%, white), var(--cc)); color: #fff; padding: 12px 70px 12px 18px; display: flex; align-items: center; gap: 12px; }
+.game-talk .talk-band .tag { font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: .9rem; }
+.game-talk .talk-emoji { width: 52px; height: 52px; border-radius: 50%; background: rgba(255,255,255,.95); display: flex; align-items: center; justify-content: center; font-size: 1.8rem; box-shadow: inset 0 -3px 0 rgba(0,0,0,.08), 0 2px 4px rgba(0,0,0,.15); flex: none; }
+.game-talk .talk-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 22px 22px 26px; gap: 12px;
+  background: radial-gradient(circle at 85% 110%, color-mix(in srgb, var(--cc) 12%, white) 0 30%, transparent 31%), radial-gradient(circle at 8% 100%, color-mix(in srgb, var(--cc) 8%, white) 0 18%, transparent 19%); }
+.game-talk .talk-q { font-size: 1.75rem; font-weight: 800; line-height: 1.3; }
+.game-talk .talk-body .sub { font-size: 1rem; font-weight: 600; color: var(--muted); }
+.game-talk .talk-heart { position: absolute; top: 12px; right: 12px; z-index: 2; width: 52px; height: 52px; border-radius: 50%; border: 2px solid rgba(255,255,255,.7); background: rgba(255,255,255,.95); font-size: 1.6rem; display: flex; align-items: center; justify-content: center; transition: transform .15s; }
+.game-talk .talk-heart.on { background: #ffe3ea; border-color: #e88aa0; }
+.game-talk .talk-heart.pop { transform: scale(1.25); }
+.game-talk .talk-actions { display: flex; gap: 10px; margin-top: 22px; }
+.game-talk .talk-actions .btn { flex: 1; }
+.game-talk .talk-fav { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.game-talk .talk-fav span { flex: 1; }
+.game-talk .talk-fav .btn { min-height: 44px; padding: 6px 12px; }
+.game-talk .talk-anim { animation: talk-deal .42s cubic-bezier(.2,.8,.3,1); }
+@keyframes talk-deal { 0% { transform: translate(40px, -18px) rotateY(-70deg) rotate(6deg); opacity: .2; } 100% { transform: none; opacity: 1; } }
+.rd-talk svg { width: 100%; max-width: 420px; height: auto; display: block; margin: 8px auto; }
+@media (max-width: 520px) { .game-talk .talk-cats { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px 12px; padding: 2px 16px 6px; -webkit-overflow-scrolling: touch; } .game-talk .talk-cat { flex: none; } .game-talk .talk-q { font-size: 1.35rem; } .game-talk .talk-card { min-height: 250px; } .game-talk .talk-emoji { width: 44px; height: 44px; font-size: 1.5rem; } }
+`));
+    }
+
+    const CATS = {
+      imagine: { color: '#7b5ea7', label: 'Imagine', icon: '🌈', qs: [
+        'If you could add one new room to our home, what would it be for?',
+        'If animals could talk, which animal would have the most interesting stories?',
+        'If you could shrink to the size of an ant for a day, where would you go?',
+        'If this train could go anywhere in the world, where should it go next?',
+        'If you could invent a new holiday, what would people do on that day?',
+        'If you had a robot helper, what is the first job you would give it?',
+        'If you could live inside any book, which one would you pick?',
+        'If you could have any animal as a pet, with no rules, what would you choose?',
+        'If you opened a shop, what would you sell?',
+        'If you could make one rule for the whole world, what would it be?',
+        'If you could be invisible for one hour, what would you do?',
+        'If you could talk to one plant or tree, what would you ask it?',
+        'If clouds were made of something you could eat, what would they be?',
+        'If you could design your own school day, what would the timetable look like?',
+        'If you could visit any time in the past for one day, when would you go?',
+        'If you could have one superpower that only works on Tuesdays, what would it be?',
+        'If you built a treehouse, what would be inside it?',
+        'If you could swap lives with someone in this family for a day, who would it be?',
+        'If you could make up a new sport, how would you play it?',
+        'If our family had a flag, what would be on it?',
+      ] },
+      remember: { color: '#2a9d8f', label: 'Remember', icon: '📸', qs: [
+        'What is the best thing that happened this week?',
+        'What is a smell that reminds you of somewhere special?',
+        'What is the funniest thing you remember from a trip?',
+        'What is a meal you remember really enjoying?',
+        'What is something you learned this year that surprised you?',
+        'What is a game you loved playing when you were little?',
+        'When did you feel really proud of yourself?',
+        'What is a time you laughed so much it hurt?',
+        'What is the best present you ever gave someone?',
+        'What is a place you visited that you would like to go back to?',
+        'What is a song that you remember from a long car or train ride?',
+        'Who was the first friend you can remember?',
+        'What is something kind someone did for you that you still remember?',
+        'What is the bravest thing you have done?',
+        'What is your favourite photo of our family, and why?',
+        'What was the best part of your last birthday?',
+        'What is a time something went wrong but turned out fine?',
+        'What is a time you tried something new and liked it?',
+      ] },
+      family: { color: '#1f4e5f', label: 'Family', icon: '🏡', qs: [
+        'What is one thing our family is really good at?',
+        'What is your favourite thing to do together on a weekend?',
+        'If our family were a team, what would our team name be?',
+        'What is a family tradition you would never want to stop?',
+        'What is a new tradition we could start?',
+        'What is your favourite meal that someone in this family makes?',
+        'What is something you would like to learn from someone in this family?',
+        'What makes our home feel like home?',
+        'Which family member would be best on a desert island, and why?',
+        'What is a family story you like to hear again and again?',
+        'If we had a family holiday with no plan, what would you want to do first?',
+        'What is a word or phrase our family says a lot?',
+        'What is one thing you want to say thank you for today?',
+        'What job would each person in this family be good at?',
+        'What would a perfect day at home look like?',
+        'Which animal is each person in this family most like?',
+        'What is one thing that always makes someone here smile?',
+        'What should our family try together this year?',
+      ] },
+      big: { color: '#c9911a', label: 'Big questions', icon: '🤔', qs: [
+        'What makes someone a good friend?',
+        'Is it ever OK to break a rule? When?',
+        'What is the difference between being brave and not being scared?',
+        'Would you rather be really clever or really kind? Why?',
+        'What do you think makes people happy?',
+        'If you could ask the whole world one question, what would it be?',
+        'Is it better to be first or to be fair?',
+        'What is something that is hard to do but worth it?',
+        'How do you know when you have done your best?',
+        'What would you change about how grown-ups do things?',
+        'Do you think animals have feelings like ours? Why?',
+        'What is something you believe that other people might not?',
+        'Is it more fun to win or to play a close game?',
+        'What is one thing everyone should learn to do?',
+        'What does it mean to be a good team-mate?',
+        'Why do you think people like stories so much?',
+        'If you could fix one problem in your town, what would it be?',
+        'What is the difference between a want and a need?',
+      ] },
+      wyr: { color: '#3a7bd5', label: 'Would you rather', icon: '⚖️', qs: [
+        'Would you rather live by the sea or in the mountains?',
+        'Would you rather be able to fly or breathe under water?',
+        'Would you rather have a pet dragon or a pet unicorn?',
+        'Would you rather always be a little too hot or a little too cold?',
+        'Would you rather read minds or see the future?',
+        'Would you rather eat only sweet food or only salty food for a week?',
+        'Would you rather travel by train or by hot-air balloon?',
+        'Would you rather speak every language or play every instrument?',
+        'Would you rather live in a castle or a treehouse?',
+        'Would you rather have a day with no homework or a day with no chores?',
+        'Would you rather be the youngest or the oldest in a family?',
+        'Would you rather explore space or the deep ocean?',
+        'Would you rather have a talking cat or a dog that can do maths?',
+        'Would you rather be famous for a song or for an invention?',
+        'Would you rather have breakfast for dinner or dinner for breakfast?',
+        'Would you rather go back in time or forward in time?',
+        'Would you rather have a giant library or a giant garden?',
+        'Would you rather be a chef or a pilot for a day?',
+      ] },
+      silly: { color: '#e4572e', label: 'Silly', icon: '🤪', qs: [
+        'What would a dog say about our family if it could talk?',
+        'What is the silliest name you can think of for a pet fish?',
+        'If your shoes could talk, what would they complain about?',
+        'What would happen if everyone had to hop instead of walk for a day?',
+        'If vegetables had a party, which one would be the life of the party?',
+        'What sound would a giraffe make if it could sing?',
+        'If you had a tail, what would you use it for?',
+        'What would be the worst flavour of ice cream?',
+        'If the moon had a shop, what would it sell?',
+        'What would you name a very small elephant?',
+        'If your teddy bear had a job, what would it be?',
+        'What would a snail do on holiday?',
+        'If spoons could dance, what dance would they do?',
+        'What is the funniest way to say good morning?',
+        'If you were a sandwich, what would be inside you?',
+        'What would happen if it rained jelly for a day?',
+        'If you could only talk in rhymes for a day, how would breakfast go?',
+        'Which animal would be the worst at hide and seek?',
+      ] },
+      parent: { color: '#b5487a', label: 'Ask a parent', icon: '🙋', parent: true, qs: [
+        'What were you like at nine?',
+        'What was your favourite game when you were a child?',
+        'What did you want to be when you grew up?',
+        'What was your best subject at school?',
+        'What was your favourite toy or book as a kid?',
+        'What is the naughtiest (but harmless) thing you did as a child?',
+        'Who was your best friend at school, and what did you do together?',
+        'What food did you hate as a child but like now?',
+        'What was your first job?',
+        'What was a typical weekend like when you were little?',
+        'What is something you were scared of as a kid that seems funny now?',
+        'What was your favourite trip as a child?',
+        'What is a skill you learned as a kid that you still use?',
+        'What did you do in the school holidays?',
+        'What songs or shows did you love when you were my age?',
+        'What is the best advice your parents gave you?',
+        'What do you remember about the day I was born?',
+        'What is something you still want to learn?',
+      ] },
+    };
+    const ALL = [];
+    for (const [k, c] of Object.entries(CATS)) c.qs.forEach((q) => ALL.push({ cat: k, q }));
+
+    const decks = {};
+    const deckFor = (cat) => {
+      if (!decks[cat]) decks[cat] = TD.deck('talk:' + cat, cat === 'all' ? ALL : ALL.filter((x) => x.cat === cat));
+      return decks[cat];
+    };
+    let favs = TD.store.get('talk:favs', []);
+    const saveFavs = () => TD.store.set('talk:favs', favs);
+    const isFav = (q) => favs.indexOf(q) >= 0;
+
+    const setup = () => {
+      TD.clear(root);
+      TD.playerSetup(root, { id: 'talk', min: 2, max: 3, startLabel: 'Draw a question' }, play);
+    };
+
+    function play(players) {
+      TD.clear(root);
+      let cat = TD.store.get('talk:cat', 'all');
+      if (cat !== 'all' && cat !== 'favs' && !CATS[cat]) cat = 'all';
+      let first = TD.store.get('talk:first', 0) % players.length;
+      let card = null;
+      const history = [];
+      let favPos = 0;
+      let seen = 0;
+
+      const catsEl = h('div', { class: 'talk-cats' });
+      const firstEl = h('div', { class: 'talk-first' });
+      const qEl = h('div', { class: 'talk-q' });
+      const tagEl = h('span', { class: 'tag' });
+      const emojiEl = h('span', { class: 'talk-emoji' });
+      const subEl = h('div', { class: 'sub' });
+      const heart = h('button', { class: 'talk-heart', 'aria-label': 'Save to favourites', onclick: () => toggleFav() });
+      const promptEl = h('div', { class: 'talk-card' }, heart, h('div', { class: 'talk-band' }, emojiEl, tagEl), h('div', { class: 'talk-body' }, qEl, subEl));
+      const deckEl = h('div', { class: 'talk-deck' }, promptEl);
+      const backBtn = h('button', { class: 'btn ghost big', onclick: () => back() }, '‹ Back');
+      const nextBtn = h('button', { class: 'btn primary big', onclick: () => next() }, 'Next question');
+      const favList = h('div');
+      const favCard = h('details', { class: 'card mt' }, h('summary', null, '❤️ Favourites'), favList);
+
+      const drawCats = () => {
+        TD.clear(catsEl);
+        const opts = [['all', '🎲 Mix']].concat(Object.entries(CATS).map(([k, c]) => [k, c.icon + ' ' + c.label]), [['favs', '❤️ Favourites']]);
+        opts.forEach(([k, label]) => catsEl.appendChild(h('button', {
+          class: 'talk-cat' + (k === cat ? ' on' : ''),
+          style: '--cc:' + (CATS[k] ? CATS[k].color : k === 'favs' ? '#b5487a' : '#1f4e5f'),
+          onclick: () => { cat = k; TD.store.set('talk:cat', k); drawCats(); next(true); },
+        }, label)));
+      };
+
+      function show(c, animate) {
+        card = c;
+        if (!c) {
+          tagEl.textContent = 'Favourites'; emojiEl.textContent = '❤️';
+          deckEl.style.setProperty('--cc', '#b5487a'); promptEl.style.setProperty('--cc', '#b5487a');
+          qEl.textContent = 'No favourites yet.';
+          subEl.textContent = 'Tap the heart on a question you like to keep it here.';
+          heart.classList.add('hidden');
+          firstEl.classList.add('hidden');
+          return;
+        }
+        const meta = CATS[c.cat];
+        heart.classList.remove('hidden');
+        firstEl.classList.remove('hidden');
+        tagEl.textContent = meta.label;
+        emojiEl.textContent = meta.icon;
+        deckEl.style.setProperty('--cc', meta.color); promptEl.style.setProperty('--cc', meta.color);
+        qEl.textContent = c.q;
+        subEl.textContent = meta.parent ? 'Grown-ups answer this one. Each of them, in turn.' : 'Then everyone else answers too.';
+        TD.clear(firstEl);
+        const p = players[first];
+        if (meta.parent) {
+          firstEl.appendChild(h('span', null, '🗣️ ' + players[0].name + ' asks the grown-ups'));
+        } else {
+          firstEl.appendChild(h('span', { class: 'dot', style: 'background:' + p.color }));
+          firstEl.appendChild(h('span', null, p.name + ' answers first'));
+        }
+        paintHeart();
+        if (animate) { promptEl.classList.remove('talk-anim'); void promptEl.offsetWidth; promptEl.classList.add('talk-anim'); }
+        backBtn.disabled = history.length < 2;
+      }
+
+      function next(catChanged) {
+        let c;
+        if (cat === 'favs') {
+          const list = ALL.filter((x) => isFav(x.q));
+          if (!list.length) { show(null); return; }
+          if (catChanged) favPos = 0;
+          c = list[favPos % list.length]; favPos++;
+        } else {
+          c = deckFor(cat).next();
+        }
+        if (card && !catChanged) { first = (first + 1) % players.length; TD.store.set('talk:first', first); }
+        history.push({ c, first });
+        seen++;
+        if (history.length > 50) history.shift();
+        TD.beep('tick');
+        show(c, true);
+      }
+
+      function back() {
+        if (history.length < 2) return;
+        history.pop();
+        const prev = history[history.length - 1];
+        first = prev.first;
+        show(prev.c, true);
+      }
+
+      function paintHeart() {
+        const on = card && isFav(card.q);
+        heart.classList.toggle('on', !!on);
+        heart.textContent = on ? '❤️' : '🤍';
+        heart.setAttribute('aria-label', on ? 'Remove from favourites' : 'Save to favourites');
+      }
+
+      function toggleFav(q) {
+        q = q || (card && card.q);
+        if (!q) return;
+        if (isFav(q)) favs = favs.filter((x) => x !== q);
+        else { favs.push(q); TD.beep('good'); heart.classList.add('pop'); setTimeout(() => heart.classList.remove('pop'), 160); }
+        saveFavs();
+        paintHeart();
+        drawFavs();
+      }
+
+      function drawFavs() {
+        TD.clear(favList);
+        const list = ALL.filter((x) => isFav(x.q));
+        favCard.querySelector('summary').textContent = '❤️ Favourites (' + list.length + ')';
+        if (!list.length) { favList.appendChild(h('p', { class: 'muted mt' }, 'Nothing saved yet. Tap the heart on a card.')); return; }
+        list.forEach((x) => favList.appendChild(h('div', { class: 'talk-fav' },
+          h('span', null, CATS[x.cat].icon + ' ' + x.q),
+          h('button', { class: 'btn ghost', onclick: () => { first = (first + 1) % players.length; show(x, true); window.scrollTo({ top: 0, behavior: 'smooth' }); } }, 'Ask'),
+          h('button', { class: 'btn ghost', 'aria-label': 'Remove', onclick: () => toggleFav(x.q) }, '✕'))));
+      }
+
+      root.appendChild(catsEl);
+      root.appendChild(firstEl);
+      root.appendChild(deckEl);
+      root.appendChild(h('div', { class: 'talk-actions' }, backBtn, nextBtn));
+      root.appendChild(favCard);
+      root.appendChild(h('div', { class: 'row center mt' },
+        h('button', { class: 'btn sun', onclick: () => TD.gameOver({ title: 'Thanks for talking', sub: 'You talked about ' + seen + ' question' + (seen === 1 ? '' : 's') + '.', color: '#2a9d8f' }) }, "We're done talking"),
+        h('button', { class: 'btn ghost', onclick: setup }, 'Change players')));
+      drawCats();
+      drawFavs();
+      next(true);
+    }
+
+    setup();
+  },
+});

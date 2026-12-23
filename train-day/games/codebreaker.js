@@ -1,0 +1,626 @@
+// games/codebreaker.js — Code Breaker: crack a secret code of different digits from 🎯 and 🔄 clues. 2–3 players.
+// Modes: Family vs iPad (team or race) and One sets, others break (rounds, code maker scores).
+const CB_RULES = (() => {
+  // Example score sheet drawn as inline SVG (inline attributes so it renders in the rules panel).
+  const rows = [
+    { g: '123', b: 0, c: 1, who: 'Shakti', col: '#e4572e' },
+    { g: '456', b: 1, c: 0, who: 'Dad', col: '#2a9d8f' },
+    { g: '427', b: 1, c: 2, who: 'Mum', col: '#7b5ea7' },
+    { g: '472', b: 3, c: 0, who: 'Shakti', col: '#e4572e' },
+  ];
+  const W = 330, RH = 42;
+  let out = `<rect x="0" y="0" width="${W}" height="${rows.length * RH + 40}" rx="12" fill="#fffdf8" stroke="#e4dccd" stroke-width="2"/>`;
+  out += `<text x="16" y="24" font-size="13" font-weight="800" fill="#66707a">Secret code: 4 7 2 (hidden)</text>`;
+  rows.forEach((r, i) => {
+    const y = 34 + i * RH;
+    out += `<circle cx="20" cy="${y + 18}" r="6" fill="${r.col}"/>`;
+    out += `<text x="32" y="${y + 23}" font-size="13" font-weight="700" fill="#23303a">${r.who}</text>`;
+    [...r.g].forEach((d, k) => {
+      const x = 92 + k * 32;
+      out += `<rect x="${x}" y="${y + 4}" width="28" height="30" rx="6" fill="#2b3944"/>`;
+      out += `<text x="${x + 14}" y="${y + 25}" font-size="17" font-weight="800" fill="#fff" text-anchor="middle">${d}</text>`;
+    });
+    out += `<rect x="200" y="${y + 6}" width="56" height="26" rx="13" fill="#fbe7b0"/><text x="228" y="${y + 24}" font-size="14" font-weight="800" fill="#6b4a00" text-anchor="middle">🎯 ${r.b}</text>`;
+    out += `<rect x="262" y="${y + 6}" width="56" height="26" rx="13" fill="#d6eaf2"/><text x="290" y="${y + 24}" font-size="14" font-weight="800" fill="#1f4e5f" text-anchor="middle">🔄 ${r.c}</text>`;
+  });
+  const svg = `<svg class="rd-codebreaker" viewBox="0 0 ${W} ${rows.length * RH + 44}" width="${W}" style="max-width:100%;height:auto;display:block;margin:10px auto" role="img" aria-label="Example score sheet">${out}</svg>`;
+  return { sheet: svg };
+})();
+
+TD.register({
+  id: 'codebreaker',
+  title: 'Code Breaker',
+  icon: '🔐',
+  kind: 'board',
+  players: '2–3',
+  time: '10 min',
+  skills: ['logic', 'numbers', 'teamwork'],
+  coach: [
+    'Which digits can you cross out for sure? Which line tells you?',
+    'Add the 🎯 and 🔄 on each line. What does the total tell you?',
+    'Find two guesses that differ by one digit. What changed in the clues?',
+    'Before you press Guess: would your guess get the same clues as every line in the log?',
+    'Which digit do you know is in the code? Which places can it not be in?',
+    'Is there a guess that would split the possible codes in half?',
+  ],
+  debrief: [
+    'Which guess taught you the most? Why?',
+    'Is there a guess you would change now that you know the code?',
+    'Did someone spot a clue the others missed?',
+    'If you were making a code, what kind of code is hardest to break?',
+  ],
+  blurb: 'Crack a secret code of different digits. Each guess gets clues: 🎯 for right place, 🔄 for wrong place.',
+  rules: `
+    <h3>What you need</h3>
+    <p>This iPad and 2 or 3 players. A pencil and paper are handy but not needed.</p>
+    <h3>Goal</h3>
+    <p>Find the secret code in as few guesses as you can.</p>
+    <h3>Words to know</h3>
+    <ul>
+      <li><b>Code</b>: 3 or 4 digits, all different, like 4 7 2. A digit can be 0.</li>
+      <li><b>🎯</b>: a right digit in the right place.</li>
+      <li><b>🔄</b>: a right digit in the wrong place.</li>
+      <li><b>Clue</b>: the 🎯 and 🔄 numbers a guess gets. They don't say which digits they mean. That is the puzzle.</li>
+    </ul>
+    <h3>Setting up</h3>
+    <ol>
+      <li>Choose a game:
+        <ul>
+          <li><b>Family vs iPad</b>: the iPad makes the code. In <b>Team</b> you work together and count your guesses. In <b>Race</b> the first player to crack it wins.</li>
+          <li><b>One sets, others break</b>: one player makes the code in secret. The others break it. Everyone makes a code once.</li>
+        </ul></li>
+      <li>Choose <b>3 digits</b> (easier) or <b>4 digits</b>.</li>
+      <li>Type the names and press <b>Start</b>.</li>
+    </ol>
+    <h3>On your turn</h3>
+    <ol>
+      <li>Look at the log. Each line is a guess and its clue.</li>
+      <li>Tap the digit strip to cross out digits that can't be in the code. Tap again to mark a digit you are sure of. Tap a third time to clear it.</li>
+      <li>Type your guess on the keypad. Every digit must be different.</li>
+      <li>Not sure? Tap <b>Does it fit?</b> It asks you a question first. Tap again to see the answer.</li>
+      <li>Press <b>Guess</b>. The iPad works out the clue and passes the turn on.</li>
+    </ol>
+    <h3>How to win</h3>
+    <ul>
+      <li><b>Team</b>: crack the code together. Fewer guesses is better.</li>
+      <li><b>Race</b>: the player whose guess gets all 🎯 wins.</li>
+      <li><b>One sets, others break</b>: the code maker scores 1 point for every guess the others needed. If they give up, the maker scores 10 (or more if they had already made more guesses). After everyone has made a code, the most points wins.</li>
+    </ul>
+    <h3>Example</h3>
+    ${CB_RULES.sheet}
+    <ul>
+      <li><b>1 2 3 → 🎯0 🔄1.</b> One of 1, 2, 3 is in the code, but not where it was guessed.</li>
+      <li><b>4 5 6 → 🎯1 🔄0.</b> One of 4, 5, 6 is in the code, in the right place.</li>
+      <li><b>4 2 7 → 🎯1 🔄2.</b> 1 + 2 = 3, so 4, 2 and 7 are all in the code. Now only the order is left to find.</li>
+      <li><b>4 7 2 → 🎯3.</b> Cracked.</li>
+    </ul>
+    <h3>Tips</h3>
+    <ul>
+      <li>If a guess gets 0 🎯 and 0 🔄, cross out all those digits.</li>
+      <li>If 🎯 + 🔄 adds up to the code length, you have every digit. Only the order is left.</li>
+      <li>A 🔄 digit is in the code but somewhere else. Try it in a new place.</li>
+      <li>Change one digit at a time and watch what happens to the clue.</li>
+    </ul>
+    <h3>Playing an adult vs a child</h3>
+    <p>Play Team mode and let the child make the final call on each guess. In Race mode the adult can take an open handicap: no digit strip and no Does it fit? button.</p>
+    <h3>Fun fact</h3>
+    <p>This is an old pencil-and-paper game, often called Bulls and Cows. With 4 different digits there are 5,040 possible codes, yet careful thinkers can crack one in under 10 guesses. It was also one of the first games people wrote for computers, more than 50 years ago.</p>
+    <h3>Make it yours</h3>
+    <ul>
+      <li>Allow a digit to appear twice, like 3 3 7 1. Play it on paper. Is it harder?</li>
+      <li>Or use letters and make the code a real 4-letter word.</li>
+    </ul>`,
+
+  mount(root) {
+    const { h } = TD;
+    const KEY = 'codebreaker:game', OKEY = 'codebreaker:opts';
+    let S = null;
+    let alive = true;
+    const opts = Object.assign({ mode: 'ipad', style: 'team', len: 4 }, TD.store.get(OKEY, {}));
+    injectCss();
+
+    const save = () => { if (S) TD.store.set(KEY, S); };
+    const P = (i) => S.players[i];
+    const score = (sec, g) => {
+      let b = 0, c = 0;
+      for (let i = 0; i < g.length; i++) { if (sec[i] === g[i]) b++; else if (sec.includes(g[i])) c++; }
+      return { b, c };
+    };
+    const randomCode = (len) => TD.shuffle([...'0123456789']).slice(0, len).join('');
+    let allCache = {};
+    const allCodes = (len) => {
+      if (allCache[len]) return allCache[len];
+      const out = [];
+      const rec = (pre) => {
+        if (pre.length === len) { out.push(pre); return; }
+        for (const d of '0123456789') if (!pre.includes(d)) rec(pre + d);
+      };
+      rec('');
+      return (allCache[len] = out);
+    };
+    const fitsAll = (cand) => S.guesses.every((q) => { const s = score(cand, q.g); return s.b === q.b && s.c === q.c; });
+    const spaced = (code) => [...code].join(' ');
+
+    // ---------- setup ----------
+    function setup() {
+      alive = true;
+      TD.clear(root);
+      const saved = TD.store.get(KEY, null);
+      if (saved && saved.v === 1 && (saved.phase === 'enter' || saved.phase === 'break' || saved.phase === 'roundover') && Array.isArray(saved.players)) {
+        root.appendChild(h('div', { class: 'card cb-resume mb' },
+          h('h2', null, 'A game is saved'),
+          h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(', ') + ' · ' + saved.guesses.length + ' guesses so far'),
+          h('div', { class: 'row mt' },
+            h('button', { class: 'btn primary big', onclick: () => { S = saved; resume(); } }, 'Continue'),
+            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(KEY); setup(); } }, 'New game'))));
+      }
+      const extra = h('div', { class: 'cb-opts' });
+      const seg = (items, key) => h('div', { class: 'seg' }, items.map(([v, label]) => h('button', {
+        class: 'seg-btn' + (opts[key] === v ? ' on' : ''),
+        onclick: () => { opts[key] = v; TD.store.set(OKEY, opts); drawOpts(); },
+      }, label)));
+      const drawOpts = () => {
+        TD.clear(extra);
+        extra.appendChild(h('h3', null, 'Who makes the code?'));
+        extra.appendChild(seg([['ipad', '🤖 Family vs iPad'], ['set', '🙈 One sets, others break']], 'mode'));
+        if (opts.mode === 'ipad') {
+          extra.appendChild(h('h3', { class: 'mt' }, 'How do you play?'));
+          extra.appendChild(seg([['team', '🤝 Team'], ['race', '🏁 Race']], 'style'));
+          extra.appendChild(h('p', { class: 'muted small' }, opts.style === 'team'
+            ? 'Take turns and think together. Count how many guesses the team needs.'
+            : 'Take turns guessing. Everyone sees every clue. The first to crack it wins.'));
+        } else {
+          extra.appendChild(h('p', { class: 'muted small' }, 'Each player makes a code once. The code maker scores a point for every guess the others need.'));
+        }
+        extra.appendChild(h('h3', { class: 'mt' }, 'Code length'));
+        extra.appendChild(seg([[3, '3 digits (easier)'], [4, '4 digits']], 'len'));
+      };
+      drawOpts();
+      TD.playerSetup(root, { id: 'codebreaker', min: 2, max: 3, title: "Who's breaking codes?", extra }, startNew);
+    }
+
+    function startNew(players) {
+      S = {
+        v: 1, players, mode: opts.mode, style: opts.style, len: opts.len,
+        round: 0, scores: players.map(() => 0), notes: {},
+        secret: '', guesses: [], turn: 0, setter: -1, phase: 'break',
+      };
+      startRound();
+    }
+
+    function startRound() {
+      S.guesses = []; S.notes = {};
+      if (S.mode === 'ipad') {
+        S.secret = randomCode(S.len); S.setter = -1; S.turn = 0; S.phase = 'break';
+        save(); renderBreak();
+      } else {
+        S.setter = S.round; S.secret = ''; S.phase = 'enter';
+        S.turn = nextBreaker(S.setter);
+        save(); goEnter();
+      }
+    }
+
+    function resume() {
+      if (S.phase === 'enter') goEnter();
+      else if (S.phase === 'roundover') renderEnd();
+      else renderBreak();
+    }
+
+    const nextBreaker = (from) => {
+      for (let k = 1; k <= S.players.length; k++) {
+        const j = (from + k) % S.players.length;
+        if (j !== S.setter) return j;
+      }
+      return from;
+    };
+
+    // ---------- shared widgets ----------
+    let popSlot = -1, shownLog = -1; // animate only what just changed
+    function safePanel(entry, len, label) {
+      const slots = h('div', { class: 'cb-slots' });
+      const pop = popSlot; popSlot = -1;
+      for (let i = 0; i < len; i++) {
+        const d = entry[i];
+        slots.appendChild(h('div', { class: 'cb-slot' + (d != null ? ' set' : '') + (i === pop ? ' pop' : '') }, d != null ? d : ''));
+      }
+      return h('div', { class: 'cb-safe' },
+        h('div', { class: 'cb-safe-top' }, h('span', { class: 'cb-lock' }, '🔐'), h('span', null, label)),
+        slots);
+    }
+
+    function keypad(entry, len, onChange, submit) {
+      const pad = h('div', { class: 'cb-pad' });
+      const key = (d) => h('button', {
+        class: 'cb-key', disabled: entry.includes(d) || entry.length >= len,
+        onclick: () => { entry.push(d); popSlot = entry.length - 1; TD.beep('tick'); onChange(); },
+      }, d);
+      ['1', '2', '3', '4', '5', '6', '7', '8', '9'].forEach((d) => pad.appendChild(key(d)));
+      pad.appendChild(h('button', {
+        class: 'cb-key back', disabled: !entry.length, 'aria-label': 'Delete',
+        onclick: () => { entry.pop(); onChange(); },
+      }, '⌫'));
+      pad.appendChild(key('0'));
+      pad.appendChild(h('button', { class: 'cb-key go', disabled: entry.length < len, onclick: submit.fn }, submit.label));
+      return pad;
+    }
+
+    // ---------- code maker enters a secret ----------
+    async function goEnter() {
+      const p = P(S.setter);
+      TD.clear(root);
+      root.appendChild(h('div', { class: 'card center cb-wait' }, h('div', { class: 'cb-wait-emoji' }, '🔐'), h('p', null, p.name + ' is making a code.')));
+      await TD.passTo(p, 'Make up a secret code. Everyone else, look away.');
+      if (!alive) return;
+      renderEnter();
+    }
+
+    function renderEnter() {
+      const p = P(S.setter);
+      const entry = [];
+      const paint = () => {
+        TD.clear(root);
+        const banner = TD.turnBanner();
+        banner.set(p, p.name + ': make a secret code');
+        const full = entry.length === S.len;
+        root.appendChild(h('div', { class: 'cb-enter' },
+          banner,
+          safePanel(entry, S.len, 'Your secret code'),
+          h('p', { class: 'cb-status' }, full
+            ? 'Remember it, but don\'t say it. Press Lock.'
+            : 'Choose ' + S.len + ' different digits. 0 is allowed.'),
+          keypad(entry, S.len, paint, { label: '🔒 Lock', fn: lock }),
+          h('div', { class: 'row center' },
+            h('button', { class: 'btn ghost', onclick: () => { entry.length = 0; entry.push(...randomCode(S.len)); TD.beep('tick'); paint(); } }, '🎲 Pick one for me'))));
+      };
+      async function lock() {
+        S.secret = entry.join(''); S.phase = 'break';
+        save(); TD.beep('good');
+        TD.clear(root);
+        root.appendChild(h('div', { class: 'card center cb-wait' }, h('div', { class: 'cb-wait-emoji' }, '🔒'), h('p', null, 'The code is locked.')));
+        await TD.passTo(P(S.turn), p.name + ' has made a secret code. Time to break it.');
+        if (!alive) return;
+        renderBreak();
+      }
+      paint();
+    }
+
+    // ---------- breaking ----------
+    function renderBreak() {
+      const entry = [];
+      let fitStep = 0;      // 0 = button, 1 = question shown, 2 = answer shown
+      let undoArmed = false, giveArmed = false;
+      let msg = '';
+      const notesKey = () => (S.mode === 'ipad' && S.style === 'race' ? 'p' + S.turn : 'team');
+      const notes = () => (S.notes[notesKey()] = S.notes[notesKey()] || Array(10).fill(0));
+
+      function submit() {
+        if (entry.length < S.len) return;
+        const g = entry.join('');
+        const { b, c } = score(S.secret, g);
+        S.guesses.push({ p: S.turn, g, b, c });
+        entry.length = 0; fitStep = 0; undoArmed = false; giveArmed = false;
+        if (b === S.len) { S.phase = 'solved'; save(); TD.beep('win'); endRound(); return; }
+        TD.beep(b || c ? 'good' : 'tick');
+        msg = '';
+        S.turn = S.mode === 'set' ? nextBreaker(S.turn) : (S.turn + 1) % S.players.length;
+        save(); paint();
+      }
+
+      function paint() {
+        TD.clear(root);
+        const p = P(S.turn);
+        const banner = TD.turnBanner();
+        banner.set(p, p.name + "'s guess" + (S.mode === 'set' ? ' · ' + P(S.setter).name + "'s code" : ''));
+        const play = h('div', { class: 'cb-play' + (S.mode === 'set' ? ' scored' : '') });
+        play.appendChild(h('div', { class: 'cb-banner' }, banner));
+        if (S.mode === 'set') {
+          const sb = TD.scorebar(S.players); sb.classList.add('cb-score'); sb.update(S.scores, S.setter);
+          play.appendChild(sb);
+        }
+
+        // safe + status
+        const full = entry.length === S.len;
+        let status = msg || (full ? 'Ready. Press Guess, or tap Does it fit? first.' : 'Type ' + S.len + ' different digits.');
+        const statusEl = fitStep ? null : h('div', { class: 'cb-status' }, status);
+        const fitBox = h('div', { class: 'cb-fit' });
+        if (full && S.guesses.length) {
+          if (fitStep === 0) fitBox.appendChild(h('button', { class: 'btn ghost cb-fitbtn', onclick: () => { fitStep = 1; paint(); } }, '🧐 Does it fit?'));
+          else {
+            fitBox.appendChild(h('p', null, 'Check each line in the log. If ' + spaced(entry.join('')) + ' were the code, would every old guess get the same 🎯 and 🔄?'));
+            if (fitStep === 1) fitBox.appendChild(h('button', { class: 'btn ghost cb-fitbtn', onclick: () => { fitStep = 2; paint(); } }, 'Show me the answer'));
+            else fitBox.appendChild(fitAnswer(entry.join('')));
+          }
+        }
+        play.appendChild(h('div', { class: 'cb-top' }, safePanel(entry, S.len, S.mode === 'set' ? P(S.setter).name + "'s code" : "The iPad's code"), statusEl, fitBox));
+
+        // notes strip
+        const n = notes();
+        play.appendChild(h('div', { class: 'cb-strip' },
+          h('div', { class: 'cb-strip-label' }, (notesKey() === 'team' ? 'Notes' : p.name + "'s notes") + ': tap to cross out'),
+          h('div', { class: 'cb-digits' }, [...'0123456789'].map((d, i) => h('button', {
+            class: 'cb-dg s' + n[i], 'aria-label': 'Digit ' + d,
+            onclick: () => { n[i] = (n[i] + 1) % 3; save(); TD.beep('tick'); paint(); },
+          }, d)))));
+
+        // keypad
+        play.appendChild(h('div', { class: 'cb-padwrap' }, keypad(entry, S.len, () => { msg = ''; fitStep = 0; paint(); }, { label: 'Guess', fn: submit })));
+
+        // tools
+        const last = S.guesses[S.guesses.length - 1];
+        play.appendChild(h('div', { class: 'cb-tools' },
+          h('button', { class: 'btn ghost', onclick: showTips }, '💡 How to think'),
+          last ? h('button', { class: 'btn ghost', onclick: () => {
+            if (!undoArmed) { undoArmed = true; paint(); return; }
+            S.guesses.pop(); S.turn = last.p; undoArmed = false; msg = 'Took back ' + P(last.p).name + "'s guess " + spaced(last.g) + '.';
+            save(); paint();
+          } }, undoArmed ? 'Tap again to undo' : '↩ Undo') : null,
+          h('button', { class: 'btn ghost', onclick: () => {
+            if (!giveArmed) { giveArmed = true; paint(); return; }
+            S.phase = 'gaveup'; save(); TD.beep('bad'); endRound();
+          } }, giveArmed ? 'Tap again to give up' : '🏳️ Give up')));
+
+        // log
+        play.appendChild(logPanel(false));
+        root.appendChild(play);
+      }
+
+      function fitAnswer(cand) {
+        for (let i = 0; i < S.guesses.length; i++) {
+          const q = S.guesses[i], s = score(cand, q.g);
+          if (s.b !== q.b || s.c !== q.c) {
+            return h('p', { class: 'cb-no' }, '❌ It doesn\'t fit guess ' + (i + 1) + ' (' + P(q.p).name + "'s " + spaced(q.g) + '). If ' + spaced(cand) +
+              ' were the code, that guess would get 🎯' + s.b + ' 🔄' + s.c + ', but it got 🎯' + q.b + ' 🔄' + q.c + '.');
+          }
+        }
+        const left = allCodes(S.len).filter(fitsAll).length;
+        return h('p', { class: 'cb-yes' }, '✅ It fits every clue so far. ' + (left === 1 ? 'It is the only code that does.' : left + ' codes still fit all the clues.'));
+      }
+      paint();
+    }
+
+    function logPanel(reveal) {
+      const box = h('div', { class: 'cb-log' });
+      box.appendChild(h('div', { class: 'cb-log-head' }, h('span', null, 'Log'), h('span', { class: 'muted' }, S.guesses.length + ' guess' + (S.guesses.length === 1 ? '' : 'es'))));
+      if (!S.guesses.length) box.appendChild(h('p', { class: 'muted small cb-empty' }, 'No guesses yet. Any guess is a good start: every clue teaches you something.'));
+      const list = h('div', { class: 'cb-log-list' });
+      const fresh = S.guesses.length > shownLog;
+      shownLog = S.guesses.length;
+      for (let i = S.guesses.length - 1; i >= 0; i--) {
+        const q = S.guesses[i], pl = P(q.p);
+        const win = q.b === S.len;
+        list.appendChild(h('div', { class: 'cb-row' + (i === S.guesses.length - 1 ? ' newest' + (fresh ? ' anim' : '') : '') + (win ? ' win' : '') },
+          h('span', { class: 'cb-num' }, String(i + 1)),
+          h('span', { class: 'cb-who', style: '--pc:' + pl.color }, pl.name),
+          h('span', { class: 'cb-g' }, [...q.g].map((d) => h('i', null, d))),
+          h('span', { class: 'cb-clue' },
+            h('span', { class: 'cb-b' }, '🎯 ' + q.b),
+            h('span', { class: 'cb-c' }, '🔄 ' + q.c))));
+      }
+      box.appendChild(list);
+      return box;
+    }
+
+    function showTips() {
+      const ov = h('div', { class: 'cb-tips-ov', onclick: (e) => { if (e.target === ov) ov.remove(); } },
+        h('div', { class: 'cb-tips card' },
+          h('h2', null, '💡 How to think'),
+          h('ul', null,
+            h('li', null, 'If a guess gets 0 🎯 and 0 🔄, cross out all those digits.'),
+            h('li', null, 'Add 🎯 and 🔄. If they make ' + S.len + ', you have every digit. Only the order is left.'),
+            h('li', null, 'A 🔄 digit is in the code, but somewhere else. Try it in a new place.'),
+            h('li', null, 'Change one digit at a time. If the clue changes, that digit made the difference.'),
+            h('li', null, 'Before you press Guess, ask: would my guess get the same clues as every line in the log?')),
+          h('button', { class: 'btn primary wide', onclick: () => ov.remove() }, 'Back to the code')));
+      root.appendChild(ov);
+    }
+
+    // ---------- end of a round / game ----------
+    function endRound() {
+      const n = S.guesses.length;
+      const solved = S.phase === 'solved';
+      S.cracked = solved;
+      const last = S.guesses[n - 1];
+      if (S.mode === 'set') {
+        const pts = solved ? n : Math.max(10, n);
+        S.scores[S.setter] += pts;
+        S.lastPts = pts;
+        S.round++;
+        S.phase = S.round >= S.players.length ? 'over' : 'roundover';
+        save();
+        renderEnd();
+        const maker = P(S.setter);
+        if (S.phase === 'over') finalOver();
+        else TD.celebrate(solved ? 'Cracked in ' + n + ' guess' + (n === 1 ? '' : 'es') : 'The code was ' + spaced(S.secret),
+          maker.name + ' scores ' + pts + '.', solved ? P(last.p).color : maker.color);
+        return;
+      }
+      save();
+      renderEnd();
+      if (!solved) TD.gameOver({ title: 'The code was ' + spaced(S.secret), sub: 'After ' + n + ' guesses. Look back at the log: which clue was the hardest to use?', color: '#1f4e5f' });
+      else if (S.style === 'race') TD.gameOver({ title: P(last.p).name + ' cracked it!', sub: 'The code was ' + spaced(S.secret) + ', found on guess ' + n + '.', color: P(last.p).color });
+      else TD.gameOver({ title: 'Cracked in ' + n + ' guesses', sub: 'The code was ' + spaced(S.secret) + '. ' + P(last.p).name + ' made the last guess.', color: '#2a9d8f' });
+    }
+
+    function finalOver() {
+      const best = Math.max(...S.scores);
+      const winners = S.players.filter((_, i) => S.scores[i] === best);
+      const title = winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(' and ') : winners[0].name + ' wins!';
+      TD.gameOver({ title, sub: 'The hardest code to crack scored ' + best + ' points.', color: winners[0].color });
+    }
+
+    function renderEnd() {
+      TD.clear(root);
+      const solved = !!S.cracked;
+      const banner = TD.turnBanner();
+      const last = S.guesses[S.guesses.length - 1];
+      if (S.mode === 'set' && S.phase === 'over') {
+        const best = Math.max(...S.scores), win = S.players.filter((_, i) => S.scores[i] === best);
+        banner.set(win.length > 1 ? null : win[0], win.length > 1 ? 'A tie on ' + best + ' points' : win[0].name + ' wins with ' + best + ' points');
+      } else if (solved && last) banner.set(P(last.p), P(last.p).name + ' cracked the code');
+      else banner.set(null, 'The code was not cracked');
+      root.appendChild(banner);
+      if (S.mode === 'set') {
+        const sb = TD.scorebar(S.players); sb.update(S.scores, -1); root.appendChild(sb);
+      }
+      const wrap = h('div', { class: 'cb-end' });
+      wrap.appendChild(h('div', { class: 'cb-endtop' }, safePanel([...S.secret], S.len, 'The secret code'),
+        h('p', { class: 'cb-status' }, S.guesses.length + ' guess' + (S.guesses.length === 1 ? '' : 'es') + ' in the log.')));
+      wrap.appendChild(logPanel(true));
+      root.appendChild(wrap);
+      const players = S.players;
+      const btns = h('div', { class: 'row center' });
+      if (S.mode === 'set' && S.phase === 'roundover') {
+        btns.appendChild(h('button', { class: 'btn primary big', onclick: () => startRound() }, 'Next round: ' + P(S.round).name + ' makes a code'));
+      } else {
+        btns.appendChild(h('button', { class: 'btn primary big', onclick: () => { TD.store.del(KEY); startNew(players.slice(1).concat(players[0])); } }, 'Play again'));
+        btns.appendChild(h('button', { class: 'btn ghost', onclick: () => { TD.store.del(KEY); S = null; setup(); } }, 'Change players'));
+      }
+      root.appendChild(h('div', { class: 'game-over mt' }, btns));
+    }
+
+    function injectCss() {
+      if (document.getElementById('css-codebreaker')) return;
+      const css = `
+.game-codebreaker .cb-wait { max-width: 520px; margin: 40px auto; }
+.game-codebreaker .cb-wait-emoji { font-size: 3.5rem; }
+.game-codebreaker .cb-resume { max-width: 520px; margin-left: auto; margin-right: auto; }
+.game-codebreaker .cb-opts h3 { margin-top: 4px; }
+.game-codebreaker .cb-opts .seg { margin-bottom: 6px; }
+
+.game-codebreaker .cb-safe {
+  position: relative; border-radius: 18px; padding: 10px 14px 14px;
+  background: linear-gradient(160deg, #4a5b68, #2b3944 55%, #1d2830);
+  box-shadow: 0 5px 0 #141c22, 0 10px 18px rgba(20,28,34,.3), inset 0 2px 0 rgba(255,255,255,.18);
+}
+.game-codebreaker .cb-safe::before, .game-codebreaker .cb-safe::after {
+  content: ''; position: absolute; top: 10px; width: 10px; height: 10px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fbe7b0, #b9860f 70%);
+}
+.game-codebreaker .cb-safe::before { left: 10px; }
+.game-codebreaker .cb-safe::after { right: 10px; }
+.game-codebreaker .cb-safe-top { display: flex; align-items: center; justify-content: center; gap: 8px; color: #d8e2e8; font-weight: 800; font-size: .9rem; margin-bottom: 8px; }
+.game-codebreaker .cb-lock { font-size: 1.1rem; }
+.game-codebreaker .cb-slots { display: flex; justify-content: center; gap: 10px; }
+.game-codebreaker .cb-slot {
+  width: 64px; height: 76px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  font-size: 2.6rem; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, #121a20, #26333d 45%, #121a20);
+  box-shadow: inset 0 3px 6px rgba(0,0,0,.6), 0 0 0 3px #b9860f, 0 0 0 5px #6b4a00;
+}
+.game-codebreaker .cb-slot:not(.set)::after { content: ''; width: 26px; height: 4px; border-radius: 3px; background: rgba(255,255,255,.25); margin-top: 40px; }
+.game-codebreaker .cb-slot.pop { animation: cb-flip .28s ease-out; }
+@keyframes cb-flip { 0% { transform: rotateX(80deg); opacity: .2; } 100% { transform: rotateX(0); opacity: 1; } }
+
+.game-codebreaker .cb-status { text-align: center; font-weight: 700; min-height: 1.5em; margin: 8px 0 0; font-size: .98rem; }
+.game-codebreaker .cb-fit { text-align: center; }
+.game-codebreaker .cb-fit p { font-size: .95rem; margin-top: 6px; }
+.game-codebreaker .cb-fitbtn { min-height: 44px; padding: 6px 14px; margin-top: 6px; }
+.game-codebreaker .cb-yes { color: #145c41; font-weight: 800; }
+.game-codebreaker .cb-no { color: #8a2d0e; font-weight: 800; }
+
+.game-codebreaker .cb-strip-label { font-weight: 800; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
+.game-codebreaker .cb-digits { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+.game-codebreaker .cb-dg {
+  position: relative; min-height: 44px; border-radius: 12px; border: 2px solid var(--line); background: #fff;
+  font-weight: 900; font-size: 1.2rem; box-shadow: 0 2px 0 var(--line); padding: 0;
+}
+.game-codebreaker .cb-dg.s1 { background: #ece6dc; color: #9a948b; }
+.game-codebreaker .cb-dg.s1::after { content: ''; position: absolute; left: 18%; right: 18%; top: 50%; height: 3px; background: #c0392b; transform: rotate(-35deg); border-radius: 2px; }
+.game-codebreaker .cb-dg.s2 { background: #d8f0e6; border-color: #2a9d8f; color: #145c41; box-shadow: 0 2px 0 #2a9d8f; }
+
+.game-codebreaker .cb-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.game-codebreaker .cb-key {
+  min-height: 54px; border-radius: 16px; border: 0; font-size: 1.7rem; font-weight: 900; color: var(--ink);
+  background: linear-gradient(180deg, #ffffff, #f1ebdf); box-shadow: 0 4px 0 #cfc4b0, inset 0 1px 0 #fff;
+  transition: transform .05s;
+}
+.game-codebreaker .cb-key:active { transform: translateY(3px); box-shadow: 0 1px 0 #cfc4b0; }
+.game-codebreaker .cb-key:disabled { opacity: .35; }
+.game-codebreaker .cb-key.back { background: linear-gradient(180deg, #f6efe2, #e6dccb); font-size: 1.4rem; }
+.game-codebreaker .cb-key.go { background: linear-gradient(180deg, #3bb3a4, #2a9d8f); color: #fff; font-size: 1.2rem; box-shadow: 0 4px 0 #1d6f65; }
+
+.game-codebreaker .cb-tools { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.game-codebreaker .cb-tools .btn { min-height: 44px; padding: 6px 12px; font-size: .92rem; }
+
+.game-codebreaker .cb-log { background: #fffdf8; border: 2px solid var(--line); border-radius: 16px; padding: 8px 10px; display: flex; flex-direction: column; min-height: 0; }
+.game-codebreaker .cb-log-head { display: flex; justify-content: space-between; font-weight: 800; margin-bottom: 4px; }
+.game-codebreaker .cb-log-list { overflow-y: auto; -webkit-overflow-scrolling: touch; min-height: 0; flex: 1; }
+.game-codebreaker .cb-empty { padding: 6px 0; }
+.game-codebreaker .cb-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 10px; }
+.game-codebreaker .cb-row + .cb-row { border-top: 1px dashed var(--line); }
+.game-codebreaker .cb-row.newest { background: #fff4c9; }
+.game-codebreaker .cb-row.anim { animation: cb-in .35s ease-out; }
+.game-codebreaker .cb-row.win { background: #d8f0e6; }
+@keyframes cb-in { 0% { transform: translateY(-8px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.game-codebreaker .cb-num { width: 1.6em; text-align: right; color: var(--muted); font-weight: 800; font-size: .85rem; }
+.game-codebreaker .cb-who { flex: 0 1 4.5em; min-width: 0; font-weight: 800; font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px; }
+.game-codebreaker .cb-who::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--pc); flex: none; }
+.game-codebreaker .cb-g { display: flex; gap: 3px; }
+.game-codebreaker .cb-g i { font-style: normal; width: 28px; height: 32px; border-radius: 7px; display: flex; align-items: center; justify-content: center; background: #2b3944; color: #fff; font-weight: 900; font-size: 1.1rem; }
+.game-codebreaker .cb-clue { margin-left: auto; display: flex; gap: 5px; }
+.game-codebreaker .cb-b, .game-codebreaker .cb-c { border-radius: 99px; padding: 2px 9px; font-weight: 900; font-size: .95rem; white-space: nowrap; }
+.game-codebreaker .cb-b { background: #fbe7b0; color: #6b4a00; }
+.game-codebreaker .cb-c { background: #d6eaf2; color: #1f4e5f; }
+
+/* layout: phone first, one column with the log taking the spare height */
+.game-codebreaker .cb-play {
+  display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "banner" "score" "top" "log" "strip" "pad" "tools";
+  grid-template-rows: auto auto auto minmax(96px, 1fr) auto auto auto;
+  height: calc(100vh - 100px); height: calc(100dvh - 100px); min-height: 640px;
+}
+.game-codebreaker .cb-banner { grid-area: banner; }
+.game-codebreaker .cb-banner .turn { margin: 0; }
+.game-codebreaker .cb-score { grid-area: score; margin: 0; }
+.game-codebreaker .cb-top { grid-area: top; }
+.game-codebreaker .cb-strip { grid-area: strip; }
+.game-codebreaker .cb-padwrap { grid-area: pad; }
+.game-codebreaker .cb-tools { grid-area: tools; }
+.game-codebreaker .cb-play > .cb-log { grid-area: log; }
+.game-codebreaker .cb-play:not(.scored) { grid-template-areas: "banner" "top" "log" "strip" "pad" "tools"; grid-template-rows: auto auto minmax(96px, 1fr) auto auto auto; }
+@media (max-width: 520px) {
+  .game-codebreaker .cb-slot { width: 50px; height: 56px; font-size: 2rem; }
+  .game-codebreaker .cb-slot:not(.set)::after { margin-top: 26px; }
+  .game-codebreaker .cb-safe { padding: 8px 10px 12px; }
+  .game-codebreaker .cb-safe-top { margin-bottom: 6px; }
+  .game-codebreaker .cb-key { min-height: 46px; font-size: 1.5rem; }
+  .game-codebreaker .cb-play { gap: 8px; }
+  .game-codebreaker .cb-pad { gap: 6px; }
+  .game-codebreaker .cb-status { margin-top: 4px; font-size: .92rem; }
+  .game-codebreaker .cb-fit p { font-size: .88rem; margin-top: 4px; line-height: 1.3; }
+  .game-codebreaker .cb-tools { flex-wrap: nowrap; gap: 6px; }
+  .game-codebreaker .cb-tools .btn { font-size: .84rem; padding: 4px 8px; white-space: nowrap; }
+  .game-codebreaker .cb-strip-label { margin-bottom: 2px; }
+  .game-codebreaker .cb-digits { gap: 3px; }
+  .game-codebreaker .cb-dg { font-size: 1.05rem; border-radius: 10px; }
+  .game-codebreaker .cb-g i { width: 24px; height: 28px; font-size: 1rem; }
+  .game-codebreaker .cb-who { flex-basis: 4.4em; font-size: .85rem; }
+  .game-codebreaker .cb-row { gap: 5px; }
+  .game-codebreaker .cb-b, .game-codebreaker .cb-c { padding: 2px 6px; font-size: .85rem; }
+}
+@media (min-width: 760px) {
+  .game-codebreaker .cb-play, .game-codebreaker .cb-play:not(.scored) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px;
+    grid-template-areas: "banner banner" "score score" "top log" "strip log" "pad log" "tools log" ". log";
+    grid-template-rows: auto auto auto auto auto auto 1fr; min-height: 560px;
+  }
+  .game-codebreaker .cb-play:not(.scored) { grid-template-areas: "banner banner" "top log" "strip log" "pad log" "tools log" ". log"; grid-template-rows: auto auto auto auto auto 1fr; }
+  .game-codebreaker .cb-key { min-height: 66px; }
+  .game-codebreaker .cb-slot { width: 72px; height: 84px; font-size: 3rem; }
+}
+.game-codebreaker .cb-enter { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.game-codebreaker .cb-enter .turn { margin: 0; }
+.game-codebreaker .cb-end { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); max-width: 720px; margin: 0 auto; }
+.game-codebreaker .cb-end .cb-log-list { max-height: 50vh; }
+@media (min-width: 760px) { .game-codebreaker .cb-end { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: start; } }
+.game-codebreaker .cb-tips-ov { position: fixed; inset: 0; z-index: 60; background: rgba(20,30,38,.5); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.game-codebreaker .cb-tips { max-width: 520px; width: 100%; }
+.game-codebreaker .cb-tips ul { padding-left: 20px; margin: 6px 0 14px; }
+.game-codebreaker .cb-tips li + li { margin-top: 6px; }`;
+      document.head.appendChild(h('style', { id: 'css-codebreaker' }, css));
+    }
+
+    setup();
+    return () => { alive = false; };
+  },
+});

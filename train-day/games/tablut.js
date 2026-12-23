@@ -1,0 +1,565 @@
+// games/tablut.js — Tablut (Viking hnefatafl family, 9×9), pass-the-iPad, 2 players.
+// Ruleset: edge escape, armed king, king captured on 4 sides (or 3 + throne), only the king may
+// stop on or pass over the throne, the empty throne is hostile to everyone. Attackers move first.
+// Engine (E) is pure and exposed as _engine for headless self-play tests.
+(function () {
+  'use strict';
+  const ID = 'tablut';
+  const N = 9, NP = 81, T = 40, QUIET_DRAW = 100, QUIET_WARN = 80;
+  const ATT = [[0, 3], [0, 4], [0, 5], [1, 4], [8, 3], [8, 4], [8, 5], [7, 4], [3, 0], [4, 0], [5, 0], [4, 1], [3, 8], [4, 8], [5, 8], [4, 7]];
+  const DEF = [[2, 4], [3, 4], [5, 4], [6, 4], [4, 2], [4, 3], [4, 5], [4, 6]];
+  const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  const at = (r, c) => r * N + c;
+  const nb = (p, d) => { const r = Math.floor(p / N) + d[0], c = (p % N) + d[1]; return r < 0 || c < 0 || r >= N || c >= N ? -1 : r * N + c; };
+  const onEdge = (p) => { const r = Math.floor(p / N), c = p % N; return r === 0 || c === 0 || r === N - 1 || c === N - 1; };
+  const CORNERS = [0, 8, 72, 80];
+  const isCorner = (p) => CORNERS.includes(p);
+  const goal = (s, p) => (s.corner ? isCorner(p) : onEdge(p));
+  const mine = (side, v) => (side === 'a' ? v === 'a' : v === 'd' || v === 'k');
+
+  // ---------- rules engine ----------
+  const E = {
+    init(corner) {
+      const b = Array(NP).fill('.');
+      ATT.forEach(([r, c]) => (b[at(r, c)] = 'a'));
+      DEF.forEach(([r, c]) => (b[at(r, c)] = 'd'));
+      b[T] = 'k';
+      return { b, corner: !!corner, turn: 'a', lostA: 0, lostD: 0, quiet: 0, last: null, result: null };
+    },
+    moves(s, side) {
+      side = side || s.turn;
+      const out = [];
+      for (let p = 0; p < NP; p++) {
+        if (!mine(side, s.b[p])) continue;
+        for (const d of DIRS) {
+          let q = nb(p, d);
+          while (q >= 0 && s.b[q] === '.') {
+            if (q === T && s.b[p] !== 'k') break; // the throne blocks everyone but the king
+            if (s.corner && isCorner(q) && s.b[p] !== 'k') break; // in corner games only the king may enter a corner
+            out.push({ from: p, to: q });
+            q = nb(q, d);
+          }
+        }
+      }
+      return out;
+    },
+    kingTrapped(b) {
+      const K = b.indexOf('k');
+      return K >= 0 && DIRS.every((d) => { const q = nb(K, d); return q >= 0 && (b[q] === 'a' || q === T); });
+    },
+    kingPressure(b) { // how many sides of the king are blocked by attackers or the throne
+      const K = b.indexOf('k');
+      return DIRS.filter((d) => { const q = nb(K, d); return q >= 0 && (b[q] === 'a' || q === T); }).length;
+    },
+    captures(b, side, to, corner) {
+      const caps = [];
+      for (const d of DIRS) {
+        const a = nb(to, d);
+        if (a < 0) continue;
+        const v = b[a];
+        if (!(side === 'a' ? v === 'd' : v === 'a')) continue; // the king is never sandwiched
+        const f = nb(a, d);
+        if (f < 0) continue;
+        if (mine(side, b[f]) || (f === T && b[T] === '.') || (corner && isCorner(f))) caps.push(a);
+      }
+      return caps;
+    },
+    apply(s, m) {
+      const n = { ...s, b: s.b.slice(), result: null };
+      const side = s.turn, pc = n.b[m.from];
+      n.b[m.to] = pc; n.b[m.from] = '.';
+      const caps = E.captures(n.b, side, m.to, s.corner);
+      caps.forEach((a) => (n.b[a] = '.'));
+      if (side === 'a') n.lostD += caps.length; else n.lostA += caps.length;
+      n.quiet = caps.length ? 0 : s.quiet + 1;
+      n.last = { from: m.from, to: m.to, caps };
+      n.turn = side === 'a' ? 'd' : 'a';
+      if (side === 'd' && pc === 'k' && goal(s, m.to)) { n.result = { winner: 'd', why: s.corner ? 'The king escaped to a corner.' : 'The king escaped to the edge.' }; return n; }
+      if (side === 'a') {
+        const K = n.b.indexOf('k');
+        if (DIRS.some((d) => nb(K, d) === m.to) && E.kingTrapped(n.b)) { n.result = { winner: 'a', why: 'The attackers captured the king.' }; return n; }
+      }
+      if (!E.moves(n).length) { n.result = { winner: side, why: (n.turn === 'a' ? 'The attackers' : 'The defenders') + ' have no moves left.' }; return n; }
+      if (n.quiet >= QUIET_DRAW) n.result = { draw: true, why: QUIET_DRAW + ' moves with no capture.' };
+      return n;
+    },
+    key: (s) => s.b.join('') + s.turn,
+    play(states, m) {
+      const n = E.apply(states[states.length - 1], m);
+      if (!n.result) {
+        const k = E.key(n);
+        let c = 1;
+        for (const x of states) if (E.key(x) === k) c++;
+        if (c >= 3) n.result = { draw: true, why: 'The same position came up three times.' };
+      }
+      return n;
+    },
+    kingCanEscape(s) { return E.moves(s, 'd').some((m) => s.b[m.from] === 'k' && goal(s, m.to)); },
+  };
+
+  // ---------- drawing helpers ----------
+  const shade = (hex, amt) => {
+    const n = parseInt(hex.slice(1), 16);
+    const f = (c) => Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt);
+    return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((c) => f(c).toString(16).padStart(2, '0')).join('');
+  };
+  const ACOL = '#e4572e', DCOL = '#2a9d8f';
+  const S = 60, P = 24, W = N * S + 2 * P;
+  const X = (p) => P + (p % N) * S + S / 2, Y = (p) => P + Math.floor(p / N) * S + S / 2;
+
+  function boardSVG(pre, ac, dc, corner) {
+    ac = ac || ACOL; dc = dc || DCOL;
+    const grad = (id, c) => `<radialGradient id="${pre}${id}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="${shade(c, .55)}"/><stop offset=".5" stop-color="${c}"/><stop offset="1" stop-color="${shade(c, -.38)}"/></radialGradient>`;
+    let s = `<defs><linearGradient id="${pre}w" x1="0" y1="0" x2="1" y2="1">` +
+      '<stop offset="0" stop-color="#efd5a0"/><stop offset=".45" stop-color="#ddb67b"/><stop offset=".7" stop-color="#e9c891"/><stop offset="1" stop-color="#d3a86b"/></linearGradient>' +
+      grad('a', ac) + grad('d', dc) +
+      `<linearGradient id="${pre}gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1a8"/><stop offset=".6" stop-color="#f2b632"/><stop offset="1" stop-color="#b9860f"/></linearGradient></defs>`;
+    s += `<rect x="6" y="14" width="${W - 12}" height="${W - 12}" rx="22" fill="#000" opacity=".18"/>`;
+    s += `<rect x="4" y="4" width="${W - 8}" height="${W - 8}" rx="22" fill="#a8783f"/>`;
+    s += `<rect x="${P - 6}" y="${P - 6}" width="${N * S + 12}" height="${N * S + 12}" rx="12" fill="url(#${pre}w)"/>`;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const p = at(r, c), x = P + c * S, y = P + r * S;
+      if (corner ? isCorner(p) : onEdge(p)) s += `<rect x="${x + 2}" y="${y + 2}" width="${S - 4}" height="${S - 4}" rx="6" fill="#fff6dc" opacity=".45"/>`;
+      else if ((r + c) % 2) s += `<rect x="${x}" y="${y}" width="${S}" height="${S}" fill="#8a5a2b" opacity=".07"/>`;
+    }
+    for (let i = 0; i < 9; i++) {
+      const y = P + 30 + i * 62 + (i % 3) * 5;
+      s += `<path d="M${P} ${y} C ${W * 0.3} ${y - 12}, ${W * 0.6} ${y + 14}, ${W - P} ${y - 3}" stroke="#8a5a2b" stroke-opacity=".09" stroke-width="${2 + (i % 3)}" fill="none"/>`;
+    }
+    for (let i = 0; i <= N; i++) {
+      s += `<line x1="${P + i * S + 1.5}" y1="${P}" x2="${P + i * S + 1.5}" y2="${P + N * S}" stroke="#fff4dc" stroke-opacity=".5" stroke-width="2"/>`;
+      s += `<line x1="${P}" y1="${P + i * S + 1.5}" x2="${P + N * S}" y2="${P + i * S + 1.5}" stroke="#fff4dc" stroke-opacity=".5" stroke-width="2"/>`;
+      s += `<line x1="${P + i * S}" y1="${P}" x2="${P + i * S}" y2="${P + N * S}" stroke="#7a4f27" stroke-opacity=".55" stroke-width="2"/>`;
+      s += `<line x1="${P}" y1="${P + i * S}" x2="${P + N * S}" y2="${P + i * S}" stroke="#7a4f27" stroke-opacity=".55" stroke-width="2"/>`;
+    }
+    if (corner) for (const p of CORNERS) {
+      const x = X(p), y = Y(p);
+      s += `<rect x="${x - S / 2 + 3}" y="${y - S / 2 + 3}" width="${S - 6}" height="${S - 6}" rx="6" fill="#7a4f27" opacity=".45"/>` +
+        `<circle cx="${x}" cy="${y}" r="12" fill="url(#${pre}gold)" opacity=".85"/>`;
+    }
+    const tx = P + 4 * S, ty = P + 4 * S, cx = tx + S / 2, cy = ty + S / 2;
+    s += `<rect x="${tx + 3}" y="${ty + 3}" width="${S - 6}" height="${S - 6}" rx="6" fill="#7a4f27" opacity=".55"/>`;
+    s += `<path d="M${cx} ${cy - 22} L${cx + 7} ${cy - 7} L${cx + 22} ${cy} L${cx + 7} ${cy + 7} L${cx} ${cy + 22} L${cx - 7} ${cy + 7} L${cx - 22} ${cy} L${cx - 7} ${cy - 7} Z" fill="url(#${pre}gold)" opacity=".85"/>`;
+    return s;
+  }
+  function crown(x, y, pre) {
+    return `<path d="M${x - 14} ${y + 9} L${x - 16} ${y - 8} L${x - 7} ${y - 1} L${x} ${y - 13} L${x + 7} ${y - 1} L${x + 16} ${y - 8} L${x + 14} ${y + 9} Z" fill="url(#${pre}gold)" stroke="#7a5400" stroke-width="2" stroke-linejoin="round"/>`;
+  }
+  function pieceSVG(pre, v, p, extra) {
+    const x = X(p), y = Y(p);
+    const kind = v === 'a' ? 'a' : 'd', r = v === 'k' ? 25 : 22;
+    let s = `<g ${extra || ''}><ellipse cx="${x}" cy="${y + 5}" rx="${r}" ry="${r * 0.92}" fill="#000" opacity=".25"/>` +
+      `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${pre}${kind})" stroke="${v === 'k' ? '#f2b632' : '#fff'}" stroke-width="${v === 'k' ? 4 : 3}"/>`;
+    if (v === 'a') s += `<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="3"/>`;
+    if (v === 'd') s += `<circle cx="${x}" cy="${y}" r="6" fill="#fff" opacity=".7"/>`;
+    if (v === 'k') s += crown(x, y + 1, pre);
+    return s + '</g>';
+  }
+  const label = (x, y, t, color) => {
+    const w = t.length * 12 + 14;
+    return `<rect x="${x - w / 2}" y="${y - 19}" width="${w}" height="28" rx="9" fill="#fff" opacity=".93"/>` +
+      `<text x="${x}" y="${y}" text-anchor="middle" font-size="20" font-weight="800" fill="${color}">${t}</text>`;
+  };
+  function diagram(pre, aria, pieces, marks, vb) {
+    let s = boardSVG(pre);
+    for (const [v, r, c] of pieces) s += pieceSVG(pre, v, at(r, c));
+    s += marks || '';
+    return `<svg class="rd-${ID}" viewBox="${vb || `0 0 ${W} ${W}`}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${aria}" style="max-width:${vb ? 440 : 340}px">${s}</svg>`;
+  }
+  const startPieces = ATT.map(([r, c]) => ['a', r, c]).concat(DEF.map(([r, c]) => ['d', r, c]), [['k', 4, 4]]);
+  const slide = (r1, c1, r2, c2, color) => {
+    const x1 = X(at(r1, c1)), y1 = Y(at(r1, c1)), x2 = X(at(r2, c2)), y2 = Y(at(r2, c2));
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-dasharray="2 12"/>` +
+      `<circle cx="${x2}" cy="${y2}" r="16" fill="none" stroke="${color}" stroke-width="6"/>`;
+  };
+  const cross = (r, c) => { const x = X(at(r, c)), y = Y(at(r, c)); return `<path d="M${x - 13} ${y - 13}L${x + 13} ${y + 13}M${x + 13} ${y - 13}L${x - 13} ${y + 13}" stroke="#b3261e" stroke-width="7" stroke-linecap="round"/>`; };
+  const DIAG_SETUP = diagram('tbd1', 'The starting board: 16 attackers in T shapes on the four edges, 8 defenders in a cross around the king on the middle square.', startPieces);
+  const DIAG_CAP = diagram('tbd2', 'An attacker slides along the row to the right of a defender. The defender now has attackers on both sides and is captured.',
+    [['a', 6, 1], ['d', 6, 2], ['a', 6, 7]],
+    slide(6, 7, 6, 3, '#b3261e') + cross(6, 2) + label(X(at(6, 2)), Y(at(6, 2)) - 40, 'captured', '#b3261e'),
+    `${P} ${P + 4 * S} ${N * S} ${3 * S}`);
+  const DIAG_KING = diagram('tbd3', 'The king is next to the empty throne. Attackers on its other three sides capture it.',
+    [['k', 3, 4], ['a', 2, 4], ['a', 3, 3], ['a', 3, 6]],
+    slide(3, 6, 3, 5, '#b3261e') + label(X(at(4, 4)), Y(at(4, 4)) + 46, 'empty throne', '#7a4f27'),
+    `${P + 1.5 * S} ${P + 1 * S} ${6 * S} ${4.6 * S}`);
+  const DIAG_ESC = diagram('tbd4', 'The king has a clear row to the left edge. Sliding there wins the game for the defenders.',
+    [['k', 2, 5], ['a', 1, 4], ['a', 2, 7]],
+    slide(2, 5, 2, 0, '#145c41') + label(X(at(2, 0)) + 34, Y(at(2, 0)) + 50, 'escape!', '#145c41'),
+    `${P} ${P} ${N * S} ${4 * S}`);
+
+  // ---------- styles ----------
+  function injectCSS() {
+    if (document.getElementById('css-' + ID)) return;
+    const g = '.game-' + ID;
+    const css = `
+${g} .bg{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);grid-template-areas:"info" "banner" "status" "board" "ctrl" "over";max-width:680px;margin:0 auto}
+${g} .bg-info{grid-area:info;display:flex;gap:8px}
+${g} .bg-pl{--pc:#888;flex:1;min-width:0;border:3px solid var(--pc);border-radius:14px;padding:6px 10px;background:#fff;opacity:.7;line-height:1.25;transition:opacity .2s,box-shadow .2s}
+${g} .bg-pl.on{opacity:1;background:color-mix(in srgb,var(--pc) 12%,white);box-shadow:0 3px 0 var(--pc)}
+${g} .bg-pl .nm{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${g} .bg-pl .sub{font-size:.85rem;color:var(--muted);font-weight:700}
+${g} .turn{grid-area:banner;margin:0;transition:background .25s}
+${g} .bg-status{grid-area:status;text-align:center;font-weight:700;min-height:1.5em;line-height:1.35}
+${g} .bg-status .warn{color:#b3261e}
+${g} .bg-status .good{color:#145c41}
+${g} .bg-board{grid-area:board;display:flex;justify-content:center}
+${g} .bg-svg{width:min(100%,calc(100dvh - 340px),640px);height:auto;display:block;touch-action:manipulation}
+${g} .bg-ctrl{grid-area:ctrl;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+${g} .bg-ctrl .btn{min-height:44px;padding:8px 14px}
+${g} .bg-ctrl .btn.armed{background:#fff0ea;border-color:var(--coral);color:#8a2d0e;box-shadow:0 3px 0 var(--coral)}
+${g} .bg-ctrl .btn.on{background:#e3f3ef;border-color:var(--leaf);color:#145c41;box-shadow:0 3px 0 var(--leaf)}
+${g} .bg-over{grid-area:over}
+${g} .bg-hit{cursor:pointer}
+${g} .pc{transform-box:fill-box;transform-origin:center}
+${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
+@keyframes tb-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@media (max-width:520px){ ${g} .bg{gap:7px} ${g} .bg-pl{padding:5px 8px} }
+@media (orientation:landscape) and (min-width:900px){
+ ${g} .bg{max-width:none;grid-template-columns:auto minmax(260px,1fr);grid-template-areas:"board info" "board banner" "board status" "board ctrl" "board over" "board .";grid-template-rows:auto auto auto auto auto 1fr;align-items:start;column-gap:18px}
+ ${g} .bg-info{flex-direction:column}
+ ${g} .bg-svg{width:min(calc(100dvh - 130px),calc(100vw - 380px),640px)}
+}`;
+    document.head.appendChild(TD.h('style', { id: 'css-' + ID }, css));
+  }
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const sv = (tag, attrs, parent) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+
+  TD.register({
+    id: ID,
+    title: 'Tablut',
+    icon: '👑',
+    kind: 'board',
+    players: '2',
+    time: '20–30 min',
+    skills: ['strategy'],
+    blurb: 'A Viking chase game. Help the king slip away to the edge, or surround him before he does.',
+    coach: [
+      'Defenders: which rows and columns lead from the king to the edge? Are any of them empty?',
+      'Attackers: can you block the edge squares the king is looking at, before he gets there?',
+      'Before you move a piece, check: will it land between two enemy pieces? (That is safe.) Will it leave a friend open to a sandwich?',
+      'Which enemy piece has one of your pieces next to it already? Can another piece finish the sandwich?',
+      'Can one move open two paths for the king at once? The attackers can only block one.',
+      'Attackers: are your pieces spread out, or bunched up? Which edges are empty?',
+    ],
+    debrief: [
+      'Was there a moment when the king had two ways out? How did it happen?',
+      'Which capture changed the game the most?',
+      'Was it harder to attack or to defend? Why?',
+      'Where did the attackers leave a gap?',
+    ],
+    rules: `
+      <h3>What you need</h3>
+      <p>Two players and this iPad. One player is the <b>attackers</b> (16 pieces). The other is the <b>defenders</b> (8 pieces) and their <b>king</b> 👑.</p>
+      <h3>Goal</h3>
+      <p>Defenders: get the king to any edge square. Attackers: surround the king before he escapes.</p>
+      <h3>Setting up</h3>
+      <p>The iPad sets up the board. The king sits on the <b>throne</b>, the starred square in the middle. His 8 defenders stand around him in a cross. The attackers stand in four T shapes, one on each edge.</p>
+      ${DIAG_SETUP}
+      <h3>On your turn</h3>
+      <ol>
+        <li><b>Attackers go first.</b> Then take turns.</li>
+        <li>Tap one of your pieces, then tap where it goes. Every piece, the king too, slides in a straight line up, down, left or right, as many empty squares as you like (like a rook in chess). No jumping and no slanted moves.</li>
+        <li>Only the king may stop on the throne or slide over it. When the throne is empty it blocks everyone else.</li>
+        <li><b>Capture</b> by making a sandwich: move a piece so an enemy piece is caught between two of your pieces, in a row or a column. The caught piece is taken off. One move can catch more than one piece.</li>
+        <li>The empty throne counts as an enemy for everyone, so you can sandwich a piece against it. The king helps the defenders capture, too.</li>
+        <li>You are safe if you move into a gap between two enemies yourself. Only the player who moves can capture.</li>
+      </ol>
+      <h3>Example</h3>
+      <p>The attacker on the right slides left. Now the defender has an attacker on each side, so it is captured.</p>
+      ${DIAG_CAP}
+      <h3>How to win</h3>
+      <ol>
+        <li><b>Defenders win</b> when the king reaches any square on the edge of the board (the lighter squares).</li>
+        <li><b>Attackers win</b> by capturing the king. The king is not caught by a sandwich. He must be surrounded on all four sides by attackers, or on three sides when the empty throne is on the fourth side.</li>
+        <li>If a player has no move at all on their turn, they lose.</li>
+        <li>It is a <b>draw</b> (nobody wins) if 100 moves go by with no capture, or if the same position comes up three times.</li>
+      </ol>
+      <p>Here the king is next to the empty throne. The attacker slides in, so the king is blocked on all four sides: three attackers and the throne. The attackers win.</p>
+      ${DIAG_KING}
+      <p>Here the king has a clear row to the left edge. Sliding there wins for the defenders.</p>
+      ${DIAG_ESC}
+      <h3>Harder game: corner escape</h3>
+      <p>On the setup screen you can choose "A corner". Then the king must reach one of the four corner squares, and reaching another edge square does not count. Only the king may go into a corner, and the corners count as enemies for everyone, like the empty throne. This is much harder for the defenders.</p>
+      <p>In the game, "Show moves" puts dots where your piece can slide. A red ring shows a piece you would capture. A gold dot shows an escape square for the king.</p>
+      <h3>Tips</h3>
+      <ul>
+        <li>Defenders: get the king out of the middle early and look for an empty row or column to the edge.</li>
+        <li>Defenders: if the king can reach the edge in two different ways, the attackers can only block one.</li>
+        <li>Attackers: guard the edges first. Put pieces where they block whole rows and columns.</li>
+        <li>Attackers: do not rush at the king. Close the gaps around him slowly.</li>
+      </ul>
+      <h3>Playing an adult vs a child</h3>
+      <p>In the edge game the king escapes quite often, so the defenders are the easier side. Let the child take the defenders first. When that gets easy, try the corner game. When the child takes the attackers, give a handicap: the child may use Undo up to three times in the game, and the adult may not use it at all. Say the handicap out loud before you start.</p>
+      <h3>Where it comes from</h3>
+      <p>Tablut comes from Lapland, in the far north of Sweden and Finland. In 1732 a Swedish scientist, Carl Linnaeus, wrote down its rules on a journey there. It belongs to a family of games called "tafl" that Vikings and other people in northern Europe played more than 1,000 years ago. Tafl game pieces have been found in Viking graves.</p>
+      <h3>Make it yours</h3>
+      <ul>
+        <li>Play two games and swap sides. Count how many moves each king needed to escape (or to be caught). Who did better?</li>
+        <li>Try the corner game. Is it fairer than the edge game, or too hard for the defenders? Which one would you choose for the family?</li>
+      </ul>`,
+
+    _engine: E,
+
+    mount(root) {
+      const { h } = TD;
+      injectCSS();
+      let hints = TD.store.get(ID + ':hints', true);
+      let G = null; // { players, attIdx, states, moves }
+      let sel = -1, flash = '', anim = null;
+      const timers = [];
+      let ui = null;
+
+      const cur = () => G.states[G.states.length - 1];
+      const sideP = (side) => G.players[side === 'a' ? G.attIdx : 1 - G.attIdx];
+      const roleName = (side) => (side === 'a' ? 'Attackers' : 'Defenders');
+
+      function save() { TD.store.set(ID + ':game', { v: 1, players: G.players, attIdx: G.attIdx, corner: G.corner, moves: G.moves }); }
+      function replay(g) {
+        const states = [E.init(g.corner)], moves = [];
+        for (const sm of g.moves || []) {
+          const s = states[states.length - 1];
+          if (s.result) break;
+          const m = E.moves(s).find((x) => x.to === sm.to && x.from === sm.from);
+          if (!m) break;
+          states.push(E.play(states, m));
+          moves.push({ from: m.from, to: m.to });
+        }
+        return { players: g.players, attIdx: g.attIdx, corner: !!g.corner, states, moves };
+      }
+      function loadSaved() {
+        const g = TD.store.get(ID + ':game', null);
+        if (!g || !Array.isArray(g.players) || g.players.length !== 2 || !Array.isArray(g.moves)) return null;
+        const r = replay(g);
+        return r.states[r.states.length - 1].result ? null : r;
+      }
+      function twoTap(label, armedLabel, fn) {
+        let armed = false, t = null;
+        const b = h('button', { class: 'btn ghost' }, label);
+        const reset = () => { armed = false; clearTimeout(t); b.textContent = label; b.classList.remove('armed'); };
+        b.onclick = () => {
+          if (!armed) { armed = true; b.textContent = armedLabel; b.classList.add('armed'); t = setTimeout(reset, 3000); return; }
+          reset(); fn();
+        };
+        timers.push(() => clearTimeout(t));
+        return b;
+      }
+
+      // ---------- setup ----------
+      function setup() {
+        TD.clear(root); G = null; ui = null; sel = -1;
+        const saved = loadSaved();
+        if (saved) {
+          const ap = saved.players[saved.attIdx], dp = saved.players[1 - saved.attIdx];
+          root.appendChild(h('div', { class: 'setup card' },
+            h('h2', null, 'Game in progress'),
+            h('p', null, `${ap.name} has the attackers and ${dp.name} has the defenders. The king escapes to ${saved.corner ? 'a corner' : 'the edge'}. ${saved.moves.length} moves so far.`),
+            h('button', { class: 'btn primary big', onclick: () => { G = saved; drawPlay(); } }, 'Continue'),
+            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'New game')));
+          return;
+        }
+        let side = TD.store.get(ID + ':side', 'd');
+        const seg = h('div', { class: 'seg' });
+        const drawSeg = () => {
+          TD.clear(seg);
+          [['a', '⚔️ Attackers'], ['d', '👑 Defenders']].forEach(([k, label]) => seg.appendChild(h('button', {
+            class: 'seg-btn' + (side === k ? ' on' : ''),
+            onclick: () => { side = k; TD.store.set(ID + ':side', k); drawSeg(); },
+          }, label)));
+        };
+        drawSeg();
+        let corner = TD.store.get(ID + ':corner', false);
+        const seg2 = h('div', { class: 'seg' });
+        const drawSeg2 = () => {
+          TD.clear(seg2);
+          [[false, 'Any edge square'], [true, 'A corner (harder)']].forEach(([k, label]) => seg2.appendChild(h('button', {
+            class: 'seg-btn' + (corner === k ? ' on' : ''),
+            onclick: () => { corner = k; TD.store.set(ID + ':corner', k); drawSeg2(); },
+          }, label)));
+        };
+        drawSeg2();
+        const extra = h('div', null, h('h3', null, 'The first player has the'), seg,
+          h('p', { class: 'muted small mt mb' }, 'Attackers always go first. "Play again" swaps sides.'),
+          h('h3', null, 'The king escapes to'), seg2);
+        TD.playerSetup(root, { id: ID, min: 2, max: 2, extra }, (ps) => {
+          G = replay({ players: ps, attIdx: side === 'a' ? 0 : 1, corner, moves: [] });
+          save(); drawPlay();
+        });
+      }
+
+      // ---------- play ----------
+      function drawPlay() {
+        TD.clear(root); sel = -1; flash = ''; anim = null;
+        const info = h('div', { class: 'bg-info' });
+        const cards = ['a', 'd'].map((side) => {
+          const p = sideP(side);
+          const nm = h('div', { class: 'nm' }), sub = h('div', { class: 'sub' });
+          const el = h('div', { class: 'bg-pl', style: '--pc:' + p.color }, nm, sub);
+          info.appendChild(el);
+          return { side, el, nm, sub };
+        });
+        const banner = TD.turnBanner();
+        const status = h('div', { class: 'bg-status', 'aria-live': 'polite' });
+        const svg = sv('svg', { viewBox: `0 0 ${W} ${W}`, class: 'bg-svg', role: 'img', 'aria-label': 'Tablut board' });
+        const undoBtn = twoTap('↶ Undo', 'Tap again to undo', undo);
+        const hintBtn = h('button', { class: 'btn ghost', onclick: () => { hints = !hints; TD.store.set(ID + ':hints', hints); render(); } });
+        const newBtn = twoTap('New game', 'Tap again: new game', () => { TD.store.del(ID + ':game'); setup(); });
+        const over = h('div', { class: 'bg-over game-over hidden' },
+          h('div', { class: 'row center' },
+            h('button', { class: 'btn primary big', onclick: () => { G = replay({ players: G.players, attIdx: 1 - G.attIdx, corner: G.corner, moves: [] }); save(); drawPlay(); } }, 'Play again (swap sides)'),
+            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'Change players')));
+        root.appendChild(h('div', { class: 'bg' }, info, banner, status,
+          h('div', { class: 'bg-board' }, svg),
+          h('div', { class: 'bg-ctrl' }, undoBtn, hintBtn, newBtn), over));
+        const board = sv('g', {}, svg);
+        board.innerHTML = boardSVG('tbb', sideP('a').color, sideP('d').color, G.corner);
+        const layer = sv('g', {}, svg);
+        ui = { cards, banner, status, svg, layer, undoBtn, hintBtn, newBtn, over };
+        render();
+      }
+
+      function doMove(m) {
+        G.states.push(E.play(G.states, m));
+        G.moves.push({ from: m.from, to: m.to });
+        sel = -1; flash = '';
+        anim = m;
+        const s = cur();
+        TD.beep(s.last.caps.length ? 'good' : 'tick');
+        if (s.result) { TD.store.del(ID + ':game'); render(); finish(); }
+        else { save(); render(); }
+      }
+      function undo() {
+        if (G.states.length < 2) return;
+        G.states.pop(); G.moves.pop();
+        sel = -1; flash = 'Move taken back.'; anim = null;
+        save(); render();
+      }
+      function finish() {
+        const r = cur().result;
+        const t = setTimeout(() => {
+          if (r.draw) TD.gameOver({ title: "It's a draw", sub: r.why, color: '#66707a' });
+          else TD.gameOver({ title: sideP(r.winner).name + ' wins!', sub: r.why, color: sideP(r.winner).color });
+        }, 450);
+        timers.push(() => clearTimeout(t));
+      }
+
+      function onTap(p) {
+        const s = cur();
+        if (s.result) return;
+        const ms = E.moves(s);
+        if (mine(s.turn, s.b[p])) {
+          sel = sel === p ? -1 : p;
+          flash = sel >= 0 && !ms.some((m) => m.from === p) ? 'That piece is blocked in. Pick another.' : '';
+          TD.beep('tick');
+          render(); return;
+        }
+        if (sel >= 0) {
+          const m = ms.find((x) => x.from === sel && x.to === p);
+          if (m) { doMove(m); return; }
+          flash = p === T ? 'Only the king may stop on the throne.' : G.corner && isCorner(p) ? 'Only the king may go into a corner.' : 'Pieces slide in a straight line over empty squares.';
+          TD.beep('bad'); render(); return;
+        }
+        flash = 'Tap one of your own pieces first.';
+        render();
+      }
+
+      function statusHTML(s) {
+        if (s.result) return TD.esc(s.result.why);
+        const parts = [];
+        if (flash) parts.push(TD.esc(flash));
+        else {
+          const lc = s.last ? s.last.caps.length : 0;
+          if (lc) parts.push(`${lc === 1 ? 'One piece' : lc + ' pieces'} captured.`);
+          parts.push(sel >= 0 ? 'Tap a square to slide there.' : s.turn === 'a' ? 'Tap an attacker, then tap where it goes.' : 'Tap a defender or the king, then tap where it goes.');
+        }
+        if (hints) {
+          const esc = E.kingCanEscape(s);
+          if (esc && s.turn === 'a') parts.push(`<span class="warn">Watch out: the king has a clear path to ${s.corner ? 'a corner' : 'the edge'}.</span>`);
+          if (esc && s.turn === 'd') parts.push(`<span class="good">The king can reach ${s.corner ? 'a corner' : 'the edge'} this move.</span>`);
+          if (E.kingPressure(s.b) === 3) parts.push('<span class="warn">The king is blocked on three sides.</span>');
+        }
+        if (s.quiet >= QUIET_WARN) parts.push(`<span class="warn">No capture for ${s.quiet} moves. At ${QUIET_DRAW} it is a draw.</span>`);
+        return parts.join(' ');
+      }
+
+      function render() {
+        if (!ui) return;
+        const s = cur();
+        const turnSide = s.result ? null : s.turn;
+        ui.cards.forEach((c) => {
+          const p = sideP(c.side);
+          c.nm.textContent = (c.side === 'a' ? '⚔️ ' : '👑 ') + p.name;
+          c.sub.textContent = c.side === 'a'
+            ? `Attackers · ${16 - s.lostA} left · caught ${s.lostD}`
+            : `Defenders · ${8 - s.lostD} + king · caught ${s.lostA}`;
+          c.el.classList.toggle('on', c.side === turnSide);
+        });
+        if (s.result) {
+          if (s.result.draw) ui.banner.set(null, "It's a draw");
+          else ui.banner.set(sideP(s.result.winner), sideP(s.result.winner).name + ' wins with the ' + roleName(s.result.winner).toLowerCase() + '!');
+        } else ui.banner.set(sideP(s.turn), `${sideP(s.turn).name}'s turn · ${roleName(s.turn)}`);
+        ui.status.innerHTML = statusHTML(s);
+        ui.over.classList.toggle('hidden', !s.result);
+        ui.undoBtn.disabled = G.states.length < 2;
+        ui.hintBtn.textContent = 'Show moves: ' + (hints ? 'On' : 'Off');
+        ui.hintBtn.classList.toggle('on', hints);
+        drawPieces(s);
+      }
+
+      function drawPieces(s) {
+        const L = ui.layer;
+        while (L.firstChild) L.removeChild(L.firstChild);
+        const ms = s.result ? [] : E.moves(s);
+        const lm = s.last;
+        if (lm) {
+          sv('rect', { x: X(lm.from) - S / 2 + 4, y: Y(lm.from) - S / 2 + 4, width: S - 8, height: S - 8, rx: 8, fill: 'none', stroke: '#4a2f17', 'stroke-width': 3, 'stroke-dasharray': '5 5', opacity: 0.6 }, L);
+          sv('rect', { x: X(lm.to) - S / 2 + 2, y: Y(lm.to) - S / 2 + 2, width: S - 4, height: S - 4, rx: 8, fill: '#fff3c4', opacity: 0.7 }, L);
+        }
+        let html = '';
+        for (let p = 0; p < NP; p++) if (s.b[p] !== '.') html += pieceSVG('tbb', s.b[p], p, `class="pc" data-p="${p}"`);
+        const prev = G.states.length > 1 ? G.states[G.states.length - 2] : null;
+        if (anim && prev && lm) for (const c of lm.caps) html += pieceSVG('tbb', prev.b[c], c, 'class="pc ghost"');
+        const g = sv('g', {}, L);
+        g.innerHTML = html;
+        if (anim) {
+          const el = g.querySelector(`[data-p="${anim.to}"]`);
+          const ghosts = g.querySelectorAll('.ghost');
+          if (el) {
+            el.style.transform = `translate(${X(anim.from) - X(anim.to)}px,${Y(anim.from) - Y(anim.to)}px)`;
+            el.getBoundingClientRect();
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+              el.style.transition = 'transform .3s cubic-bezier(.3,.7,.3,1)';
+              el.style.transform = 'none';
+              ghosts.forEach((gh) => { gh.style.transition = 'opacity .35s .25s, transform .35s .25s'; gh.style.opacity = '0'; gh.style.transform = 'scale(.4)'; });
+            }));
+          }
+          anim = null;
+        }
+        if (sel >= 0) {
+          sv('circle', { cx: X(sel), cy: Y(sel), r: 28, fill: 'none', stroke: '#ffd23f', 'stroke-width': 6, class: 'sel-ring' }, L);
+          if (hints) {
+            const color = sideP(s.turn).color;
+            for (const m of ms) if (m.from === sel) {
+              const n = E.apply(s, m);
+              for (const c of n.last.caps) sv('circle', { cx: X(c), cy: Y(c), r: 27, fill: 'none', stroke: '#b3261e', 'stroke-width': 5, 'stroke-dasharray': '8 5' }, L);
+              const escape = s.b[sel] === 'k' && goal(s, m.to);
+              sv('circle', { cx: X(m.to), cy: Y(m.to), r: escape || n.last.caps.length ? 13 : 10, fill: escape ? '#f2b632' : color, opacity: 0.85, stroke: '#fff', 'stroke-width': 3 }, L);
+            }
+          }
+        }
+        for (let p = 0; p < NP; p++) {
+          const hit = sv('rect', { x: X(p) - S / 2, y: Y(p) - S / 2, width: S, height: S, fill: 'transparent', class: 'bg-hit', 'data-hit': p }, L);
+          hit.addEventListener('click', () => onTap(p));
+        }
+      }
+
+      setup();
+      return () => { timers.forEach((f) => f()); };
+    },
+  });
+})();

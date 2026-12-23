@@ -1,0 +1,461 @@
+// games/domineering.js — Domineering: one player places up-and-down dominoes, the other side-to-side.
+// The player who can't place on their turn loses. Pass-the-iPad, 2 players.
+// Seat 0 (whoever is first in the list) places up-and-down dominoes and moves first.
+(function () {
+  'use strict';
+  const ID = 'domineering', SAVE = ID + ':game', SHOW = ID + ':show';
+  const NS = 'http://www.w3.org/2000/svg';
+
+  // ---------- rules engine (pure) ----------
+  // Who moves for move number k. With a head start, the chosen colour's first turn is two dominoes.
+  function moverOf(k, players, hs) {
+    let t = 0, used = false;
+    for (let m = 0; ; t++) {
+      const seat = t % 2;
+      const twice = !used && hs >= 0 && players[seat].index === hs;
+      if (twice) used = true;
+      const span = twice ? 2 : 1;
+      if (k < m + span) return seat;
+      m += span;
+    }
+  }
+  const cellsOf = (m, seat) => (seat === 0 ? [[m.r, m.c], [m.r + 1, m.c]] : [[m.r, m.c], [m.r, m.c + 1]]);
+  function fits(g, N, r, c, seat) {
+    const r2 = seat === 0 ? r + 1 : r, c2 = seat === 0 ? c : c + 1;
+    return r >= 0 && c >= 0 && r2 < N && c2 < N && g[r][c] < 0 && g[r2][c2] < 0;
+  }
+  function legalFor(g, N, seat) {
+    const out = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (fits(g, N, r, c, seat)) out.push({ r, c });
+    return out;
+  }
+  // save = { players, size, hs, moves: [{r,c}] }. Throws on an illegal list.
+  function compute(save) {
+    const N = save.size, players = save.players, hs = save.hs == null ? -1 : save.hs;
+    const g = Array.from({ length: N }, () => Array(N).fill(-1));
+    const seats = [];
+    save.moves.forEach((m, k) => {
+      const seat = moverOf(k, players, hs);
+      if (!fits(g, N, m.r, m.c, seat)) throw new Error('bad move');
+      cellsOf(m, seat).forEach(([r, c]) => { g[r][c] = k; });
+      seats.push(seat);
+    });
+    const k = save.moves.length;
+    const mover = moverOf(k, players, hs);
+    const counts = [legalFor(g, N, 0).length, legalFor(g, N, 1).length];
+    const over = counts[mover] === 0;
+    return { N, g, seats, mover, counts, over, loser: over ? mover : -1, winner: over ? 1 - mover : -1, moves: save.moves };
+  }
+  const legal = (st) => (st.over ? [] : legalFor(st.g, st.N, st.mover));
+
+  const shade = (hex, f) => {
+    const n = parseInt(hex.slice(1), 16);
+    const ch = (v) => Math.max(0, Math.min(255, Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f)));
+    return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => ch(v).toString(16).padStart(2, '0')).join('');
+  };
+  const DIR = ['up-and-down', 'side-to-side'];
+  const ARROW = ['↕', '↔'];
+  const ART = ['an', 'a'];
+
+  const CSS = `
+.game-domineering .dm-status { display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 700; color: var(--muted); min-height: 2.6em; margin: -4px 0 6px; font-size: .98rem; line-height: 1.3; }
+.game-domineering .dm-wrap { display: flex; justify-content: center; }
+.game-domineering .dm-svg { display: block; height: auto; max-width: 100%; touch-action: manipulation; }
+.game-domineering .dm-cell { cursor: pointer; }
+.game-domineering .dm-new { animation: dm-in .25s cubic-bezier(.3,1.5,.6,1); transform-box: fill-box; transform-origin: center; }
+.game-domineering .dm-prev { animation: dm-pulse .8s ease-in-out infinite alternate; }
+@keyframes dm-in { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes dm-pulse { from { opacity: .55; } to { opacity: .95; } }
+.game-domineering .dm-counts { display: flex; gap: 8px; justify-content: center; margin-bottom: 8px; flex-wrap: wrap; }
+.game-domineering .dm-count { --pc: #888; border: 3px solid var(--pc); border-radius: 12px; padding: 3px 10px; background: #fff; font-weight: 800; font-size: .92rem; display: flex; gap: 6px; align-items: center; }
+.game-domineering .dm-count b { color: var(--pc); font-size: 1.1rem; }
+.game-domineering .dm-count.active { background: color-mix(in srgb, var(--pc) 12%, white); box-shadow: 0 3px 0 var(--pc); }
+.game-domineering .dm-ctrl { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.game-domineering .dm-ctrl .btn { min-height: 46px; padding: 8px 16px; }
+.game-domineering .btn.tgl.on { background: #dcecf0; }
+.game-domineering .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; box-shadow: 0 3px 0 #a73a18; }
+.game-domineering .dm-resume { max-width: 520px; margin: 0 auto 14px; }
+.game-domineering .dm-opt h3 { margin-top: 4px; }
+.game-domineering .dm-opt p { margin-bottom: 6px; }
+@media (max-width: 520px) {
+  .game-domineering .dm-wrap { margin: 0 -10px; }
+  .game-domineering .dm-ctrl { gap: 6px; }
+  .game-domineering .dm-ctrl .btn { padding: 7px 9px; font-size: .86rem; }
+  .game-domineering .dm-count { font-size: .85rem; }
+}
+svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%; max-width: 300px; height: auto; margin: 10px auto 2px; }
+.rdc-domineering { font-size: .9rem; color: var(--muted); text-align: center; margin-bottom: 10px; }
+`;
+  const injectCSS = () => {
+    if (document.getElementById('css-' + ID)) return;
+    const s = document.createElement('style');
+    s.id = 'css-' + ID; s.textContent = CSS;
+    document.head.appendChild(s);
+  };
+  if (document.head) injectCSS(); // also styles the rules diagrams when the manual is opened first
+
+  // Rules diagram: a 4x4 board near the end of a game.
+  function diagram(dominoes, opts) {
+    const N = 4, S = 44, P = 10, W = N * S + 2 * P;
+    let s = `<svg class="rd-domineering" viewBox="0 0 ${W} ${W}" xmlns="${NS}" role="img" aria-label="${opts.label}">`;
+    s += `<rect x="0" y="0" width="${W}" height="${W}" rx="12" fill="#b9874c"/>`;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const hl = opts.free && opts.free.some(([a, b]) => a === r && b === c);
+      s += `<rect x="${P + c * S + 2}" y="${P + r * S + 2}" width="${S - 4}" height="${S - 4}" rx="6" fill="${hl ? '#fff3cf' : '#efdcbc'}" stroke="${hl ? '#f2b632' : 'none'}" stroke-width="3"/>`;
+    }
+    dominoes.forEach(([r, c, v, color]) => {
+      const w = v ? S - 6 : 2 * S - 6, hh = v ? 2 * S - 6 : S - 6;
+      const x = P + c * S + 3, y = P + r * S + 3;
+      s += `<rect x="${x}" y="${y + 3}" width="${w}" height="${hh}" rx="9" fill="#000" opacity=".2"/>`;
+      s += `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="9" fill="${color}" stroke="${shade(color, -0.3)}" stroke-width="2"/>`;
+      s += v ? `<line x1="${x + 8}" y1="${y + hh / 2}" x2="${x + w - 8}" y2="${y + hh / 2}" stroke="#fff" stroke-width="2" opacity=".6"/>`
+        : `<line x1="${x + w / 2}" y1="${y + 8}" x2="${x + w / 2}" y2="${y + hh - 8}" stroke="#fff" stroke-width="2" opacity=".6"/>`;
+    });
+    return s + '</svg>';
+  }
+  const O = '#e4572e', G = '#2a9d8f';
+  const DIAG = diagram([[0, 0, 1, O], [0, 1, 0, G], [1, 1, 0, G], [2, 0, 1, O], [3, 1, 0, G], [0, 3, 1, O], [2, 3, 1, O]],
+    { label: 'Near the end of a game', free: [[2, 1], [2, 2]] });
+
+  TD.register({
+    id: ID,
+    title: 'Domineering',
+    icon: '🧱',
+    kind: 'board',
+    players: '2',
+    time: '5 min',
+    blurb: 'One player places dominoes up and down, the other side to side. Run out of room and you lose.',
+    skills: ['strategy', 'logic'],
+    coach: [
+      'Count how many places you can still put a domino. Now count for the other player.',
+      'Can you place a domino that blocks two of their spots at once?',
+      'Is there a gap only you can use? Save it for later.',
+      'Which empty space will be gone soonest? Should you use it now?',
+      'If you play here, how many spots does the other player lose?',
+      'Look at the edges. Are there safe spots only you can fill?',
+    ],
+    debrief: [
+      'When did one player start to run out of room?',
+      'Did anyone save a safe spot for the end? Did it help?',
+      'Which move blocked the most spots for the other player?',
+      'Is it better to place up-and-down or side-to-side on this board? What do you think?',
+    ],
+    rules: `
+      <h3>What you need</h3>
+      <p>This iPad and 2 players.</p>
+      <h3>Goal</h3>
+      <p>Be the last player who can still place a domino.</p>
+      <h3>Setting up</h3>
+      <ul>
+        <li>A <b>domino</b> here is a tile that covers two squares next to each other.</li>
+        <li>The first player places dominoes <b>up and down</b> ↕. The second player places them <b>side to side</b> ↔.</li>
+        <li>Pick a board: 6 by 6 for a quick game, 8 by 8 for a longer one.</li>
+      </ul>
+      <h3>On your turn</h3>
+      <ol>
+        <li>Check the coloured bar to see whose turn it is and which way your dominoes go.</li>
+        <li>Tap an empty square. A see-through domino appears, covering that square and the one below it (or to the right of it).</li>
+        <li>Happy with it? Tap the see-through domino again to put it down. Want a different spot? Tap somewhere else.</li>
+        <li>Pass the iPad to the other player.</li>
+      </ol>
+      <p>Dominoes can't overlap and can't hang off the edge. They never move once they are down.</p>
+      <h3>How to win</h3>
+      <p>If it is your turn and there is no room for a domino your way, you lose. The other player wins. There are no draws.</p>
+      <h3>Example</h3>
+      ${DIAG}
+      <p class="rdc-domineering">Orange places up and down. Green places side to side. Only the two yellow squares are still empty.</p>
+      <p>It is green's turn. Green puts a domino on the two yellow squares, side by side. Now it is orange's turn. Orange needs two empty squares, one above the other. There are none, so orange can't move and loses. Green wins.</p>
+      <h3>Show moves</h3>
+      <p>When Show moves is on, squares where your domino could still fit are tinted in your colour. The boxes above the board count how many places each player can still use.</p>
+      <h3>Tips</h3>
+      <ul>
+        <li>Watch both numbers above the board. You want yours to stay bigger.</li>
+        <li>A domino can block two of the other player's spots at once. Look for those moves.</li>
+        <li>Make "safe spots": a gap only your domino fits. Leave it empty and use it at the end.</li>
+      </ul>
+      <h3>Playing an adult vs a child</h3>
+      <p>Let the child go first, because going first usually helps. For a bigger head start, pick her name under Head start: her first turn is two dominoes in a row.</p>
+      <h3>Fun fact</h3>
+      <p>Domineering was invented by Göran Andersson around 1973. Mathematicians love it because a board can split into separate pieces, and each piece acts like a little game of its own. They add these little games together like numbers.</p>
+      <h3>Make it yours</h3>
+      <ul>
+        <li>Swap jobs halfway: after 6 dominoes each, the up-and-down player becomes side-to-side and the other way round. Use real paper to play this one.</li>
+        <li>Draw your own board shape on squared paper, like an L or a plus sign, and play there with a pencil. Which shapes are good for up-and-down?</li>
+      </ul>
+      <h3>Undo and saving</h3>
+      <p>Undo takes back the last domino. Tap it twice so nobody does it by accident. If you close the app, the game waits for you: tap Continue next time.</p>`,
+
+    engine: { compute, legal, moverOf },
+
+    mount(root) {
+      const { h } = TD;
+      injectCSS();
+      let onResize = null;
+      const unbind = () => { if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
+      let showMoves = TD.store.get(SHOW, true);
+      let size = TD.store.get(ID + ':size', 6);
+      let hs = TD.store.get(ID + ':hs', -1);
+
+      const loadSaved = () => {
+        const s = TD.store.get(SAVE, null);
+        if (!s || !Array.isArray(s.players) || s.players.length !== 2 || !Array.isArray(s.moves) || !s.moves.length || ![6, 8].includes(s.size)) return null;
+        try { if (compute(s).over) return null; } catch (e) { return null; }
+        return s;
+      };
+
+      function setup() {
+        unbind();
+        TD.clear(root);
+        const saved = loadSaved();
+        if (saved) {
+          root.appendChild(h('div', { class: 'card dm-resume center' },
+            h('h3', null, 'A game is still going'),
+            h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(' and ') + ': ' + saved.moves.length + ' dominoes placed on the ' + saved.size + ' by ' + saved.size + ' board.'),
+            h('div', { class: 'row center mt' },
+              h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
+              h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
+        }
+        const sizeSeg = h('div', { class: 'seg' }), hsSeg = h('div', { class: 'seg' });
+        let names = TD.names();
+        const drawOpts = () => {
+          TD.clear(sizeSeg);
+          [[6, '6 by 6'], [8, '8 by 8']].forEach(([n, l]) => sizeSeg.appendChild(h('button', {
+            class: 'seg-btn' + (n === size ? ' on' : ''), onclick: () => { size = n; TD.store.set(ID + ':size', n); drawOpts(); },
+          }, l)));
+          TD.clear(hsSeg);
+          [[-1, 'Off'], [0, names[0]], [1, names[1]]].forEach(([v, l]) => hsSeg.appendChild(h('button', {
+            class: 'seg-btn' + (v === hs ? ' on' : ''), onclick: () => { hs = v; TD.store.set(ID + ':hs', v); drawOpts(); },
+          }, v >= 0 ? h('span', { class: 'dot', style: 'width:14px;height:14px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[v] }) : null, l || 'Player ' + (v + 1))));
+        };
+        drawOpts();
+        const extra = h('div', { class: 'dm-opt' },
+          h('p', { class: 'small muted' }, 'The first player places up and down ↕. The second places side to side ↔.'),
+          h('h3', null, 'Board'), sizeSeg,
+          h('h3', { class: 'mt' }, 'Head start'),
+          h('p', { class: 'small muted' }, 'The player you pick places two dominoes on their first turn.'), hsSeg);
+        TD.playerSetup(root, { id: ID, min: 2, max: 2, extra }, (ps) => {
+          TD.store.del(SAVE);
+          play({ players: ps, size, hs, moves: [] });
+        });
+        root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { names[i] = inp.value.trim(); drawOpts(); }));
+      }
+
+      function play(game) {
+        unbind();
+        TD.clear(root);
+        const { players, size: N } = game;
+        const hsSlot = game.hs == null ? -1 : game.hs;
+        const moves = game.moves.slice();
+        const saveObj = () => ({ players, size: N, hs: hsSlot, moves });
+        let st = compute(saveObj()), celebrated = st.over, ended = false, preview = null, msg = '';
+        const save = () => TD.store.set(SAVE, saveObj());
+
+        const S = 100, P = 22, W = N * S + 2 * P;
+        const el = (tag, attrs, parent) => {
+          const e = document.createElementNS(NS, tag);
+          for (const k in attrs) e.setAttribute(k, attrs[k]);
+          if (parent) parent.appendChild(e);
+          return e;
+        };
+        const svg = el('svg', { viewBox: `0 0 ${W} ${W}`, class: 'dm-svg', role: 'img', 'aria-label': 'Domineering board' });
+        const defs = el('defs', {}, svg);
+        const wood = el('linearGradient', { id: 'dm-wood', x1: 0, y1: 0, x2: 1, y2: 1 }, defs);
+        el('stop', { offset: '0', 'stop-color': '#c99a5e' }, wood);
+        el('stop', { offset: '1', 'stop-color': '#9e6c36' }, wood);
+        const sq = el('linearGradient', { id: 'dm-sq', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+        el('stop', { offset: '0', 'stop-color': '#f6e7cb' }, sq);
+        el('stop', { offset: '1', 'stop-color': '#e6cfa6' }, sq);
+        const grain = el('pattern', { id: 'dm-grain', width: 120, height: 60, patternUnits: 'userSpaceOnUse' }, defs);
+        el('path', { d: 'M0 14 C30 8 60 20 120 12 M0 34 C40 28 80 42 120 30 M0 52 C30 48 70 58 120 50', fill: 'none', stroke: '#7a4c1e', 'stroke-width': 2, opacity: '.18' }, grain);
+        const sh = el('filter', { id: 'dm-sh', x: '-10%', y: '-10%', width: '130%', height: '130%' }, defs);
+        el('feDropShadow', { dx: 0, dy: 5, stdDeviation: 4, 'flood-color': '#3a2410', 'flood-opacity': '.4' }, sh);
+        players.forEach((p, i) => {
+          const g = el('linearGradient', { id: 'dm-d' + i, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+          el('stop', { offset: '0', 'stop-color': shade(p.color, 0.25) }, g);
+          el('stop', { offset: '1', 'stop-color': shade(p.color, -0.12) }, g);
+        });
+
+        el('rect', { x: 0, y: 0, width: W, height: W, rx: 24, fill: 'url(#dm-wood)' }, svg);
+        el('rect', { x: 0, y: 0, width: W, height: W, rx: 24, fill: 'url(#dm-grain)' }, svg);
+        el('rect', { x: P - 6, y: P - 6, width: N * S + 12, height: N * S + 12, rx: 12, fill: '#6e4520', opacity: '.55' }, svg);
+        const cellG = el('g', {}, svg);
+        const tintG = el('g', { 'pointer-events': 'none' }, svg);
+        const domG = el('g', { 'pointer-events': 'none' }, svg);
+        const prevG = el('g', { 'pointer-events': 'none' }, svg);
+        for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+          el('rect', { x: P + c * S + 3, y: P + r * S + 3, width: S - 6, height: S - 6, rx: 10, fill: 'url(#dm-sq)', 'pointer-events': 'none' }, cellG);
+          el('rect', { x: P + c * S + 3, y: P + r * S + 3, width: S - 6, height: S - 6, rx: 10, fill: 'url(#dm-grain)', opacity: '.5', 'pointer-events': 'none' }, cellG);
+          const hit = el('rect', { x: P + c * S, y: P + r * S, width: S, height: S, fill: 'transparent', class: 'dm-cell', 'data-r': r, 'data-c': c }, cellG);
+          hit.addEventListener('click', () => tap(r, c));
+        }
+
+        const drawDomino = (parent, m, seat, opts) => {
+          const v = seat === 0;
+          const x = P + m.c * S + 5, y = P + m.r * S + 5;
+          const w = v ? S - 10 : 2 * S - 10, hh = v ? 2 * S - 10 : S - 10;
+          const color = players[seat].color, dk = shade(color, -0.35);
+          const g = el('g', { class: opts.cls || '' }, parent);
+          if (!opts.ghost) g.setAttribute('filter', 'url(#dm-sh)');
+          el('rect', { x, y, width: w, height: hh, rx: 16, fill: opts.ghost ? color : `url(#dm-d${seat})`, stroke: dk, 'stroke-width': 3, opacity: opts.ghost ? '.45' : '1', 'stroke-dasharray': opts.ghost ? '10 7' : 'none' }, g);
+          if (!opts.ghost) {
+            el('rect', { x: x + 6, y: y + 5, width: w - 12, height: Math.min(hh, w) * 0.22, rx: 8, fill: '#fff', opacity: '.22' }, g);
+            if (v) el('line', { x1: x + 14, y1: y + hh / 2, x2: x + w - 14, y2: y + hh / 2, stroke: dk, 'stroke-width': 3, opacity: '.6' }, g);
+            else el('line', { x1: x + w / 2, y1: y + 14, x2: x + w / 2, y2: y + hh - 14, stroke: dk, 'stroke-width': 3, opacity: '.6' }, g);
+            // one pip in each half
+            const halves = v ? [[x + w / 2, y + hh / 4], [x + w / 2, y + (3 * hh) / 4]] : [[x + w / 4, y + hh / 2], [x + (3 * w) / 4, y + hh / 2]];
+            halves.forEach(([px, py]) => el('circle', { cx: px, cy: py, r: 8, fill: '#fff', opacity: '.75' }, g));
+            if (opts.last) el('circle', { cx: x + w / 2, cy: y + hh / 2, r: 9, fill: '#fff', stroke: '#23303a', 'stroke-width': 3 }, g);
+          } else {
+            el('text', { x: x + w / 2, y: y + hh / 2 + 9, 'text-anchor': 'middle', 'font-size': 26, 'font-weight': 800, fill: '#23303a' }, g).textContent = 'tap';
+          }
+          return g;
+        };
+
+        const banner = TD.turnBanner();
+        const counts = h('div', { class: 'dm-counts' });
+        const status = h('div', { class: 'dm-status', 'aria-live': 'polite' });
+        const wrap = h('div', { class: 'dm-wrap' }, svg);
+        const ctrl = h('div', { class: 'dm-ctrl' });
+        const over = h('div', { class: 'game-over hidden mt' },
+          h('div', { class: 'row center' },
+            h('button', { class: 'btn primary big', onclick: () => play({ players: players.slice(1).concat(players[0]), size: N, hs: hsSlot, moves: [] }) }, 'Play again'),
+            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
+        root.appendChild(banner);
+        root.appendChild(counts);
+        root.appendChild(status);
+        root.appendChild(wrap);
+        root.appendChild(ctrl);
+        root.appendChild(over);
+
+        let armed = null, armT = 0;
+        const disarm = () => { armed = null; clearTimeout(armT); paintCtrl(); };
+        const arm = (k) => { armed = k; clearTimeout(armT); armT = setTimeout(disarm, 3500); paintCtrl(); };
+        function paintCtrl() {
+          TD.clear(ctrl);
+          ctrl.appendChild(h('button', {
+            class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: !moves.length,
+            onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
+          }, armed === 'undo' ? 'Tap again to undo' : '↶ Undo'));
+          ctrl.appendChild(h('button', {
+            class: 'btn ghost tgl' + (showMoves ? ' on' : ''), 'aria-pressed': String(showMoves),
+            onclick: () => { showMoves = !showMoves; TD.store.set(SHOW, showMoves); paint(); },
+          }, 'Show moves: ' + (showMoves ? 'on' : 'off')));
+          if (!st.over) ctrl.appendChild(h('button', {
+            class: 'btn ghost' + (armed === 'new' ? ' armed' : ''),
+            onclick: () => (armed === 'new' ? (disarm(), TD.store.del(SAVE), setup()) : arm('new')),
+          }, armed === 'new' ? 'Tap again: new game' : 'New game'));
+        }
+
+        function layout() {
+          if (!svg.isConnected) return;
+          const top = svg.getBoundingClientRect().top + window.scrollY;
+          const maxH = window.innerHeight - top - ctrl.offsetHeight - 22;
+          const w = Math.floor(Math.max(260, Math.min(wrap.clientWidth, maxH, 760)));
+          svg.style.width = w + 'px';
+        }
+        onResize = layout;
+        window.addEventListener('resize', onResize);
+
+        function paint(animateLast) {
+          TD.clear(domG); TD.clear(tintG); TD.clear(prevG);
+          moves.forEach((m, k) => {
+            drawDomino(domG, m, st.seats[k], { last: k === moves.length - 1, cls: animateLast && k === moves.length - 1 ? 'dm-new' : '' });
+          });
+          TD.clear(counts);
+          players.forEach((p, seat) => counts.appendChild(h('div', { class: 'dm-count' + (!st.over && seat === st.mover ? ' active' : ''), style: '--pc:' + p.color },
+            h('span', null, p.name + ' ' + ARROW[seat]), h('b', null, String(st.counts[seat])))));
+          counts.appendChild(h('span', { class: 'small muted', style: 'align-self:center' }, 'places left'));
+          let text = msg;
+          msg = '';
+          if (st.over) {
+            const w = players[st.winner], l = players[st.loser];
+            banner.set(w, w.name + ' wins!');
+            text = l.name + ' has no room for ' + ART[st.loser] + ' ' + DIR[st.loser] + ' domino.';
+            if (!celebrated) end(w.name + ' wins!', l.name + ' ran out of room.', w.color);
+            celebrated = true;
+            TD.store.del(SAVE);
+            over.classList.remove('hidden');
+            requestAnimationFrame(() => over.scrollIntoView({ block: 'nearest' }));
+          } else {
+            celebrated = false;
+            over.classList.add('hidden');
+            const p = players[st.mover];
+            const k = moves.length;
+            const first2 = moverOf(k + 1, players, hsSlot) === st.mover;
+            const second2 = k > 0 && moverOf(k - 1, players, hsSlot) === st.mover;
+            banner.set(p, p.name + "'s turn: " + DIR[st.mover] + ' ' + ARROW[st.mover]);
+            if (showMoves) {
+              const seen = new Set();
+              legal(st).forEach((m) => cellsOf(m, st.mover).forEach(([r, c]) => {
+                const key = r * N + c;
+                if (seen.has(key)) return;
+                seen.add(key);
+                el('rect', { x: P + c * S + 3, y: P + r * S + 3, width: S - 6, height: S - 6, rx: 10, fill: p.color, opacity: '.2' }, tintG);
+              }));
+            }
+            if (preview) {
+              drawDomino(prevG, preview, st.mover, { ghost: true, cls: 'dm-prev' });
+              if (!text) text = 'Tap the see-through domino to put it down, or tap another square.';
+            }
+            if (!text) text = first2 ? 'Head start: you place two dominoes in a row.' : second2 ? 'Head start: place your second domino.' : 'Tap an empty square to try a domino there.';
+          }
+          status.textContent = text;
+          paintCtrl();
+        }
+
+        function end(title, sub, color) {
+          if (ended) TD.celebrate(title, sub, color);
+          else TD.gameOver({ title, sub, color });
+          ended = true;
+        }
+
+        function tap(r, c) {
+          if (st.over) return;
+          const seat = st.mover;
+          if (preview && cellsOf(preview, seat).some(([a, b]) => a === r && b === c)) {
+            disarm();
+            moves.push(preview);
+            preview = null;
+            st = compute(saveObj());
+            if (!st.over) save();
+            TD.beep(st.over ? 'good' : 'tick');
+            paint(true);
+            return;
+          }
+          let m = null;
+          if (fits(st.g, N, r, c, seat)) m = { r, c };
+          else if (seat === 0 && fits(st.g, N, r - 1, c, seat)) m = { r: r - 1, c };
+          else if (seat === 1 && fits(st.g, N, r, c - 1, seat)) m = { r, c: c - 1 };
+          if (!m) {
+            TD.beep('bad');
+            preview = null;
+            msg = st.g[r][c] >= 0 ? 'That square is taken.' : 'No room for ' + ART[seat] + ' ' + DIR[seat] + ' domino there.';
+            paint();
+            return;
+          }
+          preview = m;
+          TD.beep('tick');
+          paint();
+        }
+
+        function undo() {
+          if (!moves.length) return;
+          moves.pop();
+          preview = null;
+          st = compute(saveObj());
+          save();
+          TD.beep('tick');
+          paint();
+        }
+
+        if (!st.over) save();
+        paint();
+        layout();
+        requestAnimationFrame(layout);
+      }
+
+      setup();
+      return unbind;
+    },
+  });
+})();

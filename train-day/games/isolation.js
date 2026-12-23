@@ -1,0 +1,491 @@
+// games/isolation.js — Isolation: move your piece, the square you leave falls away. Last player able to move wins.
+// Pass-the-iPad, 2–3 players. 7x7 for 2 players, 8x8 for 3. Knight moves by default; queen moves as an option.
+(function () {
+  'use strict';
+  const ID = 'isolation', SAVE = ID + ':game', SHOW = ID + ':show';
+  const NS = 'http://www.w3.org/2000/svg';
+  const KN = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+  const QD = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
+  const sizeFor = (n) => (n >= 3 ? 8 : 7);
+  // Starting squares by seat: opposite corners for 2; three corners for 3.
+  const starts = (n) => (n >= 3 ? [[0, 0], [7, 7], [0, 7]] : [[0, 0], [6, 6]]).map(([r, c]) => r * sizeFor(n) + c);
+
+  // ---------- rules engine (pure) ----------
+  // mode: 'knight' | 'queen' | 'mixed' (colour slot 0 moves like a queen, everyone else like a knight)
+  const isQueen = (mode, player) => mode === 'queen' || (mode === 'mixed' && player.index === 0);
+  function movesFrom(N, from, queen, blocked) {
+    const r0 = Math.floor(from / N), c0 = from % N, out = [];
+    if (!queen) {
+      for (const [dr, dc] of KN) {
+        const r = r0 + dr, c = c0 + dc;
+        if (r >= 0 && r < N && c >= 0 && c < N && !blocked[r * N + c]) out.push(r * N + c);
+      }
+    } else {
+      for (const [dr, dc] of QD) {
+        let r = r0 + dr, c = c0 + dc;
+        while (r >= 0 && r < N && c >= 0 && c < N && !blocked[r * N + c]) { out.push(r * N + c); r += dr; c += dc; }
+      }
+    }
+    return out;
+  }
+  // save = { players, mode, moves: [targetIndex] }. Throws on an illegal list.
+  function compute(save) {
+    const players = save.players, n = players.length, N = sizeFor(n), mode = save.mode || 'knight';
+    const pos = starts(n), removed = Array(N * N).fill(false), alive = players.map(() => true);
+    const outs = []; // { seat, after: number of moves played when they went out }
+    const path = []; // { seat, from, to }
+    const blockedNow = () => { const b = removed.slice(); pos.forEach((p) => { b[p] = true; }); return b; };
+    const opts = (seat) => movesFrom(N, pos[seat], isQueen(mode, players[seat]), blockedNow());
+    let mover = 0, winner = -1;
+    const advance = (k) => {
+      let s = mover;
+      for (;;) {
+        s = (s + 1) % n;
+        if (!alive[s]) continue;
+        if (alive.filter(Boolean).length === 1) { winner = s; mover = s; return; }
+        if (opts(s).length) { mover = s; return; }
+        alive[s] = false;
+        outs.push({ seat: s, after: k });
+        if (alive.filter(Boolean).length === 1) { winner = alive.indexOf(true); mover = winner; return; }
+      }
+    };
+    save.moves.forEach((to, k) => {
+      if (winner >= 0 || !opts(mover).includes(to)) throw new Error('bad move');
+      path.push({ seat: mover, from: pos[mover], to });
+      removed[pos[mover]] = true;
+      pos[mover] = to;
+      advance(k + 1);
+    });
+    const over = winner >= 0;
+    const options = over ? [] : opts(mover);
+    const counts = players.map((_, s) => (alive[s] ? opts(s).length : 0));
+    return { N, n, mode, pos, removed, alive, outs, path, mover, winner, over, options, counts, moves: save.moves };
+  }
+  const legal = (st) => st.options;
+
+  const shade = (hex, f) => {
+    const n = parseInt(hex.slice(1), 16);
+    const ch = (v) => Math.max(0, Math.min(255, Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f)));
+    return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => ch(v).toString(16).padStart(2, '0')).join('');
+  };
+  // Piece shapes drawn in a 100x100 box.
+  const KNIGHT = 'M30 82 C29 68 38 60 43 51 C35 54 26 57 19 51 C14 46 16 39 23 35 L39 21 L41 9 L50 18 C65 18 76 31 76 50 C76 63 71 72 71 82 Z';
+  const CROWN = 'M24 80 L19 38 L36 57 L50 27 L64 57 L81 38 L76 80 Z';
+  function pieceSVG(queen, color, gradId) {
+    const dk = shade(color, -0.4), lt = shade(color, 0.5);
+    let s = `<ellipse cx="50" cy="93" rx="32" ry="6" fill="#000" opacity=".22"/>`;
+    s += `<rect x="20" y="80" width="60" height="12" rx="5" fill="${gradId ? `url(#${gradId})` : color}" stroke="${dk}" stroke-width="3"/>`;
+    if (queen) {
+      s += `<path d="${CROWN}" fill="${gradId ? `url(#${gradId})` : color}" stroke="${dk}" stroke-width="3.5" stroke-linejoin="round"/>`;
+      s += [[19, 35], [50, 23], [81, 35]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="${lt}" stroke="${dk}" stroke-width="2.5"/>`).join('');
+      s += `<path d="M28 70 L72 70" stroke="${lt}" stroke-width="4" stroke-linecap="round" opacity=".7"/>`;
+    } else {
+      s += `<path d="${KNIGHT}" fill="${gradId ? `url(#${gradId})` : color}" stroke="${dk}" stroke-width="3.5" stroke-linejoin="round"/>`;
+      s += `<circle cx="38" cy="33" r="3.6" fill="${dk}"/>`;
+      s += `<path d="M53 22 C64 26 70 36 70 50" fill="none" stroke="${lt}" stroke-width="4" stroke-linecap="round" opacity=".75"/>`;
+      s += `<path d="M24 41 L30 40" stroke="${dk}" stroke-width="2.5" stroke-linecap="round"/>`;
+    }
+    return s;
+  }
+
+  const CSS = `
+.game-isolation .iso-status { display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 700; color: var(--muted); min-height: 2.6em; margin: -4px 0 6px; font-size: .98rem; line-height: 1.3; }
+.game-isolation .iso-wrap { display: flex; justify-content: center; }
+.game-isolation .iso-svg { display: block; height: auto; max-width: 100%; touch-action: manipulation; }
+.game-isolation .iso-cell { cursor: pointer; }
+.game-isolation .iso-piece { transition: transform .32s cubic-bezier(.4,1.3,.6,1); }
+.game-isolation .iso-sel { animation: iso-pulse 1s ease-in-out infinite alternate; }
+.game-isolation .iso-fall { animation: iso-fall .45s ease-in forwards; transform-box: fill-box; transform-origin: center; }
+@keyframes iso-pulse { from { opacity: .45; } to { opacity: 1; } }
+@keyframes iso-fall { from { transform: scale(1); opacity: 1; } to { transform: scale(.4); opacity: 0; } }
+.game-isolation .iso-chips { display: flex; gap: 8px; justify-content: center; margin-bottom: 8px; flex-wrap: wrap; }
+.game-isolation .iso-chip { --pc: #888; border: 3px solid var(--pc); border-radius: 12px; padding: 3px 10px; background: #fff; font-weight: 800; font-size: .9rem; display: flex; gap: 6px; align-items: center; }
+.game-isolation .iso-chip b { color: var(--pc); }
+.game-isolation .iso-chip.active { background: color-mix(in srgb, var(--pc) 12%, white); box-shadow: 0 3px 0 var(--pc); }
+.game-isolation .iso-chip.out { opacity: .5; text-decoration: line-through; }
+.game-isolation .iso-ctrl { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.game-isolation .iso-ctrl .btn { min-height: 46px; padding: 8px 16px; }
+.game-isolation .btn.tgl.on { background: #dcecf0; }
+.game-isolation .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; box-shadow: 0 3px 0 #a73a18; }
+.game-isolation .iso-resume { max-width: 520px; margin: 0 auto 14px; }
+@media (max-width: 520px) {
+  .game-isolation .iso-wrap { margin: 0 -10px; }
+  .game-isolation .iso-ctrl { gap: 6px; }
+  .game-isolation .iso-ctrl .btn { padding: 7px 9px; font-size: .86rem; }
+  .game-isolation .iso-chip { font-size: .82rem; padding: 2px 8px; }
+}
+svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; max-width: 280px; height: auto; margin: 10px auto 2px; }
+.rdc-isolation { font-size: .9rem; color: var(--muted); text-align: center; margin-bottom: 10px; }
+`;
+  const injectCSS = () => {
+    if (document.getElementById('css-' + ID)) return;
+    const s = document.createElement('style');
+    s.id = 'css-' + ID; s.textContent = CSS;
+    document.head.appendChild(s);
+  };
+  if (document.head) injectCSS(); // also styles the rules diagrams when the manual is opened first
+
+  // Rules diagrams: a 5x5 corner of the board.
+  function diagram(opts) {
+    const N = 5, S = 40, P = 8, W = N * S + 2 * P;
+    let s = `<svg class="rd-isolation" viewBox="0 0 ${W} ${W}" xmlns="${NS}" role="img" aria-label="${opts.label}">`;
+    s += `<rect x="0" y="0" width="${W}" height="${W}" rx="10" fill="#8a5a2b"/>`;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const i = r * N + c, x = P + c * S, y = P + r * S;
+      if (opts.holes.includes(i)) {
+        s += `<rect x="${x + 2}" y="${y + 2}" width="${S - 4}" height="${S - 4}" rx="5" fill="#2a1a0c"/>`;
+      } else {
+        s += `<rect x="${x + 2}" y="${y + 2}" width="${S - 4}" height="${S - 4}" rx="5" fill="${(r + c) % 2 ? '#e3c99d' : '#f3e2c2'}"/>`;
+        if (opts.dots.includes(i)) s += `<circle cx="${x + S / 2}" cy="${y + S / 2}" r="7" fill="${opts.color}" opacity=".8"/>`;
+      }
+    }
+    const pr = Math.floor(opts.piece / N), pc = opts.piece % N;
+    s += `<g transform="translate(${P + pc * S + 3},${P + pr * S + 1}) scale(.34)">${pieceSVG(opts.queen, opts.color)}</g>`;
+    if (opts.other != null) {
+      const or = Math.floor(opts.other / N), oc = opts.other % N;
+      s += `<g transform="translate(${P + oc * S + 3},${P + or * S + 1}) scale(.34)">${pieceSVG(opts.queen, '#2a9d8f')}</g>`;
+    }
+    return s + '</svg>';
+  }
+  const D1 = diagram({ label: 'Knight moves', piece: 12, dots: [1, 3, 5, 9, 15, 19, 23], holes: [21, 7], color: '#e4572e', queen: false });
+  const D2 = diagram({ label: 'Queen moves', piece: 12, dots: [6, 0, 8, 4, 11, 10, 13, 17, 22, 16, 20], holes: [7, 18], other: 14, color: '#e4572e', queen: true });
+
+  TD.register({
+    id: ID,
+    title: 'Isolation',
+    icon: '♘',
+    kind: 'board',
+    players: '2–3',
+    time: '10 min',
+    blurb: 'Hop your piece around the board. Every square you leave falls away. Don\'t get trapped.',
+    skills: ['strategy', 'observation'],
+    coach: [
+      'Count your moves right now. Now count the other player\'s moves.',
+      'After this move, how many moves will you have next turn?',
+      'Which square would take away the most moves from the other player?',
+      'Is there a part of the board with lots of open squares? Can you get there?',
+      'Which squares can the other player reach next turn? Can you take one first?',
+      'Are you about to walk into a corner? How would you get out?',
+    ],
+    debrief: [
+      'When did someone start to get trapped? What happened just before?',
+      'Was there a move that took away lots of the other player\'s squares?',
+      'Did the middle of the board or the edges matter more?',
+      'If you played again, where would you try to go first?',
+    ],
+    rules: `
+      <h3>What you need</h3>
+      <p>This iPad and 2 or 3 players.</p>
+      <h3>Goal</h3>
+      <p>Be the last player who can still move.</p>
+      <h3>Setting up</h3>
+      <ul>
+        <li>Each player has one piece. With 2 players the board is 7 by 7 and the pieces start in opposite corners. With 3 players the board is 8 by 8 and the pieces start in three corners.</li>
+        <li>Choose how pieces move. <b>Knight</b> is the usual game. <b>Queen</b> is a longer game. <b>Queen for orange</b> lets the orange player move like a queen while everyone else moves like a knight.</li>
+      </ul>
+      <h3>How pieces move</h3>
+      <ul>
+        <li>A <b>knight</b> moves in an L shape: two squares one way, then one square to the side. It jumps, so holes and pieces in between don't stop it.</li>
+        <li>A <b>queen</b> slides any number of squares in a straight line: across, up and down, or on a slant. It can't pass over a hole or another piece.</li>
+        <li>You must always land on an open square. You can't land on a hole or on another piece.</li>
+      </ul>
+      <h3>On your turn</h3>
+      <ol>
+        <li>Check the coloured bar to see whose turn it is. Your piece glows.</li>
+        <li>Tap a lit square to move your piece there.</li>
+        <li>The square you left becomes a <b>hole</b>. Nobody can land on it for the rest of the game.</li>
+        <li>Pass the iPad to the next player.</li>
+      </ol>
+      <h3>How to win</h3>
+      <p>If it is your turn and your piece has no square to move to, you are out. Your piece stays on the board and still blocks. The last player still able to move wins. There are no draws.</p>
+      <h3>Example</h3>
+      ${D1}
+      <p class="rdc-isolation">The orange knight can reach the 7 dots. The dark squares are holes. The knight jumps right over the hole above it. The hole in the bottom row would have been an 8th move, but you can't land on a hole.</p>
+      ${D2}
+      <p class="rdc-isolation">The orange queen can slide to any dot. She can't go up or down-right because holes are in the way, and the green piece stops her on the right.</p>
+      <h3>Tips</h3>
+      <ul>
+        <li>Count your moves and the other player's moves. Try to keep yours bigger.</li>
+        <li>Corners and edges are traps. A knight in a corner has only 2 moves at most.</li>
+        <li>Sometimes the best move is the one that takes a square the other player needs.</li>
+      </ul>
+      <h3>Playing an adult vs a child</h3>
+      <p>Choose <b>Queen for orange</b> and give the child the orange colour. Her queen can go much further than the adult's knight. Also let her go first.</p>
+      <h3>Fun fact</h3>
+      <p>A knight can visit every square of an 8 by 8 board exactly once without landing on any square twice. This puzzle is called a <b>knight's tour</b>, and people have been solving it for more than a thousand years.</p>
+      <h3>Make it yours</h3>
+      <ul>
+        <li>King game: on squared paper, play with king moves (one step in any direction). Cross out each square you leave. Does it last longer or shorter?</li>
+        <li>Two holes: on paper, after you move, also cross out one extra open square anywhere. How does that change your plans?</li>
+      </ul>
+      <h3>Undo and saving</h3>
+      <p>Undo takes back the last move. Tap it twice so nobody does it by accident. If you close the app, the game waits for you: tap Continue next time.</p>`,
+
+    engine: { compute, legal, starts, sizeFor },
+
+    mount(root) {
+      const { h } = TD;
+      injectCSS();
+      let onResize = null;
+      const unbind = () => { if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
+      let showMoves = TD.store.get(SHOW, true);
+      let mode = TD.store.get(ID + ':mode', 'knight');
+
+      const loadSaved = () => {
+        const s = TD.store.get(SAVE, null);
+        if (!s || !Array.isArray(s.players) || s.players.length < 2 || s.players.length > 3 || !Array.isArray(s.moves) || !s.moves.length) return null;
+        try { if (compute(s).over) return null; } catch (e) { return null; }
+        return s;
+      };
+      const MODES = [['knight', 'Knight'], ['queen', 'Queen'], ['mixed', 'Queen for orange']];
+
+      function setup() {
+        unbind();
+        TD.clear(root);
+        const saved = loadSaved();
+        if (saved) {
+          root.appendChild(h('div', { class: 'card iso-resume center' },
+            h('h3', null, 'A game is still going'),
+            h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(', ') + ': ' + saved.moves.length + ' moves played.'),
+            h('div', { class: 'row center mt' },
+              h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
+              h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
+        }
+        const seg = h('div', { class: 'seg' });
+        const note = h('p', { class: 'small muted' });
+        const drawSeg = () => {
+          TD.clear(seg);
+          MODES.forEach(([v, l]) => seg.appendChild(h('button', {
+            class: 'seg-btn' + (v === mode ? ' on' : ''), onclick: () => { mode = v; TD.store.set(ID + ':mode', v); drawSeg(); },
+          }, l)));
+          note.textContent = mode === 'knight' ? 'Pieces jump in an L shape, like a chess knight.'
+            : mode === 'queen' ? 'Pieces slide any distance in a straight line, like a chess queen.'
+              : 'The orange player moves like a queen, everyone else like a knight. A head start for a young player.';
+        };
+        drawSeg();
+        const extra = h('div', null,
+          h('p', { class: 'small muted' }, '2 players: 7 by 7 board. 3 players: 8 by 8 board.'),
+          h('h3', { class: 'mt' }, 'How pieces move'), seg, note);
+        TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => {
+          TD.store.del(SAVE);
+          play({ players: ps, mode, moves: [] });
+        });
+      }
+
+      function play(game) {
+        unbind();
+        TD.clear(root);
+        const players = game.players, gmode = game.mode || 'knight';
+        const moves = game.moves.slice();
+        const saveObj = () => ({ players, mode: gmode, moves });
+        let st = compute(saveObj()), celebrated = st.over, ended = false, msg = '';
+        const save = () => TD.store.set(SAVE, saveObj());
+        const N = st.N, S = 100, P = 22, W = N * S + 2 * P;
+        const queenOf = (seat) => isQueen(gmode, players[seat]);
+        const word = (seat) => (queenOf(seat) ? 'queen' : 'knight');
+
+        const el = (tag, attrs, parent) => {
+          const e = document.createElementNS(NS, tag);
+          for (const k in attrs) e.setAttribute(k, attrs[k]);
+          if (parent) parent.appendChild(e);
+          return e;
+        };
+        const svg = el('svg', { viewBox: `0 0 ${W} ${W}`, class: 'iso-svg', role: 'img', 'aria-label': 'Isolation board' });
+        const defs = el('defs', {}, svg);
+        const lin = (id, a, b, x2, y2) => { const g = el('linearGradient', { id, x1: 0, y1: 0, x2, y2 }, defs); el('stop', { offset: 0, 'stop-color': a }, g); el('stop', { offset: 1, 'stop-color': b }, g); };
+        lin('iso-frame', '#a8743d', '#6f4520', 1, 1);
+        lin('iso-lt', '#f6e6c6', '#ead3a8', 0, 1);
+        lin('iso-dk', '#dcb987', '#cba06a', 0, 1);
+        const hole = el('radialGradient', { id: 'iso-hole', cx: '.5', cy: '.3', r: '.8' }, defs);
+        el('stop', { offset: 0, 'stop-color': '#1a0f06' }, hole);
+        el('stop', { offset: 1, 'stop-color': '#3d2612' }, hole);
+        const grain = el('pattern', { id: 'iso-grain', width: 140, height: 50, patternUnits: 'userSpaceOnUse' }, defs);
+        el('path', { d: 'M0 10 C40 4 80 16 140 8 M0 28 C50 22 90 36 140 26 M0 44 C40 40 90 48 140 42', fill: 'none', stroke: '#7a4c1e', 'stroke-width': 2, opacity: '.16' }, grain);
+        const sh = el('filter', { id: 'iso-sh', x: '-20%', y: '-20%', width: '140%', height: '140%' }, defs);
+        el('feDropShadow', { dx: 0, dy: 4, stdDeviation: 3, 'flood-color': '#2a1608', 'flood-opacity': '.45' }, sh);
+        players.forEach((p, i) => {
+          const g = el('linearGradient', { id: 'iso-p' + i, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+          el('stop', { offset: 0, 'stop-color': shade(p.color, 0.3) }, g);
+          el('stop', { offset: 1, 'stop-color': shade(p.color, -0.15) }, g);
+        });
+
+        el('rect', { x: 0, y: 0, width: W, height: W, rx: 24, fill: 'url(#iso-frame)' }, svg);
+        el('rect', { x: 0, y: 0, width: W, height: W, rx: 24, fill: 'url(#iso-grain)' }, svg);
+        el('rect', { x: P - 5, y: P - 5, width: N * S + 10, height: N * S + 10, rx: 10, fill: '#4a2c12', opacity: '.6' }, svg);
+        const sqG = el('g', {}, svg);
+        const markG = el('g', { 'pointer-events': 'none' }, svg);
+        const pieceG = el('g', { 'pointer-events': 'none' }, svg);
+        const hitG = el('g', {}, svg);
+        const sqEls = [];
+        const X = (i) => P + (i % N) * S, Y = (i) => P + Math.floor(i / N) * S;
+        for (let i = 0; i < N * N; i++) {
+          const r = Math.floor(i / N), c = i % N;
+          const g = el('g', {}, sqG);
+          el('rect', { x: X(i) + 2, y: Y(i) + 2, width: S - 4, height: S - 4, rx: 8, fill: (r + c) % 2 ? 'url(#iso-dk)' : 'url(#iso-lt)' }, g);
+          el('rect', { x: X(i) + 2, y: Y(i) + 2, width: S - 4, height: S - 4, rx: 8, fill: 'url(#iso-grain)', opacity: '.6' }, g);
+          const holeR = el('rect', { x: X(i) + 4, y: Y(i) + 4, width: S - 8, height: S - 8, rx: 10, fill: 'url(#iso-hole)', opacity: '0' }, g);
+          const rim = el('path', { d: `M${X(i) + 8} ${Y(i) + S - 8} L${X(i) + S - 8} ${Y(i) + S - 8}`, stroke: '#8a5a2b', 'stroke-width': 3, opacity: '0', 'stroke-linecap': 'round' }, g);
+          sqEls[i] = { g, holeR, rim };
+          const hit = el('rect', { x: X(i), y: Y(i), width: S, height: S, fill: 'transparent', class: 'iso-cell', 'data-i': i }, hitG);
+          hit.addEventListener('click', () => tap(i));
+        }
+        const pieceEls = players.map((p, seat) => {
+          const g = el('g', { filter: 'url(#iso-sh)' }, pieceG);
+          g.innerHTML = pieceSVG(queenOf(seat), p.color, 'iso-p' + seat);
+          return g;
+        });
+        const placePiece = (seat, i) => { pieceEls[seat].style.transform = `translate(${X(i) + 6}px, ${Y(i) + 2}px) scale(.88)`; };
+
+        const banner = TD.turnBanner();
+        const chips = h('div', { class: 'iso-chips' });
+        const status = h('div', { class: 'iso-status', 'aria-live': 'polite' });
+        const wrap = h('div', { class: 'iso-wrap' }, svg);
+        const ctrl = h('div', { class: 'iso-ctrl' });
+        const over = h('div', { class: 'game-over hidden mt' },
+          h('div', { class: 'row center' },
+            h('button', { class: 'btn primary big', onclick: () => play({ players: players.slice(1).concat(players[0]), mode: gmode, moves: [] }) }, 'Play again'),
+            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
+        root.appendChild(banner);
+        root.appendChild(chips);
+        root.appendChild(status);
+        root.appendChild(wrap);
+        root.appendChild(ctrl);
+        root.appendChild(over);
+
+        let armed = null, armT = 0;
+        const disarm = () => { armed = null; clearTimeout(armT); paintCtrl(); };
+        const arm = (k) => { armed = k; clearTimeout(armT); armT = setTimeout(disarm, 3500); paintCtrl(); };
+        function paintCtrl() {
+          TD.clear(ctrl);
+          ctrl.appendChild(h('button', {
+            class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: !moves.length,
+            onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
+          }, armed === 'undo' ? 'Tap again to undo' : '↶ Undo'));
+          ctrl.appendChild(h('button', {
+            class: 'btn ghost tgl' + (showMoves ? ' on' : ''), 'aria-pressed': String(showMoves),
+            onclick: () => { showMoves = !showMoves; TD.store.set(SHOW, showMoves); paint(); },
+          }, 'Show moves: ' + (showMoves ? 'on' : 'off')));
+          if (!st.over) ctrl.appendChild(h('button', {
+            class: 'btn ghost' + (armed === 'new' ? ' armed' : ''),
+            onclick: () => (armed === 'new' ? (disarm(), TD.store.del(SAVE), setup()) : arm('new')),
+          }, armed === 'new' ? 'Tap again: new game' : 'New game'));
+        }
+
+        function layout() {
+          if (!svg.isConnected) return;
+          const top = svg.getBoundingClientRect().top + window.scrollY;
+          const maxH = window.innerHeight - top - ctrl.offsetHeight - 22;
+          const w = Math.floor(Math.max(260, Math.min(wrap.clientWidth, maxH, 760)));
+          svg.style.width = w + 'px';
+        }
+        onResize = layout;
+        window.addEventListener('resize', onResize);
+
+        function paint(fallen) {
+          for (let i = 0; i < N * N; i++) {
+            const on = st.removed[i];
+            sqEls[i].holeR.setAttribute('opacity', on ? '1' : '0');
+            sqEls[i].rim.setAttribute('opacity', on ? '.8' : '0');
+            sqEls[i].holeR.classList.remove('iso-fall');
+          }
+          if (fallen != null) {
+            // the square just left: show the tile dropping away
+            const tile = el('rect', { x: X(fallen) + 2, y: Y(fallen) + 2, width: S - 4, height: S - 4, rx: 8, fill: (Math.floor(fallen / N) + fallen % N) % 2 ? '#dcb987' : '#f3e2c2', class: 'iso-fall' }, markG);
+            setTimeout(() => tile.remove(), 500);
+          }
+          [...markG.childNodes].forEach((n) => { if (!n.classList || !n.classList.contains('iso-fall')) n.remove(); });
+          st.pos.forEach((i, seat) => {
+            placePiece(seat, i);
+            pieceEls[seat].setAttribute('opacity', st.alive[seat] ? '1' : '.4');
+          });
+          const lastStep = st.path[st.path.length - 1];
+          if (lastStep) {
+            const col = players[lastStep.seat].color;
+            const ax = X(lastStep.from) + S / 2, ay = Y(lastStep.from) + S / 2, bx = X(lastStep.to) + S / 2, by = Y(lastStep.to) + S / 2;
+            el('line', { x1: ax, y1: ay, x2: bx, y2: by, stroke: col, 'stroke-width': 6, 'stroke-dasharray': '12 10', 'stroke-linecap': 'round', opacity: '.75' }, markG);
+            el('circle', { cx: ax, cy: ay, r: 12, fill: col, opacity: '.85' }, markG);
+            el('rect', { x: X(lastStep.to) + 4, y: Y(lastStep.to) + 4, width: S - 8, height: S - 8, rx: 10, fill: 'none', stroke: col, 'stroke-width': 5, opacity: '.7' }, markG);
+          }
+          TD.clear(chips);
+          players.forEach((p, seat) => chips.appendChild(h('div', {
+            class: 'iso-chip' + (!st.over && seat === st.mover ? ' active' : '') + (st.alive[seat] ? '' : ' out'), style: '--pc:' + p.color,
+          }, h('span', null, p.name), h('b', null, st.alive[seat] ? st.counts[seat] + ' moves' : 'out'))));
+          let text = msg;
+          msg = '';
+          const k = moves.length;
+          const newOuts = st.outs.filter((o) => o.after === k && k > 0);
+          if (st.over) {
+            const w = players[st.winner];
+            banner.set(w, w.name + ' wins!');
+            text = text || (newOuts.length ? newOuts.map((o) => players[o.seat].name).join(' and ') + ' has no moves left. ' : '') + w.name + ' is the last one able to move.';
+            if (!celebrated) end(w.name + ' wins!', 'The last one able to move.', w.color);
+            celebrated = true;
+            TD.store.del(SAVE);
+            over.classList.remove('hidden');
+            requestAnimationFrame(() => over.scrollIntoView({ block: 'nearest' }));
+          } else {
+            celebrated = false;
+            over.classList.add('hidden');
+            const p = players[st.mover], i = st.pos[st.mover];
+            banner.set(p, p.name + "'s turn");
+            el('circle', { cx: X(i) + S / 2, cy: Y(i) + S / 2, r: S / 2 - 3, fill: 'none', stroke: p.color, 'stroke-width': 6, class: 'iso-sel' }, markG);
+            if (showMoves) st.options.forEach((t) => {
+              el('circle', { cx: X(t) + S / 2, cy: Y(t) + S / 2, r: 15, fill: p.color, opacity: '.75' }, markG);
+              el('circle', { cx: X(t) + S / 2, cy: Y(t) + S / 2, r: 15, fill: 'none', stroke: '#fff', 'stroke-width': 3, opacity: '.8' }, markG);
+            });
+            if (!text) {
+              text = newOuts.length ? newOuts.map((o) => players[o.seat].name).join(' and ') + ' has no moves and is out. ' : '';
+              text += showMoves ? 'Tap a dot to move your ' + word(st.mover) + '.' : 'Move your ' + word(st.mover) + ' to an open square.';
+              if (st.options.length === 1) text += ' Only one move left.';
+            }
+          }
+          status.textContent = text;
+          paintCtrl();
+        }
+
+        function end(title, sub, color) {
+          if (ended) TD.celebrate(title, sub, color);
+          else TD.gameOver({ title, sub, color });
+          ended = true;
+        }
+
+        function tap(i) {
+          if (st.over) return;
+          if (i === st.pos[st.mover]) { msg = 'That is your ' + word(st.mover) + '. Tap a square to move it to.'; TD.beep('tick'); paint(); return; }
+          if (!st.options.includes(i)) {
+            TD.beep('bad');
+            msg = st.removed[i] ? 'That square is a hole. Pick an open square.'
+              : st.pos.includes(i) ? 'Another piece is there.'
+                : queenOf(st.mover) ? 'A queen can\'t reach there in one straight line.' : 'A knight can\'t jump there. Remember the L shape.';
+            paint();
+            return;
+          }
+          disarm();
+          const from = st.pos[st.mover];
+          moves.push(i);
+          st = compute(saveObj());
+          if (!st.over) save();
+          TD.beep(st.over ? 'good' : st.outs.some((o) => o.after === moves.length) ? 'bad' : 'tick');
+          paint(from);
+        }
+
+        function undo() {
+          if (!moves.length) return;
+          moves.pop();
+          st = compute(saveObj());
+          save();
+          TD.beep('tick');
+          paint();
+        }
+
+        if (!st.over) save();
+        paint();
+        layout();
+        requestAnimationFrame(() => { layout(); pieceEls.forEach((g) => g.classList.add('iso-piece')); });
+      }
+
+      setup();
+      return unbind;
+    },
+  });
+})();

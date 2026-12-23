@@ -1,0 +1,676 @@
+// games/go.js — Go on 9×9 or 13×13, pass-the-iPad, 2 players.
+// Captures, no suicide, simple ko, pass, area scoring with a dead-stone marking step, komi,
+// handicap stones, and Capture Go (first capture wins) for beginners.
+(function () {
+  'use strict';
+  const ID = 'go';
+  const SAVE = 'go:game';
+  const EMPTY = 0, BLACK = 1, WHITE = 2;
+  const other = (c) => 3 - c;
+  const CNAME = { 1: 'black', 2: 'white' };
+
+  // ---------- engine (pure; no DOM) ----------
+  function nbrs(N, p) {
+    const r = (p / N) | 0, c = p % N, out = [];
+    if (r > 0) out.push(p - N);
+    if (r < N - 1) out.push(p + N);
+    if (c > 0) out.push(p - 1);
+    if (c < N - 1) out.push(p + 1);
+    return out;
+  }
+  function groupAt(b, N, p) {
+    const col = b[p], stones = [p], seen = new Set([p]), libs = new Set();
+    for (let k = 0; k < stones.length; k++) {
+      for (const q of nbrs(N, stones[k])) {
+        if (b[q] === EMPTY) libs.add(q);
+        else if (b[q] === col && !seen.has(q)) { seen.add(q); stones.push(q); }
+      }
+    }
+    return { color: col, stones, libs };
+  }
+  function allGroups(b, N) {
+    const seen = new Set(), out = [];
+    for (let p = 0; p < N * N; p++) {
+      if (b[p] === EMPTY || seen.has(p)) continue;
+      const g = groupAt(b, N, p);
+      g.stones.forEach((s) => seen.add(s));
+      out.push(g);
+    }
+    return out;
+  }
+  function starPoints(N) {
+    if (N === 9) return [[2, 2], [2, 6], [6, 2], [6, 6], [4, 4]];
+    if (N === 13) return [[3, 3], [3, 9], [9, 3], [9, 9], [6, 6]];
+    return [];
+  }
+  // Handicap stones go on star points: opposite corners first, then the others, then the centre.
+  function handicapPoints(N, n) {
+    const s = starPoints(N);
+    const order = [s[2], s[1], s[3], s[0], s[4]];
+    return order.slice(0, n).map(([r, c]) => r * N + c);
+  }
+
+  // cfg: { N, mode: 'capture'|'full', komi, handicap }
+  function init(cfg) {
+    const N = cfg.N, b = Array(N * N).fill(EMPTY);
+    const hs = cfg.handicap >= 2 ? handicapPoints(N, cfg.handicap) : [];
+    hs.forEach((p) => { b[p] = BLACK; });
+    return { N, mode: cfg.mode, target: cfg.target || 1, b, turn: hs.length ? WHITE : BLACK, ko: -1, caps: [0, 0, 0],
+      passes: 0, phase: 'play', winner: 0, last: -1, lastPass: 0, moveNo: 0, lastCaptured: [] };
+  }
+  const clone = (st) => Object.assign({}, st, { b: st.b.slice(), caps: st.caps.slice(), lastCaptured: [] });
+
+  // Returns { ok: true, st } or { ok: false, why: 'occupied'|'ko'|'suicide'|'over' }
+  function play(st, p) {
+    if (st.phase !== 'play') return { ok: false, why: 'over' };
+    if (st.b[p] !== EMPTY) return { ok: false, why: 'occupied' };
+    if (p === st.ko) return { ok: false, why: 'ko' };
+    const N = st.N, me = st.turn, opp = other(me), s = clone(st);
+    s.b[p] = me;
+    let captured = [];
+    for (const q of nbrs(N, p)) {
+      if (s.b[q] !== opp) continue;
+      const g = groupAt(s.b, N, q);
+      if (g.libs.size === 0) { g.stones.forEach((x) => { s.b[x] = EMPTY; }); captured = captured.concat(g.stones); }
+    }
+    const mine = groupAt(s.b, N, p);
+    if (mine.libs.size === 0) return { ok: false, why: 'suicide' };
+    s.caps[me] += captured.length;
+    s.lastCaptured = captured;
+    s.ko = (captured.length === 1 && mine.stones.length === 1 && mine.libs.size === 1) ? captured[0] : -1;
+    s.last = p; s.lastPass = 0; s.passes = 0; s.moveNo++;
+    s.turn = opp;
+    if (st.mode === 'capture' && s.caps[me] >= st.target) { s.phase = 'over'; s.winner = me; }
+    return { ok: true, st: s };
+  }
+  function pass(st) {
+    const s = clone(st);
+    s.lastPass = s.turn; s.passes++; s.ko = -1; s.last = -1; s.moveNo++;
+    s.turn = other(s.turn);
+    if (s.passes >= 2) {
+      if (s.mode === 'capture') { s.phase = 'over'; s.winner = 0; }
+      else s.phase = 'mark';
+    }
+    return s;
+  }
+  function resume(st) { const s = clone(st); s.phase = 'play'; s.passes = 0; s.lastPass = 0; return s; }
+
+  // moves: array of point numbers, 'pass' or 'resume'
+  function replay(cfg, moves) {
+    let st = init(cfg);
+    for (const m of moves) {
+      if (m === 'pass') st = pass(st);
+      else if (m === 'resume') st = resume(st);
+      else { const r = play(st, m); if (!r.ok) throw new Error('bad move in replay ' + m + ' ' + r.why); st = r.st; }
+    }
+    return st;
+  }
+  function legalPoints(st) {
+    const out = [];
+    for (let p = 0; p < st.N * st.N; p++) if (st.b[p] === EMPTY && play(st, p).ok) out.push(p);
+    return out;
+  }
+
+  // Area scoring. dead: array of points whose stones are dead. Returns counts and an owner map.
+  function score(st, dead, komi) {
+    const N = st.N, b = st.b.slice();
+    (dead || []).forEach((p) => { b[p] = EMPTY; });
+    const owner = Array(N * N).fill(0), stones = [0, 0, 0], area = [0, 0, 0];
+    for (let p = 0; p < N * N; p++) if (b[p]) { stones[b[p]]++; owner[p] = b[p]; }
+    const seen = new Set();
+    for (let p = 0; p < N * N; p++) {
+      if (b[p] !== EMPTY || seen.has(p)) continue;
+      const region = [p], borders = new Set();
+      seen.add(p);
+      for (let k = 0; k < region.length; k++) {
+        for (const q of nbrs(N, region[k])) {
+          if (b[q] === EMPTY) { if (!seen.has(q)) { seen.add(q); region.push(q); } }
+          else borders.add(b[q]);
+        }
+      }
+      if (borders.size === 1) {
+        const c = [...borders][0];
+        area[c] += region.length;
+        region.forEach((q) => { owner[q] = c; });
+      }
+    }
+    const black = stones[1] + area[1], white = stones[2] + area[2] + komi;
+    return { black, white, stones, area, owner, komi, winner: black > white ? BLACK : white > black ? WHITE : 0 };
+  }
+
+  const engine = { init, play, pass, resume, replay, legalPoints, score, groupAt, allGroups, nbrs, starPoints, BLACK, WHITE };
+
+
+  // Small board diagram for the rules manual. rows: '.' empty, 'B'/'W' stone, 'l' liberty dot,
+  // 'b'/'w' empty point counted for black/white. opts.x = [r, c] red X target, opts.last = [r, c] ring.
+  function dia(rows, caption, opts) {
+    opts = opts || {};
+    const n = rows.length, S = 40, M = 24, W = (n - 1) * S + 2 * M;
+    let out = `<figure class="rd-go"><svg viewBox="0 0 ${W} ${W}" width="${W}" height="${W}" aria-hidden="true">` +
+      `<rect width="${W}" height="${W}" rx="10" fill="#deb468"/>`;
+    for (let i = 0; i < n; i++) {
+      const a = M + i * S;
+      const e = opts.whole ? 0 : 12;
+      out += `<line x1="${M - e}" y1="${a}" x2="${W - M + e}" y2="${a}" stroke="#4a3410" stroke-width="${opts.whole && (i === 0 || i === n - 1) ? 3.5 : 2}"/>` +
+        `<line x1="${a}" y1="${M - e}" x2="${a}" y2="${W - M + e}" stroke="#4a3410" stroke-width="${opts.whole && (i === 0 || i === n - 1) ? 3.5 : 2}"/>`;
+    }
+    rows.forEach((row, r) => [...row].forEach((ch, c) => {
+      const x = M + c * S, y = M + r * S;
+      if (ch === 'B' || ch === 'W') out += `<circle cx="${x + 1.5}" cy="${y + 2.5}" r="18" fill="rgba(0,0,0,.25)"/>` +
+        `<circle cx="${x}" cy="${y}" r="18" fill="${ch === 'B' ? '#1c1c1c' : '#f4f4ef'}" stroke="${ch === 'B' ? '#000' : '#8d8d86'}" stroke-width="1.5"/>` +
+        `<circle cx="${x - 6}" cy="${y - 6}" r="5" fill="#fff" opacity="${ch === 'B' ? 0.25 : 0.8}"/>`;
+      if (ch === 'l') out += `<circle cx="${x}" cy="${y}" r="8" fill="#2a9d8f"/>`;
+      if (ch === 'b' || ch === 'w') out += `<rect x="${x - 7}" y="${y - 7}" width="14" height="14" rx="2" fill="${ch === 'b' ? '#111' : '#fff'}" stroke="#555" stroke-width="1"/>`;
+    }));
+    if (opts.x) { const x = M + opts.x[1] * S, y = M + opts.x[0] * S;
+      out += `<path d="M${x - 10} ${y - 10}L${x + 10} ${y + 10}M${x + 10} ${y - 10}L${x - 10} ${y + 10}" stroke="#e0312b" stroke-width="5" stroke-linecap="round"/>`; }
+    if (opts.last) { const x = M + opts.last[1] * S, y = M + opts.last[0] * S;
+      out += `<circle cx="${x}" cy="${y}" r="7" fill="none" stroke="#fff" stroke-width="3"/>`; }
+    return out + `</svg><figcaption>${caption}</figcaption></figure>`;
+  }
+
+  // ---------- styles ----------
+  const CSS = `
+.game-go .go-layout { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "score" "turn" "board" "status" "ctrl" "over"; gap: 8px; }
+.game-go .game-over { grid-area: over; }
+.game-go .game-over .btn { margin-top: 4px; }
+.game-go .scorebar, .game-go .turn { margin-bottom: 0; }
+.game-go .scorebar { grid-area: score; }
+.game-go .turn { grid-area: turn; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.game-go .go-board { grid-area: board; display: flex; justify-content: center; }
+.game-go .go-board svg { display: block; width: min(100%, calc(100vh - 340px), 780px); width: min(100%, calc(100dvh - 340px), 780px);
+  height: auto; touch-action: manipulation; border-radius: 12px; box-shadow: 0 4px 0 #a9813f; }
+.game-go .go-status { grid-area: status; text-align: center; font-weight: 700; min-height: 1.5em; line-height: 1.35; }
+.game-go .go-status.warn { color: #b23a12; }
+.game-go .go-ctrl { grid-area: ctrl; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: center; }
+.game-go .go-ctrl .btn { min-height: 46px; padding: 8px 14px; }
+.game-go .go-ctrl .btn.on { background: #e3f1ee; border-color: var(--leaf); color: #145c52; box-shadow: 0 3px 0 var(--leaf); }
+.game-go .go-ctrl .ask { font-weight: 800; width: 100%; text-align: center; }
+.game-go .go-st { display: inline-block; width: 1.05em; height: 1.05em; border-radius: 50%; flex: none; vertical-align: -0.15em; margin-right: 6px; }
+.game-go .go-st.b { background: radial-gradient(circle at 35% 35%, #666, #111 70%); }
+.game-go .go-st.w { background: radial-gradient(circle at 35% 35%, #fff, #d6d6d6 75%); box-shadow: inset 0 0 0 1px #999; }
+.game-go .pscore span { display: flex; align-items: center; }
+.game-go .pscore b small { font-size: .65rem; color: var(--muted); font-weight: 700; margin-right: 4px; }
+.game-go .go-resume { max-width: 520px; margin: 0 auto 14px; }
+.game-go .go-opts h3 { margin-top: 6px; }
+.game-go .go-opts .seg { margin-bottom: 6px; }
+.game-go .go-opts p { margin-bottom: 6px; }
+.game-go .go-new { animation: go-in .2s ease-out; transform-box: fill-box; transform-origin: center; }
+@keyframes go-in { from { transform: scale(.5); opacity: .3; } to { transform: scale(1); opacity: 1; } }
+.game-go .go-gone { animation: go-out .5s ease-in forwards; transform-box: fill-box; transform-origin: center; }
+@keyframes go-out { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(.3); } }
+.rd-go { margin: 10px 0 14px; display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1 1 180px; }
+.rd-go svg { width: 100%; max-width: 200px; height: auto; border-radius: 10px; box-shadow: 0 3px 0 #a9813f; }
+.rd-go figcaption { font-size: .92rem; color: var(--muted); text-align: center; max-width: 260px; line-height: 1.35; }
+.rd-go-row { display: flex; gap: 12px; flex-wrap: wrap; }
+@media (orientation: landscape) and (min-width: 640px) {
+  .game-go .go-layout { grid-template-columns: auto minmax(210px, 1fr); grid-template-rows: auto auto auto auto 1fr;
+    grid-template-areas: "board score" "board turn" "board status" "board ctrl" "board over"; align-items: start; column-gap: 16px; }
+  .game-go .go-board svg { width: min(calc(100vh - 110px), 700px); width: min(calc(100dvh - 110px), 700px); }
+  .game-go .scorebar { flex-direction: column; }
+  .game-go .go-ctrl { justify-content: flex-start; }
+  .game-go .go-status { text-align: left; }
+}
+.game-go .pscore { min-width: 0; }
+@media (max-width: 520px) { .game-go .pscore b small { display: none; } .game-go .pscore { padding: 6px 8px; } .game-go .go-board { margin: 0 -10px; } .game-go .go-board svg { width: min(100%, calc(100vh - 330px)); width: min(100%, calc(100dvh - 330px)); } }
+`;
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const sv = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+  TD.register({
+    id: ID,
+    title: 'Go',
+    icon: '⚫',
+    kind: 'board',
+    players: '2',
+    time: '20–40 min',
+    blurb: 'Place stones, surround space and capture groups that run out of room.',
+    rules: `
+    <h3>What you need</h3>
+    <p>Two players and this iPad. One player has black stones, the other has white.</p>
+    <h3>Goal</h3>
+    <p>In the full game, surround more of the board than the other player. In Capture Go, be the first to capture.</p>
+    <h3>Setting up</h3>
+    <ul>
+      <li>Pick <b>Capture Go</b> for your first games, or the <b>Full game</b>.</li>
+      <li>Pick the board: 9×9 is quick, 13×13 is bigger.</li>
+      <li>The first name on the list plays black. Black goes first.</li>
+    </ul>
+    <h3>Special words</h3>
+    <ul>
+      <li><b>Point:</b> a place where two lines cross. Stones go on points, not in the squares.</li>
+      <li><b>Group:</b> stones of one colour that touch along a line (not corner to corner).</li>
+      <li><b>Liberty:</b> an empty point right next to a group, along a line. A group needs at least one to stay on the board.</li>
+      <li><b>Atari:</b> a group with only one liberty left. It can be captured next move. The iPad shows it with a red ring.</li>
+    </ul>
+    ${dia(['.....', '..l..', '.lBl.', '..l..', '.....'], 'A black stone in the open has 4 liberties (green dots).')}
+    <h3>On your turn</h3>
+    <ol>
+      <li>Look for groups in atari, yours and the other player's.</li>
+      <li>Tap an empty point. On a small screen, tap it twice: the first tap shows a see-through stone.</li>
+      <li>If your stone fills the last liberty of a group of the other colour, that group is captured and comes off the board.</li>
+      <li>Or tap <b>Pass</b> if there is nothing useful left to do.</li>
+    </ol>
+    <p>Two moves are not allowed:</p>
+    <ul>
+      <li>A move that leaves your own group with no liberties (unless it captures first).</li>
+      <li><b>Ko:</b> if one stone just captured one stone, you may not capture it straight back. Play somewhere else first. The iPad marks that point with a red square.</li>
+    </ul>
+    <h3>Example: a capture</h3>
+    <div class="rd-go-row">
+      ${dia(['.....', '..B..', '.BW..', '..B..', '.....'], 'The white stone has one liberty left (the X). It is in atari.', { x: [2, 3] })}
+      ${dia(['.....', '..B..', '.B.B.', '..B..', '.....'], 'Black plays on the X. White has no liberties and is captured.', { last: [2, 3] })}
+    </div>
+    <h3>How to win</h3>
+    <ul>
+      <li><b>Capture Go:</b> the first player to capture wins. You can also choose "first to 3" or "first to 5" stones.</li>
+      <li><b>Full game:</b> when both players pass in a row, the game stops. Tap any groups that are dead (stuck inside the other player's space with no way to live). Then tap <b>Done counting</b>.</li>
+      <li>Each player scores 1 point for every stone of theirs on the board, plus 1 for every empty point that only their stones surround. This is called <b>area scoring</b>.</li>
+      <li><b>Komi:</b> white gets extra points because black moved first. The default is 3.5 on 9×9 and 6.5 on 13×13. The half point means there can't be a tie. With komi 0, a tie can happen.</li>
+    </ul>
+    <h3>Example: counting</h3>
+    ${dia(['bbBWw', 'bbBWw', 'bbBWw', 'bbBWw', 'bbBWw'], 'Black has 5 stones and surrounds 10 empty points: 15. White has 5 stones and surrounds 5 empty points: 10. Black is ahead by 5 before komi. This little board is a whole 5×5 board, so its edges are the edges of the game.', { whole: true })}
+    <h3>Tips</h3>
+    <ul>
+      <li>Keep your stones connected. A group that gets cut in two is easier to catch. Test it: count the liberties before and after.</li>
+      <li>When your group is in atari, can you add a liberty? If the escape only leads to more atari, let it go.</li>
+      <li>Try starting near a corner. Count how many stones it takes to fence off 9 points in a corner, then on a side, then in the middle.</li>
+      <li>A group with two separate empty holes inside it (two <b>eyes</b>) can never be captured. Why not?</li>
+    </ul>
+    <h3>Playing an adult vs a child</h3>
+    <p>The child plays black and takes 2 to 4 head-start stones on the star points (the dots on the board). With a head start, white moves first and komi is usually 0. Take away one head-start stone each time the child wins.</p>
+    <h3>Where it comes from</h3>
+    <p>Go began in China more than 2,500 years ago. In China it is called weiqi and in Korea baduk. The normal board is 19×19; 9×9 and 13×13 are used for learning and quick games.</p>
+    <h3>Make it yours</h3>
+    <ul>
+      <li>Play Capture Go to 3 stones on the 13×13 board. Does it feel more like the full game?</li>
+      <li>Invent a rule for the middle star point, for example "the first stone there counts 3 points". Keep score on paper and decide if it makes the game better.</li>
+    </ul>`,
+
+    skills: ['strategy', 'observation'],
+    coach: [
+      'Count the liberties of your weakest group. How many are left?',
+      'Is any group in atari right now? Whose is it?',
+      'If you play there, how many liberties will your new group have?',
+      'Can the other player cut your stones apart? Where?',
+      'Which corner or side still has the most empty space to claim?',
+      'Can this group make two eyes? Where would they go?',
+    ],
+    debrief: [
+      'Which capture changed the game the most?',
+      'Was there a group you should have saved, or one you should have let go?',
+      'Where did most of the space get surrounded: corners, sides or the middle?',
+      'Was there a ko? What happened?',
+    ],
+
+    engine,
+
+    mount(root) {
+      const { h } = TD;
+      if (!document.getElementById('css-' + ID)) document.head.appendChild(h('style', { id: 'css-' + ID }, CSS));
+      const timers = [];
+      const later = (fn, ms) => { timers.push(setTimeout(fn, ms)); };
+
+      // options
+      const opt = Object.assign({ mode: 'capture', target: 1, N: 9, komi9: 3.5, komi13: 6.5, handicap: 0, atari: true },
+        TD.store.get('go:opts', {}));
+      const saveOpt = () => TD.store.set('go:opts', opt);
+
+      function segRow(items, cur, onPick) {
+        const seg = h('div', { class: 'seg' });
+        items.forEach(([v, label]) => seg.appendChild(h('button', {
+          class: 'seg-btn' + (v === cur ? ' on' : ''), onclick: () => onPick(v),
+        }, label)));
+        return seg;
+      }
+      function buildExtra() {
+        const box = h('div', { class: 'go-opts' });
+        const draw = () => {
+          TD.clear(box);
+          box.appendChild(h('h3', null, 'Game'));
+          box.appendChild(segRow([['capture', 'Capture Go (learn)'], ['full', 'Full game']], opt.mode, (v) => { opt.mode = v; saveOpt(); draw(); }));
+          box.appendChild(h('p', { class: 'small muted' }, opt.mode === 'capture'
+            ? 'The first player to capture wins. This is the classic way to learn Go.'
+            : 'Play until both pass, then count stones plus surrounded space.'));
+          if (opt.mode === 'capture') {
+            box.appendChild(h('h3', null, 'Captures to win'));
+            box.appendChild(segRow([[1, '1 stone'], [3, '3 stones'], [5, '5 stones']], opt.target, (v) => { opt.target = v; saveOpt(); draw(); }));
+          }
+          box.appendChild(h('h3', null, 'Board'));
+          box.appendChild(segRow([[9, '9×9'], [13, '13×13']], opt.N, (v) => { opt.N = v; saveOpt(); draw(); }));
+          if (opt.mode === 'full') {
+            const kk = opt.N === 9 ? 'komi9' : 'komi13';
+            box.appendChild(h('h3', null, 'Komi (extra points for white)'));
+            box.appendChild(segRow([[0, '0'], [3.5, '3.5'], [6.5, '6.5']], opt[kk], (v) => { opt[kk] = v; saveOpt(); draw(); }));
+          }
+          box.appendChild(h('h3', null, 'Head-start stones for black'));
+          box.appendChild(segRow([[0, 'None'], [2, '2'], [3, '3'], [4, '4'], [5, '5']], opt.handicap, (v) => { opt.handicap = v; saveOpt(); draw(); }));
+          if (opt.handicap) box.appendChild(h('p', { class: 'small muted' }, 'Black starts with stones on the star points and white moves first.' + (opt.mode === 'full' ? ' Komi 0 is usual with a head start.' : '')));
+          box.appendChild(h('p', { class: 'small muted' }, 'The first name plays black.'));
+        };
+        draw();
+        return box;
+      }
+
+      function setupScreen() {
+        TD.clear(root);
+        const sv0 = TD.store.get(SAVE, null);
+        if (sv0 && sv0.players && sv0.cfg && Array.isArray(sv0.moves)) {
+          let st = null;
+          try { st = replay(sv0.cfg, sv0.moves); } catch (e) { st = null; }
+          if (st && st.phase !== 'over') {
+            root.appendChild(h('div', { class: 'card go-resume center' },
+              h('h2', null, 'Game in progress'),
+              h('p', null, sv0.players[0].name + ' (black) vs ' + sv0.players[1].name + ' (white), ' +
+                sv0.cfg.N + '×' + sv0.cfg.N + ', ' + (sv0.cfg.mode === 'capture' ? 'Capture Go' : 'full game') + ', move ' + st.moveNo + '.'),
+              h('div', { class: 'row center mt' },
+                h('button', { class: 'btn primary big', onclick: () => start(sv0.players, sv0.cfg, sv0.moves, sv0.dead || []) }, 'Continue'),
+                h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); newSetup(); } }, 'New game'))));
+            return;
+          }
+        }
+        newSetup();
+      }
+      function newSetup() {
+        TD.clear(root);
+        TD.playerSetup(root, { id: ID, min: 2, max: 2, extra: buildExtra() }, (ps) => {
+          const cfg = { N: opt.N, mode: opt.mode, komi: opt.mode === 'full' ? opt[opt.N === 9 ? 'komi9' : 'komi13'] : 0,
+            handicap: opt.handicap, target: opt.mode === 'capture' ? opt.target : 1 };
+          start(ps, cfg, [], []);
+        });
+      }
+
+      // ---------- play ----------
+      let G = null; // { players, cfg, moves, dead }
+      function start(players, cfg, moves, dead) {
+        G = { players, cfg, moves: moves.slice(), dead: dead.slice() };
+        playScreen();
+      }
+      const persist = () => TD.store.set(SAVE, G);
+
+      function playScreen() {
+        TD.clear(root);
+        const { players, cfg } = G;
+        const N = cfg.N, SP = 100, M = 62, W = (N - 1) * SP + 2 * M;
+        const pOf = (color) => players[color - 1];
+        const xy = (p) => [M + (p % N) * SP, M + ((p / N) | 0) * SP];
+        let st = replay(cfg, G.moves);
+        let pending = -1, msg = '', msgWarn = false, asking = false, prevBoard = null, celebrated = false;
+
+        const bar = TD.scorebar(players);
+        Array.from(bar.children).forEach((c, i) => {
+          c.querySelector('span').prepend(h('i', { class: 'go-st ' + (i === 0 ? 'b' : 'w') }));
+        });
+        const banner = TD.turnBanner();
+        const status = h('div', { class: 'go-status' });
+        const ctrl = h('div', { class: 'go-ctrl' });
+        const over = h('div', { class: 'game-over hidden' });
+
+        const svg = sv('svg', { viewBox: `0 0 ${W} ${W}`, role: 'img', 'aria-label': 'Go board' });
+        const defs = sv('defs', {});
+        defs.innerHTML = `
+          <radialGradient id="go-gb" cx="35%" cy="32%" r="70%"><stop offset="0" stop-color="#6b6b6b"/><stop offset=".55" stop-color="#1a1a1a"/><stop offset="1" stop-color="#000"/></radialGradient>
+          <linearGradient id="go-wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8c27a"/><stop offset=".5" stop-color="#dcb066"/><stop offset="1" stop-color="#cf9f55"/></linearGradient>
+          <pattern id="go-grain" width="${W}" height="90" patternUnits="userSpaceOnUse">
+            <path d="M0 20 C ${W * .25} 6, ${W * .5} 34, ${W} 18" fill="none" stroke="#a8742f" stroke-opacity=".16" stroke-width="5"/>
+            <path d="M0 52 C ${W * .3} 64, ${W * .6} 40, ${W} 56" fill="none" stroke="#a8742f" stroke-opacity=".11" stroke-width="9"/>
+            <path d="M0 76 C ${W * .2} 70, ${W * .7} 86, ${W} 74" fill="none" stroke="#fff3d6" stroke-opacity=".18" stroke-width="4"/>
+          </pattern>
+          <radialGradient id="go-gw" cx="35%" cy="32%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#e9e9e4"/><stop offset="1" stop-color="#bdbdb5"/></radialGradient>`;
+        svg.appendChild(defs);
+        svg.appendChild(sv('rect', { x: 0, y: 0, width: W, height: W, rx: 24, fill: 'url(#go-wood)' }));
+        svg.appendChild(sv('rect', { x: 0, y: 0, width: W, height: W, rx: 24, fill: 'url(#go-grain)' }));
+        svg.appendChild(sv('rect', { x: 6, y: 6, width: W - 12, height: W - 12, rx: 20, fill: 'none', stroke: 'rgba(255,240,200,.35)', 'stroke-width': 4 }));
+        for (let i = 0; i < N; i++) {
+          const a = M + i * SP, edge = i === 0 || i === N - 1;
+          svg.appendChild(sv('line', { x1: M, y1: a, x2: M + (N - 1) * SP, y2: a, stroke: '#4a3410', 'stroke-width': edge ? 5 : 3 }));
+          svg.appendChild(sv('line', { x1: a, y1: M, x2: a, y2: M + (N - 1) * SP, stroke: '#4a3410', 'stroke-width': edge ? 5 : 3 }));
+        }
+        starPoints(N).forEach(([r, c]) => svg.appendChild(sv('circle', { cx: M + c * SP, cy: M + r * SP, r: 11, fill: '#4a3410' })));
+        const layer = sv('g', {});
+        svg.appendChild(layer);
+        const hit = sv('rect', { x: 0, y: 0, width: W, height: W, fill: 'transparent', style: 'cursor:pointer' });
+        svg.appendChild(hit);
+
+        hit.addEventListener('click', (e) => {
+          const r = svg.getBoundingClientRect();
+          const x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * W / r.height;
+          const c = Math.round((x - M) / SP), rr = Math.round((y - M) / SP);
+          if (c < 0 || rr < 0 || c >= N || rr >= N) return;
+          tap(rr * N + c, r.width / N);
+        });
+
+        function setMsg(t, warn) { msg = t; msgWarn = !!warn; }
+
+        function tap(p, cellPx) {
+          if (asking) return;
+          if (st.phase === 'mark') { toggleDead(p); return; }
+          if (st.phase !== 'play') return;
+          if (st.b[p] !== EMPTY) { pending = -1; render(); return; }
+          // On small screens, the first tap shows a see-through stone; the second tap places it.
+          if (cellPx < 40 && pending !== p) {
+            const r = play(st, p);
+            if (!r.ok) { TD.beep('bad'); setMsg(whyText(r.why), true); pending = -1; render(); return; }
+            pending = p; setMsg('Tap the same point again to place your stone.'); TD.beep('tick'); render(); return;
+          }
+          pending = -1;
+          const r = play(st, p);
+          if (!r.ok) { TD.beep('bad'); setMsg(whyText(r.why), true); render(); return; }
+          prevBoard = st.b;
+          st = r.st; G.moves.push(p); G.dead = [];
+          TD.beep(r.st.lastCaptured.length ? 'good' : 'tick');
+          setMsg(r.st.lastCaptured.length ? pOf(other(st.turn)).name + ' captured ' + plural(r.st.lastCaptured.length, 'stone') + '.' : '');
+          persist(); render();
+        }
+        function whyText(why) {
+          if (why === 'ko') return 'Ko: you cannot capture back straight away. Play somewhere else first.';
+          if (why === 'suicide') return 'Not allowed: your stone would have no liberties there.';
+          return '';
+        }
+        const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+
+        function doPass() {
+          if (st.phase !== 'play' || asking) return;
+          pending = -1; prevBoard = null;
+          const who = pOf(st.turn);
+          st = pass(st); G.moves.push('pass'); G.dead = [];
+          TD.beep('tick');
+          if (st.phase === 'play') setMsg(who.name + ' passed. If ' + pOf(st.turn).name + ' passes too, the game ends.');
+          else if (st.phase === 'mark') setMsg('');
+          else setMsg('');
+          persist(); render();
+        }
+
+        function toggleDead(p) {
+          if (st.b[p] === EMPTY) return;
+          const g = groupAt(st.b, N, p);
+          const dead = new Set(G.dead);
+          const isDead = dead.has(p);
+          g.stones.forEach((s) => (isDead ? dead.delete(s) : dead.add(s)));
+          G.dead = [...dead];
+          TD.beep('tick'); persist(); render();
+        }
+
+        function undo() {
+          if (!G.moves.length) return;
+          G.moves.pop(); G.dead = []; pending = -1; prevBoard = null;
+          st = replay(cfg, G.moves);
+          setMsg('Move taken back.');
+          persist(); render();
+        }
+        function ask(text, yes, onYes) {
+          asking = true;
+          TD.clear(ctrl);
+          ctrl.appendChild(h('div', { class: 'ask' }, text));
+          ctrl.appendChild(h('button', { class: 'btn primary', onclick: () => { asking = false; onYes(); } }, yes));
+          ctrl.appendChild(h('button', { class: 'btn ghost', onclick: () => { asking = false; render(); } }, 'No'));
+        }
+
+        function finish() {
+          const sc = score(st, G.dead, cfg.komi);
+          st = Object.assign({}, st, { phase: 'over', winner: sc.winner });
+          TD.store.del(SAVE);
+          render();
+        }
+
+        function resultText() {
+          if (cfg.mode === 'capture') {
+            if (!st.winner) return { title: 'A draw', sub: 'Both players passed and nobody captured a stone.' };
+            const w = pOf(st.winner);
+            return { title: w.name + ' wins!', sub: w.name + ' (' + CNAME[st.winner] + ') ' + (st.target > 1 ? 'captured ' + st.caps[st.winner] + ' stones first.' : 'made the first capture.'), p: w };
+          }
+          const sc = score(st, G.dead, cfg.komi);
+          const line = 'Black ' + sc.black + ', white ' + (sc.white - cfg.komi) + (cfg.komi ? ' + ' + cfg.komi + ' komi = ' + sc.white : '') + '.';
+          if (!sc.winner) return { title: 'A tie', sub: line };
+          const w = pOf(sc.winner);
+          const by = Math.abs(sc.black - sc.white);
+          return { title: w.name + ' wins!', sub: w.name + ' (' + CNAME[sc.winner] + ') wins by ' + by + '. ' + line, p: w };
+        }
+
+        function render() {
+          // scores: stones captured
+          bar.update([st.caps[1], st.caps[2]], st.phase === 'play' ? st.turn - 1 : -1);
+          bar.querySelectorAll('b').forEach((b) => b.prepend(h('small', null, 'captured')));
+          // banner
+          if (st.phase === 'play') {
+            const p = pOf(st.turn);
+            banner.set(p, p.name + "'s turn");
+            banner.prepend(h('i', { class: 'go-st ' + (st.turn === BLACK ? 'b' : 'w') }));
+          } else if (st.phase === 'mark') {
+            banner.set(null, 'Counting');
+            banner.style.setProperty('--pc', '#1f4e5f');
+          } else {
+            const r = resultText();
+            banner.set(r.p || null, r.title);
+          }
+          drawBoard();
+          drawStatus();
+          drawCtrl();
+          if (st.phase === 'over' && !celebrated) {
+            celebrated = true;
+            const r = resultText();
+            TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f' });
+            TD.clear(over);
+            over.appendChild(h('div', { class: 'row center' },
+              h('button', { class: 'btn primary big', onclick: () => start(cfg.handicap ? players : players.slice(1).concat(players[0]), cfg, [], []) }, 'Play again'),
+              h('button', { class: 'btn ghost', onclick: newSetup }, 'Change players')));
+            over.classList.remove('hidden');
+          }
+        }
+
+        function stone(p, color, cls, extra) {
+          const [x, y] = xy(p);
+          const g = sv('g', { class: cls || '' });
+          g.appendChild(sv('circle', { cx: x + 3, cy: y + 5, r: 46, fill: 'rgba(0,0,0,.22)' }));
+          g.appendChild(sv('circle', Object.assign({ cx: x, cy: y, r: 46, fill: color === BLACK ? 'url(#go-gb)' : 'url(#go-gw)',
+            stroke: color === BLACK ? '#000' : '#8d8d86', 'stroke-width': 2 }, extra || {})));
+          layer.appendChild(g);
+          return g;
+        }
+
+        function drawBoard() {
+          TD.clear(layer);
+          const markMode = st.phase === 'mark' || (st.phase === 'over' && cfg.mode === 'full');
+          const dead = new Set(markMode ? G.dead : []);
+          const sc = markMode ? score(st, G.dead, cfg.komi) : null;
+          // stones that were just captured fade out
+          if (prevBoard && st.lastCaptured.length) st.lastCaptured.forEach((p) => stone(p, prevBoard[p], 'go-gone'));
+          for (let p = 0; p < N * N; p++) {
+            const c = st.b[p];
+            if (!c) continue;
+            const g = stone(p, c, p === st.last && prevBoard ? 'go-new' : '', dead.has(p) ? { opacity: 0.38 } : null);
+            if (dead.has(p)) {
+              const [x, y] = xy(p);
+              g.appendChild(sv('path', { d: `M${x - 22} ${y - 22} L${x + 22} ${y + 22} M${x + 22} ${y - 22} L${x - 22} ${y + 22}`,
+                stroke: '#c0392b', 'stroke-width': 9, 'stroke-linecap': 'round' }));
+            }
+          }
+          prevBoard = null;
+          if (sc) {
+            for (let p = 0; p < N * N; p++) {
+              if ((st.b[p] === EMPTY || dead.has(p)) && sc.owner[p]) {
+                const [x, y] = xy(p);
+                layer.appendChild(sv('rect', { x: x - 16, y: y - 16, width: 32, height: 32, rx: 4,
+                  fill: sc.owner[p] === BLACK ? '#111' : '#fff', stroke: sc.owner[p] === BLACK ? '#000' : '#777', 'stroke-width': 2, 'pointer-events': 'none' }));
+              }
+            }
+          }
+          // last move marker
+          if (st.last >= 0 && st.b[st.last]) {
+            const [x, y] = xy(st.last);
+            layer.appendChild(sv('circle', { cx: x, cy: y, r: 16, fill: 'none', stroke: st.b[st.last] === BLACK ? '#fff' : '#111', 'stroke-width': 6 }));
+          }
+          if (st.phase === 'play' && opt.atari) {
+            allGroups(st.b, N).forEach((g) => {
+              if (g.libs.size !== 1) return;
+              g.stones.forEach((p) => {
+                const [x, y] = xy(p);
+                layer.appendChild(sv('circle', { cx: x, cy: y, r: 44, fill: 'none', stroke: '#e0312b', 'stroke-width': 8, 'stroke-dasharray': '18 9' }));
+              });
+            });
+            if (st.ko >= 0) {
+              const [x, y] = xy(st.ko);
+              layer.appendChild(sv('rect', { x: x - 20, y: y - 20, width: 40, height: 40, fill: 'none', stroke: '#e0312b', 'stroke-width': 6 }));
+            }
+          }
+          if (pending >= 0 && st.phase === 'play') {
+            const g = stone(pending, st.turn, '', { opacity: 0.55 });
+            g.firstChild.setAttribute('opacity', 0);
+          }
+        }
+
+        function drawStatus() {
+          let t = msg, warn = msgWarn;
+          if (st.phase === 'play' && !t) {
+            const me = st.turn;
+            const groups = allGroups(st.b, N).filter((g) => g.libs.size === 1);
+            const mineA = groups.some((g) => g.color === me), theirsA = groups.some((g) => g.color !== me);
+            if (opt.atari && mineA && theirsA) { t = 'Both sides have a group in atari (red ring). You can capture, or save your own.'; warn = true; }
+            else if (opt.atari && mineA) { t = 'Atari: one of your groups has one liberty left. Save it or let it go.'; warn = true; }
+            else if (opt.atari && theirsA) t = 'You can capture: a ' + CNAME[other(me)] + ' group has one liberty left.';
+            else if (st.ko >= 0 && opt.atari) t = 'Ko: the marked point cannot be played this turn.';
+            else if (st.lastPass) t = pOf(st.lastPass).name + ' passed.';
+            else if (st.moveNo === 0) t = cfg.mode === 'capture' ? (st.target > 1 ? 'Capture Go: the first to capture ' + st.target + ' stones wins.' : 'Capture Go: the first capture wins.') : (cfg.handicap ? 'White moves first in a handicap game.' : 'Black moves first.');
+          }
+          if (st.phase === 'mark') {
+            const sc = score(st, G.dead, cfg.komi);
+            t = 'Both passed. Tap any dead groups to take them off, then tap Done. Black ' + sc.black + ', white ' + sc.white + (cfg.komi ? ' (with ' + cfg.komi + ' komi)' : '') + '.';
+            warn = false;
+          }
+          if (st.phase === 'over') { t = resultText().sub; warn = false; }
+          status.textContent = t;
+          status.classList.toggle('warn', warn);
+          msg = ''; // messages show once
+        }
+
+        function drawCtrl() {
+          if (asking) return;
+          TD.clear(ctrl);
+          const btn = (label, cls, fn) => ctrl.appendChild(h('button', { class: 'btn ' + cls, onclick: fn }, label));
+          if (st.phase === 'play') {
+            btn('Pass', 'sun', doPass);
+            btn('Undo', 'ghost', () => G.moves.length && ask('Take back the last move?', 'Yes, undo', undo));
+            btn((opt.atari ? '✓ ' : '') + 'Show atari', opt.atari ? 'ghost on' : 'ghost', () => { opt.atari = !opt.atari; saveOpt(); render(); });
+            btn('Menu', 'ghost', () => ask('Leave this game? It stays saved.', 'Yes, leave', setupScreen));
+          } else if (st.phase === 'mark') {
+            btn('Done counting', 'primary', () => ask('Is everyone happy with the dead stones?', 'Yes, finish', finish));
+            btn('Keep playing', 'ghost', () => { st = resume(st); G.moves.push('resume'); G.dead = []; setMsg('Play goes on. ' + pOf(st.turn).name + ' to move.'); persist(); render(); });
+            btn('Undo pass', 'ghost', () => ask('Take back the last pass?', 'Yes, undo', undo));
+          }
+          if (st.phase !== 'over') over.classList.add('hidden');
+        }
+
+        const side = [bar, banner, h('div', { class: 'go-board' }, svg), status, ctrl];
+        side.push(over);
+        root.appendChild(h('div', { class: 'go-layout' }, side));
+        if (st.phase === 'over') { TD.store.del(SAVE); celebrated = true; }
+        persist();
+        render();
+      }
+
+      setupScreen();
+      return () => { timers.forEach(clearTimeout); };
+    },
+  });
+})();

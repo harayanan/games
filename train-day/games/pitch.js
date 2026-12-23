@@ -1,0 +1,481 @@
+// games/pitch.js — Inventor's Pitch: draw a problem, sketch an invention, pitch it, give awards.
+// Voting: secret by default (each voter gets the iPad behind TD.passTo); open voting is an option.
+TD.register({
+  id: 'pitch',
+  title: 'Inventor’s Pitch',
+  icon: '💡',
+  kind: 'table',
+  players: '2–3',
+  time: '20 min',
+  needs: 'pencil and paper',
+  blurb: 'Draw a problem, sketch an invention that fixes it, then pitch it in one minute.',
+  skills: ['creativity', 'words'],
+  coach: [
+    'What exactly is the problem? Who has it, and when?',
+    'Think of three ideas before you draw one. Which is best?',
+    'What is it made of? Could you build a small one at home?',
+    'What could go wrong with your invention? How would you fix that?',
+    'Which part of your drawing needs a label so people understand it?',
+    'Can you explain how it works in three steps?',
+  ],
+  debrief: [
+    'Which invention would you most like to really build? Why?',
+    'What made a pitch easy to understand?',
+    'Which question from a listener made you think hardest?',
+    'Pick someone else’s invention. How could you make it even better?',
+    'Did two inventions use the same idea in different ways?',
+  ],
+  rules: `
+    <h3>What you need</h3>
+    <p>A pencil and paper for each player. 2 or 3 players.</p>
+    <h3>Goal</h3>
+    <p>Invent something that fixes an everyday problem, explain it well, and collect the most award votes.</p>
+    <h3>Setting up</h3>
+    <ul>
+      <li>Type in the names. Choose the <b>sketch time</b>: 3, 5 or 8 minutes.</li>
+      <li>Choose <b>secret</b> or <b>open</b> voting. Secret: each person votes alone on the iPad. Open: you decide together.</li>
+    </ul>
+    <h3>On your turn</h3>
+    <ol>
+      <li>Tap to draw a <b>problem card</b>. Read it out loud. Don't like it? Tap <b>Different problem</b>.</li>
+      <li>Start the timer. Everyone sketches an <b>invention</b> (a new thing that fixes the problem). Give it a name. Add labels and arrows.</li>
+      <li>Take turns to <b>pitch</b>. A pitch is a short talk to make people like your idea. You have one minute.</li>
+      <li>While someone pitches, the listeners can ask the questions on the screen.</li>
+      <li>Vote. Each player gives each award to someone else. You can't vote for yourself.</li>
+    </ol>
+    <h3>How to win</h3>
+    <p>Each vote you get is one point. Play as many problems as you like. Tap <b>Finish game</b>: the most points wins.</p>
+    <p>A <b>medal</b> goes to the player with the most votes for an award. If it's a tie, nobody gets that medal, but the votes still count as points.</p>
+    <h3>Example</h3>
+    <div class="rd-pitch">
+      <svg viewBox="0 0 340 190" role="img" aria-label="A sketch of an invention with labels">
+        <rect x="4" y="4" width="332" height="182" rx="12" fill="#fffdf6" stroke="#e4dccd" stroke-width="2"/>
+        <g stroke="#e9e1cf" stroke-width="1">${[30, 52, 74, 96, 118, 140, 162].map((y) => `<line x1="14" y1="${y}" x2="326" y2="${y}"/>`).join('')}</g>
+        <text x="20" y="24" font-size="10.5" font-weight="800" fill="#66707a">PROBLEM: Drinks slide on the tray when the train brakes.</text>
+        <text x="96" y="52" font-size="17" font-weight="800" fill="#e4572e" font-family="ui-rounded, system-ui">The Cup Hugger</text>
+        <path d="M60 150 H200" stroke="#23303a" stroke-width="4" stroke-linecap="round"/>
+        <path d="M95 150 V120 Q95 112 103 112 H157 Q165 112 165 120 V150" fill="#dcecf0" stroke="#23303a" stroke-width="3"/>
+        <path d="M112 112 L116 70 H144 L148 112" fill="#fff" stroke="#23303a" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M118 86 H142" stroke="#2a9d8f" stroke-width="5"/>
+        <circle cx="100" cy="152" r="4" fill="#7b5ea7"/><circle cx="160" cy="152" r="4" fill="#7b5ea7"/>
+        <g font-size="11.5" font-weight="700" fill="#23303a">
+          <path d="M215 80 L170 100" stroke="#23303a" stroke-width="1.6" marker-end="url(#rdp-ar)"/>
+          <text x="218" y="78">soft rubber ring</text>
+          <path d="M215 130 L168 140" stroke="#23303a" stroke-width="1.6" marker-end="url(#rdp-ar)"/>
+          <text x="218" y="128">sticky feet so it</text><text x="218" y="142">can't slide</text>
+          <path d="M60 88 L112 90" stroke="#23303a" stroke-width="1.6" marker-end="url(#rdp-ar)"/>
+          <text x="16" y="80">your</text><text x="16" y="93">drink</text>
+        </g>
+        <defs><marker id="rdp-ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#23303a"/></marker></defs>
+      </svg>
+      <p class="small">Shakti's pitch: "The Cup Hugger is a rubber ring with sticky feet. You put your cup in it, and it stays put when the train brakes. It folds flat for your bag."</p>
+      <div class="rdp-votes">
+        <div><b>Votes after one problem</b></div>
+        <div>🔧 Most likely to work: Shakti 2 votes. Shakti gets the medal.</div>
+        <div>😂 Funniest: Dad 1, Mum 1. A tie, so no medal.</div>
+        <div>Points: Shakti 6 · Dad 5 · Mum 4</div>
+      </div>
+    </div>
+    <h3>Tips</h3>
+    <ul>
+      <li>A good pitch says three things: what it is, how it works, and who would use it.</li>
+      <li>Your drawing does not need to be neat. Labels matter more than pretty lines.</li>
+      <li>With two players, each player picks the three awards that fit the other person's invention best. Every award you are given is a medal.</li>
+    </ul>
+    <h3>Fun fact</h3>
+    <p>Real inventors often start with a quick sketch on a scrap of paper. Many everyday things, like the paper clip and the zip, were improved again and again by different people over many years.</p>
+    <h3>Make it yours</h3>
+    <ul>
+      <li>Make up your own award, like "Best name" or "Most useful on a train".</li>
+      <li>Swap sketches: pitch someone else's invention instead of your own.</li>
+    </ul>`,
+
+  mount(root) {
+    const { h } = TD;
+    if (!document.getElementById('css-pitch')) {
+      document.head.appendChild(h('style', { id: 'css-pitch' }, `
+.game-pitch .pitch-q { font-size: 1.7rem; }
+.game-pitch .pitch-step { font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-size: .85rem; margin-bottom: 8px; text-align: center; }
+.game-pitch .pc-flip { perspective: 1100px; height: 330px; max-width: 620px; margin: 0 auto; cursor: pointer; }
+.game-pitch .pc-inner { position: relative; height: 100%; transition: transform .7s cubic-bezier(.3,.7,.3,1); transform-style: preserve-3d; -webkit-transform-style: preserve-3d; }
+.game-pitch .pc-flip.up .pc-inner { transform: rotateY(180deg); }
+.game-pitch .pc-face { position: absolute; inset: 0; border: 3px solid var(--ink); border-radius: 24px; box-shadow: 0 6px 0 var(--ink); backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; padding: 22px; overflow: hidden; }
+.game-pitch .pc-back { background: radial-gradient(circle at 50% 42%, #fff6cf 0 22%, transparent 23%), repeating-conic-gradient(from 0deg at 50% 42%, #f2b632 0 10deg, #f7c95a 10deg 20deg); }
+.game-pitch .pc-back b { background: var(--ink); color: #fff; padding: 6px 14px; border-radius: 999px; letter-spacing: .1em; font-size: .95rem; margin-top: 18px; }
+.game-pitch .pc-bulb { font-size: 4.2rem; filter: drop-shadow(0 4px 4px rgba(0,0,0,.15)); }
+.game-pitch .pc-front { background: linear-gradient(180deg, #fffdf6, #fff6e0); transform: rotateY(180deg); }
+.game-pitch .pc-ribbon { position: absolute; top: 14px; left: 14px; background: var(--coral); color: #fff; font-weight: 800; font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; padding: 4px 12px; border-radius: 8px; }
+.game-pitch .pc-emoji { width: 96px; height: 96px; border-radius: 50%; background: #fff; border: 3px solid #f0dca0; display: flex; align-items: center; justify-content: center; font-size: 3.2rem; box-shadow: 0 4px 0 #f0dca0; }
+.game-pitch .pc-front .pitch-q { font-weight: 800; font-size: 1.55rem; line-height: 1.3; }
+.game-pitch .pc-front .sub { color: var(--muted); font-weight: 600; }
+.game-pitch .pc-mini { display: flex; align-items: center; gap: 12px; background: #fffdf6; border: 2px solid var(--ink); border-radius: 16px; box-shadow: 0 3px 0 var(--ink); padding: 10px 14px; font-weight: 800; font-size: 1.1rem; }
+.game-pitch .pc-mini-e { font-size: 2rem; flex: none; }
+.game-pitch .pc-medal { --mc: #c9911a; position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; flex: none; margin-right: 8px; vertical-align: middle;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--mc) 30%, white), var(--mc) 70%); box-shadow: 0 0 0 3px #fff, 0 0 0 5px color-mix(in srgb, var(--mc) 60%, black), 0 3px 4px 3px rgba(0,0,0,.15); }
+.game-pitch .pc-medal i { font-style: normal; font-size: 1.2rem; }
+.game-pitch .pc-medal.sm { width: 28px; height: 28px; margin: 0 6px 4px 0; box-shadow: 0 0 0 2px #fff, 0 0 0 3px color-mix(in srgb, var(--mc) 60%, black); }
+.game-pitch .pc-medal.sm i { font-size: .85rem; }
+.game-pitch .pc-tick { width: 28px; height: 28px; border-radius: 8px; border: 3px solid var(--leaf); display: inline-flex; align-items: center; justify-content: center; color: #fff; margin-right: 10px; flex: none; }
+.game-pitch .pitch-toggle.on .pc-tick { background: var(--leaf); }
+.game-pitch .pitch-toggle { display: flex; align-items: center; }
+.game-pitch .pitch-award h3 { display: flex; align-items: center; }
+.game-pitch .pitch-res .aw { display: flex; align-items: center; }
+.rd-pitch svg { width: 100%; max-width: 440px; height: auto; display: block; margin: 8px auto; }
+.rd-pitch .rdp-votes { background: #f4f0e8; border-radius: 12px; padding: 10px 14px; font-size: .92rem; margin-top: 8px; }
+.game-pitch .pitch-qs { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.game-pitch .pitch-qs li { background: #fff8e3; border: 2px solid #f0dca0; border-radius: 12px; padding: 10px 12px; font-weight: 700; }
+.game-pitch .pitch-award { border: 2px solid var(--line); border-radius: 14px; padding: 12px; background: var(--paper); }
+.game-pitch .pitch-award + .pitch-award { margin-top: 10px; }
+.game-pitch .pitch-award h3 { margin: 0 0 8px; }
+.game-pitch .pitch-pick { flex: 1; min-height: 52px; border-radius: 12px; border: 3px solid var(--pc); background: #fff; font-weight: 800; font-size: 1.05rem; }
+.game-pitch .pitch-pick.on { background: var(--pc); color: #fff; }
+.game-pitch .pitch-toggle { width: 100%; min-height: 56px; text-align: left; padding: 10px 14px; border-radius: 14px; border: 2px solid var(--line); background: #fff; font-weight: 800; font-size: 1.05rem; }
+.game-pitch .pitch-toggle + .pitch-toggle { margin-top: 8px; }
+.game-pitch .pitch-toggle.on { border-color: var(--leaf); background: #e3f4f1; }
+.game-pitch .pitch-res { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.game-pitch .pitch-res:first-child { border-top: 0; }
+.game-pitch .pitch-res .aw { flex: 1; font-weight: 800; }
+.game-pitch .pitch-who { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; }
+.game-pitch .pitch-badges { font-size: 1.3rem; letter-spacing: 2px; }
+.game-pitch .pitch-tally td { padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: middle; }
+.game-pitch .pitch-tally { width: 100%; border-collapse: collapse; }
+.game-pitch .pitch-tally td:last-child { text-align: right; font-size: 1.4rem; font-weight: 800; }
+@media (max-width: 520px) { .game-pitch .pitch-q { font-size: 1.3rem; } .game-pitch .pc-flip { height: 300px; } .game-pitch .pc-emoji { width: 76px; height: 76px; font-size: 2.5rem; } }
+`));
+    }
+
+    const PROBLEMS = [
+      ['🥤', 'Your drink slides across the tray table when the train brakes.'],
+      ['🧦', 'Socks always lose their partner in the wash.'],
+      ['🩹', 'You can never find the end of the sticky tape.'],
+      ['🎧', 'Your earphone wires get tangled in your bag.'],
+      ['🪟', 'The window blind on the train will not stay up.'],
+      ['🍪', 'Crumbs from your snack go everywhere on the seat.'],
+      ['🚉', 'You forget which station you need to get off at.'],
+      ['🎒', 'Your backpack is too heavy to carry up the stairs.'],
+      ['👟', 'Shoelaces keep coming undone.'],
+      ['🪞', 'The bathroom mirror steams up after a shower.'],
+      ['✏️', 'Pencils roll off the table.'],
+      ['🪴', 'You can never remember to water the plants.'],
+      ['🍦', 'Your ice cream melts and drips down your hand.'],
+      ['🧸', 'Toys get left all over the floor.'],
+      ['🥣', 'The cereal goes soft before you finish the bowl.'],
+      ['📺', 'You lose the TV remote in the sofa.'],
+      ['🧳', 'Your suitcase wheel gets stuck on bumpy ground.'],
+      ['🌧️', 'Rain gets in your shoes on the walk to school.'],
+      ['📚', 'You can never reach the top shelf.'],
+      ['🥪', 'Your sandwich gets squashed in your lunch box.'],
+      ['🪥', 'The last bit of toothpaste is stuck in the tube.'],
+      ['😴', 'You fall asleep on the train and your head flops sideways.'],
+      ['💧', 'Your water bottle leaks in your bag.'],
+      ['🍽️', 'Nobody remembers whose turn it is to do the dishes.'],
+      ['🐕', 'The dog walks mud into the house.'],
+      ['🧤', 'Your hands get cold but gloves make it hard to use a phone.'],
+      ['🍌', 'Bananas go brown too quickly.'],
+      ['🖊️', 'You can never find a pen that works.'],
+      ['💨', 'Your hair gets tangled in the wind.'],
+      ['🎫', 'Seat tickets fall out of your pocket.'],
+      ['🧱', 'Little brothers or sisters knock over your block tower.'],
+      ['📝', 'You forget your homework at home.'],
+      ['🛏️', 'The bed sheet keeps slipping off the corner of the mattress.'],
+      ['☔', 'Your book bag gets wet when it rains.'],
+      ['🔊', 'It is too noisy to read on a busy train.'],
+      ['🍲', 'You spill soup when you carry the bowl.'],
+      ['🧊', 'The fridge door is left open by mistake.'],
+      ['🚲', 'Your bike gets a flat tyre far from home.'],
+      ['🧩', 'Puzzle pieces go missing under the table.'],
+      ['☂️', 'Your umbrella turns inside out in the wind.'],
+      ['🔌', 'You can not tell which charger cable belongs to which device.'],
+      ['🦵', 'Long train rides make your legs feel stiff.'],
+    ];
+    const LISTENER_QS = [
+      'What is it made of?', 'What could go wrong?', 'How much would it cost?', 'Who would use it?',
+      'How big is it?', 'Does it need power? Where from?', 'How do you clean it?', 'What is it called?',
+      'Could a little child use it safely?', 'What would you change in version two?', 'Where would you keep it?',
+      'How long would it last?', 'What colours does it come in?', 'How does it work, step by step?',
+    ];
+    const AWARDS = [
+      { id: 'work', icon: '🔧', label: 'Most likely to work', c: '#2a9d8f' },
+      { id: 'clever', icon: '🧠', label: 'Cleverest', c: '#7b5ea7' },
+      { id: 'funny', icon: '😂', label: 'Funniest', c: '#e4572e' },
+      { id: 'draw', icon: '🎨', label: 'Best drawing', c: '#3a7bd5' },
+      { id: 'buy', icon: '🛒', label: "I'd buy it", c: '#c9911a' },
+    ];
+    const deck = TD.deck('pitch', PROBLEMS);
+    const medal = (a, small) => h('span', { class: 'pc-medal' + (small ? ' sm' : ''), style: '--mc:' + a.c, title: a.label }, h('i', null, a.icon));
+    const awardById = (id) => AWARDS.find((a) => a.id === id);
+    let timers = [];
+    const stopTimers = () => { timers.forEach((t) => t.stop()); timers = []; };
+    const mkTimer = (opts) => { const t = TD.timer(opts); timers.push(t); return t; };
+
+    let sketchMin = TD.store.get('pitch:sketch', 5);
+    let voting = TD.store.get('pitch:voting', 'secret');
+    const seg = (opts, val, onPick) => {
+      const s = h('div', { class: 'seg' });
+      const draw = () => {
+        TD.clear(s);
+        opts.forEach(([v, label]) => s.appendChild(h('button', { class: 'seg-btn' + (v === val() ? ' on' : ''), onclick: () => { onPick(v); draw(); } }, label)));
+      };
+      draw();
+      return s;
+    };
+
+    // Game state, saved so a long game survives a closed tab.
+    let G = null;
+    const save = () => G && TD.store.set('pitch:game', G);
+
+    function setup() {
+      stopTimers();
+      TD.clear(root);
+      const saved = TD.store.get('pitch:game', null);
+      if (saved && saved.round > 1) {
+        root.appendChild(h('div', { class: 'card center mb' },
+          h('p', null, 'You have a game going: ' + saved.players.map((p) => p.name).join(', ') + ', ' + (saved.round - 1) + ' problem' + (saved.round === 2 ? '' : 's') + ' done.'),
+          h('div', { class: 'row center mt' },
+            h('button', { class: 'btn sun', onclick: () => { G = saved; newRound(); } }, 'Carry on'),
+            h('button', { class: 'btn ghost', onclick: () => { TD.store.del('pitch:game'); setup(); } }, 'Start fresh'))));
+      }
+      const extra = h('div', { class: 'stack' },
+        h('h3', null, 'Sketch time'),
+        seg([[3, '3 min'], [5, '5 min'], [8, '8 min']], () => sketchMin, (v) => { sketchMin = v; TD.store.set('pitch:sketch', v); }),
+        h('h3', null, 'Voting'),
+        seg([['secret', '🙈 Secret'], ['open', '👀 Open']], () => voting, (v) => { voting = v; TD.store.set('pitch:voting', v); }));
+      TD.playerSetup(root, { id: 'pitch', min: 2, max: 3, extra, startLabel: 'Start' }, (players) => {
+        G = { players, start: 0, round: 1, first: 0, tally: players.map(() => 0), badges: players.map(() => []), history: [] };
+        save();
+        newRound();
+      });
+    }
+
+    const who = (p) => h('span', { class: 'pitch-who' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name);
+    const stepLabel = (t) => h('div', { class: 'pitch-step' }, 'Problem ' + G.round + ' · ' + t);
+
+    function problemCard(pr, opts) {
+      opts = opts || {};
+      const em = h('div', { class: 'pc-emoji' }, pr ? pr[0] : '');
+      const tx = h('div', { class: 'pitch-q' }, pr ? pr[1] : '');
+      const flip = h('div', { class: 'pc-flip' + (opts.up ? ' up' : '') },
+        h('div', { class: 'pc-inner' },
+          h('div', { class: 'pc-face pc-back' }, h('div', { class: 'pc-bulb' }, '💡'), h('b', null, 'PROBLEM CARD')),
+          h('div', { class: 'pc-face pc-front' }, h('div', { class: 'pc-ribbon' }, '🧩 Problem'), em, tx,
+            h('div', { class: 'sub' }, 'Invent something that fixes it.'))));
+      flip.set = (p2) => { em.textContent = p2[0]; tx.textContent = p2[1]; };
+      return flip;
+    }
+    const miniProblem = (pr) => h('div', { class: 'pc-mini' }, h('span', { class: 'pc-mini-e' }, pr[0]), h('span', null, pr[1]));
+
+    function newRound() {
+      stopTimers();
+      TD.clear(root);
+      let problem = deck.next();
+      const card = problemCard(problem);
+      root.appendChild(stepLabel('The problem'));
+      root.appendChild(card);
+      const drawBtn = h('button', { class: 'btn sun big' }, 'Turn over the card');
+      const after = h('div', { class: 'row center mt hidden' },
+        h('button', { class: 'btn ghost', onclick: () => {
+          problem = deck.next(); card.classList.remove('up'); TD.beep('tick');
+          setTimeout(() => { card.set(problem); card.classList.add('up'); }, 420);
+        } }, '🔄 Different problem'),
+        h('button', { class: 'btn primary big', onclick: () => sketch(problem) }, 'Start sketching ›'));
+      drawBtn.onclick = () => { card.classList.add('up'); drawBtn.parentNode.classList.add('hidden'); after.classList.remove('hidden'); TD.beep('good'); };
+      card.onclick = () => { if (!card.classList.contains('up')) drawBtn.onclick(); };
+      root.appendChild(h('div', { class: 'row center mt' }, drawBtn));
+      root.appendChild(after);
+      root.appendChild(h('div', { class: 'row center mt' },
+        h('button', { class: 'btn ghost', onclick: finish }, G.round > 1 ? 'Finish game' : 'Back to setup')));
+    }
+
+    function sketch(problem) {
+      stopTimers();
+      TD.clear(root);
+      root.appendChild(stepLabel('Sketch'));
+      root.appendChild(miniProblem(problem));
+      root.appendChild(h('p', { class: 'center mt mb' }, 'Everyone draws an invention on paper. Give it a name. Add labels and arrows.'));
+      const t = mkTimer({ seconds: sketchMin * 60, label: 'Sketch time' });
+      root.appendChild(t);
+      const coachList = TD.get('pitch').coach;
+      let ci = TD.rand(coachList.length);
+      const cq = h('span', null, coachList[ci]);
+      root.appendChild(h('div', { class: 'card mt row' }, h('span', { style: 'font-size:1.8rem' }, '🧢'),
+        h('div', { style: 'flex:1 1 200px' }, h('b', { class: 'small muted' }, 'Thinking cap'), h('br'), cq),
+        h('button', { class: 'btn ghost', onclick: () => { ci = (ci + 1) % coachList.length; cq.textContent = coachList[ci]; } }, 'Another')));
+      root.appendChild(h('div', { class: 'row center mt' },
+        h('button', { class: 'btn primary big', onclick: () => pitchTurn(problem, 0) }, 'Ready to pitch ›')));
+      t.start();
+    }
+
+    function pitchTurn(problem, k) {
+      stopTimers();
+      TD.clear(root);
+      const n = G.players.length;
+      const p = G.players[(G.first + k) % n];
+      root.appendChild(stepLabel('Pitch ' + (k + 1) + ' of ' + n));
+      const banner = TD.turnBanner();
+      banner.set(p, p.name + ' pitches');
+      root.appendChild(banner);
+      root.appendChild(h('p', { class: 'center mb' }, 'Show your sketch. Say what it is, how it works and who would use it.'));
+      const t = mkTimer({ seconds: 60, label: 'One minute', small: true });
+      root.appendChild(t);
+      const qs = TD.shuffle(LISTENER_QS).slice(0, 4);
+      root.appendChild(h('div', { class: 'card mt' },
+        h('h3', null, '🙋 Listeners, you can ask'),
+        h('ul', { class: 'pitch-qs mt' }, qs.map((x) => h('li', null, x)))));
+      const last = k === n - 1;
+      root.appendChild(h('div', { class: 'row center mt' },
+        h('button', { class: 'btn primary big', onclick: () => (last ? vote(problem) : pitchTurn(problem, k + 1)) },
+          last ? 'Time to vote ›' : 'Next pitch: ' + G.players[(G.first + k + 1) % n].name + ' ›')));
+    }
+
+    async function vote(problem) {
+      stopTimers();
+      const n = G.players.length;
+      const votes = []; // { voter, award, to }
+      for (let k = 0; k < n; k++) {
+        const vi = (G.first + k) % n;
+        const voter = G.players[vi];
+        if (voting === 'secret') {
+          TD.clear(root);
+          await TD.passTo(voter, 'Your votes are secret. Everyone else, look away.');
+        }
+        const picks = await ballot(vi, k, problem);
+        picks.forEach((x) => votes.push(x));
+        TD.beep('good');
+      }
+      if (voting === 'secret') {
+        TD.clear(root);
+        await TD.passTo(null, 'All the votes are in. Put the iPad where everyone can see it.');
+      }
+      results(problem, votes);
+    }
+
+    function ballot(vi, k, problem) {
+      return new Promise((resolve) => {
+        TD.clear(root);
+        const n = G.players.length;
+        const voter = G.players[vi];
+        const others = G.players.filter((_, i) => i !== vi);
+        root.appendChild(stepLabel('Votes ' + (k + 1) + ' of ' + n));
+        const banner = TD.turnBanner();
+        banner.set(voter, voter.name + ' votes');
+        root.appendChild(banner);
+        const done = h('button', { class: 'btn primary big wide mt' }, 'Done');
+        const list = h('div');
+        let picks;
+        if (others.length === 1) {
+          // Two players: choose the 3 awards that best fit the other invention.
+          const other = others[0];
+          const chosen = new Set();
+          root.appendChild(h('p', { class: 'center mb' }, 'Pick the 3 awards that fit ', h('b', null, other.name + "'s"), ' invention best.'));
+          const draw = () => {
+            TD.clear(list);
+            AWARDS.forEach((a) => list.appendChild(h('button', {
+              class: 'pitch-toggle' + (chosen.has(a.id) ? ' on' : ''),
+              onclick: () => {
+                if (chosen.has(a.id)) chosen.delete(a.id); else if (chosen.size < 3) chosen.add(a.id);
+                TD.beep('tick'); draw();
+              },
+            }, h('span', { class: 'pc-tick' }, chosen.has(a.id) ? '✓' : ''), medal(a), a.label)));
+            done.disabled = chosen.size !== 3;
+            done.textContent = chosen.size === 3 ? 'Done' : 'Pick ' + (3 - chosen.size) + ' more';
+          };
+          draw();
+          picks = () => [...chosen].map((id) => ({ voter: vi, award: id, to: other.index }));
+        } else {
+          const choice = {};
+          root.appendChild(h('p', { class: 'center mb' }, 'Give each award to someone else. Tap a name.'));
+          const draw = () => {
+            TD.clear(list);
+            AWARDS.forEach((a) => list.appendChild(h('div', { class: 'pitch-award' },
+              h('h3', null, medal(a), a.label),
+              h('div', { class: 'row' }, others.map((o) => h('button', {
+                class: 'pitch-pick' + (choice[a.id] === o.index ? ' on' : ''),
+                style: '--pc:' + o.color,
+                onclick: () => { choice[a.id] = o.index; TD.beep('tick'); draw(); },
+              }, o.name))))));
+            const left = AWARDS.filter((a) => choice[a.id] == null).length;
+            done.disabled = left > 0;
+            done.textContent = left ? left + ' award' + (left > 1 ? 's' : '') + ' left' : 'Done';
+          };
+          draw();
+          picks = () => AWARDS.map((a) => ({ voter: vi, award: a.id, to: choice[a.id] }));
+        }
+        root.appendChild(list);
+        root.appendChild(done);
+        done.onclick = () => resolve(picks());
+      });
+    }
+
+    function results(problem, votes) {
+      TD.clear(root);
+      const n = G.players.length;
+      const round = G.players.map(() => 0);
+      votes.forEach((v) => { round[v.to]++; G.tally[v.to]++; });
+      const rows = AWARDS.map((a) => {
+        const cnt = G.players.map((p) => votes.filter((v) => v.award === a.id && v.to === p.index).length);
+        const best = Math.max(...cnt);
+        const top = best > 0 ? G.players.filter((p) => cnt[p.index] === best) : [];
+        const winners = top.length === 1 || G.players.length === 2 ? top : [];
+        winners.forEach((p) => G.badges[p.index].push(a.id));
+        return { a, winners, best, split: top.length > 1 };
+      });
+      G.history.push({ problem: problem[1], round });
+      G.round++;
+      G.first = (G.first + 1) % n;
+      save();
+
+      root.appendChild(h('div', { class: 'pitch-step' }, 'Problem ' + (G.round - 1) + ' · Awards'));
+      root.appendChild(miniProblem(problem));
+      const awardsCard = h('div', { class: 'card mt' }, h('h3', null, '🏅 This round'));
+      rows.forEach(({ a, winners, best, split }) => awardsCard.appendChild(h('div', { class: 'pitch-res' },
+        h('span', { class: 'aw' }, medal(a), a.label),
+        winners.length ? h('span', { class: 'row' }, winners.map(who), h('span', { class: 'muted small' }, best + ' vote' + (best > 1 ? 's' : '')))
+          : h('span', { class: 'muted small' }, split ? 'Split vote: no medal' : 'No votes'))));
+      root.appendChild(awardsCard);
+      root.appendChild(tallyCard('Points so far'));
+      root.appendChild(h('div', { class: 'row center mt' },
+        h('button', { class: 'btn primary big', onclick: newRound }, 'Next problem ›'),
+        h('button', { class: 'btn ghost', onclick: finish }, 'Finish game')));
+      TD.beep('done');
+    }
+
+    function tallyCard(title) {
+      const tbody = h('tbody');
+      const order = G.players.slice().sort((a, b) => G.tally[b.index] - G.tally[a.index]);
+      order.forEach((p) => tbody.appendChild(h('tr', null,
+        h('td', null, who(p)),
+        h('td', { class: 'pitch-badges' }, G.badges[p.index].map((id) => awardById(id)).filter(Boolean).map((a) => medal(a, true))),
+        h('td', { style: 'color:' + p.color }, String(G.tally[p.index])))));
+      return h('div', { class: 'card mt' }, h('h3', null, '📊 ' + title), h('table', { class: 'pitch-tally' }, tbody),
+        h('p', { class: 'muted small mt' }, 'One point for each vote. A medal means you had the most votes for that award.'));
+    }
+
+    function finish() {
+      stopTimers();
+      if (!G || G.round <= 1) { TD.store.del('pitch:game'); setup(); return; }
+      TD.clear(root);
+      const best = Math.max(...G.tally);
+      const winners = G.players.filter((p) => G.tally[p.index] === best);
+      const msg = winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(' and ') : winners[0].name + ' wins';
+      const played = G.round - 1;
+      root.appendChild(h('div', { class: 'game-over' },
+        h('h2', null, '💡 ' + msg),
+        h('p', { class: 'muted' }, played + ' problem' + (played > 1 ? 's' : '') + ' solved. Keep your sketches.')));
+      root.appendChild(tallyCard('Final points'));
+      const players = G.players;
+      const start = ((G.start || 0) + 1) % players.length;
+      root.appendChild(h('div', { class: 'game-over mt' }, h('div', { class: 'row center' },
+        h('button', { class: 'btn primary big', onclick: () => {
+          G = { players, start, round: 1, first: start, tally: players.map(() => 0), badges: players.map(() => []), history: [] };
+          save(); newRound();
+        } }, 'Play again'),
+        h('button', { class: 'btn ghost', onclick: () => { TD.store.del('pitch:game'); G = null; setup(); } }, 'Change players'))));
+      TD.store.del('pitch:game');
+      TD.gameOver({ title: msg + '!', sub: best + ' points', color: winners[0].color });
+    }
+
+    setup();
+    return stopTimers;
+  },
+});

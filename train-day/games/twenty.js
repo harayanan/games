@@ -1,0 +1,570 @@
+// games/twenty.js — 20 Questions. Mode A: a person holds a secret card and answers yes/no.
+// Mode B: the iPad holds the secret and answers from a table; players see the field of possible things shrink.
+(function () {
+  'use strict';
+  const andList = (a) => (a.length < 3 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+
+  // ---------- Mode A cards ----------
+  const CARDS = {
+    Animal: ['🐾', '#2a9d8f', [['🐶', 'dog'], ['🐱', 'cat'], ['🐘', 'elephant'], ['🦒', 'giraffe'], ['🦁', 'lion'], ['🐯', 'tiger'], ['🐻', 'bear'],
+      ['🐼', 'panda'], ['🐨', 'koala'], ['🦘', 'kangaroo'], ['🐒', 'monkey'], ['🐴', 'horse'], ['🐄', 'cow'], ['🐷', 'pig'], ['🐑', 'sheep'],
+      ['🐔', 'chicken'], ['🦆', 'duck'], ['🦉', 'owl'], ['🦅', 'eagle'], ['🐧', 'penguin'], ['🦜', 'parrot'], ['🐍', 'snake'], ['🐢', 'turtle'],
+      ['🐊', 'crocodile'], ['🐸', 'frog'], ['🐝', 'bee'], ['🦋', 'butterfly'], ['🕷️', 'spider'], ['🐙', 'octopus'], ['🦈', 'shark'],
+      ['🐳', 'whale'], ['🐬', 'dolphin'], ['🦀', 'crab'], ['🐌', 'snail'], ['🦔', 'hedgehog']]],
+    Object: ['🧸', '#e4572e', [['☂️', 'umbrella'], ['🔑', 'key'], ['✏️', 'pencil'], ['📖', 'book'], ['⏰', 'alarm clock'], ['📱', 'mobile phone'],
+      ['💻', 'laptop'], ['🎒', 'school bag'], ['🪑', 'chair'], ['🛏️', 'bed'], ['🚲', 'bicycle'], ['🚗', 'car'], ['🚂', 'train'], ['✈️', 'plane'],
+      ['🚀', 'rocket'], ['⛵', 'sailing boat'], ['🎈', 'balloon'], ['🪁', 'kite'], ['⚽', 'football'], ['🧸', 'teddy bear'], ['🪥', 'toothbrush'],
+      ['✂️', 'scissors'], ['🥄', 'spoon'], ['🕯️', 'candle'], ['💡', 'light bulb'], ['🎸', 'guitar'], ['🥁', 'drum'], ['🔦', 'torch'],
+      ['🪞', 'mirror'], ['🧦', 'sock'], ['👓', 'glasses'], ['🧲', 'magnet'], ['🪣', 'bucket'], ['🎁', 'present'], ['👑', 'crown']]],
+    Place: ['🗺️', '#2a6f97', [['🏖️', 'beach'], ['🏫', 'school'], ['🏥', 'hospital'], ['🏰', 'castle'], ['🏜️', 'desert'], ['🌋', 'volcano'],
+      ['🏝️', 'island'], ['🏔️', 'mountain'], ['🌲', 'forest'], ['🦓', 'zoo'], ['🛝', 'playground'], ['🛫', 'airport'], ['🚉', 'train station'],
+      ['🏊', 'swimming pool'], ['🛒', 'supermarket'], ['🏛️', 'museum'], ['📚', 'library'], ['🌕', 'the Moon'], ['❄️', 'the North Pole'],
+      ['🎪', 'circus'], ['🥐', 'bakery'], ['🌊', 'the ocean'], ['🚜', 'farm'], ['🏟️', 'stadium'], ['🎡', 'funfair'], ['🌌', 'outer space'],
+      ['🍳', 'kitchen'], ['🛁', 'bathroom'], ['🦇', 'cave'], ['🌴', 'jungle'], ['🏕️', 'campsite'], ['🎭', 'theatre'], ['⚓', 'harbour']]],
+    Food: ['🍎', '#d07a12', [['🍎', 'apple'], ['🍌', 'banana'], ['🥕', 'carrot'], ['🍕', 'pizza'], ['🍦', 'ice cream'], ['🍞', 'bread'],
+      ['🧀', 'cheese'], ['🥚', 'egg'], ['🍫', 'chocolate'], ['🍓', 'strawberry'], ['🍉', 'watermelon'], ['🥔', 'potato'], ['🍝', 'spaghetti'],
+      ['🍚', 'rice'], ['🥭', 'mango'], ['🍋', 'lemon'], ['🍇', 'grapes'], ['🥥', 'coconut'], ['🍿', 'popcorn'], ['🥞', 'pancakes'],
+      ['🍪', 'biscuit'], ['🍔', 'burger'], ['🥪', 'sandwich'], ['🍩', 'doughnut'], ['🍯', 'honey'], ['🥜', 'peanut'], ['🍅', 'tomato'],
+      ['🌽', 'sweetcorn'], ['🍍', 'pineapple'], ['🥒', 'cucumber']]],
+    Job: ['🧑‍🔧', '#7b5ea7', [['🧑‍⚕️', 'doctor'], ['🧑‍🍳', 'chef'], ['🧑‍🏫', 'teacher'], ['🧑‍🚒', 'firefighter'], ['🧑‍✈️', 'pilot'],
+      ['🧑‍🚀', 'astronaut'], ['🧑‍🌾', 'farmer'], ['👮', 'police officer'], ['🧑‍🔬', 'scientist'], ['🧑‍🎨', 'artist'], ['💇', 'hairdresser'],
+      ['🦷', 'dentist'], ['📮', 'postal worker'], ['🧑‍🔧', 'mechanic'], ['🎤', 'singer'], ['🧑‍⚖️', 'judge'], ['🦺', 'builder'],
+      ['🚌', 'bus driver'], ['📸', 'photographer'], ['🎩', 'magician'], ['🐾', 'vet'], ['🧑‍💻', 'computer programmer']]],
+  };
+  const CAT_NAMES = Object.keys(CARDS);
+  const ARTICLE = { Animal: 'an animal', Object: 'an object', Place: 'a place', Food: 'a food', Job: 'a job' };
+  const allCards = (cat) => {
+    const out = [];
+    (cat === 'Mixed' ? CAT_NAMES : [cat]).forEach((c) => CARDS[c][2].forEach(([e, w]) => out.push({ e, w, cat: c })));
+    return out;
+  };
+
+  // ---------- Mode B: the iPad's table ----------
+  const QS = [
+    ['animal', 'Is it an animal?'],
+    ['mammal', 'Is it a mammal?'],
+    ['feathers', 'Does it have feathers?'],
+    ['legs4', 'Does it have four legs?'],
+    ['pet', 'Do people keep it as a pet?'],
+    ['meat', 'Does it eat other animals?'],
+    ['climb', 'Can it climb trees?'],
+    ['plant', 'Is it a plant, or part of a plant?'],
+    ['food', 'Is it a food?'],
+    ['sweet', 'Does it taste sweet?'],
+    ['oven', 'Is it usually baked in an oven?'],
+    ['made', 'Is it made by people?'],
+    ['toy', 'Is it a toy?'],
+    ['money', 'Is it money?'],
+    ['new', 'Was it invented less than 100 years ago?'],
+    ['power', 'Does it need electricity or a battery?'],
+    ['metal', 'Is it mostly made of metal?'],
+    ['wheels', 'Does it roll along on wheels?'],
+    ['ride', 'Can people ride in it or on it?'],
+    ['fly', 'Can it fly?'],
+    ['water', 'Does it live in water, or travel on water?'],
+    ['bigcar', 'Is it bigger than a car?'],
+    ['hand', 'Can it fit in your hand?'],
+    ['kitchen', 'Would you usually find it in a kitchen?'],
+    ['green', 'Is it usually green?'],
+    ['red', 'Is it usually red?'],
+  ];
+  // y = yes, s = sometimes / it depends, anything else = no.
+  const ITEMS = [
+    ['🐶', 'dog', 'animal mammal legs4 pet meat', ''],
+    ['🐱', 'cat', 'animal mammal legs4 pet meat climb', ''],
+    ['🐘', 'elephant', 'animal mammal legs4 ride bigcar', ''],
+    ['🦒', 'giraffe', 'animal mammal legs4', 'bigcar'],
+    ['🦁', 'lion', 'animal mammal legs4 meat', 'climb'],
+    ['🐴', 'horse', 'animal mammal legs4 ride', 'pet'],
+    ['🐰', 'rabbit', 'animal mammal legs4 pet', ''],
+    ['🐭', 'mouse', 'animal mammal legs4 hand', 'pet meat climb'],
+    ['🦅', 'eagle', 'animal feathers fly meat', ''],
+    ['🦜', 'parrot', 'animal feathers fly pet', 'hand green climb red'],
+    ['🐧', 'penguin', 'animal feathers meat', 'water'],
+    ['🐝', 'bee', 'animal fly hand', ''],
+    ['🦋', 'butterfly', 'animal fly hand', 'green'],
+    ['🐍', 'snake', 'animal meat', 'pet hand green climb'],
+    ['🦈', 'shark', 'animal water meat', 'bigcar hand'],
+    ['🐳', 'whale', 'animal mammal water bigcar meat', ''],
+    ['🐬', 'dolphin', 'animal mammal water meat', ''],
+    ['🐠', 'goldfish', 'animal pet water hand', 'meat'],
+    ['🌳', 'tree', 'plant bigcar green', ''],
+    ['🌻', 'sunflower', 'plant', ''],
+    ['🌵', 'cactus', 'plant green', 'bigcar hand'],
+    ['🍎', 'apple', 'plant food sweet hand kitchen', 'green red'],
+    ['🍌', 'banana', 'plant food sweet hand kitchen', ''],
+    ['🥕', 'carrot', 'plant food hand kitchen', 'sweet'],
+    ['🥔', 'potato', 'plant food hand kitchen', 'oven'],
+    ['🍓', 'strawberry', 'plant food sweet hand kitchen red', ''],
+    ['🍉', 'watermelon', 'plant food sweet kitchen', 'green red'],
+    ['🍞', 'bread', 'food made kitchen oven', 'hand'],
+    ['🍕', 'pizza', 'food made kitchen oven', ''],
+    ['🍦', 'ice cream', 'food sweet made kitchen', 'hand'],
+    ['🥚', 'egg', 'food hand kitchen', ''],
+    ['🧀', 'cheese', 'food made kitchen', 'hand'],
+    ['🍫', 'chocolate', 'food sweet made hand kitchen', ''],
+    ['🚗', 'car', 'made metal wheels ride', 'power'],
+    ['🚲', 'bicycle', 'made metal wheels ride', ''],
+    ['🚂', 'train', 'made metal wheels ride bigcar', 'power'],
+    ['✈️', 'plane', 'made metal wheels ride fly bigcar', 'power'],
+    ['🚢', 'ship', 'made metal ride water bigcar', 'power'],
+    ['🛹', 'skateboard', 'made new wheels ride', 'toy'],
+    ['📱', 'mobile phone', 'made new power hand', 'metal'],
+    ['💻', 'laptop', 'made new power', 'metal'],
+    ['🍴', 'fork', 'made metal hand kitchen', ''],
+    ['🍳', 'frying pan', 'made metal kitchen', ''],
+    ['🫖', 'teapot', 'made kitchen', 'metal'],
+    ['🔦', 'torch', 'made power hand', 'metal'],
+    ['☂️', 'umbrella', 'made', 'metal'],
+    ['📖', 'book', 'made', 'hand'],
+    ['✏️', 'pencil', 'made hand', ''],
+    ['🔑', 'key', 'made metal hand', ''],
+    ['🪙', 'coin', 'made metal hand money', ''],
+    ['⚽', 'football', 'made', 'toy'],
+    ['🪁', 'kite', 'made fly toy', ''],
+    ['🪑', 'chair', 'made', 'legs4 metal wheels kitchen'],
+    ['🛏️', 'bed', 'made', 'legs4 metal'],
+    ['🧸', 'teddy bear', 'made toy', 'hand'],
+  ].map(([e, w, y, s]) => {
+    const ys = y.split(' ').filter(Boolean), ss = s.split(' ').filter(Boolean);
+    const a = {};
+    QS.forEach(([k]) => { a[k] = ys.includes(k) ? 'y' : ss.includes(k) ? 's' : 'n'; });
+    return { e, w, a, bad: ys.concat(ss).filter((k) => !QS.some((q) => q[0] === k)) };
+  });
+  const ANS = { y: ['Yes', '#2a9d8f'], n: ['No', '#e4572e'], s: ['Sometimes / it depends', '#d09a12'] };
+
+  const COACH = [
+    'Which question would split the things into two equal piles?',
+    'What do we know for sure so far? Say it out loud.',
+    'Is it time to guess, or is one more question safer?',
+    'A question that rules out only one thing is a weak question. Can you find a stronger one?',
+    'Build on a yes: if it is an animal, what is the next big split?',
+    'What would a "sometimes" answer tell you?',
+  ];
+  const COACH_HTML = '<ul>' + COACH.map((q) => '<li>' + TD.esc(q) + '</li>').join('') + '</ul>';
+  const TIPS = [
+    'Start big. "Is it alive?" or "Is it bigger than me?" splits things roughly in half.',
+    'Build on a yes. If it is an animal, ask "Does it live in water?"',
+    'Guessing one thing too early ("Is it a cat?") only rules out one thing.',
+    'Say what you know out loud: "So it is an animal, it is small, it can\'t fly."',
+    'Answerer: if a question has no clear answer, tap Sometimes.',
+    'Ask about size, where it lives or what it is made of.',
+  ];
+
+  const DIAGRAM = (() => {
+    const dot = (x, y, on) => `<circle cx="${x}" cy="${y}" r="7" fill="${on ? '#2a9d8f' : '#e4dccd'}"/>`;
+    const grid = (ox, n) => { let s = ''; for (let i = 0; i < 16; i++) s += dot(ox + (i % 4) * 18, 62 + Math.floor(i / 4) * 18, i < n); return s; };
+    return `<svg class="rd-twenty" viewBox="0 0 360 170" role="img" aria-label="Example: a good question halves the possible things">
+      <text x="14" y="22" font-size="12" font-weight="800" fill="#66707a">START: 16 THINGS</text>
+      <text x="200" y="22" font-size="12" font-weight="800" fill="#66707a">"Is it an animal?"</text>
+      <text x="200" y="38" font-size="12" font-weight="800" fill="#e4572e">Answer: No</text>
+      ${grid(24, 16)}
+      <path d="M110 90 h70" stroke="#1f4e5f" stroke-width="3" marker-end="url(#rdtw-ar)"/>
+      <defs><marker id="rdtw-ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f4e5f"/></marker></defs>
+      ${grid(212, 8)}
+      <text x="24" y="150" font-size="12" font-weight="700" fill="#23303a">16 possible</text>
+      <text x="212" y="150" font-size="12" font-weight="700" fill="#23303a">8 possible</text>
+      <text x="212" y="164" font-size="11" font-weight="700" fill="#2a9d8f">cut in half</text>
+    </svg>`;
+  })();
+
+  TD.register({
+    id: 'twenty',
+    title: '20 Questions',
+    icon: '❓',
+    kind: 'table',
+    players: '2–3',
+    time: '10 min',
+    blurb: 'Find the secret thing with 20 yes-or-no questions. A person or the iPad holds the secret.',
+    skills: ['logic', 'words', 'teamwork'],
+    coach: COACH,
+    debrief: [
+      'Which question cut the most things out?',
+      'Was there a question that told you almost nothing? What would have been better?',
+      'When did you know you were close?',
+      'Answerers: which question was hardest to answer with yes or no?',
+    ],
+    rules: `
+      <h3>What you need</h3>
+      <p>Just the iPad.</p>
+      <h3>Goal</h3>
+      <p>Find the secret thing by asking 20 questions or fewer. Each question must have a yes or no answer.</p>
+      <h3>Setting up</h3>
+      <ul>
+        <li>Choose <b>A person holds the card</b> or <b>The iPad holds the card</b>.</li>
+        <li>Type everyone's name and tap <b>Start</b>.</li>
+      </ul>
+      <h3>On your turn (a person holds the card)</h3>
+      <ol>
+        <li>The iPad says who the <b>answerer</b> is. Pass the iPad to them. They look at the secret card and tap <b>Hide card</b>.</li>
+        <li>The others take turns asking yes-or-no questions, like "Is it alive?"</li>
+        <li>The answerer says the answer and taps <b>Yes</b>, <b>No</b> or <b>Sometimes</b>. The counter goes up by one.</li>
+        <li>A guess like "Is it a cat?" also counts as a question.</li>
+        <li>When someone guesses it, tap <b>Someone guessed it</b> and pick their name.</li>
+      </ol>
+      <h3>On your turn (the iPad holds the card)</h3>
+      <ol>
+        <li>The iPad picks a secret thing from the pictures on the screen.</li>
+        <li>Take turns: tap <b>Ask a question</b> and choose one. The iPad answers.</li>
+        <li>Watch the pictures. Things that no longer match fade out.</li>
+        <li>When you think you know, tap <b>Make a guess</b>. A wrong guess uses up a question.</li>
+      </ol>
+      <h3>How to win</h3>
+      <p>A person holds the card: the guesser gets 1 point. If nobody guesses in 20 questions, the answerer gets 1 point. The iPad holds the card: you all win together if you find it within 20 questions.</p>
+      <h3>Example</h3>
+      ${DIAGRAM}
+      <p class="small">There are 16 possible things. The family asks "Is it an animal?" The answer is No. Now only 8 things are left: half of them are gone with one question. A question like "Is it a cat?" would only have ruled out one thing.</p>
+      <h3>Tips</h3>
+      <ul>${TIPS.map((t) => '<li>' + TD.esc(t) + '</li>').join('')}</ul>
+      <h3>Thinking cap questions</h3>
+      <p>Ask these out loud while you play. The 🧢 button at the top of the screen shows them one at a time.</p>
+      ${COACH_HTML}
+      <h3>Fun fact</h3>
+      <p>With 20 yes-or-no questions that each cut the choices exactly in half, you could find one thing out of more than a million (1,048,576).</p>
+      <h3>Make it yours</h3>
+      <ul>
+        <li>Allow only 10 questions. Do you need better questions?</li>
+        <li>The answerer picks their own secret thing instead of using a card.</li>
+      </ul>`,
+    _items: ITEMS,
+    _qs: QS,
+
+    mount(root) {
+      const { h } = TD;
+      if (!document.getElementById('css-twenty')) {
+        document.head.appendChild(h('style', { id: 'css-twenty' }, `
+.game-twenty .tw-layout { display:grid; gap:14px; }
+@media (min-width: 760px) { .game-twenty .tw-layout { grid-template-columns: 1fr 1fr; align-items:start; } }
+.game-twenty .tw-card { position:relative; border-radius:22px; min-height:220px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+  padding:52px 18px 22px; background:var(--paper); border:3px solid var(--ink); box-shadow:0 6px 0 var(--ink), 0 12px 20px rgba(0,0,0,.12); overflow:hidden; animation: tw-flip .4s ease-out; }
+.game-twenty .tw-card .band { position:absolute; left:0; right:0; top:0; height:40px; color:#fff; font-weight:800; letter-spacing:.08em; text-transform:uppercase; font-size:.85rem;
+  display:flex; align-items:center; justify-content:center; background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.12) 0 8px, transparent 8px 16px); }
+.game-twenty .tw-card .art { width:96px; height:96px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:3.2rem;
+  background: radial-gradient(circle at 35% 30%, #fff, #f1ead9); box-shadow: inset 0 -3px 0 rgba(0,0,0,.08); margin-bottom:8px; }
+.game-twenty .tw-card .word { font-size:2.2rem; font-weight:800; line-height:1.15; }
+.game-twenty .tw-back { background: radial-gradient(circle at 30% 20%, rgba(255,255,255,.18), transparent 60%), repeating-linear-gradient(45deg, #24607a 0 14px, #1f4e5f 14px 28px);
+  border-color:#163a47; box-shadow:0 6px 0 #163a47, 0 12px 20px rgba(0,0,0,.15); color:#fff; padding-top:22px; min-height:150px; animation: tw-deal .35s ease-out; }
+.game-twenty .tw-back .ring { width:78px; height:78px; border-radius:50%; border:5px dashed rgba(255,255,255,.55); display:flex; align-items:center; justify-content:center; font-size:2.3rem; margin-bottom:8px;
+  background: radial-gradient(circle at 35% 30%, #fff8e3, #f2b632); }
+.game-twenty .tw-count { display:flex; align-items:center; justify-content:center; gap:14px; }
+.game-twenty .tw-num { font-size:4.4rem; font-weight:800; line-height:1; font-variant-numeric: tabular-nums; color:var(--rail); }
+.game-twenty .tw-of { font-weight:800; color:var(--muted); }
+.game-twenty .tw-pips { display:grid; grid-template-columns: repeat(10, 1fr); gap:5px; margin:10px auto 0; max-width:320px; }
+.game-twenty .tw-pips i { height:14px; border-radius:7px; background:#ece4d5; transition: background .3s; }
+.game-twenty .tw-pips i.y { background:#2a9d8f; } .game-twenty .tw-pips i.n { background:#e4572e; } .game-twenty .tw-pips i.s { background:#f2b632; } .game-twenty .tw-pips i.g { background:#7b5ea7; }
+.game-twenty .tw-answers { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:10px; }
+.game-twenty .tw-answers .btn { min-height:84px; flex-direction:column; gap:0; font-size:1.15rem; }
+.game-twenty .tw-answers .btn b { font-size:1.6rem; }
+.game-twenty .tw-yes { background:#dff3ec; border-color:#2a9d8f; color:#145c41; box-shadow:0 4px 0 #2a9d8f; }
+.game-twenty .tw-no { background:#fde3d8; border-color:#e4572e; color:#8a2d0e; box-shadow:0 4px 0 #e4572e; }
+.game-twenty .tw-some { background:#fdf0cc; border-color:#d09a12; color:#6b4a00; box-shadow:0 4px 0 #d09a12; }
+.game-twenty .tw-tip { background:#fff8e3; border:2px dashed #d9b14a; border-radius:16px; padding:10px 14px; font-weight:700; display:flex; gap:10px; }
+.game-twenty .tw-field { display:grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap:6px; }
+.game-twenty .tw-it { border:2px solid var(--line); background:var(--paper); border-radius:12px; padding:4px 2px; text-align:center; transition: opacity .4s, transform .4s, filter .4s; min-height:58px; }
+.game-twenty .tw-it .e { font-size:1.6rem; line-height:1.2; display:block; }
+.game-twenty .tw-it .n { font-size:.66rem; font-weight:800; display:block; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.game-twenty .tw-it.out { opacity:.18; transform:scale(.88); filter:grayscale(1); }
+.game-twenty .tw-last { border-radius:16px; padding:12px 14px; background:var(--paper); border:2px solid var(--line); animation: tw-pop .3s ease-out; }
+.game-twenty .tw-last .a { font-size:1.6rem; font-weight:800; }
+.game-twenty .tw-bar { height:12px; border-radius:6px; background:#ece4d5; overflow:hidden; margin-top:8px; }
+.game-twenty .tw-bar i { display:block; height:100%; background:var(--leaf); transition: width .6s ease; }
+.game-twenty .tw-actions { display:flex; gap:10px; }
+.game-twenty .tw-actions .btn { flex:1; }
+.tw-sheet { position:fixed; inset:0; z-index:95; background:rgba(20,30,38,.55); display:flex; align-items:flex-end; justify-content:center; }
+.tw-sheet-in { background:var(--paper); width:min(720px, 100%); max-height:88vh; overflow-y:auto; border-radius:22px 22px 0 0; padding:18px 16px calc(20px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling:touch; animation: tw-up .25s ease-out; }
+.tw-sheet .tw-tip { background:#fff8e3; border:2px dashed #d9b14a; border-radius:16px; padding:10px 14px; font-weight:700; display:flex; gap:10px; }
+.tw-sheet h2 { font-size:1.25rem; flex:1; }
+.tw-qs { display:grid; gap:8px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.tw-qs .btn { justify-content:flex-start; text-align:left; font-size:1rem; min-height:52px; }
+.tw-qs .btn.best { border-color:#d09a12; box-shadow:0 3px 0 #d09a12; background:#fff6dc; }
+.tw-qs .btn .ans { margin-left:auto; font-size:.85rem; padding:2px 8px; border-radius:99px; color:#fff; }
+.tw-guess { display:grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap:8px; }
+.tw-guess .btn { flex-direction:column; min-height:84px; gap:2px; font-size:.9rem; padding:6px; }
+.tw-guess .btn span { font-size:2rem; }
+@keyframes tw-flip { from { transform: perspective(800px) rotateY(85deg); opacity:.3; } to { transform:none; opacity:1; } }
+@keyframes tw-deal { from { transform: translateY(-30px) rotate(-4deg); opacity:0; } to { transform:none; opacity:1; } }
+@keyframes tw-pop { from { transform:scale(.92); opacity:0; } to { transform:none; opacity:1; } }
+@keyframes tw-up { from { transform:translateY(40px); opacity:0; } to { transform:none; opacity:1; } }
+@media (max-width: 520px) {
+  .game-twenty .tw-field { grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap:4px; }
+  .game-twenty .tw-it { min-height:46px; } .game-twenty .tw-it .e { font-size:1.3rem; } .game-twenty .tw-it .n { display:none; }
+  .game-twenty .tw-num { font-size:3.4rem; } .game-twenty .tw-card { min-height:180px; }
+}
+.rd-twenty { display:block; width:100%; max-width:380px; height:auto; margin:10px auto; background:#fffdf8; border:2px solid #e4dccd; border-radius:14px; }
+`));
+      }
+
+      let mode = TD.store.get('twenty:mode', 'person');
+      let cat = TD.store.get('twenty:cat', 'Mixed');
+      let turnsEach = TD.store.get('twenty:turns', 1);
+      const closeSheets = () => document.querySelectorAll('.tw-sheet').forEach((n) => n.remove());
+
+      const extra = h('div', { class: 'stack' });
+      const seg = (opts, cur, set) => h('div', { class: 'seg' }, opts.map(([v, label]) =>
+        h('button', { class: 'seg-btn' + (cur === v ? ' on' : ''), onclick: () => { set(v); drawExtra(); } }, label)));
+      function drawExtra() {
+        TD.clear(extra);
+        extra.appendChild(h('div', null, h('h3', null, 'Who holds the secret?'),
+          seg([['person', '🧑 A person holds the card'], ['ipad', '📱 The iPad holds the card']], mode, (v) => { mode = v; TD.store.set('twenty:mode', v); })));
+        if (mode === 'person') {
+          extra.appendChild(h('div', null, h('h3', null, 'Cards'),
+            seg([['Mixed', '🎲 Mixed']].concat(CAT_NAMES.map((c) => [c, CARDS[c][0] + ' ' + c + (c === 'Food' ? '' : 's')])), cat, (v) => { cat = v; TD.store.set('twenty:cat', v); })));
+          extra.appendChild(h('div', null, h('h3', null, 'Turns as answerer'),
+            seg([[1, 'Each answers once'], [2, 'Each answers twice']], turnsEach, (v) => { turnsEach = v; TD.store.set('twenty:turns', v); })));
+        } else {
+          extra.appendChild(h('p', { class: 'small muted' }, 'You play as a team against the iPad. Take turns choosing questions. Watch how many things are still possible after each answer.'));
+        }
+      }
+      drawExtra();
+
+      function setup() {
+        closeSheets();
+        TD.clear(root);
+        TD.playerSetup(root, { id: 'twenty', min: 2, max: 3, extra }, (ps) => (mode === 'person' ? person(ps) : ipad(ps)));
+      }
+      const againRow = (players, fn) => h('div', { class: 'row center' },
+        h('button', { class: 'btn primary big', onclick: () => fn(players.slice(1).concat(players[0])) }, 'Play again'),
+        h('button', { class: 'btn ghost', onclick: setup }, 'Change players'));
+
+      // ================= Mode A: a person holds the card =================
+      function person(players) {
+        const deck = TD.deck('twenty-' + cat, allCards(cat));
+        const G = { scores: players.map(() => 0), turn: 0, total: players.length * turnsEach };
+        intro();
+
+        function head(active, text, p) {
+          TD.clear(root);
+          const sb = TD.scorebar(players); sb.update(G.scores, active); root.appendChild(sb);
+          const b = TD.turnBanner(); b.set(p, text); root.appendChild(b);
+        }
+        const face = (c) => h('div', { class: 'tw-card' },
+          h('div', { class: 'band', style: 'background-color:' + CARDS[c.cat][1] }, CARDS[c.cat][0] + ' ' + c.cat),
+          h('div', { class: 'art' }, c.e), h('div', { class: 'word' }, c.w));
+
+        function intro() {
+          if (G.turn >= G.total) return over();
+          const ai = G.turn % players.length, a = players[ai];
+          head(ai, a.name + ' holds the card', a);
+          root.appendChild(h('div', { class: 'tw-layout' },
+            h('div', { class: 'tw-card tw-back' }, h('div', { class: 'ring' }, '❓'), h('b', null, 'Round ' + (G.turn + 1) + ' of ' + G.total)),
+            h('div', { class: 'card stack center' },
+              h('p', null, a.name + ' will look at a secret card. Everyone else, look away.'),
+              h('button', { class: 'btn primary big wide', onclick: () => TD.passTo(a, 'Only you look at the card.').then(() => show(ai, deck.next())) }, 'Pass to ' + a.name))));
+        }
+        function show(ai, c) {
+          const a = players[ai];
+          head(ai, 'Secret: only ' + a.name + ' looks', a);
+          root.appendChild(h('div', { class: 'tw-layout' }, face(c),
+            h('div', { class: 'card stack center' },
+              h('p', null, 'Answer every question truthfully. If there is no clear answer, say "sometimes" or "it depends".'),
+              h('button', { class: 'btn primary big wide', onclick: () => play(ai, c) }, 'Hide card and start'),
+              h('button', { class: 'btn ghost', onclick: () => show(ai, deck.next()) }, "I don't know this one: new card"))));
+        }
+        function play(ai, c) {
+          const a = players[ai];
+          const R = { log: [] };
+          const others = players.filter((_, i) => i !== ai);
+          const draw = () => {
+            const n = R.log.length;
+            head(ai, n >= 20 ? 'That was question 20' : others.map((p) => p.name).join(' and ') + ' ask. ' + a.name + ' answers.', a);
+            const pips = h('div', { class: 'tw-pips' });
+            for (let i = 0; i < 20; i++) pips.appendChild(h('i', { class: R.log[i] || '' }));
+            const tally = (k) => R.log.filter((x) => x === k).length;
+            const left = h('div', { class: 'stack' },
+              h('div', { class: 'card center' },
+                h('div', { class: 'muted small' }, 'It is ' + ARTICLE[c.cat] + '.'),
+                h('div', { class: 'tw-count' }, h('div', { class: 'tw-num' }, String(n)), h('div', { class: 'tw-of' }, 'of 20', h('br'), 'questions')),
+                pips,
+                h('div', { class: 'small muted', style: 'margin-top:8px' }, '✅ ' + tally('y') + '   ❌ ' + tally('n') + '   〰️ ' + tally('s'))),
+              h('div', { class: 'tw-tip' }, h('span', null, '💡'), h('span', null, TIPS[n % TIPS.length])));
+            const right = h('div', { class: 'stack' });
+            if (n < 20) {
+              right.appendChild(h('p', { class: 'small muted center' }, a.name + ': say the answer, then tap it.'));
+              right.appendChild(h('div', { class: 'tw-answers' },
+                h('button', { class: 'btn tw-yes', onclick: () => tap('y') }, h('b', null, '✅'), 'Yes'),
+                h('button', { class: 'btn tw-no', onclick: () => tap('n') }, h('b', null, '❌'), 'No'),
+                h('button', { class: 'btn tw-some', onclick: () => tap('s') }, h('b', null, '〰️'), 'Sometimes')));
+            } else {
+              right.appendChild(h('div', { class: 'card center' }, h('h3', null, 'No questions left'), h('p', null, 'Did the last question guess it? If not, ' + a.name + ' wins the round.')));
+            }
+            right.appendChild(h('div', { class: 'tw-actions' },
+              h('button', { class: 'btn ghost', disabled: !n, onclick: () => { R.log.pop(); draw(); } }, '↩︎ Undo'),
+              h('button', { class: 'btn ghost', onclick: () => TD.passTo(a, 'Only ' + a.name + ' looks.').then(peek) }, '👀 Peek')));
+            right.appendChild(h('div', { class: 'tw-actions' },
+              h('button', { class: 'btn primary', onclick: guessed }, '🙋 Someone guessed it'),
+              h('button', { class: 'btn sun', onclick: () => end(-1) }, n >= 20 ? 'Show the card' : 'Give up: show it')));
+            root.appendChild(h('div', { class: 'tw-layout' }, left, right));
+          };
+          const tap = (k) => { if (R.log.length >= 20) return; R.log.push(k); TD.beep(k === 'y' ? 'good' : k === 'n' ? 'bad' : 'tick'); draw(); };
+          const peek = () => {
+            const cov = h('div', { class: 'pass-cover', style: '--pc:' + a.color },
+              h('div', { class: 'pass-in' }, h('div', { class: 'pass-emoji' }, c.e), h('h2', null, c.w),
+                h('button', { class: 'btn big', onclick: () => cov.remove() }, 'Hide it')));
+            document.body.appendChild(cov);
+          };
+          const guessed = () => {
+            const cov = h('div', { class: 'pass-cover', style: '--pc:#1f4e5f' },
+              h('div', { class: 'pass-in' }, h('div', { class: 'pass-emoji' }, '🙋'), h('h2', null, 'Who guessed it?'),
+                h('div', { class: 'row center' }, others.map((p) => h('button', { class: 'btn big', onclick: () => { cov.remove(); end(players.indexOf(p)); } }, p.name))),
+                h('button', { class: 'btn', onclick: () => cov.remove() }, 'Back')));
+            document.body.appendChild(cov);
+          };
+          const end = (gi) => {
+            const n = R.log.length;
+            let msg;
+            if (gi >= 0) { G.scores[gi]++; msg = players[gi].name + ' guessed it in ' + n + (n === 1 ? ' question.' : ' questions.') + ' +1 point.'; TD.beep('good'); }
+            else if (n >= 20) { G.scores[ai]++; msg = 'Nobody guessed it in 20 questions. +1 point for ' + a.name + '.'; }
+            else msg = 'Nobody guessed it this time. No points.';
+            G.turn++;
+            head(-1, 'The card was…', null);
+            root.appendChild(h('div', { class: 'tw-layout' }, face(c),
+              h('div', { class: 'card stack center' }, h('p', { style: 'font-weight:800;font-size:1.15rem' }, msg),
+                h('p', { class: 'muted' }, 'Which question helped the most?'),
+                h('button', { class: 'btn primary big wide', onclick: intro }, G.turn >= G.total ? 'See results' : 'Next round ›'))));
+          };
+          draw();
+        }
+        function over() {
+          head(-1, 'Game over', null);
+          const best = Math.max(...G.scores);
+          const win = players.filter((_, i) => G.scores[i] === best);
+          const msg = best === 0 ? 'Nobody scored this time' : win.length > 1 ? 'A tie: ' + andList(win.map((p) => p.name)) : win[0].name + ' wins!';
+          root.appendChild(h('div', { class: 'card game-over' }, h('h2', null, msg), againRow(players, person)));
+          TD.gameOver({ title: msg, sub: best + (best === 1 ? ' point' : ' points'), color: win.length === 1 && best > 0 ? win[0].color : null });
+        }
+      }
+
+      // ================= Mode B: the iPad holds the card =================
+      function ipad(players) {
+        const secret = TD.pick(ITEMS);
+        const B = { asked: [], alive: ITEMS.slice(), turn: 0, last: null, guesses: [], hint: 0, done: false };
+        const used = () => B.asked.length + B.guesses.length;
+        draw();
+
+        function draw() {
+          TD.clear(root);
+          const p = players[B.turn];
+          const b = TD.turnBanner(); b.set(p, p.name + "'s turn to ask"); root.appendChild(b);
+          const n = used();
+          const left = h('div', { class: 'stack' });
+          left.appendChild(h('div', { class: 'card center' },
+            h('div', { class: 'tw-count' }, h('div', { class: 'tw-num' }, String(n)), h('div', { class: 'tw-of' }, 'of 20', h('br'), 'questions')),
+            h('div', { style: 'font-weight:800;margin-top:6px' }, 'Still possible: ' + B.alive.length + ' of ' + ITEMS.length),
+            h('div', { class: 'tw-bar' }, h('i', { style: 'width:' + (100 * B.alive.length / ITEMS.length) + '%' }))));
+          if (B.last) left.appendChild(lastPanel());
+          else left.appendChild(h('div', { class: 'tw-tip' }, h('span', null, '💡'), h('span', null, 'The iPad has picked one of these things. Pick questions that fade out about half of them.')));
+          left.appendChild(h('div', { class: 'tw-actions' },
+            h('button', { class: 'btn primary big', onclick: askSheet }, '❔ Ask a question'),
+            h('button', { class: 'btn sun big', onclick: guessSheet }, '🎯 Make a guess')));
+          if (B.alive.length === 1) left.appendChild(h('p', { class: 'center', style: 'font-weight:800' }, 'Only one thing is left. Make your guess.'));
+          const field = h('div', { class: 'tw-field', 'aria-label': 'Possible things' }, ITEMS.map((it) =>
+            h('div', { class: 'tw-it' + (B.alive.includes(it) ? '' : ' out'), title: it.w }, h('span', { class: 'e' }, it.e), h('span', { class: 'n' }, it.w))));
+          root.appendChild(h('div', { class: 'tw-layout' }, left, h('div', { class: 'card' }, field)));
+        }
+
+        function split(k, pool) {
+          const c = { y: 0, n: 0, s: 0 };
+          (pool || B.alive).forEach((it) => c[it.a[k]]++);
+          return c;
+        }
+        function lastPanel() {
+          const L = B.last;
+          if (L.guess) {
+            return h('div', { class: 'tw-last' }, h('div', { class: 'small muted' }, 'Guess: is it the ' + L.guess.w + '?'),
+              h('div', { class: 'a', style: 'color:#e4572e' }, 'No ' + L.guess.e), h('div', { class: 'small' }, 'One thing ruled out. A wrong guess still uses a question.'));
+          }
+          const [label, col] = ANS[L.ans];
+          const parts = [['y', 'Yes'], ['n', 'No'], ['s', 'Sometimes']].filter(([k]) => L.split[k] > 0).map(([k, nm]) => nm + ' would leave ' + L.split[k]);
+          const half = Math.abs(L.split.y - L.split.n) <= Math.max(2, L.before * 0.2);
+          return h('div', { class: 'tw-last' },
+            h('div', { class: 'small muted' }, L.q),
+            h('div', { class: 'a', style: 'color:' + col }, label),
+            h('div', null, 'That cut the field from ' + L.before + ' to ' + L.after + '.'),
+            h('div', { class: 'small muted' }, parts.join(' · ') + '.'),
+            h('div', { class: 'small', style: 'font-weight:800;margin-top:4px' }, half ? 'A good split: close to half and half.' : 'Lopsided: one answer would have left most things in.'));
+        }
+
+        function sheet(title, body) {
+          closeSheets();
+          const ov = h('div', { class: 'tw-sheet', onclick: (e) => { if (e.target === ov) ov.remove(); } },
+            h('div', { class: 'tw-sheet-in' }, h('div', { class: 'row between mb' }, h('h2', null, title), h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Close')), body));
+          document.body.appendChild(ov);
+          return ov;
+        }
+        function bestQ() {
+          let best = null, bestScore = Infinity;
+          QS.forEach(([k]) => {
+            if (B.asked.some((x) => x.k === k)) return;
+            const c = split(k);
+            const score = Math.max(c.y, c.n, c.s);
+            if (score < bestScore) { best = k; bestScore = score; }
+          });
+          return best;
+        }
+        function askSheet() {
+          const best = B.hint >= 2 ? bestQ() : null;
+          const list = h('div', { class: 'tw-qs' }, QS.map(([k, q]) => {
+            const prev = B.asked.find((x) => x.k === k);
+            return h('button', { class: 'btn ghost' + (k === best ? ' best' : ''), disabled: !!prev, onclick: () => ask(k, q) },
+              q, prev ? h('span', { class: 'ans', style: 'background:' + ANS[prev.ans][1] }, ANS[prev.ans][0]) : null);
+          }));
+          const hintBox = h('div', { class: 'tw-tip mb' }, h('span', null, '🧢'), h('span', null,
+            B.hint === 0 ? 'Need a hint? Tap the button below.' : B.hint === 1 ? 'Look at the pictures that are still bright. Which question would fade out about half of them?' : 'The highlighted question splits the field most evenly.'));
+          const hintBtn = B.hint < 2 ? h('button', { class: 'btn ghost mb', onclick: () => { B.hint++; askSheet(); } }, B.hint === 0 ? 'Give me a hint question' : 'Show me the best question') : null;
+          sheet(players[B.turn].name + ', choose a question', h('div', null, hintBox, hintBtn, list));
+          const b = list.querySelector('.best');
+          if (b && b.scrollIntoView) b.scrollIntoView({ block: 'center' });
+        }
+        function ask(k, q) {
+          closeSheets();
+          if (used() >= 20) return;
+          const ans = secret.a[k];
+          const before = B.alive.length;
+          const sp = split(k);
+          B.asked.push({ k, ans });
+          B.alive = B.alive.filter((it) => it.a[k] === ans);
+          B.last = { q, ans, before, after: B.alive.length, split: sp };
+          B.hint = 0;
+          B.turn = (B.turn + 1) % players.length;
+          TD.beep(ans === 'y' ? 'good' : ans === 'n' ? 'bad' : 'tick');
+          if (used() >= 20) return finish(false);
+          draw();
+        }
+        function guessSheet() {
+          const grid = h('div', { class: 'tw-guess' }, B.alive.map((it) => h('button', { class: 'btn ghost', onclick: () => guess(it) }, h('span', null, it.e), it.w)));
+          sheet('Which one is it?', h('div', null, h('p', { class: 'muted mb' }, 'Agree as a team, then tap your guess. A wrong guess uses up a question.'), grid));
+        }
+        function guess(it) {
+          closeSheets();
+          if (it === secret) return finish(true);
+          B.guesses.push(it);
+          B.alive = B.alive.filter((x) => x !== it);
+          B.last = { guess: it };
+          B.turn = (B.turn + 1) % players.length;
+          TD.beep('bad');
+          if (used() >= 20) return finish(false);
+          draw();
+        }
+        function finish(won) {
+          B.done = true;
+          const n = used() + (won ? 1 : 0);
+          TD.clear(root);
+          const b = TD.turnBanner(); b.set(null, won ? 'Found it' : 'The iPad wins this time'); root.appendChild(b);
+          const msg = won ? 'You found it in ' + n + (n === 1 ? ' question!' : ' questions!') : 'Out of questions.';
+          const trail = h('ol', { class: 'small', style: 'padding-left:22px' }, B.asked.map((x) => h('li', null, QS.find((q) => q[0] === x.k)[1] + ' ', h('b', { style: 'color:' + ANS[x.ans][1] }, ANS[x.ans][0]))));
+          root.appendChild(h('div', { class: 'tw-layout' },
+            h('div', { class: 'tw-card' }, h('div', { class: 'band', style: 'background-color:#1f4e5f' }, "The iPad's secret"),
+              h('div', { class: 'art' }, secret.e), h('div', { class: 'word' }, secret.w)),
+            h('div', { class: 'card stack' }, h('h2', null, msg),
+              h('p', { class: 'muted' }, won ? 'Look at your questions. Which one cut out the most things?' : 'Look at your questions. Which one would you swap for a better split?'),
+              B.asked.length ? trail : null,
+              againRow(players, ipad))));
+          TD.gameOver({ title: msg, sub: won ? 'It was the ' + secret.w + ' ' + secret.e : 'It was the ' + secret.w + ' ' + secret.e + '. Try questions that split the field in half.', color: won ? '#2a9d8f' : '#1f4e5f' });
+        }
+      }
+
+      setup();
+      return closeSheets;
+    },
+  });
+})();
