@@ -73,7 +73,8 @@
       <text x="${apex + 8}" y="${10 + hh / 2}" fill="#e4572e">${ht} cm</text>
       <text x="${40 + w / 2}" y="${hh + 40}" text-anchor="middle">${b} cm</text></svg>`;
   }
-  const ITEMS = [['pens', 'pen'], ['notebooks', 'notebook'], ['mangoes', 'mango'], ['train tickets', 'train ticket'], ['samosas', 'samosa'], ['stickers', 'sticker']];
+  const ITEMS = [['pens', 'pen'], ['notebooks', 'notebook'], ['mangoes', 'mango'], ['train tickets', 'train ticket'], ['samosas', 'samosa'], ['stickers', 'sticker'],
+    ['postcards', 'postcard'], ['bottles of water', 'bottle of water'], ['erasers', 'eraser'], ['glasses of mint tea', 'glass of mint tea'], ['balloons', 'balloon'], ['bracelets', 'bracelet']];
 
   // Each template: gen() -> { q (html), a (fraction), m (method, plain text), fig?, pre?, post?, hint? }
   const MEDIUM = [

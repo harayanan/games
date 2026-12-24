@@ -7,44 +7,57 @@
   // [category, emoji, colour, { e: easy, m: medium, h: hard }]
   const CATS = [
     ['Animal', '🐾', '#2a9d8f', {
-      e: ['cat', 'dog', 'fish', 'bird', 'snake', 'monkey', 'elephant', 'rabbit', 'lion', 'crab', 'chicken', 'owl'],
-      m: ['giraffe', 'crocodile', 'penguin', 'butterfly', 'octopus', 'hamster', 'turtle', 'koala', 'bee', 'spider', 'mouse', 'horse', 'cow', 'frog', 'duck', 'pig'],
-      h: ['peacock', 'jellyfish', 'sloth', 'woodpecker', 'chameleon', 'squirrel', 'bat', 'hedgehog', 'parrot', 'snail'] }],
+      e: ['cat', 'dog', 'fish', 'bird', 'snake', 'monkey', 'elephant', 'rabbit', 'lion', 'crab', 'chicken', 'owl', 'bear', 'tiger', 'kangaroo', 'shark', 'dinosaur', 'gorilla', 'goat', 'sheep', 'camel', 'zebra', 'whale', 'seal', 'eagle', 'worm'],
+      m: ['giraffe', 'crocodile', 'penguin', 'butterfly', 'octopus', 'hamster', 'turtle', 'koala', 'bee', 'spider', 'mouse', 'horse', 'cow', 'frog', 'duck', 'pig', 'flamingo', 'tortoise', 'seahorse', 'lobster', 'ostrich', 'dolphin', 'panda', 'fox'],
+      h: ['peacock', 'jellyfish', 'sloth', 'woodpecker', 'chameleon', 'squirrel', 'bat', 'hedgehog', 'parrot', 'snail', 'scorpion', 'porcupine', 'hummingbird', 'meerkat', 'pufferfish', 'swan', 'vulture', 'owl turning its head'] }],
     ['Feeling', '🙂', '#e4572e', {
-      e: ['happy', 'sad', 'angry', 'scared', 'sleepy', 'surprised'],
-      m: ['bored', 'proud', 'shy', 'excited', 'confused', 'grumpy', 'worried', 'silly', 'disgusted', 'nervous', 'cold', 'hungry'],
-      h: ['jealous', 'embarrassed', 'homesick', 'disappointed', 'curious', 'calm', 'guilty', 'relieved', 'impatient', 'thankful'] }],
+      e: ['happy', 'sad', 'angry', 'scared', 'sleepy', 'surprised', 'tired', 'hot', 'thirsty', 'giggly', 'shocked', 'dizzy', 'brave', 'poorly', 'loving', 'full up'],
+      m: ['bored', 'proud', 'shy', 'excited', 'confused', 'grumpy', 'worried', 'silly', 'disgusted', 'nervous', 'cold', 'hungry', 'lonely', 'stubborn', 'dreamy', 'sulky', 'determined'],
+      h: ['jealous', 'embarrassed', 'homesick', 'disappointed', 'curious', 'calm', 'guilty', 'relieved', 'impatient', 'thankful', 'suspicious', 'amazed', 'overwhelmed', 'sorry', 'hopeful', 'frustrated', 'satisfied', 'confident'] }],
     ['Job', '🧑‍🔧', '#2a6f97', {
-      e: ['doctor', 'chef', 'teacher', 'painter', 'singer', 'drummer'],
-      m: ['firefighter', 'pilot', 'hairdresser', 'photographer', 'dentist', 'magician', 'farmer', 'astronaut', 'waiter', 'builder', 'train driver', 'police officer directing traffic', 'lifeguard', 'juggler'],
-      h: ['orchestra conductor', 'scientist', 'librarian', 'tailor', 'news reader', 'sculptor', 'judge', 'surgeon', 'dog groomer', 'window cleaner'] }],
+      e: ['doctor', 'chef', 'teacher', 'painter', 'singer', 'drummer', 'baker', 'nurse', 'bus driver', 'gardener', 'vet', 'clown', 'guitarist', 'cleaner', 'postal worker', 'ice cream seller', 'sailor', 'boxer'],
+      m: ['firefighter', 'pilot', 'hairdresser', 'photographer', 'dentist', 'magician', 'farmer', 'astronaut', 'waiter', 'builder', 'train driver', 'police officer directing traffic', 'lifeguard', 'juggler', 'mechanic', 'plumber', 'carpenter', 'taxi driver', 'shopkeeper', 'tour guide'],
+      h: ['orchestra conductor', 'scientist', 'librarian', 'tailor', 'news reader', 'sculptor', 'judge', 'surgeon', 'dog groomer', 'window cleaner', 'puppeteer', 'referee', 'beekeeper', 'archaeologist', 'potter', 'radio presenter', 'weather presenter', 'spice seller'] }],
     ['Action', '👐', '#7b5ea7', {
-      e: ['brushing teeth', 'eating', 'drinking', 'sleeping', 'waving', 'blowing your nose', 'yawning', 'sneezing', 'reading', 'writing', 'combing hair', 'washing hands'],
+      e: ['brushing teeth', 'eating', 'drinking', 'sleeping', 'waving', 'blowing your nose', 'yawning', 'sneezing', 'reading', 'writing', 'combing hair', 'washing hands', 'clapping', 'crying', 'laughing', 'thinking', 'whispering', 'listening', 'hugging', 'scratching your head', 'biting an apple', 'cutting with scissors', 'putting on a scarf', 'counting on your fingers', 'shaking hands', 'pointing', 'stretching', 'saluting', 'thumbs up', 'blowing a kiss', 'drinking through a straw', 'sniffing a flower', 'covering your ears', 'opening a present', 'stirring a pot', 'drawing a picture', 'zipping up a coat', 'turning a key'],
       m: ['rowing a boat', 'blowing up a balloon', 'typing', 'texting', 'peeling a banana', 'taking a photo', 'blowing out candles', 'wrapping a present',
         'tying shoelaces', 'putting on a hat', 'knocking on a door', 'opening a jar', 'stroking a dog', 'threading a needle', 'flipping a pancake',
-        'putting on glasses', 'shuffling cards', 'painting nails', 'making a phone call', 'licking an ice cream', 'steering a car', 'rocking a baby'],
+        'putting on glasses', 'shuffling cards', 'painting nails', 'making a phone call', 'licking an ice cream', 'steering a car', 'rocking a baby', 'playing the piano', 'sharpening a pencil', 'washing your face', 'counting money', 'feeding a baby', 'making a sandwich', 'pouring a cup of tea', 'putting on gloves', 'looking through binoculars', 'cleaning your glasses', 'tying a tie'],
       h: ['knitting', 'juggling', 'building a sandcastle', 'folding a paper plane', 'popping bubble wrap', 'untangling a knot', 'catching a fly',
         'trying to stay awake', 'hiccupping', 'telling a secret', 'carrying a full cup of hot tea', 'sewing on a button', 'taking a selfie',
-        'testing if the bath is too hot', 'holding an umbrella in strong wind', 'pushing a door that says pull', 'eating something too spicy'] }],
+        'testing if the bath is too hot', 'holding an umbrella in strong wind', 'pushing a door that says pull', 'eating something too spicy', 'reading someone’s mind', 'losing your keys', 'feeling for a light switch in the dark', 'washing an elephant', 'peeling off a sticker', 'putting on a tight glove', 'catching a soap bubble', 'swatting a mosquito', 'blowing on hot soup', 'doing a jigsaw', 'trying to remember something', 'counting stars', 'winding up a clock', 'tasting something new and not liking it', 'writing with the wrong hand', 'checking if it is raining'] }],
     ['Sport', '🏅', '#d07a12', {
-      e: ['swimming', 'darts', 'tennis', 'rowing', 'fishing'],
+      e: ['swimming', 'darts', 'tennis', 'rowing', 'fishing', 'boxing', 'bowling', 'karate', 'skipping', 'throwing a ball', 'catching a ball', 'yoga', 'diving', 'hula hoop'],
       m: ['basketball', 'badminton', 'cricket batting', 'motor racing', 'table tennis', 'archery', 'weightlifting', 'golf', 'skiing', 'cycling',
-        'kayaking', 'sailing', 'baseball', 'rock climbing', 'volleyball'],
-      h: ['chess', 'surfing', 'fencing', 'ice hockey', 'tug of war', 'goalkeeping', 'snooker', 'horse riding', 'water polo', 'bobsleigh'] }],
+        'kayaking', 'sailing', 'baseball', 'rock climbing', 'volleyball', 'javelin', 'shot put', 'rugby', 'hockey', 'squash', 'bowling a cricket ball'],
+      h: ['chess', 'surfing', 'fencing', 'ice hockey', 'tug of war', 'goalkeeping', 'snooker', 'horse riding', 'water polo', 'bobsleigh', 'synchronised swimming', 'sumo wrestling', 'pole vault', 'curling', 'arm wrestling', 'discus', 'high diving', 'gymnastics'] }],
     ['Object', '🧰', '#3f8f4f', {
-      e: ['umbrella', 'scissors', 'telephone', 'camera', 'toothbrush', 'spoon', 'hammer', 'guitar'],
+      e: ['umbrella', 'scissors', 'telephone', 'camera', 'toothbrush', 'spoon', 'hammer', 'guitar', 'book', 'cup', 'pen', 'hat', 'clock', 'bell', 'ball', 'knife and fork', 'door', 'tap', 'bag'],
       m: ['hairdryer', 'binoculars', 'mirror', 'sunglasses', 'watch', 'kite', 'balloon', 'piano', 'violin', 'drum', 'trumpet', 'paintbrush', 'key',
-        'torch', 'remote control', 'newspaper'],
-      h: ['telescope', 'microscope', 'magnifying glass', 'typewriter', 'steering wheel', 'hand fan', 'rubber stamp', 'sewing machine', 'map on a windy day', 'vacuum cleaner'] }],
+        'torch', 'remote control', 'newspaper', 'stapler', 'calculator', 'kettle', 'hosepipe', 'whistle', 'headphones'],
+      h: ['telescope', 'microscope', 'magnifying glass', 'typewriter', 'steering wheel', 'hand fan', 'rubber stamp', 'sewing machine', 'map on a windy day', 'vacuum cleaner', 'abacus', 'kaleidoscope', 'hourglass', 'periscope', 'accordion', 'harp', 'fishing rod', 'pepper grinder'] }],
     ['Food', '🍦', '#c2477a', {
-      e: ['ice cream cone', 'banana', 'spaghetti', 'soup', 'apple', 'popcorn'],
+      e: ['ice cream cone', 'banana', 'spaghetti', 'soup', 'apple', 'popcorn', 'cake', 'carrot', 'grapes', 'biscuit', 'chocolate bar', 'toast', 'orange juice', 'burger', 'chips', 'cheese'],
       m: ['corn on the cob', 'lemon', 'very hot chilli', 'hot chocolate', 'sandwich', 'slice of pizza', 'noodles with chopsticks', 'lollipop', 'cereal',
-        'cracking an egg', 'candy floss', 'slice of watermelon', 'coconut'],
-      h: ['sticky toffee', 'a burger too big for your mouth', 'jelly', 'cutting a birthday cake', 'peeling an orange', 'pomegranate', 'a very sour sweet', 'crab legs'] }],
+        'cracking an egg', 'candy floss', 'slice of watermelon', 'coconut', 'mango', 'boiled egg', 'chewing gum', 'soup that is too hot', 'milkshake', 'cupcake'],
+      h: ['sticky toffee', 'a burger too big for your mouth', 'jelly', 'cutting a birthday cake', 'peeling an orange', 'pomegranate', 'a very sour sweet', 'crab legs', 'spaghetti that slides off the fork', 'a melting ice lolly', 'a nut that will not crack', 'a crunchy apple', 'a fizzy drink', 'popcorn popping', 'a very hot curry', 'mint tea that is too hot'] }],
+    ['Character', '🎭', '#8a5a00', {
+      e: ['king', 'queen', 'robot', 'ghost', 'monster', 'superhero', 'pirate', 'wizard', 'baby', 'mermaid'],
+      m: ['giant', 'fairy', 'knight', 'cowboy', 'ninja', 'scarecrow', 'snowman'],
+      h: ['a statue', 'a puppet on strings', 'a robot running out of battery', 'a magician whose trick goes wrong', 'a sleepy dragon', 'a shy monster', 'a queen waving from a carriage', 'a mirror copying you', 'a grumpy giant', 'a ghost who is scared of people'] }],
+    ['Saying', '💬', '#2a9d8f', {
+      e: [], m: [],
+      h: ['butterflies in your tummy', 'all ears', 'head in the clouds', 'over the moon', 'raining cats and dogs', 'piece of cake', 'zip your lips', 'time flies', 'break the ice'] }],
+  ];
+  // The Morocco trip set is a fourth word list with its own categories, for any player to choose.
+  const MOROCCO = [
+    ['In Morocco', '🕌', '#b8322a', ['riding a camel', 'pouring mint tea from high up', 'drinking hot mint tea', 'eating couscous with a spoon', 'bargaining at a market stall', 'playing a drum', 'weaving a carpet', 'shaking a tambourine', 'a cheeky monkey', 'a stork in its nest', 'a camel chewing', 'a donkey carrying bags', 'a goat climbing a tree', 'a fennec fox listening', 'a lizard in the sun', 'climbing a sand dune', 'wind blowing sand in your face', 'wrapping a scarf round your head', 'a very hot day', 'a cold night in the desert', 'looking at the stars', 'taking a photo of a beautiful door', 'getting lost in narrow streets', 'baking round bread', 'squeezing oranges for juice', 'eating sticky dates', 'smelling spices', 'sneezing from pepper', 'dipping bread in soup', 'cooking in a tagine', 'lighting a lantern', 'a carpet seller unrolling a carpet', 'a potter shaping a pot', 'painting henna on a hand', 'saying hello with a hand on your heart', 'carrying a basket of fruit']],
+    ['Travel', '🧳', '#1f4e5f', ['buying a ticket', 'showing your passport', 'packing a suitcase', 'pulling a heavy suitcase', 'waving from a train window', 'sleeping on a train', 'eating a snack on a train', 'looking out of the window', 'the train going into a dark tunnel', 'ticket inspector', 'train driver', 'taxi driver', 'reading a map', 'putting on sun cream', 'taking a selfie at a famous place', 'sending a postcard', 'a bumpy bus ride', 'a seasick ferry ride', 'carrying a backpack', 'missing the train', 'checking the time again and again', 'a plane taking off', 'unpacking at the hotel', 'jet lag']],
   ];
   const LV = { easy: 'e', medium: 'm', hard: 'h' };
   function flatten(level) {
     const out = [];
+    if (level === 'morocco') { MOROCCO.forEach(([cat, emoji, color, list]) => list.forEach((w) => out.push({ w, cat, emoji, color }))); return out; }
     CATS.forEach(([cat, emoji, color, lists]) => lists[LV[level]].forEach((w) => out.push({ w, cat, emoji, color })));
     return out;
   }
@@ -128,6 +141,7 @@
       </ul>
       <h3>Playing an adult vs a child</h3>
       <p>Grown-ups act Hard words. The child picks her own level before each turn. Everyone can see the levels.</p>
+      <p><b>🐪 Morocco trip</b> words are things from this journey: riding a camel, pouring mint tea, showing your passport. Anyone can choose them.</p>
       <h3>Make it yours</h3>
       <ul>
         <li>Act with one hand only, or with your face only.</li>
@@ -208,12 +222,12 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
     const lvMap = TD.store.get(K('lvByName'), {});
     const lvOf = (p) => lvMap[p.name] || level;
     const setLv = (p, v) => { lvMap[p.name] = v; TD.store.set(K('lvByName'), lvMap); };
-    const LVN = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+    const LVN = { easy: 'Easy', medium: 'Medium', hard: 'Hard', morocco: 'Morocco trip' };
 
     const extra = h('div', { class: 'stack' });
     const seg = (opts, cur, set, after) => h('div', { class: 'seg' }, opts.map(([v, label]) =>
       h('button', { class: 'seg-btn' + (cur === v ? ' on' : ''), onclick: () => { set(v); (after || drawExtra)(); } }, label)));
-    const lvSeg = (cur, set, after) => seg([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], cur, set, after);
+    const lvSeg = (cur, set, after) => seg([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['morocco', '🐪 Morocco']], cur, set, after);
     function drawExtra() {
       TD.clear(extra);
       extra.appendChild(h('div', null, h('h3', null, 'Words'),

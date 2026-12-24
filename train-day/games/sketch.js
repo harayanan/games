@@ -9,38 +9,43 @@
     easy: [
       ['Animal', '🐾', '#2a9d8f', ['cat', 'dog', 'fish', 'bird', 'snake', 'spider', 'duck', 'frog', 'turtle', 'rabbit', 'elephant', 'giraffe',
         'butterfly', 'bee', 'snail', 'whale', 'octopus', 'crab', 'mouse', 'pig', 'cow', 'owl', 'penguin', 'lion', 'monkey', 'worm',
-        'dinosaur', 'shark', 'bat', 'horse', 'chicken', 'ladybird', 'hedgehog', 'zebra']],
+        'dinosaur', 'shark', 'bat', 'horse', 'chicken', 'ladybird', 'hedgehog', 'zebra', 'camel', 'goat', 'sheep', 'tiger', 'bear', 'kangaroo', 'crocodile', 'parrot', 'jellyfish', 'squirrel', 'fox', 'deer', 'donkey', 'ant', 'starfish', 'seal', 'flamingo', 'peacock']],
       ['Thing', '🧸', '#e4572e', ['house', 'car', 'boat', 'train', 'plane', 'cup', 'hat', 'shoe', 'sock', 'chair', 'table', 'bed', 'door',
         'key', 'book', 'pencil', 'clock', 'ball', 'kite', 'balloon', 'umbrella', 'fork', 'spoon', 'glasses', 'bus', 'bicycle', 'rocket',
         'robot', 'crown', 'candle', 'guitar', 'drum', 'bell', 'flag', 'phone', 'lamp', 'bucket', 'ladder', 'toothbrush', 'comb',
-        'scissors', 'envelope', 'tent', 'snowman', 'ghost', 'heart', 'star']],
+        'scissors', 'envelope', 'tent', 'snowman', 'ghost', 'heart', 'star', 'bowl', 'teapot', 'kettle', 'sofa', 'window', 'computer', 'television', 'sword', 'shield', 'hammer', 'saw', 'paintbrush', 'tap', 'bath', 'hanger', 'button', 'necklace', 'ring', 'trophy', 'tractor', 'lorry', 'wheel', 'present', 'basket', 'jar']],
       ['Food', '🍎', '#d07a12', ['apple', 'banana', 'ice cream', 'cake', 'pizza', 'egg', 'carrot', 'cheese', 'cookie', 'lollipop', 'mushroom',
-        'grapes', 'pear', 'watermelon', 'strawberry', 'sandwich', 'bread', 'cherry', 'lemon', 'doughnut']],
-      ['Nature', '🌳', '#3f8f4f', ['sun', 'moon', 'tree', 'flower', 'rainbow', 'cloud', 'rain', 'leaf', 'mountain', 'island', 'bridge', 'castle']],
+        'grapes', 'pear', 'watermelon', 'strawberry', 'sandwich', 'bread', 'cherry', 'lemon', 'doughnut', 'orange', 'pineapple', 'corn', 'peas', 'sausage', 'burger', 'chips', 'noodles', 'popcorn', 'pancake', 'jelly', 'honey', 'tomato', 'onion', 'chilli', 'coconut']],
+      ['Nature', '🌳', '#3f8f4f', ['sun', 'moon', 'tree', 'flower', 'rainbow', 'cloud', 'rain', 'leaf', 'mountain', 'island', 'bridge', 'castle', 'river', 'wave', 'cactus', 'palm tree', 'rock', 'grass', 'puddle', 'snowflake', 'lightning', 'icicle', 'acorn', 'feather', 'shell']],
     ],
     medium: [
       ['Action', '🏃', '#e4572e', ['swimming', 'sleeping', 'running', 'jumping', 'dancing', 'reading', 'crying', 'laughing', 'sneezing',
         'fishing', 'cooking', 'skating', 'surfing', 'climbing', 'flying a kite', 'brushing teeth', 'juggling', 'painting', 'singing',
-        'tug of war', 'hide and seek', 'sledging', 'yawning', 'diving']],
+        'tug of war', 'hide and seek', 'sledging', 'yawning', 'diving', 'eating spaghetti', 'blowing bubbles', 'riding a horse', 'skipping', 'bowling', 'hugging', 'waving goodbye', 'planting a seed', 'washing up', 'shopping', 'taking a photo', 'knitting', 'snoring', 'whistling', 'rowing', 'skiing', 'baking', 'ironing', 'sweeping', 'kicking a ball', 'catching a ball', 'falling over', 'climbing a ladder', 'walking a dog']],
       ['Place', '🏙️', '#2a6f97', ['playground', 'beach', 'library', 'zoo', 'hospital', 'school', 'farm', 'airport', 'train station',
         'swimming pool', 'supermarket', 'desert', 'jungle', 'volcano', 'waterfall', 'lighthouse', 'igloo', 'pyramid', 'space',
-        'campfire', 'treehouse', 'cave']],
+        'campfire', 'treehouse', 'cave', 'museum', 'circus', 'bakery', 'garage', 'harbour', 'bus stop', 'post office', 'cinema', 'park', 'forest', 'city', 'tunnel', 'market', 'garden', 'kitchen', 'bathroom', 'stadium', 'ice rink', 'restaurant', 'hotel', 'bedroom']],
       ['Thing', '🎒', '#7b5ea7', ['traffic light', 'fire engine', 'ambulance', 'roller coaster', 'big wheel', 'hot air balloon', 'skateboard',
         'wheelchair', 'helicopter', 'submarine', 'telescope', 'microscope', 'magnifying glass', 'compass', 'backpack', 'suitcase',
         'toothpaste', 'sandcastle', 'spider web', 'bird nest', 'beehive', 'footprint', 'snow globe', 'treasure map', 'pirate ship',
-        'see-saw', 'train track', 'scarecrow', 'piano', 'violin', 'birthday party', 'picnic', 'thunderstorm', 'sunrise', 'shadow']],
+        'see-saw', 'train track', 'scarecrow', 'piano', 'violin', 'birthday party', 'picnic', 'thunderstorm', 'sunrise', 'shadow', 'windmill', 'wind turbine', 'parachute', 'crane', 'digger', 'swing', 'slide', 'trampoline', 'teddy bear', 'jack-in-the-box', 'treasure chest', 'message in a bottle', 'magic wand', 'crystal ball', 'hourglass', 'alarm clock', 'calendar', 'keyboard', 'headphones', 'camera', 'paper plane', 'boomerang', 'yo-yo', 'anchor', 'bow and arrow', 'paddling pool', 'mobile phone']],
       ['Person or creature', '🧑', '#2a9d8f', ['astronaut', 'firefighter', 'doctor', 'chef', 'teacher', 'pilot', 'magician', 'king', 'queen',
-        'mermaid', 'dragon', 'unicorn', 'alien', 'superhero', 'pirate', 'wizard']],
+        'mermaid', 'dragon', 'unicorn', 'alien', 'superhero', 'pirate', 'wizard', 'nurse', 'builder', 'farmer', 'police officer', 'postal worker', 'ballet dancer', 'knight', 'princess', 'prince', 'giant', 'fairy', 'clown', 'cowboy', 'ninja', 'scientist', 'artist', 'diver', 'goalkeeper', 'drummer', 'baby']],
     ],
     hard: [
       ['Idea', '💭', '#7b5ea7', ['homesick', 'echo', 'gravity', 'friendship', 'idea', 'dream', 'secret', 'surprise', 'music', 'time',
         'wind', 'electricity', 'magnet', 'reflection', 'melting', 'growing', 'sharing', 'love', 'peace', 'recycling', 'pollution',
         'invention', 'teamwork', 'homework', 'traffic jam', 'earthquake', 'hiccups', 'nightmare', 'balance', 'journey', 'half',
-        'double', 'opposite', 'weekend', 'holiday', 'tomorrow', 'yesterday', 'birthday', 'evaporation', 'maze', 'puzzle']],
+        'double', 'opposite', 'weekend', 'holiday', 'tomorrow', 'yesterday', 'birthday', 'evaporation', 'maze', 'puzzle', 'memory', 'imagination', 'luck', 'promise', 'joke', 'choice', 'rule', 'question', 'answer', 'mistake', 'practice', 'patience', 'kindness', 'courage', 'freedom', 'fairness', 'weather', 'season', 'future', 'history', 'energy', 'sound', 'silence', 'temperature', 'distance', 'speed', 'habit', 'goal', 'plan', 'language', 'pattern', 'symmetry', 'camouflage', 'migration', 'hibernation', 'orbit', 'vibration', 'germs', 'heartbeat', 'sunburn', 'jet lag', 'rush hour', 'bedtime', 'countdown', 'shadow puppet']],
       ['Feeling', '🙂', '#e4572e', ['bored', 'jealous', 'proud', 'nervous', 'confused', 'excited', 'sleepy', 'lonely', 'brave', 'hungry',
-        'tired', 'lucky', 'grumpy', 'worried']],
+        'tired', 'lucky', 'grumpy', 'worried', 'shy', 'embarrassed', 'curious', 'calm', 'disappointed', 'relieved', 'scared', 'angry', 'silly', 'impatient', 'thankful', 'cheerful', 'shocked', 'dizzy', 'cosy', 'ticklish']],
       ['Describing word', '🌀', '#2a6f97', ['noisy', 'quiet', 'lazy', 'busy', 'fast', 'slow', 'heavy', 'invisible', 'upside down',
-        'inside out', 'broken', 'lost', 'empty', 'full', 'tiny', 'giant', 'freezing', 'hot', 'wet', 'shiny', 'old', 'new']],
+        'inside out', 'broken', 'lost', 'empty', 'full', 'tiny', 'giant', 'freezing', 'hot', 'wet', 'shiny', 'old', 'new', 'sticky', 'smooth', 'bumpy', 'fluffy', 'spiky', 'soft', 'hard', 'round', 'tall', 'short', 'narrow', 'wide', 'crowded', 'messy', 'tidy', 'dark', 'bright', 'stripy', 'spotty', 'backwards', 'sideways', 'far away', 'close up', 'hidden', 'melted', 'frozen', 'wobbly', 'tangled']],
+      ['Saying', '💬', '#2a9d8f', ['raining cats and dogs', 'piece of cake', 'over the moon', 'all ears', 'butterflies in your tummy', 'once in a blue moon', 'time flies', 'on top of the world', 'head in the clouds', 'break the ice', 'under the weather', 'a little bird told me', 'hit the road', 'spill the beans', 'cold feet']],
+    ],
+    morocco: [
+      ['In Morocco', '🕌', '#b8322a', ['camel', 'mosque', 'minaret', 'tagine', 'mint tea', 'teapot', 'lantern', 'market stall', 'carpet', 'slippers', 'fez hat', 'palm tree', 'dates', 'olives', 'oranges', 'sand dune', 'desert', 'oasis', 'drum', 'donkey', 'goat in a tree', 'stork', 'mosaic', 'fountain', 'big wooden door', 'courtyard', 'monkey', 'snowy mountain', 'blue town', 'city wall', 'arch', 'cushion', 'robe with a hood', 'round bread', 'couscous', 'spices', 'pottery', 'leather bag', 'satellite dish', 'flag with a star', 'fennec fox', 'lizard', 'tent in the desert', 'sunset', 'night sky']],
+      ['Travel', '🧳', '#1f4e5f', ['suitcase', 'passport', 'ticket', 'platform', 'map', 'compass', 'postcard', 'sun cream', 'sunglasses', 'aeroplane', 'airport', 'taxi', 'ferry', 'hotel', 'water bottle', 'luggage rack', 'window seat', 'railway signal', 'station clock', 'level crossing', 'timetable', 'tour guide', 'binoculars', 'souvenir', 'train driver', 'ticket inspector', 'sleeping on a train', 'buying a ticket', 'packing a suitcase', 'reading a map', 'riding a camel', 'pouring tea', 'climbing a sand dune', 'getting lost', 'homesick', 'jet lag']],
     ],
   };
 
@@ -134,6 +139,7 @@
       </ul>
       <h3>Playing an adult vs a child</h3>
       <p>Grown-ups draw Hard words. The child picks her own level before each turn. Everyone can see the levels.</p>
+      <p><b>🐪 Morocco trip</b> words are things from this journey: camels, mint tea, the station clock. Anyone can choose them.</p>
       <h3>Make it yours</h3>
       <ul>
         <li>Draw with your other hand, or with your eyes closed.</li>
@@ -212,12 +218,12 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
     const lvMap = TD.store.get(K('lvByName'), {});
     const lvOf = (p) => lvMap[p.name] || level;
     const setLv = (p, v) => { lvMap[p.name] = v; TD.store.set(K('lvByName'), lvMap); };
-    const LVN = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+    const LVN = { easy: 'Easy', medium: 'Medium', hard: 'Hard', morocco: 'Morocco trip' };
 
     const extra = h('div', { class: 'stack' });
     const seg = (opts, cur, set, after) => h('div', { class: 'seg' }, opts.map(([v, label]) =>
       h('button', { class: 'seg-btn' + (cur === v ? ' on' : ''), onclick: () => { set(v); (after || drawExtra)(); } }, label)));
-    const lvSeg = (cur, set, after) => seg([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], cur, set, after);
+    const lvSeg = (cur, set, after) => seg([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['morocco', '🐪 Morocco']], cur, set, after);
     function drawExtra() {
       TD.clear(extra);
       extra.appendChild(h('div', null, h('h3', null, 'Words'),

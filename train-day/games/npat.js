@@ -7,6 +7,19 @@
     ['thing', 'Thing', '🧸', '#7b5ea7'], ['food', 'Food', '🍎', '#c2410c'], ['colour', 'Colour', '🎨', '#d1495b'],
     ['job', 'Job', '👷', '#b9860f'], ['body', 'Body part', '🦶', '#a0522d'], ['sport', 'Sport', '⚽', '#2f7d4f'],
     ['country', 'Country', '🌍', '#3b6ea8'], ['famous', 'Famous person', '⭐', '#8a5a00'], ['kitchen', 'Something in a kitchen', '🍳', '#5a6b7a'],
+    ['city', 'City or town', '🏙️', '#1f6f8b'], ['lang', 'Word in French or Arabic', '🗣️', '#7b5ea7'], ['market', 'Something at a market', '🛍️', '#b8322a'],
+    ['fruitveg', 'Fruit or vegetable', '🥕', '#c2410c'], ['wear', 'Something you wear', '👕', '#2a6f97'], ['travel', 'Way to travel', '🚲', '#16846f'],
+    ['nature', 'Something in nature', '🌿', '#3f8f4f'], ['action', 'Action word', '🏃', '#c0392b'], ['school', 'Something at school', '🎒', '#7a7a2a'],
+    ['window', 'Something out of the window', '👀', '#5d6d7e'],
+  ];
+  // Ready-made heading sets. Players can still change any heading after picking a set.
+  const SETS = [
+    ['🧸 Classic', ['name', 'place', 'animal', 'thing']],
+    ['🐪 Morocco trip', ['city', 'food', 'lang', 'market', 'animal']],
+    ['👀 On the journey', ['window', 'travel', 'nature', 'wear']],
+    ['🍳 Food and home', ['food', 'fruitveg', 'kitchen', 'colour', 'thing']],
+    ['🎒 School day', ['school', 'action', 'job', 'body', 'sport']],
+    ['🌍 Around the world', ['country', 'city', 'animal', 'famous', 'food']],
   ];
   const CLASSIC = ['name', 'place', 'animal', 'thing'];
   const HARD = ['Q', 'X', 'Z', 'Y'];
@@ -150,6 +163,7 @@
         <li>Fill in the easy headings first.</li>
         <li>Unusual words score more. Everyone writes Bear. Who writes Beaver?</li>
         <li>For Place, a town, river, mountain or country all count.</li>
+        <li>Try the <b>🐪 Morocco trip</b> set: a city or town, a food, a word in French or Arabic you know, something at a market, and an animal.</li>
         <li>After scoring, name the cleverest word someone else wrote.</li>
         <li>Tap 🧢 for a thinking question to ask out loud.</li>
       </ul>
@@ -191,7 +205,13 @@
           }, fmt(v))));
           const toggle = (key, label) => h('button', { class: 'np-toggle' + (opts[key] ? ' on' : ''), onclick: () => { opts[key] = !opts[key]; saveOpts(); draw(); } },
             h('span', { class: 'box' }, opts[key] ? '✓' : ''), label);
+          const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+          const sets = h('div', { class: 'np-picks' }, SETS.map(([label, cats]) => h('button', {
+            class: 'np-pick' + (same(opts.cats, cats) ? ' on' : ''),
+            onclick: () => { opts.cats = cats.slice(); saveOpts(); draw(); },
+          }, label)));
           box.append(
+            h('h3', null, 'Quick heading sets'), sets,
             h('h3', null, 'Headings (' + opts.cats.length + ' chosen, pick 4 to 6)'), picks,
             h('h3', null, 'Time for each round'), seg([60, 90, 120], 'secs', (v) => v + ' seconds'),
             h('h3', null, 'Rounds'), seg([3, 5, 8], 'rounds', (v) => v + ' rounds'),

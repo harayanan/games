@@ -69,7 +69,7 @@
     ['red', 'Is it usually red?'],
   ];
   // y = yes, s = sometimes / it depends, anything else = no.
-  const ITEMS = [
+  const ITEMS_RAW = [
     ['🐶', 'dog', 'animal mammal legs4 pet meat', ''],
     ['🐱', 'cat', 'animal mammal legs4 pet meat climb', ''],
     ['🐘', 'elephant', 'animal mammal legs4 ride bigcar', ''],
@@ -125,12 +125,103 @@
     ['🪑', 'chair', 'made', 'legs4 metal wheels kitchen'],
     ['🛏️', 'bed', 'made', 'legs4 metal'],
     ['🧸', 'teddy bear', 'made toy', 'hand'],
-  ].map(([e, w, y, s]) => {
+  ];
+
+  // ---------- Mode B, second set: animals only ----------
+  // Answers are for the usual kind of each animal. 's' marks real "it depends" cases (some kinds do, some don't).
+  const QS_A = [
+    ['mammal', 'Is it a mammal?'],
+    ['bird', 'Is it a bird?'],
+    ['insect', 'Is it an insect?'],
+    ['fish', 'Is it a fish?'],
+    ['reptile', 'Is it a reptile?'],
+    ['legs4', 'Does it have four legs?'],
+    ['nolegs', 'Does it have no legs at all?'],
+    ['morelegs', 'Does it have more than four legs?'],
+    ['fur', 'Does it have fur or hair?'],
+    ['shell', 'Does it have a shell?'],
+    ['eggs', 'Does it lay eggs?'],
+    ['fly', 'Can it fly?'],
+    ['water', 'Does it live in water?'],
+    ['climb', 'Can it climb trees?'],
+    ['meat', 'Does it eat other animals?'],
+    ['pet', 'Do people keep it as a pet?'],
+    ['farm', 'Is it a farm animal?'],
+    ['wild', 'Does it usually live in the wild, not with people?'],
+    ['big', 'Is it bigger than a grown-up?'],
+    ['bigcar', 'Is it bigger than a car?'],
+    ['hand', 'Is it smaller than your hand?'],
+    ['stripes', 'Does it have stripes or spots?'],
+    ['bw', 'Is it black and white?'],
+    ['tail', 'Does it have a long tail?'],
+    ['night', 'Is it mostly awake at night?'],
+    ['desert', 'Can it live in a desert?'],
+  ];
+  const ITEMS_A = [
+    ['🐶', 'dog', 'mammal legs4 fur meat pet', 'farm stripes bw tail'],
+    ['🐱', 'cat', 'mammal legs4 fur meat pet climb tail', 'stripes bw night'],
+    ['🐴', 'horse', 'mammal legs4 fur farm big tail', 'pet stripes bw'],
+    ['🐄', 'cow', 'mammal legs4 fur farm big tail', 'stripes bw'],
+    ['🐑', 'sheep', 'mammal legs4 fur farm', 'bw tail'],
+    ['🐐', 'goat', 'mammal legs4 fur farm climb', 'pet bw desert'],
+    ['🐷', 'pig', 'mammal legs4 farm', 'fur pet meat stripes big'],
+    ['🐔', 'chicken', 'bird eggs farm', 'fly meat pet'],
+    ['🦆', 'duck', 'bird eggs fly', 'water meat pet farm wild'],
+    ['🐰', 'rabbit', 'mammal legs4 fur pet', 'farm wild stripes bw night'],
+    ['🐭', 'mouse', 'mammal legs4 fur hand tail night wild', 'pet climb meat desert'],
+    ['🐪', 'camel', 'mammal legs4 fur big desert', 'farm tail'],
+    ['🐘', 'elephant', 'mammal legs4 big bigcar wild', 'fur tail'],
+    ['🦒', 'giraffe', 'mammal legs4 fur big wild stripes tail', 'bigcar'],
+    ['🦁', 'lion', 'mammal legs4 fur meat big wild tail', 'climb night'],
+    ['🐯', 'tiger', 'mammal legs4 fur meat big wild tail stripes', 'climb night water'],
+    ['🦓', 'zebra', 'mammal legs4 fur big wild tail stripes bw', ''],
+    ['🐒', 'monkey', 'mammal fur climb wild tail', 'meat'],
+    ['🦍', 'gorilla', 'mammal fur big wild climb', 'meat'],
+    ['🐻', 'bear', 'mammal legs4 fur meat big wild', 'climb night'],
+    ['🐼', 'panda', 'mammal legs4 fur climb wild bw', 'big meat'],
+    ['🦘', 'kangaroo', 'mammal fur wild tail', 'big desert'],
+    ['🦏', 'rhino', 'mammal legs4 big wild', 'fur bigcar'],
+    ['🦌', 'deer', 'mammal legs4 fur wild', 'big stripes'],
+    ['🐺', 'wolf', 'mammal legs4 fur meat wild tail', 'night'],
+    ['🦊', 'fox', 'mammal legs4 fur meat wild tail', 'night climb desert'],
+    ['🦔', 'hedgehog', 'mammal legs4 meat night', 'fur pet wild'],
+    ['🦇', 'bat', 'mammal fur fly wild night', 'meat hand'],
+    ['🐳', 'whale', 'mammal nolegs water meat big bigcar wild', 'tail'],
+    ['🐬', 'dolphin', 'mammal nolegs water meat big wild', 'tail'],
+    ['🦈', 'shark', 'fish nolegs water meat wild', 'eggs big bigcar stripes tail'],
+    ['🐠', 'goldfish', 'fish nolegs water eggs pet hand', 'meat'],
+    ['🐙', 'octopus', 'water eggs meat wild', 'morelegs night hand'],
+    ['🦀', 'crab', 'morelegs shell eggs water meat wild', 'hand'],
+    ['🐧', 'penguin', 'bird eggs meat wild bw', 'water'],
+    ['🦉', 'owl', 'bird eggs fly meat wild night', 'stripes'],
+    ['🦅', 'eagle', 'bird eggs fly meat wild', ''],
+    ['🦜', 'parrot', 'bird eggs fly pet climb', 'wild tail'],
+    ['🐍', 'snake', 'reptile nolegs meat wild', 'eggs climb pet water stripes night desert tail'],
+    ['🐊', 'crocodile', 'reptile legs4 eggs meat big wild tail', 'water bigcar'],
+    ['🐢', 'tortoise', 'reptile legs4 shell eggs', 'pet wild desert'],
+    ['🦎', 'lizard', 'reptile legs4 eggs meat climb wild tail desert', 'pet hand stripes'],
+    ['🐸', 'frog', 'legs4 eggs meat wild', 'water climb hand stripes night'],
+    ['🐝', 'bee', 'insect morelegs fly hand stripes', 'eggs farm wild fur'],
+    ['🦋', 'butterfly', 'insect morelegs fly hand eggs wild', 'stripes'],
+    ['🐜', 'ant', 'insect morelegs hand climb wild', 'eggs fly meat desert'],
+    ['🐞', 'ladybird', 'insect morelegs fly hand eggs meat wild stripes climb', ''],
+    ['🕷️', 'spider', 'morelegs hand meat eggs climb wild', 'night fur pet desert'],
+    ['🦂', 'scorpion', 'morelegs meat wild night desert tail', 'hand pet'],
+    ['🐌', 'snail', 'nolegs shell hand eggs wild', 'climb night water'],
+  ];
+  const mkItems = (list, qs) => list.map(([e, w, y, s]) => {
     const ys = y.split(' ').filter(Boolean), ss = s.split(' ').filter(Boolean);
     const a = {};
-    QS.forEach(([k]) => { a[k] = ys.includes(k) ? 'y' : ss.includes(k) ? 's' : 'n'; });
-    return { e, w, a, bad: ys.concat(ss).filter((k) => !QS.some((q) => q[0] === k)) };
+    qs.forEach(([k]) => { a[k] = ys.includes(k) ? 'y' : ss.includes(k) ? 's' : 'n'; });
+    return { e, w, a, bad: ys.concat(ss).filter((k) => !qs.some((q) => q[0] === k)) };
   });
+  const ITEMS = mkItems(ITEMS_RAW, QS);
+  // The iPad's picture sets. Saved games without a set are 'mixed'.
+  const SETS = {
+    mixed: { label: '🎲 Mixed things', qs: QS, items: ITEMS, deck: 'twenty-ipad' },
+    animals: { label: '🐾 Animals', qs: QS_A, items: mkItems(ITEMS_A, QS_A), deck: 'twenty-ipad-animals' },
+  };
+  const setOf = (k) => SETS[k] || SETS.mixed;
   const ANS = { y: ['Yes', '#2a9d8f'], n: ['No', '#e4572e'], s: ['Sometimes / it depends', '#d09a12'] };
 
   const COACH = [
@@ -200,7 +291,7 @@
       </ol>
       <h3>When the iPad holds the card</h3>
       <ol>
-        <li>You are one team. The iPad picks one of the pictures.</li>
+        <li>You are one team. Choose the pictures: mixed things or animals. The iPad picks one of them.</li>
         <li>Tap <b>Our own question</b>. Say a yes-or-no question out loud.</li>
         <li>Together, tap every picture where the answer is Yes. Tap twice for Sometimes.</li>
         <li>Tap <b>Ask the iPad</b>. Pictures that don't match fade out.</li>
@@ -227,6 +318,7 @@
       <p>20 questions that each cut the choices in half can find one thing out of over a million (1,048,576).</p>`,
     _items: ITEMS,
     _qs: QS,
+    _sets: SETS,
 
     mount(root) {
       const { h } = TD;
@@ -360,6 +452,8 @@
       let cat = TD.store.get('twenty:cat', 'Mixed');
       let turnsEach = TD.store.get('twenty:turns', 1);
       let maxQ = TD.store.get('twenty:maxq', 20);
+      let pset = TD.store.get('twenty:set', 'mixed');
+      if (!SETS[pset]) pset = 'mixed';
       const SAVE = 'twenty:save';
       const closeSheets = () => document.querySelectorAll('.tw-sheet').forEach((n) => n.remove());
 
@@ -376,6 +470,8 @@
           extra.appendChild(h('div', null, h('h3', null, 'Turns as answerer'),
             seg([[1, 'Each answers once'], [2, 'Each answers twice']], turnsEach, (v) => { turnsEach = v; TD.store.set('twenty:turns', v); })));
         } else {
+          extra.appendChild(h('div', null, h('h3', null, 'Pictures'),
+            seg(Object.keys(SETS).map((k) => [k, SETS[k].label + ' (' + SETS[k].items.length + ')']), pset, (v) => { pset = v; TD.store.set('twenty:set', v); })));
           extra.appendChild(h('div', null, h('h3', null, 'Questions allowed'),
             seg([[20, '20 questions'], [10, '10 questions (harder)']], maxQ, (v) => { maxQ = v; TD.store.set('twenty:maxq', v); })));
           extra.appendChild(h('p', { class: 'small muted' }, 'You play as a team against the iPad. Take turns asking. Make up your own questions or pick one from a list. Watch how many things are still possible after each answer.'));
@@ -513,15 +609,18 @@
       // ================= Mode B: the iPad holds the card =================
       // Saved state (SAVE key): { mode:'ipad', players, maxQ, secret: word, asked:[{k?, q, ans, own?}], guesses:[word],
       //   alive:[word], turn, last }. Items are stored by word and looked up again on resume.
-      const byW = (w) => ITEMS.find((it) => it.w === w);
+      const byWIn = (S, w) => S.items.find((it) => it.w === w);
       function ipad(players, saved) {
-        const secret = saved ? byW(saved.secret) : TD.deck('twenty-ipad', ITEMS).next();
+        const setKey = saved ? (saved.set || 'mixed') : pset;
+        const S = setOf(setKey), ITEMS = S.items, QS = S.qs;
+        const byW = (w) => byWIn(S, w);
+        const secret = saved ? byW(saved.secret) : TD.deck(S.deck, ITEMS).next();
         const B = saved
           ? { asked: saved.asked, guesses: saved.guesses.map(byW), alive: saved.alive.map(byW), turn: saved.turn, last: saved.last, maxQ: saved.maxQ || 20, hint: 0, mark: null }
           : { asked: [], guesses: [], alive: ITEMS.slice(), turn: 0, last: null, maxQ, hint: 0, mark: null };
         if (B.last && B.last.guess) B.last.guess = byW(B.last.guess.w || B.last.guess);
         const used = () => B.asked.length + B.guesses.length;
-        const save = () => TD.store.set(SAVE, { mode: 'ipad', players, maxQ: B.maxQ, secret: secret.w, asked: B.asked,
+        const save = () => TD.store.set(SAVE, { mode: 'ipad', set: setKey, players, maxQ: B.maxQ, secret: secret.w, asked: B.asked,
           guesses: B.guesses.map((x) => x.w), alive: B.alive.map((x) => x.w), turn: B.turn,
           last: B.last && B.last.guess ? { guess: { w: B.last.guess.w } } : B.last });
         save();
@@ -731,7 +830,7 @@
             h('div', { class: 'card stack' }, h('h2', null, msg),
               h('p', { class: 'muted' }, won ? 'Look at your questions. Which one cut out the most things?' : 'Look at your questions. Which one would you swap for a better split?'),
               B.asked.length ? trail : null,
-              h('p', { class: 'tw-tip' }, h('span', null, '🔢'), h('span', null, 'Something to think about: there are ' + ITEMS.length + ' things. If every question cut the field exactly in half, how many questions would leave just one? (Try it: ' + ITEMS.length + ', then about 28, then…)')),
+              h('p', { class: 'tw-tip' }, h('span', null, '🔢'), h('span', null, 'Something to think about: there are ' + ITEMS.length + ' things. If every question cut the field exactly in half, how many questions would leave just one? (Try it: ' + ITEMS.length + ', then about ' + Math.round(ITEMS.length / 2) + ', then…)')),
               againRow(players, (ps) => ipad(ps)))));
           TD.gameOver({ title: msg, sub: won ? 'It was the ' + secret.w + ' ' + secret.e : 'It was the ' + secret.w + ' ' + secret.e + '. Try questions that split the field in half.', color: won ? '#2a9d8f' : '#1f4e5f' });
         }
@@ -739,7 +838,7 @@
 
       // Resume a game in progress, if there is one.
       const saved = TD.store.get(SAVE, null);
-      if (saved && saved.players && (saved.mode === 'person' ? saved.scores : saved.secret && byW(saved.secret))) {
+      if (saved && saved.players && (saved.mode === 'person' ? saved.scores : saved.secret && byWIn(setOf(saved.set), saved.secret))) {
         TD.clear(root);
         const what = saved.mode === 'person'
           ? 'A person holds the card. Round ' + Math.min(saved.turn + 1, saved.total) + ' of ' + saved.total + '. ' + saved.players.map((p, i) => p.name + ' ' + saved.scores[i]).join(' · ')

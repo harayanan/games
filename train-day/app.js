@@ -16,6 +16,9 @@
   const GROUPS = [
     ['Play together', 'The iPad helps; the playing happens on paper and out loud.',
       ['mystery', 'inventor', 'goodguess', 'robot', 'pitch', 'spotter', 'talk', 'npat', 'secretrule', 'sketch', 'charades', 'twenty']],
+    ['Make and invent', 'Start with a quick example, then make your own.',
+      ['storychain', 'creaturelab', 'describedraw', 'turtlecode', 'secretcodes', 'tinytown', 'mirrorart', 'treasureisland']],
+    ['Word games', 'Letters, words and clever guesses.', ['hangman', 'fiveletters', 'jotto', 'ghost', 'wordladder', 'wordbuilder']],
     ['Classics', 'The big four. A lifetime to master.', ['chess', 'checkers', 'reversi', 'go']],
     ['Line up', 'Get your pieces in a row, or link your sides.', ['hex', 'dropfour', 'fiveinrow', 'bigttt', 'cubettt']],
     ['Around the world', 'Games people have played for hundreds of years.', ['pallanguzhi', 'oware', 'tigers', 'morris', 'tablut', 'surakarta']],
@@ -95,7 +98,7 @@
       const groups = GROUPS.map(([t, sub, ids]) => {
         ids.forEach((id) => listed.add(id));
         return [t, sub, ids.map(TD.get).filter(Boolean)];
-      });
+      }).filter((g) => g[2].length);
       const rest = TD.games.filter((g) => !listed.has(g.id));
       if (rest.length) groups.push(['More', '', rest]);
       TD.clear(jumpEl);

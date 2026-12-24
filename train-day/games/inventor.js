@@ -197,6 +197,10 @@
           'Only the red cards', 'Ten scraps of torn paper', 'A pencil and one coin',
           'Only the picture cards and the aces', 'Things you can see out of the window', 'A grid drawn on paper',
           'Cards and paper', 'A bottle cap and some coins', 'Your fingers, counting one to five',
+          'Only the black cards', 'Twenty coins', 'Only the cards from ace to five', 'Paper folded into eight boxes',
+          'Two pencils and a sheet of paper', 'Coins and squares of paper', 'Twelve paper squares with numbers on them',
+          'A grid of 5 by 5 dots on paper', 'Two coins and a grid drawn on paper', 'Things from your pockets', 'Snack pieces (eat them at the end)',
+          'A sheet of paper and a pencil each', 'One coin each', 'Numbers on signs you pass',
         ] },
         goal: { label: 'Goal', icon: '🏁', color: '#e4572e', opts: [
           'Collect a set', 'Race to a number', 'Capture the other players’ pieces', 'Build the tallest tower',
@@ -204,6 +208,9 @@
           'Get from one side to the other', 'Score the most points in five rounds', 'Surround a space',
           'Find something hidden', 'Match pairs', 'Work together: everyone wins or everyone loses',
           'Have the fewest points at the end', 'Make a pattern before anyone else',
+          'Be the first to fill your row', 'Make the other player run out of moves', 'Reach the end of a track you draw', 'Collect one of each',
+          'Get exactly 21', 'Make the biggest number', 'Make someone laugh', 'Finish a story together', 'Spot it first', 'Remember the most',
+          'Get the highest total after three turns', 'Get your pieces home first', 'Trick the others into guessing wrong', 'Empty the middle pile',
         ] },
         twist: { label: 'Twist', icon: '🌀', color: '#7b5ea7', opts: [
           'Nobody may talk', 'Every third turn, the direction changes', 'The youngest player has one special power',
@@ -214,17 +221,33 @@
           'One card or object is secret until the end', 'Once per game you can shout "Swap!"',
           'Every turn you must say a word that rhymes with the last one', 'Count in twos',
           'The leader has to give something away',
+          'Every turn starts with a question to the player on your left', 'You can pass once per game', 'Each player has a secret goal',
+          'The player in last place goes first', 'Every five turns, the turn order changes', 'You must say what you are doing out loud',
+          'One player is the judge who settles arguments', 'Ties are settled with rock, paper, scissors', 'You must whisper',
+          'Everyone must keep a straight face', 'Each turn, flip a coin: heads, you go again', 'Two players team up against one',
+          'The winner is decided by a vote', 'When the train goes into a tunnel, everyone freezes', 'Every number must be doubled',
+          'You can undo one move per game', 'Each player gets one card or thing nobody else sees', 'Something happens on every even turn',
+          'Players swap one thing before the last round', 'Use a word in French or Arabic on each turn',
+          'A mistake gives the next player an extra turn', 'Grown-ups must use their other hand', 'Every player makes a sound effect on their turn',
+          'The game must end in under five minutes', 'Each round, a different player adds one small rule',
+          'You can take one thing from another player once per game', 'Each round starts with a one-sentence story',
+          'You may only move forwards, never back',
         ] },
         theme: { label: 'Theme', icon: '🎨', color: '#c9911a', opts: [
           'Space', 'Jungle', 'Train', 'Ocean', 'Kitchen', 'Castle', 'Dinosaurs', 'Robots', 'Weather', 'Farm',
           'City at night', 'Pirates', 'Ice and snow', 'Insects', 'Sports day', 'Mountains', 'Market',
+          'Desert', 'Camels', 'Morocco', 'Tea party', 'Cars and roads', 'Rainforest', 'Bees and flowers', 'Volcanoes', 'Detectives', 'Treasure hunt',
+          'Birthday', 'Library', 'Circus', 'Zoo', 'Music', 'Magic', 'Garden', 'Bakery', 'Airport', 'Moon base', 'Dragons', 'Fairy tale', 'Olympics',
+          'Hospital', 'Rivers and bridges', 'Time travel', 'Seasons', 'Lighthouse',
         ] },
       };
       const KIT_KEYS = ['materials', 'twist', 'theme']; // the goal is picked in step 2
       const KIT_HELP = { materials: 'What you play with', twist: 'One odd rule your game must use', theme: 'What your game is about' };
       // Some materials have no pieces to move or stack; don't offer goals that need pieces with them.
-      const NO_PIECES = ['Just your hands and voices', 'Your fingers, counting one to five', 'Things you can see out of the window'];
-      const NEEDS_PIECES = ['Capture the other players’ pieces', 'Build the tallest tower', 'Make the longest line', 'Get from one side to the other', 'Surround a space'];
+      const NO_PIECES = ['Just your hands and voices', 'Your fingers, counting one to five', 'Things you can see out of the window',
+        'Numbers on signs you pass'];
+      const NEEDS_PIECES = ['Capture the other players’ pieces', 'Build the tallest tower', 'Make the longest line', 'Get from one side to the other', 'Surround a space',
+        'Make the other player run out of moves', 'Reach the end of a track you draw', 'Get your pieces home first', 'Empty the middle pile', 'Be the first to fill your row'];
       const fits = (materials, goal) => !(NO_PIECES.includes(materials) && NEEDS_PIECES.includes(goal));
       // Step 4: what went wrong. Step 5 shows the matching fix to try.
       const PROBLEMS = [

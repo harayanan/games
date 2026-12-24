@@ -143,7 +143,7 @@ textarea.field { min-height: 110px; resize: vertical; line-height: 1.4; }
 .scorebar { display: flex; gap: 8px; margin-bottom: 12px; }
 .pscore {
   --pc: #888;
-  flex: 1; border: 3px solid var(--pc); border-radius: 14px; padding: 6px 10px; background: var(--paper);
+  flex: 1; min-width: 0; border: 3px solid var(--pc); border-radius: 14px; padding: 6px 10px; background: var(--paper);
   display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 800;
   opacity: .75;
 }
