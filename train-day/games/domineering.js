@@ -62,10 +62,7 @@
 .game-domineering .dm-wrap { display: flex; justify-content: center; }
 .game-domineering .dm-svg { display: block; height: auto; max-width: 100%; touch-action: manipulation; }
 .game-domineering .dm-cell { cursor: pointer; }
-.game-domineering .dm-new { animation: dm-in .25s cubic-bezier(.3,1.5,.6,1); transform-box: fill-box; transform-origin: center; }
-.game-domineering .dm-prev { animation: dm-pulse .8s ease-in-out infinite alternate; }
-@keyframes dm-in { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-@keyframes dm-pulse { from { opacity: .55; } to { opacity: .95; } }
+.game-domineering .dm-prev { opacity: .9; }
 .game-domineering .dm-counts { display: flex; gap: 8px; justify-content: center; margin-bottom: 8px; flex-wrap: wrap; }
 .game-domineering .dm-count { --pc: #888; border: 3px solid var(--pc); border-radius: 12px; padding: 3px 10px; background: #fff; font-weight: 800; font-size: .92rem; display: flex; gap: 6px; align-items: center; }
 .game-domineering .dm-count b { color: var(--pc); font-size: 1.1rem; }
@@ -219,7 +216,7 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
       const unbind = () => {
         if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
         if (guideCard) { guideCard.remove(); guideCard = null; }
-        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+        if (TD.guideCancel) TD.guideCancel(); // closes a running guide without marking it seen
       };
       let showMoves = TD.store.get(SHOW, true);
       let size = TD.store.get(ID + ':size', 6);
@@ -408,11 +405,18 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
         onResize = layout;
         window.addEventListener('resize', onResize);
 
+        const fxOn = () => !!(TD.fx && !TD.fx.still());
+        let endT = 0, landing = null;
         function paint(animateLast) {
+          if (TD.fx) TD.fx.unglow(svg);
           TD.clear(domG); TD.clear(tintG); TD.clear(prevG);
+          let newest = null;
           moves.forEach((m, k) => {
-            drawDomino(domG, m, st.seats[k], { last: k === moves.length - 1, cls: animateLast && k === moves.length - 1 ? 'dm-new' : '' });
+            const g = drawDomino(domG, m, st.seats[k], { last: k === moves.length - 1 });
+            if (k === moves.length - 1) newest = g;
           });
+          // the domino just put down lands on the board
+          landing = animateLast && newest && TD.fx ? TD.fx.land(newest, { sound: 'place' }) : null;
           TD.clear(counts);
           players.forEach((p, seat) => counts.appendChild(h('div', { class: 'dm-count' + (!st.over && seat === st.mover ? ' active' : ''), style: '--pc:' + p.color },
             h('span', null, p.name + ' ' + ARROW[seat]), h('b', null, String(st.counts[seat])))));
@@ -423,7 +427,20 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
             const w = players[st.winner], l = players[st.loser];
             banner.set(w, w.name + ' wins!');
             text = l.name + ' has no room for ' + ART[st.loser] + ' ' + DIR[st.loser] + ' domino.';
-            if (!celebrated) end(w.name + ' wins!', l.name + ' had no room left for ' + ART[st.loser] + ' ' + DIR[st.loser] + ' domino. ' + w.name + ' placed the last one, after ' + moves.length + ' dominoes.', w.color);
+            if (!celebrated) {
+              // the board first: the last domino lights up in the winner's colour, then the card
+              const k = moves.length, last = newest;
+              Promise.resolve(landing).then(() => {
+                if (!st.over || moves.length !== k || !svg.isConnected || !TD.fx || !last || !last.isConnected) return;
+                TD.fx.glowLine([last], w.color, { sound: 'chime' });
+                TD.fx.burst(last, w.color, { n: 12, spread: 60 });
+              });
+              clearTimeout(endT);
+              endT = setTimeout(() => {
+                if (!st.over || moves.length !== k || !svg.isConnected) return;
+                end(w.name + ' wins!', l.name + ' had no room left for ' + ART[st.loser] + ' ' + DIR[st.loser] + ' domino. ' + w.name + ' placed the last one, after ' + k + ' dominoes.', w.color, w);
+              }, fxOn() ? 1200 : 300);
+            }
             celebrated = true;
             TD.store.del(SAVE);
             over.classList.remove('hidden');
@@ -456,14 +473,15 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
           paintCtrl();
         }
 
-        function end(title, sub, color) {
+        function end(title, sub, color, winner) {
           if (ended) TD.celebrate(title, sub, color);
-          else TD.gameOver({ title, sub, color });
+          else TD.gameOver({ title, sub, color, winner, players });
           ended = true;
         }
 
         function tap(r, c) {
           if (st.over) return;
+          if (TD.fx && TD.fx.busy()) TD.fx.skip();
           const seat = st.mover;
           if (preview && cellsOf(preview, seat).some(([a, b]) => a === r && b === c)) {
             disarm();
@@ -471,7 +489,6 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
             preview = null;
             st = compute(saveObj());
             if (!st.over) save();
-            TD.beep(st.over ? 'good' : 'tick');
             paint(true);
             return;
           }
@@ -480,24 +497,30 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
           else if (seat === 0 && fits(st.g, N, r - 1, c, seat)) m = { r: r - 1, c };
           else if (seat === 1 && fits(st.g, N, r, c - 1, seat)) m = { r, c: c - 1 };
           if (!m) {
-            TD.beep('bad');
             preview = null;
             msg = st.g[r][c] >= 0 ? 'That square is taken.' : 'No room for ' + ART[seat] + ' ' + DIR[seat] + ' domino there.';
             paint();
+            // a gentle shake on the domino under the finger says "taken"; an empty square with no room just says why
+            const x = P + c * S + S / 2, y = P + r * S + S / 2;
+            const under = st.g[r][c] >= 0 ? [...domG.children].find((g) => { const bb = g.getBBox(); return x > bb.x && x < bb.x + bb.width && y > bb.y && y < bb.y + bb.height; }) : null;
+            if (under && TD.fx) TD.fx.shake(under, { sound: 'nope' }); else if (TD.sound) TD.sound('nope');
             return;
           }
           preview = m;
-          TD.beep('tick');
           paint();
+          const ghost = prevG.firstChild;
+          if (ghost && TD.fx) TD.fx.pop(ghost, { scale: 1.06, sound: 'tap' });
         }
 
         function undo() {
           if (!moves.length) return;
+          if (TD.fx && TD.fx.busy()) TD.fx.skip();
+          clearTimeout(endT);
           moves.pop();
           preview = null;
           st = compute(saveObj());
           save();
-          TD.beep('tick');
+          if (TD.sound) TD.sound('tap');
           paint();
         }
 

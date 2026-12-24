@@ -1,5 +1,7 @@
 // games/seabattle.js — Sea Battle: hide a fleet on a secret 8x8 sea, take turns firing. 2–3 players, pass-the-iPad.
 // Saves itself in TD.store after every move, so a game can be paused and carried on later.
+// Sounds go through TD.sound (quiet unless sound is on); TD.beep is the old fallback.
+const sbSnd = (n, old) => { if (TD.sound) TD.sound(n); else if (old) TD.beep(old); };
 // Rules-manual diagrams: small inline SVG seas, drawn with inline attributes so they work in the rules panel.
 const SB_RULES = (() => {
   const C = 22, P = 18;
@@ -80,10 +82,10 @@ TD.register({
     <p>2 or 3 players share this iPad. Each player hides 4 boats on a secret sea.</p>
     <p><b>Face to face</b> (2 players): lay the iPad flat between you. Each half of the screen faces its player. You both hide your boats at the same time. Eyes on your own side! <b>Pass the iPad</b>: take turns hiding while everyone else looks away.</p>
     <ol>
-      <li>Tap a boat in the list. Then tap a square on your sea.</li>
-      <li>Hold your finger down to see the boat first. Green fits. Red has no room.</li>
+      <li>Tap a boat in the list. Then tap a square on your sea. Or drag the boat onto your sea.</li>
+      <li>While you drag or hold, an outline shows where it goes. Green fits. Red has no room.</li>
       <li>To turn a boat, tap it again. It turns around the square you tap. <b>↻ Turn</b> also works.</li>
-      <li>To move a boat, tap it, then tap a new square. <b>🎲 Random</b> places all four for you.</li>
+      <li>To move a boat, drag it. Or tap it, then tap a new square. <b>🎲 Random</b> places all four for you.</li>
       <li>Press <b>Ready</b> and pass the iPad on.</li>
     </ol>
     ${SB_RULES.placing}
@@ -92,7 +94,7 @@ TD.register({
       <li>The big sea is the one you fire at. With 3 players, tap a name in the fleet strip to choose whose sea.</li>
       <li>Say a square out loud, like "C4". Tap it to aim. A crosshair appears.</li>
       <li>Tap <b>🔥 Fire</b>, or tap the same square again.</li>
-      <li>Read the result out loud. <b>Splash</b> is water. <b>Hit</b> is a boat. <b>Sunk</b> means every square of that boat is hit.</li>
+      <li>The shell lands on the square. Read the result out loud. <b>Splash</b> is water. <b>Hit</b> is a boat. <b>Sunk</b> means every square of that boat is hit.</li>
       <li>Tap <b>Done, pass on</b>. Fired at the wrong square? Tap <b>↶ Take back</b> first.</li>
     </ol>
     <p>Face to face: only the player whose turn it is can tap. A shell flies over the middle, and both halves show the result. The turn then passes by itself. Your fleet turns red where it is hit.</p>
@@ -199,6 +201,44 @@ TD.register({
       return { shots, hits };
     }
 
+    // ---------- motion (td-fx.js) ----------
+    // A shot is seen where it lands: a splash ring on water, a soft burst on a hit, and a sunk boat darkens with a
+    // short pop. Every effect shows its end state at once with reduced motion. Nothing here changes the game state.
+    const fxOn = () => !!(TD.fx && !TD.fx.still());
+    const snd = (n) => { if (TD.sound) TD.sound(n); };
+    function splash(grid, k) {
+      if (!fxOn() || !window.gsap) return Promise.resolve();
+      const ring = placeAtGrid(h('div', { class: 'sb-splash', 'aria-hidden': 'true' }), Math.floor(k / N), k % N);
+      grid.appendChild(ring);
+      return new Promise((res) => {
+        window.gsap.fromTo(ring, { scale: 0.35, opacity: 0.95 }, { scale: 1.9, opacity: 0, duration: 0.62, ease: 'power2.out',
+          onComplete: () => { ring.remove(); res(); }, onInterrupt: () => { ring.remove(); res(); } });
+      });
+    }
+    // The shot that just landed on a drawn sea: the mark lands, then a splash or a burst; a new sunk boat pops.
+    function showShot(grid, e) {
+      if (!grid || !TD.fx) return Promise.resolve();
+      const k = idx(e.rc[0], e.rc[1]);
+      const mark = grid.querySelector('.sb-mark.last');
+      const steps = [];
+      if (mark) steps.push(() => TD.fx.land(mark.firstChild || mark, { sound: e.res === 'miss' ? 'splash' : 'boom-soft' }));
+      steps.push(() => (e.res === 'miss' ? splash(grid, k) : mark ? TD.fx.burst(mark, '#e4572e', { n: 9, spread: 34 }) : null));
+      return TD.fx.sequence(steps);
+    }
+    // A boat that just sank: its silhouette (on every strip that shows it) and its drawn boat pop once.
+    function popSunk(scope, si) {
+      if (!scope || !TD.fx || si == null) return;
+      scope.querySelectorAll('.sb-sil[data-si="' + si + '"].sunk, .sb-ship[data-si="' + si + '"].sunk').forEach((el) => TD.fx.pop(el, { scale: 1.25 }));
+    }
+    // Screen point -> sea square (row, col as decimals). Measured from three squares, so it works on a half that is
+    // turned 90° or 180°.
+    function seaBasis(g) {
+      const c = (k) => TD.fx.where(g.querySelector('.sb-cell[data-rc="' + k + '"]'));
+      const o = c(0), a = c(1), b = c(N);
+      const ex = { x: a.x - o.x, y: a.y - o.y }, ey = { x: b.x - o.x, y: b.y - o.y }, det = ex.x * ey.y - ex.y * ey.x || 1;
+      return (pt) => { const dx = pt.x - o.x, dy = pt.y - o.y; return { c: (dx * ey.y - dy * ey.x) / det, r: (ex.x * dy - ex.y * dx) / det }; };
+    }
+
     // ---------- placement helpers ----------
     function fits(draft, i, pl) {
       const cs = cellsOf(pl, SHIPS[i].len);
@@ -270,7 +310,7 @@ TD.register({
         const len = sp.cells.length;
         g.appendChild(at(h('div', {
           class: 'sb-ship ' + (v ? 'v' : 'h') + (sp.sunk ? ' sunk' : '') + (sp.picked ? ' picked' : ''),
-          style: '--sc:' + SHIPS[sp.si].color,
+          style: '--sc:' + SHIPS[sp.si].color, 'data-si': String(sp.si),
         }, h('span', { class: 'sb-ship-ico' }, SHIPS[sp.si].icon),
           // the boat that Turn (or tapping it again) would turn wears a ↻ badge
           sp.turnable ? h('span', { class: 'sb-turnbadge', 'aria-hidden': 'true' }, '↻') : null), r, c, v ? len : 1, v ? 1 : len));
@@ -326,7 +366,7 @@ TD.register({
       },
         h('span', { class: 'sb-fl-name' }, h('span', { class: 'dot', style: 'background:' + P(p).color }), h('span', null, P(p).name)),
         h('span', { class: 'sb-fl-boats', title: afloat(p) + ' of 4 boats afloat' }, S.fleets[p].map((_, i) => h('span', {
-          class: 'sb-sil' + (isSunk(p, i) ? ' sunk' : ''), style: '--len:' + SHIPS[i].len,
+          class: 'sb-sil' + (isSunk(p, i) ? ' sunk' : ''), style: '--len:' + SHIPS[i].len, 'data-si': String(i),
           title: SHIPS[i].label + (isSunk(p, i) ? ', sunk' : ''),
         }))),
         h('span', { class: 'sb-fl-stat' }, '🎯 ' + st.shots, h('small', null, ' shots'), ' · 💥 ' + st.hits, h('small', null, ' hits')),
@@ -363,14 +403,14 @@ TD.register({
         showMe.classList.toggle('on', on);
         showMe.textContent = on ? '🧭 Show me how: on' : '🧭 Show me how';
         showNote.textContent = on ? 'The guided turn starts when you hide your boats.' : 'A guided turn walks you through hiding a boat and firing a shot.';
-        TD.beep('tick');
+        sbSnd('tap', 'tick');
       };
       // How are you sitting? Face to face (2 players, iPad flat between them) or pass the iPad (2 or 3 players).
       const sitSeg = h('div', { class: 'seg' });
       const drawSit = () => {
         TD.clear(sitSeg);
         [['face', 'Face to face'], ['pass', 'Pass the iPad']].forEach(([v, label]) => sitSeg.appendChild(h('button', {
-          class: 'seg-btn' + (sitPick() === v ? ' on' : ''), onclick: () => { TD.store.set(SKEY, v); TD.beep('tick'); drawSit(); },
+          class: 'seg-btn' + (sitPick() === v ? ' on' : ''), onclick: () => { TD.store.set(SKEY, v); sbSnd('tap', 'tick'); drawSit(); },
         }, label)));
       };
       drawSit();
@@ -444,16 +484,16 @@ TD.register({
         if (here >= 0 && here !== st.sel) { // pick up a placed boat
           st.sel = here; st.vert = draft[here].v; st.last = here;
           st.msg = 'Picked up the ' + SHIPS[here].name + '. Tap it again to turn it ↻, or tap a new square to move it.';
-          TD.beep('tick'); repaint(); return;
+          sbSnd('tap', 'tick'); repaint(); return;
         }
-        if (st.sel < 0) { st.msg = 'All four boats are on your sea. Tap a boat to move or turn it, or press Ready.'; TD.beep('bad'); repaint(); return; }
+        if (st.sel < 0) { st.msg = 'All four boats are on your sea. Tap a boat to move or turn it, or press Ready.'; sbSnd('nope', 'bad'); repaint(); return; }
         const pl = clampPl(r, c, st.vert, SHIPS[st.sel].len);
         if (!fits(draft, st.sel, pl)) {
           st.ghost = { si: st.sel, pl };
           st.msg = 'No room: the red outline overlaps another boat. Try another square.';
-          TD.beep('bad'); repaint(); return;
+          sbSnd('nope', 'bad'); repaint(); return;
         }
-        draft[st.sel] = pl; TD.beep('tick'); st.last = st.sel;
+        draft[st.sel] = pl; sbSnd('place', 'tick'); st.last = st.sel;
         const nxt = SHIPS.findIndex((_, i) => !draft[i]);
         st.sel = nxt;
         st.msg = (nxt >= 0 ? 'To turn the ' + SHIPS[st.last].name + ', tap it again. Or tap a square for the ' + SHIPS[nxt].name + '.'
@@ -468,11 +508,12 @@ TD.register({
         if (t >= 0) {
           const d = draft[t];
           const pl = pr == null ? turnAround(draft, t, d.r, d.c) : turnAround(draft, t, pr, pc);
-          if (pl) { draft[t] = pl; st.vert = pl.v; save(); st.msg = 'Turned the ' + SHIPS[t].name + (pl.v ? ' to go down.' : ' to go across.'); TD.beep('tick'); }
-          else { st.msg = 'No room to turn the ' + SHIPS[t].name + ' here. Move it first.'; TD.beep('bad'); }
-        } else { st.vert = !st.vert; st.msg = 'Boats will now go ' + (st.vert ? 'down.' : 'across.'); TD.beep('tick'); }
+          if (pl) { draft[t] = pl; st.vert = pl.v; save(); st.msg = 'Turned the ' + SHIPS[t].name + (pl.v ? ' to go down.' : ' to go across.'); sbSnd('tap', 'tick'); }
+          else { st.msg = 'No room to turn the ' + SHIPS[t].name + ' here. Move it first.'; sbSnd('nope', 'bad'); }
+        } else { st.vert = !st.vert; st.msg = 'Boats will now go ' + (st.vert ? 'down.' : 'across.'); sbSnd('tap', 'tick'); }
         repaint();
       }
+      let placeDrag = null; // set by sea(): drags a boat from the list onto the sea drawn last
       function sea(cls) {
         const turnable = turnableNow();
         let upAt = 0; // a drag that ended on another square already placed the boat; ignore the click that follows
@@ -495,6 +536,68 @@ TD.register({
           if (pv) { pvEl = outline(pv); g.appendChild(pvEl); }
         };
         if (st.ghost) g.appendChild(outline({ si: st.ghost.si, pl: st.ghost.pl, ok: false }, ' ghost'));
+        // Drag a boat (on the sea, or from the list) to place it: a green outline shows where it fits, a red one where
+        // it doesn't. A boat dropped where it doesn't fit glides back. Taps work as before.
+        let dragging = 0;
+        const dragPlace = (el, si, vert) => {
+          if (!TD.fx || !TD.fx.drag) return;
+          let base = null, dg = null;
+          const where = () => {
+            const len = SHIPS[si].len, m = base(TD.fx.where(el));
+            let r = Math.round(vert ? m.r - (len - 1) / 2 : m.r), c = Math.round(vert ? m.c : m.c - (len - 1) / 2);
+            const inside = m.r > -1 && m.c > -1 && m.r < N && m.c < N;
+            r = Math.max(0, Math.min(vert ? N - len : N - 1, r)); c = Math.max(0, Math.min(vert ? N - 1 : N - len, c));
+            const pl = { r, c, v: vert };
+            return { si, pl, ok: inside && fits(draft, si, pl), inside };
+          };
+          const show = () => {
+            if (dg) { dg.remove(); dg = null; }
+            const pv = where();
+            if (pv.inside) { dg = outline(pv, ' drag'); g.appendChild(dg); }
+          };
+          const ctl = TD.fx.drag(el, {
+            targets: [g], snap: false, liftScale: 1.06,
+            bounds: g.closest('.ff-half') || null,
+            onStart: () => { dragging++; base = seaBasis(g); st.ghost = null; if (pvEl) { pvEl.remove(); pvEl = null; } show(); },
+            onDrop: () => {
+              dragging = Math.max(0, dragging - 1);
+              const pv = where();
+              if (dg) { dg.remove(); dg = null; }
+              if (!pv.ok) {
+                st.msg = pv.inside ? 'No room there: it would overlap another boat. Try another spot.' : 'Drop the boat on your sea.';
+                snd('nope');
+                return false;
+              }
+              draft[si] = pv.pl; st.last = si; st.vert = vert;
+              const nxt = SHIPS.findIndex((_, i) => !draft[i]);
+              st.sel = nxt;
+              st.msg = nxt >= 0 ? 'To turn the ' + SHIPS[si].name + ', tap it again. Or drag the ' + SHIPS[nxt].name + ' onto your sea.'
+                : 'All four boats are hidden. Tap a boat with ↻ to turn it, or press Ready.';
+              snd('place'); save(); repaint();
+              return true;
+            },
+            onCancel: () => { dragging = Math.max(0, dragging - 1); if (dg) { dg.remove(); dg = null; } repaint(); },
+          });
+          if (ctl.draggable) {
+            ctl.draggable.vars.dragClickables = true; // the boat list holds buttons
+            ctl.draggable.addEventListener('drag', show);
+          }
+          return ctl;
+        };
+        // Boats on the sea: drag to move; a tap still goes to the square under it (tap again to turn).
+        g.querySelectorAll('.sb-ship').forEach((el) => {
+          const si = +el.dataset.si;
+          let tapAt = 0;
+          const tapHere = (x, y) => {
+            if (Date.now() - tapAt < 350) return; tapAt = Date.now();
+            const m = seaBasis(g)({ x, y }), r = Math.round(m.r), c = Math.round(m.c);
+            if (r >= 0 && c >= 0 && r < N && c < N) placeAt(r, c);
+          };
+          el.addEventListener('click', (e) => tapHere(e.clientX, e.clientY));
+          const ctl = dragPlace(el, si, draft[si].v);
+          if (ctl && ctl.draggable) ctl.draggable.addEventListener('click', (e) => { const pt = e && e.changedTouches ? e.changedTouches[0] : e; if (pt && pt.clientX != null) tapHere(pt.clientX, pt.clientY); });
+        });
+        placeDrag = (btn, si) => dragPlace(btn, si, draft[si] ? draft[si].v : st.vert);
         const cellAt = (e) => {
           const el = document.elementFromPoint(e.clientX, e.clientY);
           const cell = el && el.closest ? el.closest('.sb-cell') : null;
@@ -506,7 +609,7 @@ TD.register({
           try { if (e.target.hasPointerCapture && e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
           downK = cellAt(e); showPv(downK);
         });
-        g.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || downK != null) showPv(cellAt(e)); });
+        g.addEventListener('pointermove', (e) => { if (dragging) return; if (e.pointerType === 'mouse' || downK != null) showPv(cellAt(e)); });
         g.addEventListener('pointerup', (e) => {
           const k = cellAt(e), d = downK; downK = null;
           if (k != null && d != null && k !== d) { upAt = Date.now(); placeAt(Math.floor(k / N), k % N); }
@@ -515,21 +618,27 @@ TD.register({
         g.addEventListener('pointercancel', () => { downK = null; showPv(null); });
         return g;
       }
-      const shipList = () => h('div', { class: 'sb-shiplist' }, SHIPS.map((s, i) => h('button', {
-        class: 'sb-shipbtn' + (i === st.sel ? ' on' : '') + (draft[i] ? ' done' : ''),
-        style: '--sc:' + s.color,
-        onclick: () => { st.ghost = null; st.sel = i; if (draft[i]) st.vert = draft[i].v; st.msg = draft[i] ? 'Tap a new square to move the ' + s.name + ', or press Turn.' : 'Tap a square for the ' + s.name + '.'; TD.beep('tick'); repaint(); },
-      }, h('span', { class: 'sb-ico' }, s.icon),
-        h('span', { class: 'sb-nm' }, s.label, h('span', { class: 'sb-boxes' }, '■'.repeat(s.len))),
-        draft[i] ? h('span', { class: 'sb-tick' }, '✓') : null)));
+      // The boat list: tap a boat, then a square. A boat not yet on the sea can also be dragged onto it.
+      const shipList = () => {
+        const list = h('div', { class: 'sb-shiplist' }, SHIPS.map((s, i) => h('button', {
+          class: 'sb-shipbtn' + (i === st.sel ? ' on' : '') + (draft[i] ? ' done' : ''),
+          style: '--sc:' + s.color, 'data-si': String(i),
+          onclick: () => { st.ghost = null; st.sel = i; if (draft[i]) st.vert = draft[i].v; st.msg = draft[i] ? 'Tap a new square to move the ' + s.name + ', or press Turn.' : 'Tap a square for the ' + s.name + ', or drag it onto your sea.'; snd('tap'); repaint(); },
+        }, h('span', { class: 'sb-ico' }, s.icon),
+          h('span', { class: 'sb-nm' }, s.label, h('span', { class: 'sb-boxes' }, '■'.repeat(s.len))),
+          draft[i] ? h('span', { class: 'sb-tick' }, '✓') : null)));
+        // the sea is drawn first, so placeDrag knows it; wire the buttons once they are on the page
+        requestAnimationFrame(() => { if (!list.isConnected || !placeDrag) return; list.querySelectorAll('.sb-shipbtn:not(.done)').forEach((b) => placeDrag(b, +b.dataset.si)); });
+        return list;
+      };
       const buttons = () => h('div', { class: 'sb-btnrow' },
         h('button', { class: 'btn', onclick: () => turn() }, '↻ Turn ' + (st.vert ? '⬇️' : '➡️')),
         h('button', { class: 'btn', onclick: () => {
           const d = randomDraft(); d.forEach((x, i) => { draft[i] = x; });
-          st.ghost = null; st.sel = -1; st.last = -1; st.msg = 'Boats placed at random. Press Random again for a new mix.'; TD.beep('tick'); save(); repaint();
+          st.ghost = null; st.sel = -1; st.last = -1; st.msg = 'Boats placed at random. Press Random again for a new mix.'; sbSnd('tap', 'tick'); save(); repaint();
         } }, '🎲 Random'),
         h('button', { class: 'btn ghost', onclick: () => {
-          draft.length = 0; st.ghost = null; st.sel = 0; st.last = -1; st.msg = 'Sea cleared. Tap a boat, then a square.'; TD.beep('tick'); save(); repaint();
+          draft.length = 0; st.ghost = null; st.sel = 0; st.last = -1; st.msg = 'Sea cleared. Tap a boat, then a square.'; sbSnd('tap', 'tick'); save(); repaint();
         } }, 'Clear'));
       const left = () => SHIPS.length - draft.filter(Boolean).length;
       return { st, sea, shipList, buttons, left };
@@ -539,7 +648,7 @@ TD.register({
       return [
         { target: () => root.querySelector(scope + ' .sb-shipbtn'), text: 'These are your 4 boats. Tap the ferry. It is 4 squares long.' },
         { target: cellBtn(idx(1, 1)), text: 'Now tap B2. The ferry drops onto your sea there.' },
-        { target: cellBtn(idx(1, 1)), text: 'Tap the ferry again. It turns around the square you tap.' },
+        { target: () => root.querySelector(scope + ' .sb-placing .sb-ship[data-si="0"]'), text: 'Tap the ferry again. It turns around the square you tap. You can also drag a boat to move it.' },
         { target: () => root.querySelector(scope + ' .sb-btnrow'), next: true, text: 'Your go. Hide the other 3 boats, or tap 🎲 Random. Then press Ready.' },
       ];
     };
@@ -571,7 +680,7 @@ TD.register({
         S.fleets[pi] = SHIPS.map((s, i) => cellsOf(draft[i], s.len));
         S.draft = [];
         S.placeIdx++;
-        TD.beep('good');
+        sbSnd('pop', 'good');
         if (S.placeIdx < S.players.length) { save(); goPlace(); return; }
         S.phase = 'play'; S.turn = 0;
         save();
@@ -624,7 +733,7 @@ TD.register({
         body.appendChild(h('div', { class: 'ff-sea-slot' }, h('div', { class: 'ff-cover' }, h('span', null, '✅'), h('span', null, 'Ready'))));
         body.appendChild(h('div', { class: 'ff-panel' },
           h('p', { class: 'ff-msg' }, 'Your boats are hidden. Waiting for ' + other.name + ' to press Ready.'),
-          h('button', { class: 'btn ghost', onclick: () => { S.ready[i] = false; save(); TD.beep('tick'); ffPaint(i); } }, 'Wait, change my boats')));
+          h('button', { class: 'btn ghost', onclick: () => { S.ready[i] = false; save(); sbSnd('tap', 'tick'); ffPaint(i); } }, 'Wait, change my boats')));
         return;
       }
       const pl = u.placer, left = pl.left();
@@ -636,11 +745,11 @@ TD.register({
         h('p', { class: 'sb-msg ff-msg' }, u.hide ? 'Your sea is hidden. Tap Show my sea to carry on.' : pl.st.msg),
         pl.buttons(),
         h('div', { class: 'ff-row' },
-          h('button', { class: 'btn ghost ff-hide' + (u.hide ? ' on' : ''), onclick: () => { u.hide = !u.hide; TD.beep('tick'); ffPaint(i); } }, u.hide ? '👀 Show my sea' : '🙈 Hide my sea'),
+          h('button', { class: 'btn ghost ff-hide' + (u.hide ? ' on' : ''), onclick: () => { u.hide = !u.hide; sbSnd('tap', 'tick'); ffPaint(i); } }, u.hide ? '👀 Show my sea' : '🙈 Hide my sea'),
           h('button', { class: 'btn primary ff-ready', disabled: left > 0, onclick: () => ffReady(i) }, left ? 'Place ' + left + ' more ⛵' : 'Ready'))));
     }
     function ffReady(i) {
-      S.ready[i] = true; TD.beep('good');
+      S.ready[i] = true; sbSnd('pop', 'good');
       if (i === 0) dropOffer();
       if (S.ready[0] && S.ready[1]) {
         S.fleets = [0, 1].map((k) => SHIPS.map((s, j) => cellsOf(S.drafts[k][j], s.len)));
@@ -658,12 +767,12 @@ TD.register({
     // own fleet: silhouettes in the player's colour; squares turn red when hit, the whole boat dark when sunk
     function ownFleet(p) {
       return h('span', { class: 'sb-fl-boats' }, S.fleets[p].map((cells, si) => h('span', {
-        class: 'sb-sil cells' + (isSunk(p, si) ? ' sunk' : ''), style: '--len:' + SHIPS[si].len, title: SHIPS[si].label,
+        class: 'sb-sil cells' + (isSunk(p, si) ? ' sunk' : ''), style: '--len:' + SHIPS[si].len, title: SHIPS[si].label, 'data-si': String(si),
       }, cells.map(([r, c]) => h('i', { class: S.shots[p][idx(r, c)] ? 'hit' : '' })))));
     }
     // the other fleet: only which boats are sunk
     const otherFleet = (p) => h('span', { class: 'sb-fl-boats', style: '--pc:' + P(p).color }, S.fleets[p].map((_, si) => h('span', {
-      class: 'sb-sil' + (isSunk(p, si) ? ' sunk' : ''), style: '--len:' + SHIPS[si].len, title: SHIPS[si].label + (isSunk(p, si) ? ', sunk' : ''),
+      class: 'sb-sil' + (isSunk(p, si) ? ' sunk' : ''), style: '--len:' + SHIPS[si].len, 'data-si': String(si), title: SHIPS[si].label + (isSunk(p, si) ? ', sunk' : ''),
     })));
     function ffFire(i, half, body) {
       const u = FF.ui[i], p = P(i), opp = 1 - i, mine = S.turn === i && !FF.busy;
@@ -690,7 +799,7 @@ TD.register({
       const news = FF.news;
       const peekBtn = h('button', { class: 'btn ghost sb-peek' }, '🙈 Hold to peek');
       let lastPtr = 0, peekT = 0;
-      const setPeek = (v) => { clearTimeout(peekT); if (u.peek === v) return; u.peek = v; if (v) TD.beep('tick'); peekBtn.textContent = v ? 'Let go to hide' : '🙈 Hold to peek'; peekBtn.classList.toggle('on', v); drawSlot(); };
+      const setPeek = (v) => { clearTimeout(peekT); if (u.peek === v) return; u.peek = v; if (v) sbSnd('tap', 'tick'); peekBtn.textContent = v ? 'Let go to hide' : '🙈 Hold to peek'; peekBtn.classList.toggle('on', v); drawSlot(); };
       peekBtn.addEventListener('pointerdown', (e) => { lastPtr = Date.now(); e.preventDefault(); try { peekBtn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } setPeek(true); });
       ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => peekBtn.addEventListener(t, () => { lastPtr = Date.now(); setPeek(false); }));
       peekBtn.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -711,44 +820,37 @@ TD.register({
         h('div', { class: 'ff-fleet' }, h('span', { class: 'ff-fl-lab' }, 'Your fleet'), ownFleet(i)),
         h('div', { class: 'ff-fleet' }, h('span', { class: 'ff-fl-lab' }, P(opp).name + "'s fleet"), otherFleet(opp)),
         h('div', { class: 'ff-row' }, peekBtn,
-          h('button', { class: 'btn ghost sb-helper' + (helperOn(p) ? ' on' : ''), onclick: () => { setHelper(p, !helperOn(p)); TD.beep('tick'); ffPaint(i); } }, '🔍 Dots: ' + (helperOn(p) ? 'on' : 'off')),
+          h('button', { class: 'btn ghost sb-helper' + (helperOn(p) ? ' on' : ''), onclick: () => { setHelper(p, !helperOn(p)); sbSnd('tap', 'tick'); ffPaint(i); } }, '🔍 Dots: ' + (helperOn(p) ? 'on' : 'off')),
           undoBtn)));
     }
     function ffCell(i, r, c) {
       const u = FF.ui[i], k = idx(r, c), opp = 1 - i;
       if (S.turn !== i || FF.busy) return;
       const sh = S.shots[opp][k];
-      if (sh) { u.msg = coord(r, c) + ' was already fired at (' + (sh[1] ? 'a hit' : 'a splash') + '). Pick a square with no mark.'; TD.beep('bad'); ffPaint(i); return; }
+      if (sh) {
+        u.msg = coord(r, c) + ' was already fired at (' + (sh[1] ? 'a hit' : 'a splash') + '). Pick a square with no mark.'; ffPaint(i);
+        const m = FF.halves[i].half.querySelector('.ff-sea .sb-cell[data-rc="' + k + '"]');
+        if (m && TD.fx) TD.fx.shake(m, { sound: 'nope' });
+        return;
+      }
       u.msg = '';
       if (u.aim === k) { ffShoot(i); return; }
-      u.aim = k; TD.beep('tick'); ffPaint(i);
+      u.aim = k; snd('tap'); ffPaint(i);
     }
-    const still = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const still = () => !(TD.fx ? fxOn() : !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches));
+    // The shell: a token in the shooter's colour, flown by TD.fx.arc from the aimed square over the seam to the other
+    // player's fleet. It lands, then both halves show the result at the same moment.
+    const shellTok = (color, size) => ({ cls: 'sb-shelltok', size: size || 28, html: '<i class="sb-shell-in" style="--pc:' + color + '"></i>' });
     function ffShoot(i) {
       const u = FF.ui[i], k = u.aim, opp = 1 - i;
       if (S.turn !== i || FF.busy || k < 0 || S.shots[opp][k]) return;
+      const from = FF.halves[i].half.querySelector('.ff-sea .sb-aim') || FF.halves[i].half;
+      const fromPt = TD.fx ? TD.fx.where(from) : null;
       FF.busy = true; u.aim = -1;
       ffPaint(0); ffPaint(1);
-      TD.beep('tick');
-      // a shell arcs over the seam from the shooter's half toward the other player's half
-      const a = FF.halves[i].half.getBoundingClientRect(), b = FF.halves[opp].half.getBoundingClientRect();
-      const x0 = a.left + a.width / 2, y0 = a.top + a.height / 2, x1 = b.left + b.width / 2, y1 = b.top + b.height / 2;
-      const ms = still() ? 0 : 650;
-      if (ms) {
-        const shell = h('div', { class: 'ff-shell', style: '--pc:' + P(i).color });
-        document.body.appendChild(shell);
-        const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1, bend = 0.22 * len;
-        const mx = (x0 + x1) / 2 - (dy / len) * bend, my = (y0 + y1) / 2 + (dx / len) * bend;
-        try {
-          shell.animate([
-            { transform: `translate(${x0}px, ${y0}px) scale(.7)` },
-            { transform: `translate(${mx}px, ${my}px) scale(1.5)` },
-            { transform: `translate(${x1}px, ${y1}px) scale(.6)`, opacity: 0.2 },
-          ], { duration: ms, easing: 'ease-in-out' });
-        } catch (err) { /* ignore */ }
-        ffTimers.push(setTimeout(() => shell.remove(), ms));
-      }
-      ffTimers.push(setTimeout(() => ffLand(i, Math.floor(k / N), k % N), ms));
+      const to = FF.halves[opp].half.querySelector('.ff-fleet .sb-fl-boats') || FF.halves[opp].half;
+      const fly = TD.fx && fromPt ? TD.fx.arc(shellTok(P(i).color), fromPt, to, { duration: 0.65, height: 70, scale: 1.4 }) : Promise.resolve();
+      fly.then(() => ffLand(i, Math.floor(k / N), k % N));
     }
     function ffLand(i, r, c) {
       if (!alive || !FF) return;
@@ -768,20 +870,30 @@ TD.register({
           : { kind: 'sunk', text: '⚓ Sunk: ' + tp.name + "'s " + e.ship + '!' + (out ? ' That was the last boat.' : '') };
       if (out) { S.phase = 'over'; S.winner = i; } else S.turn = opp;
       FF.busy = false;
-      TD.beep(res === 'miss' ? 'bad' : res === 'hit' ? 'good' : 'done');
       if (out) {
         TD.store.del(KEY);
         ffPaint(0); ffPaint(1);
         const fin = e;
-        // let the table see both fleets for a moment before the game-over card
+        // both fleets are revealed on the board; a soft burst on the winner's half, then the game-over card
+        const wh = FF.halves[i].half;
+        if (TD.fx) { snd('chime'); TD.fx.burst(wh, P(i).color, { n: 14, spread: 90 }); }
         ffTimers.push(setTimeout(() => {
-          if (!alive) return;
-          TD.gameOver({ title: P(i).name + ' wins!', sub: P(i).name + ' sank ' + tp.name + "'s last boat, the " + fin.ship + ', at ' + fin.at + '. Shots fired: ' + S.players.map((p, j) => p.name + ' ' + stats(j).shots).join(', ') + '.', color: P(i).color });
-        }, 1200));
+          if (!alive || !FF) return;
+          TD.gameOver({ title: P(i).name + ' wins!', sub: P(i).name + ' sank ' + tp.name + "'s last boat, the " + fin.ship + ', at ' + fin.at + '. Shots fired: ' + S.players.map((p, j) => p.name + ' ' + stats(j).shots).join(', ') + '.', color: P(i).color, winner: P(i), players: S.players });
+        }, still() ? 400 : 1100));
         return;
       }
       save();
       ffPaint(0); ffPaint(1);
+      // the result on the board: the mark lands on the shooter's sea (splash or burst); a hit square on the other
+      // player's own fleet pops red; a sunk boat darkens with a pop on both halves
+      showShot(FF.halves[i].half.querySelector('.ff-sea'), e);
+      if (si >= 0) {
+        const cellNo = S.fleets[opp][si].findIndex(([a, b]) => a === r && b === c);
+        const sq = FF.halves[opp].half.querySelector('.ff-fleet .sb-sil[data-si="' + si + '"] i:nth-child(' + (cellNo + 1) + ')');
+        if (res === 'hit' && sq && TD.fx) TD.fx.pop(sq, { scale: 1.5 });
+        if (res === 'sunk') { popSunk(FF.halves[0].half, si); popSunk(FF.halves[1].half, si); }
+      }
       // on a phone the halves don't both fit: bring the next player's half into view if it is off screen
       const ah = FF.halves[S.turn].half.getBoundingClientRect();
       if (ah.bottom < 80 || ah.top > innerHeight - 80) FF.halves[S.turn].half.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' });
@@ -789,10 +901,11 @@ TD.register({
     function ffTakeBack() {
       const e = S.log[S.log.length - 1];
       if (!e || S.phase !== 'play' || FF.busy) return;
+      if (TD.fx && TD.fx.busy()) TD.fx.skip();
       S.shots[e.t][idx(e.rc[0], e.rc[1])] = null;
       S.shotCount--; S.log.pop(); S.turn = e.by;
       FF.news = { kind: 'back', text: P(e.by).name + ' took back the shot at ' + e.at + '.' };
-      save(); TD.beep('tick');
+      save(); snd('tap');
       ffPaint(0); ffPaint(1);
     }
     function ffOver(i, half, body) {
@@ -839,13 +952,17 @@ TD.register({
         h('span', null, by + ' → ' + sea + ', ' + e.at + ': ', h('b', null, res)));
     }
 
+    // One screen for the whole turn, results included. Aim and fire; the shell flies to the square; the result shows
+    // on this sea and beside it ("Splash", "Hit!", "Sunk"); then "Done, pass on". No separate result screen: the
+    // target sea is public, and the shooter's own sea stays covered. S.pending (saved) means "fired, not passed on".
     function renderTurn() {
       dropOffer();
       TD.clear(root);
       const me = S.turn, p = P(me);
       const opps = opponents(me);
-      let target = opps.includes(S.aim[me]) ? S.aim[me] : opps.find((i) => i === nextAlive(me)) ?? opps[0];
-      let aim = -1, msg = '';
+      const pend = S.pending;
+      let target = pend ? pend.e.t : opps.includes(S.aim[me]) ? S.aim[me] : opps.find((i) => i === nextAlive(me)) ?? opps[0];
+      let aim = -1, msg = '', flying = false, landedAt = 0;
       const helper = () => helperOn(p);
 
       const banner = TD.turnBanner();
@@ -856,7 +973,7 @@ TD.register({
 
       // shots since my last turn (up to one per other player)
       const recent = [];
-      for (let k = S.log.length - 1; k >= 0 && recent.length < S.players.length - 1; k--) {
+      for (let k = S.log.length - (pend ? 2 : 1); k >= 0 && recent.length < S.players.length - 1; k--) {
         if (S.log[k].by === me) break;
         recent.unshift(S.log[k]);
       }
@@ -878,7 +995,7 @@ TD.register({
         peekBtn.textContent = peek ? 'Let go to hide' : '🙈 Hold to peek';
         peekNote.textContent = peek ? 'Everyone else, look away.' : 'Say "look away" first.';
       }
-      const setPeek = (v) => { clearTimeout(peekT); if (peek === v) return; peek = v; if (v) TD.beep('tick'); drawOwn(); };
+      const setPeek = (v) => { clearTimeout(peekT); if (peek === v) return; peek = v; if (v) snd('tap'); drawOwn(); };
       peekBtn.addEventListener('pointerdown', (e) => {
         lastPtr = Date.now(); e.preventDefault();
         try { peekBtn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
@@ -892,125 +1009,148 @@ TD.register({
       });
       drawOwn();
 
+      let bigGrid = null;
       function onCell(r, c) {
+        if (flying || S.pending) return;
         const k = idx(r, c);
         if (S.shots[target][k]) {
           const sh = S.shots[target][k];
           msg = coord(r, c) + ' was already fired at (' + (sh[1] ? 'a hit' : 'a splash') + '). Pick a square with no mark.';
-          TD.beep('bad'); paint(); return;
+          paint();
+          const cell = bigGrid && bigGrid.querySelector('.sb-cell[data-rc="' + k + '"]');
+          if (cell && TD.fx) TD.fx.shake(cell, { sound: 'nope' });
+          return;
         }
-        if (aim === k) { fire(target, r, c); return; }
-        aim = k; msg = ''; TD.beep('tick'); paint();
+        if (aim === k) { fire(r, c); return; }
+        aim = k; msg = ''; snd('tap'); paint();
+      }
+
+      // the result of the shot just fired, in words
+      function resultWords(e, knockedOut) {
+        const tp = P(e.t);
+        if (e.res === 'miss') return { emoji: '💦', title: 'Splash at ' + e.at, sub: 'Water. No boat there.' };
+        if (e.res === 'hit') return { emoji: '💥', title: 'Hit at ' + e.at + '!', sub: 'One of ' + tp.name + "'s boats. Which way does it go?" };
+        return { emoji: '⚓', title: 'Sunk: ' + tp.name + "'s " + e.ship + '!',
+          sub: knockedOut ? 'That was ' + tp.name + "'s last boat. " + tp.name + ' is out.' : 'Every square of the ' + e.ship + ' is hit. ' + afloat(e.t) + ' ⛵ left on ' + tp.name + "'s sea." };
       }
 
       function paint() {
         TD.clear(play);
-        banner.set(p, '🎯 ' + p.name + ' is firing at ' + P(target).name + "'s sea");
-        const pick = opps.length > 1;
+        const pd = flying ? null : S.pending;
+        banner.set(p, pd ? '🔥 ' + p.name + ' fired at ' + P(target).name + "'s sea" : '🎯 ' + p.name + ' is firing at ' + P(target).name + "'s sea");
+        const pick = opps.length > 1 && !pd && !flying;
         play.appendChild(h('div', { class: 'sb-strip' }, S.players.map((_, i) => fleetRow(i,
           i === me ? 'firing' : i === target ? 'target' : 'wait',
-          pick && opps.includes(i) && i !== target ? () => { target = i; S.aim[me] = i; aim = -1; msg = ''; save(); TD.beep('tick'); paint(); } : null))));
+          pick && opps.includes(i) && i !== target ? () => { target = i; S.aim[me] = i; aim = -1; msg = ''; save(); snd('tap'); paint(); } : null))));
 
         const at = aim >= 0 ? coord(Math.floor(aim / N), aim % N) : '';
-        const aimBox = h('div', { class: 'sb-aimbox', style: '--pc:' + p.color },
-          h('p', { class: 'sb-aimmsg' }, msg || (aim >= 0 ? 'Aiming at ' + at + '. Tap 🔥 Fire, or tap ' + at + ' again. Or aim somewhere else.'
-            : 'Say a square out loud, like "C4". Tap it to aim.' + (pick ? ' Tap a name above to pick a sea.' : ''))),
-          h('div', { class: 'sb-firerow' },
-            h('button', {
-              class: 'btn big sb-fire', disabled: aim < 0,
-              onclick: () => { if (aim >= 0) fire(target, Math.floor(aim / N), aim % N); },
-            }, aim >= 0 ? '🔥 Fire at ' + at : '🔥 Fire'),
-            h('button', {
-              class: 'btn ghost sb-helper' + (helper() ? ' on' : ''),
-              onclick: () => { setHelper(p, !helper()); TD.beep('tick'); paint(); },
-            }, '🔍 Helper dots: ' + (helper() ? 'on' : 'off'))));
+        let aimBox;
+        if (pd) {
+          const wd = resultWords(pd.e, pd.knockedOut), over = S.phase === 'over';
+          let armed = false;
+          const undoBtn = h('button', { class: 'btn ghost sb-undo', onclick: () => {
+            if (!armed) { armed = true; undoBtn.textContent = 'Tap again to take back ' + pd.e.at; return; }
+            if (TD.fx && TD.fx.busy()) TD.fx.skip();
+            const [r, c] = pd.e.rc;
+            S.shots[pd.e.t][idx(r, c)] = null;
+            S.shotCount--; S.log.pop(); S.pending = null; S.phase = 'play'; S.winner = -1; S.turn = pd.e.by;
+            save(); snd('tap'); renderTurn();
+          } }, '↶ Take back this shot');
+          aimBox = h('div', { class: 'sb-aimbox', style: '--pc:' + p.color },
+            h('div', { class: 'sb-resline r-' + pd.e.res, 'aria-live': 'polite' },
+              h('span', { class: 'sb-res-emoji', 'aria-hidden': 'true' }, wd.emoji),
+              h('span', null, h('b', null, wd.title), h('span', null, wd.sub))),
+            h('div', { class: 'sb-firerow' },
+              // a tap meant for Fire that arrives as the shell lands must not skip past the result
+              h('button', { class: 'btn big sb-next', onclick: () => { if (Date.now() - landedAt > 450) next(); } }, over ? 'See who won' : 'Done, pass on'),
+              undoBtn));
+        } else {
+          aimBox = h('div', { class: 'sb-aimbox', style: '--pc:' + p.color },
+            h('p', { class: 'sb-aimmsg' }, flying ? '🔥 Firing at ' + at + '…' : msg || (aim >= 0 ? 'Aiming at ' + at + '. Tap 🔥 Fire, or tap ' + at + ' again. Or aim somewhere else.'
+              : 'Say a square out loud, like "C4". Tap it to aim.' + (pick ? ' Tap a name above to pick a sea.' : ''))),
+            h('div', { class: 'sb-firerow' },
+              h('button', {
+                class: 'btn big sb-fire', disabled: aim < 0 || flying,
+                onclick: () => { if (aim >= 0) fire(Math.floor(aim / N), aim % N); },
+              }, aim >= 0 ? '🔥 Fire at ' + at : '🔥 Fire'),
+              h('button', {
+                class: 'btn ghost sb-helper' + (helper() ? ' on' : ''),
+                onclick: () => { setHelper(p, !helper()); snd('tap'); paint(); },
+              }, '🔍 Helper dots: ' + (helper() ? 'on' : 'off'))));
+        }
 
         const info = h('div', { class: 'sb-info' });
         if (recent.length) info.appendChild(h('div', { class: 'sb-log' }, h('div', { class: 'sb-label' }, 'Since your last turn'), recent.map(logLine)));
 
-        const big = h('div', { class: 'sb-bigwrap' },
-          grid(target, 'target', { cls: 'sb-big', helper: helper(), onTap: onCell, tapAll: true, aim, aimColor: p.color }));
+        bigGrid = grid(target, 'target', { cls: 'sb-big', helper: helper() && !pd, onTap: pd || flying ? null : onCell, tapAll: true,
+          aim: pd ? -1 : aim, aimColor: p.color, last: pd ? pd.e.rc : null });
+        const big = h('div', { class: 'sb-bigwrap' }, bigGrid);
 
         play.appendChild(own);
         play.appendChild(aimBox);
         play.appendChild(info);
         play.appendChild(big);
       }
-      paint();
-      if (S.shotCount === 0 && me === 0) {
-        const cellIn = (k) => () => root.querySelector('.sb-play .sb-big .sb-cell[data-rc="' + k + '"]');
-        const k0 = [idx(3, 3), idx(2, 4), idx(4, 2)].find((k) => !S.shots[target][k]);
-        const sq = coord(Math.floor(k0 / N), k0 % N);
-        maybeGuide(G_FIRE, () => [
-          { target: cellIn(k0), text: 'Say a square out loud, like "' + sq + '". Then tap it to aim.' },
-          { target: () => root.querySelector('.sb-fire'), text: 'The crosshair shows your aim. Tap 🔥 Fire.' },
-          { target: () => document.querySelector('.sb-result-in h2'), next: true, text: 'Splash means water. Hit means a boat. Sunk means every square of that boat is hit.' },
-          { target: () => document.querySelector('.sb-result .sb-next'), text: 'Tap Done, pass on. Then the next player fires. Your go comes round again.' },
-        ]);
-      }
-    }
 
-    function fire(t, r, c) {
-      if (S.pending || S.shots[t][idx(r, c)]) return;
-      const me = S.turn;
-      const si = occ(t)[idx(r, c)];
-      S.shots[t][idx(r, c)] = [me, si >= 0 ? 1 : 0];
-      S.shotCount++;
-      let res = 'miss';
-      if (si >= 0) res = isSunk(t, si) ? 'sunk' : 'hit';
-      const knockedOut = res === 'sunk' && isOut(t);
-      const e = { by: me, t, rc: [r, c], at: coord(r, c), res, ship: si >= 0 ? SHIPS[si].name : null };
-      S.log.push(e);
-      if (S.log.length > 12) S.log.shift();
-      S.pending = { e, knockedOut };
-      const left = alivePlayers();
-      if (left.length === 1) { S.phase = 'over'; S.winner = left[0]; }
-      save();
-      TD.beep(res === 'miss' ? 'bad' : res === 'hit' ? 'good' : 'done');
-      showResult(true);
-    }
-
-    function showResult(fresh) {
-      dropOffer();
-      const { e, knockedOut } = S.pending;
-      const shooter = P(e.by), tp = P(e.t);
-      TD.clear(root);
-      let emoji = '💦', title = 'Splash', sub = e.at + ' is water. No boat there.';
-      if (e.res === 'hit') { emoji = '💥'; title = 'Hit!'; sub = e.at + ' hit one of ' + tp.name + "'s boats. Which way does it go?"; }
-      if (e.res === 'sunk') {
-        emoji = '⚓'; title = 'Sunk: ' + tp.name + "'s " + e.ship + '!';
-        const n = afloat(e.t);
-        sub = 'Every square of the ' + e.ship + ' is hit. ' + n + ' ⛵ left on ' + tp.name + "'s sea.";
-        if (knockedOut) sub = 'That was ' + tp.name + "'s last boat. " + tp.name + ' is out.';
+      // Fire: the state is decided and saved at once (S.pending); the shell flies, then the result shows here.
+      function fire(r, c) {
+        const t = target;
+        if (S.pending || flying || S.shots[t][idx(r, c)]) return;
+        const k = idx(r, c);
+        const si = occ(t)[k];
+        S.shots[t][k] = [me, si >= 0 ? 1 : 0];
+        S.shotCount++;
+        let res = 'miss';
+        if (si >= 0) res = isSunk(t, si) ? 'sunk' : 'hit';
+        const knockedOut = res === 'sunk' && isOut(t);
+        const e = { by: me, t, rc: [r, c], at: coord(r, c), res, ship: si >= 0 ? SHIPS[si].name : null };
+        S.log.push(e);
+        if (S.log.length > 12) S.log.shift();
+        S.pending = { e, knockedOut };
+        const left = alivePlayers();
+        if (left.length === 1) { S.phase = 'over'; S.winner = left[0]; }
+        save();
+        // the shell: from the Fire button to the square (the crosshair stays until it lands)
+        const btn = play.querySelector('.sb-fire'), cell = bigGrid && bigGrid.querySelector('.sb-cell[data-rc="' + k + '"]');
+        const land = () => { if (!alive) return; flying = false; aim = -1; landedAt = Date.now(); paint(); landFx(); };
+        if (TD.fx && fxOn() && btn && cell) {
+          const fromPt = TD.fx.where(btn);
+          flying = true; paint();
+          TD.fx.arc(shellTok(p.color, 26), fromPt, cell, { duration: 0.55, height: 90, scale: 1.4 }).then(() => { if (alive && root.contains(play)) land(); });
+        } else land();
+        function landFx() {
+          showShot(bigGrid, e);
+          if (si >= 0 && res === 'sunk') popSunk(play, si);
+          if (S.phase === 'over' && TD.fx) { snd('chime'); TD.fx.burst(bigGrid, p.color, { n: 14, spread: 90 }); }
+        }
       }
-      const over = S.phase === 'over';
-      let armed = false;
-      const undoBtn = h('button', { class: 'btn ghost sb-undo', onclick: () => {
-        if (!armed) { armed = true; undoBtn.textContent = 'Tap again to take back ' + e.at; return; }
-        const [r, c] = e.rc;
-        S.shots[e.t][idx(r, c)] = null;
-        S.shotCount--; S.log.pop(); S.pending = null; S.phase = 'play'; S.winner = -1; S.turn = e.by;
-        save(); TD.beep('tick'); renderTurn();
-      } }, '↶ Take back this shot');
-      const ov = h('div', { class: 'sb-result r-' + e.res + (fresh ? ' fresh' : ''), style: '--pc:' + shooter.color },
-        h('div', { class: 'sb-result-in' },
-          h('div', { class: 'sb-result-emoji' }, emoji),
-          h('h2', null, title),
-          h('p', null, sub),
-          h('div', { class: 'sb-result-grid' }, grid(e.t, 'target', { cls: 'sb-mid', last: e.rc })),
-          h('div', { class: 'sb-strip sb-strip-one' }, fleetRow(e.t, 'target')),
-          h('button', { class: 'btn big sb-next', onclick: next }, over ? 'See who won' : 'Done, pass on'),
-          undoBtn));
-      root.appendChild(ov);
 
       function next() {
+        if (TD.fx && TD.fx.busy()) TD.fx.skip();
+        const over = S.phase === 'over';
         S.pending = null;
         if (over) { TD.store.del(KEY); renderOver(); return; }
         S.turn = nextAlive(S.turn);
         save();
         goTurn();
       }
+
+      paint();
+      if (S.shotCount === 0 && me === 0 && !S.pending) {
+        const cellIn = (k) => () => root.querySelector('.sb-play .sb-big .sb-cell[data-rc="' + k + '"]');
+        const k0 = [idx(3, 3), idx(2, 4), idx(4, 2)].find((k) => !S.shots[target][k]);
+        const sq = coord(Math.floor(k0 / N), k0 % N);
+        maybeGuide(G_FIRE, () => [
+          { target: cellIn(k0), text: 'Say a square out loud, like "' + sq + '". Then tap it to aim.' },
+          { target: () => root.querySelector('.sb-fire'), wait: 1000, text: 'The crosshair shows your aim. Tap 🔥 Fire.' },
+          { target: () => root.querySelector('.sb-resline'), next: true, text: 'Splash means water. Hit means a boat. Sunk means every square of that boat is hit. The mark stays on the sea.' },
+          { target: () => root.querySelector('.sb-next'), text: 'Tap Done, pass on. Then the next player fires. Your go comes round again.' },
+        ]);
+      }
     }
+
+    // A saved game that was fired but not passed on opens on the same turn screen, showing the result.
+    function showResult() { renderTurn(); }
 
     function renderOver() {
       dropOffer();
@@ -1039,7 +1179,7 @@ TD.register({
           h('button', { class: 'btn primary big', onclick: () => startNew(players.slice(1).concat(players[0])) }, 'Play again (' + nextFirst.name + ' goes first)'),
           h('button', { class: 'btn ghost', onclick: () => { S = null; setup(); } }, 'Change players'))));
       const shotLine = players.map((p, i) => p.name + ' ' + stats(i).shots).join(', ');
-      TD.gameOver({ title: w.name + ' wins!', sub: why + ' Shots fired: ' + shotLine + '.', color: w.color });
+      TD.gameOver({ title: w.name + ' wins!', sub: why + ' Shots fired: ' + shotLine + '.', color: w.color, winner: w, players });
     }
 
     function injectCss() {
@@ -1110,13 +1250,26 @@ TD.register({
 .game-seabattle .sb-mark::before {
   content: ''; position: absolute; left: 22%; right: 22%; bottom: 4%; height: 9%; border-radius: 9px; background: var(--by, transparent);
 }
-.game-seabattle .sb-mark.last i { animation: sb-pop .45s cubic-bezier(.3,1.6,.5,1) both; }
-.game-seabattle .sb-mark.last::after {
-  content: ''; position: absolute; inset: -6%; border-radius: 8px; border: .7cqw solid #f2b632;
-  animation: sb-ring 1.2s ease-out both;
-}
-@keyframes sb-pop { 0% { transform: scale(.1); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
-@keyframes sb-ring { 0% { transform: scale(1.6); opacity: 0; } 40% { opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+.game-seabattle .sb-mark.last::after { content: ''; position: absolute; inset: -6%; border-radius: 8px; border: .7cqw solid #f2b632; }
+/* a splash: a white ring that spreads on the water and fades (td-fx motion; not drawn with reduced motion) */
+.game-seabattle .sb-splash { pointer-events: none; z-index: 3; margin: 6%; border-radius: 50%; border: .9cqw solid rgba(255,255,255,.95); box-shadow: 0 0 0 .4cqw rgba(127,195,217,.7); }
+/* boats being placed can be dragged */
+.game-seabattle .sb-placing .sb-ship { pointer-events: auto; touch-action: none; }
+.game-seabattle .sb-placing .sb-ship.td-fx-dragging { z-index: 6; }
+.game-seabattle .sb-shipbtn.td-fx-dragging { z-index: 20; position: relative; }
+/* the result of a shot, beside the sea (pass the iPad) */
+.game-seabattle .sb-resline { display: flex; align-items: center; gap: 10px; min-height: 2.6em; border-radius: 14px; padding: 8px 12px; background: #e3f1f6; color: #1f5d75; }
+.game-seabattle .sb-resline b { display: block; font-size: 1.3rem; font-weight: 900; line-height: 1.2; }
+.game-seabattle .sb-resline span span { display: block; font-weight: 700; color: var(--ink); line-height: 1.3; }
+.game-seabattle .sb-resline.r-hit { background: #fde3dc; color: #b3261e; }
+.game-seabattle .sb-resline.r-sunk { background: #ffe9a8; color: #23303a; }
+.game-seabattle .sb-res-emoji { font-size: 2.2rem; line-height: 1; flex: none; }
+.game-seabattle .sb-firerow .sb-undo { flex: 0 1 auto; min-height: 44px; font-size: .95rem; }
+.game-seabattle .sb-firerow .sb-next { flex: 1 1 auto; min-width: 0; background: color-mix(in srgb, var(--pc) 80%, black); color: #fff; border-color: transparent; box-shadow: 0 4px 0 color-mix(in srgb, var(--pc) 50%, black); }
+/* the shell in flight (it travels in td-fx's overlay layer, outside the game) */
+.td-fx-token.sb-shelltok { background: none; box-shadow: none; }
+.sb-shell-in { display: block; width: 100%; height: 100%; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 12%, #4a5862 30%, #1d252b 100%); box-shadow: 0 0 0 3px var(--pc), 0 6px 12px rgba(0,0,0,.35); }
 .game-seabattle .sb-big { width: min(calc(100vw - 32px), calc(100vh - 450px), 720px); width: min(calc(100vw - 32px), calc(100dvh - 450px), 720px); }
 .game-seabattle .sb-cell.aimed { background: #fff1b8; }
 .game-seabattle .sb-aim { pointer-events: none; z-index: 3; position: relative; margin: 14%; border-radius: 50%;
@@ -1157,9 +1310,6 @@ TD.register({
 .game-seabattle .sb-fire { background: color-mix(in srgb, var(--pc) 80%, black); color: #fff; border-color: transparent; box-shadow: 0 4px 0 color-mix(in srgb, var(--pc) 50%, black); }
 .game-seabattle .sb-fire:disabled { background: #e7e2d8; color: #6b7177; box-shadow: none; }
 .game-seabattle .sb-own:not(.peek) .sb-ownsea { opacity: .6; }
-.game-seabattle .sb-strip-one { width: min(420px, 90vw); color: var(--ink); }
-.game-seabattle .sb-result.fresh.r-hit .sb-result-grid, .game-seabattle .sb-result.fresh.r-sunk .sb-result-grid { animation: sb-shake .4s ease-in-out; }
-@keyframes sb-shake { 0%, 100% { transform: none; } 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
 .game-seabattle .sb-reveal-stat { font-weight: 700; font-size: .95rem; }
 .game-seabattle .sb-showrow { align-items: center; gap: 10px; margin: 6px 0 12px; flex-wrap: wrap; }
 .game-seabattle .sb-showme.on { background: #fff4c9; border-color: #d9b14a; box-shadow: 0 3px 0 #d9b14a; }
@@ -1217,16 +1367,6 @@ TD.register({
 .game-seabattle .sb-btnrow { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; }
 .game-seabattle .sb-btnrow .btn { padding: 8px 8px; }
 
-.game-seabattle .sb-result {
-  position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
-  background: color-mix(in srgb, var(--pc) 85%, black 10%); color: #fff; text-align: center; padding: 20px; overflow-y: auto;
-}
-.game-seabattle .sb-result.r-miss { background: #2c6e8a; }
-.game-seabattle .sb-result-in { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 520px; }
-.game-seabattle .sb-result-emoji { font-size: 4rem; line-height: 1; }
-.game-seabattle .sb-result h2 { font-size: 2.2rem; margin: 0; }
-.game-seabattle .sb-result .sb-undo { background: transparent; color: #fff; border-color: rgba(255,255,255,.6); box-shadow: none; font-size: .95rem; min-height: 44px; }
-.game-seabattle .sb-result .btn:not(.sb-undo) { background: #fff; color: var(--ink); border-color: #fff; box-shadow: 0 4px 0 rgba(0,0,0,.25); }
 
 .game-seabattle .sb-reveal { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .game-seabattle .sb-reveal-one { display: flex; flex-direction: column; gap: 8px; margin: 0 !important; padding: 12px; }
@@ -1285,8 +1425,6 @@ TD.register({
 .game-seabattle .ff-reveal { gap: 10px; }
 .game-seabattle .ff-reveal > div { display: flex; flex-direction: column; gap: 4px; }
 .game-seabattle .ff-rev { width: min(calc(100cqh - 90px), calc((100cqw - 300px) / 2)); min-width: 150px; }
-.ff-shell { position: fixed; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; z-index: 70; pointer-events: none;
-  background: radial-gradient(circle at 35% 30%, #fff 0 12%, #4a5862 30%, #1d252b 100%); box-shadow: 0 0 0 3px var(--pc), 0 6px 12px rgba(0,0,0,.35); }
 /* a half that is taller than wide (phone, or landscape halves): sea on top, buttons below */
 @container ffin (max-aspect-ratio: 5/4) {
   .game-seabattle .ff-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "sea" "panel"; }

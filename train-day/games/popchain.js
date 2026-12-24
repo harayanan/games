@@ -40,22 +40,25 @@
 .game-popchain .pc-cell.own::before { opacity: .32; }
 .game-popchain .pc-cell.ready::before { opacity: .6; }
 .game-popchain .pc-cell.ready { box-shadow: inset 0 0 0 3px rgba(255,255,255,.55), 0 3px 0 #18222a, 0 0 14px var(--oc);
-  animation: pc-wobble 2.4s ease-in-out infinite; }
+  rotate: -4deg; }
+/* a square wobbles once when it gets to one hole left, then stays tilted (no motion while nobody plays) */
+.game-popchain .pc-cell.ready.wob { animation: pc-wobble .7s ease-in-out 1; }
 .game-popchain .pc-cell.full::before { opacity: .9; }
 .game-popchain .pc-slot { position: absolute; width: 27%; height: 27%; border-radius: 50%; transform: translate(-50%, -50%);
   background: radial-gradient(circle at 50% 38%, rgba(0,0,0,.5), rgba(0,0,0,.22) 70%);
   box-shadow: inset 0 2px 3px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.14); transition: transform .15s; }
-.game-popchain .pc-slot.on, .game-popchain .pc-fly { background: var(--oc);
+.game-popchain .pc-slot.on, .pc-orbtok-in { background: var(--oc);
   background-image: radial-gradient(circle at 34% 30%, rgba(255,255,255,.95) 0 13%, rgba(255,255,255,0) 45%),
     radial-gradient(circle at 60% 72%, rgba(0,0,0,0) 38%, rgba(0,0,0,.38) 100%);
   box-shadow: 0 2px 3px rgba(0,0,0,.45); }
 .game-popchain .pc-cell.ready .pc-slot:not(.on) { box-shadow: inset 0 0 0 2.5px #fff, 0 0 8px #fff; background: rgba(255,255,255,.12); }
 .game-popchain .pc-cell.pop::after { content: ''; position: absolute; inset: -7px; border-radius: 34%;
   border: 4px solid #fff; animation: pc-burst .32s ease-out forwards; pointer-events: none; }
-.game-popchain .pc-cell.nope { animation: pc-shake .3s; }
 .game-popchain .pc-cell.got { animation: pc-got .22s ease-out; }
-.game-popchain .pc-fly { position: absolute; border-radius: 50%; pointer-events: none; z-index: 3; }
-.game-popchain .pc-grid.busy .pc-cell { cursor: wait; }
+.pc-orbtok-in { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.td-fx-token.pc-orbtok { background: none; }
+.game-popchain .pc-cell.td-fx-glow { box-shadow: 0 0 0 4px var(--td-glow), 0 0 18px 4px var(--td-glow), 0 3px 0 #18222a; }
+.game-popchain .pc-ctrl .pc-skip { background: #fff4c9; border-color: #d9b14a; box-shadow: 0 3px 0 #d9b14a; }.game-popchain .pc-grid.busy .pc-cell { cursor: wait; }
 .game-popchain .pc-cell.last::after { content: ''; position: absolute; inset: -4px; border-radius: 32%; border: 3px dashed rgba(255,255,255,.85); pointer-events: none; }
 .game-popchain .pc-ctrl { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
 .game-popchain .pc-ctrl .btn { min-height: 46px; padding: 8px 16px; }
@@ -67,9 +70,8 @@
 .game-popchain .pc-cell.took { outline: 3px solid rgba(255,255,255,.85); outline-offset: -6px; }
 .game-popchain .pc-resume { max-width: 520px; margin: 0 auto 14px; }
 .game-popchain .pscore.out { opacity: .35; text-decoration: line-through; }
-@keyframes pc-wobble { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-2.5deg); } 75% { transform: rotate(2.5deg); } }
+@keyframes pc-wobble { 0% { rotate: 0deg; } 30% { rotate: -7deg; } 60% { rotate: 3deg; } 100% { rotate: -4deg; } }
 @keyframes pc-burst { 0% { transform: scale(.7); opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
-@keyframes pc-shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 @keyframes pc-got { 0% { transform: scale(1.14); } 100% { transform: scale(1); } }
 .rd-popchain { margin: 12px 0 16px; text-align: center; }
 .rd-popchain svg { width: 100%; max-width: 380px; height: auto; display: block; margin: 0 auto; }
@@ -261,7 +263,8 @@
       let guideAsk = false, guideCard = null;
       const gd = h('input', { type: 'checkbox', style: 'width:24px;height:24px;accent-color:var(--leaf);flex:none' });
       gd.addEventListener('change', () => { guideAsk = gd.checked; });
-      const endGuide = () => { if (guideCard) { guideCard.remove(); guideCard = null; } const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
+      // Close a running guide or its offer card without marking anything as seen.
+      const endGuide = () => { if (guideCard) { guideCard.remove(); guideCard = null; } if (TD.guideCancel) TD.guideCancel(); };
       const extra = h('div', null, h('h3', null, 'Board size'), sizes,
         h('h3', { class: 'mt' }, 'Before a pop'), calls,
         h('p', { class: 'muted small' }, 'Call your pops: when your tap will make a square pop, the iPad waits. Say which squares will turn your colour, then tap again and watch.'),
@@ -323,7 +326,6 @@
         for (let i = 0; i < N; i++) {
           const el = h('button', { class: 'pc-cell', 'aria-label': 'square', onclick: () => tap(i) });
           SLOTS[limit[i]].forEach(([x, y]) => el.appendChild(h('i', { class: 'pc-slot', style: `left:${x}%;top:${y}%` })));
-          el.style.animationDelay = (-Math.random()).toFixed(2) + 's';
           cellEls.push(el);
           grid.appendChild(el);
         }
@@ -345,8 +347,10 @@
         const arm = (k) => { armed = k; clearTimeout(armT); armT = setTimeout(disarm, 3500); timers.add(armT); paintCtrl(); };
         function paintCtrl() {
           TD.clear(ctrl);
-          ctrl.appendChild(h('button', {
-            class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: busy || !hist.length,
+          // While a chain runs, Skip takes Take back's place (so nothing shifts); it shows the end of the chain at once.
+          if (busy) ctrl.appendChild(h('button', { class: 'btn ghost pc-skip', onclick: rushNow }, '⏩ Skip to the end'));
+          else ctrl.appendChild(h('button', {
+            class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: !hist.length,
             onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
           }, armed === 'undo' ? 'Tap again to take back' : '↶ Take back'));
           if (!over) ctrl.appendChild(h('button', {
@@ -356,13 +360,15 @@
         }
         function undo() {
           if (busy || !hist.length) return;
+          if (TD.fx) { if (TD.fx.busy()) TD.fx.skip(); TD.fx.unglow(grid); }
+          clearTimeout(endT); endGen++;
           const b = hist.pop();
           owner = b.owner; n = b.n; turn = b.turn; moved = b.moved; alive = b.alive; lastTap = b.last;
           called = -1; took = [];
           if (over) { over = false; over_.classList.add('hidden'); delete grid.dataset.winner; }
-          TD.beep('tick');
+          snd('tap');
           say('Took back the last turn. ' + players[turn].name + ', tap a square.');
-          paintAll();
+          busyQuiet = true; paintAll(); busyQuiet = false;
           persist();
           paintCtrl();
         }
@@ -393,11 +399,17 @@
 
         const colorOf = (o) => (o >= 0 ? players[o].color : 'transparent');
         const colourWord = (t) => players[t].name + "'s colour";
+        const wasReady = [];
         function paintCell(i) {
           const el = cellEls[i], o = owner[i], k = n[i], L = limit[i];
           el.style.setProperty('--oc', colorOf(o));
           el.classList.toggle('own', o >= 0);
-          el.classList.toggle('ready', o >= 0 && k === L - 1);
+          const ready = o >= 0 && k === L - 1;
+          el.classList.toggle('ready', ready);
+          // one wobble when a square gets to one hole left (not on the first paint or on Take back)
+          if (ready && wasReady[i] === false && !busyQuiet) { el.classList.remove('wob'); void el.offsetWidth; el.classList.add('wob'); }
+          else if (!ready) el.classList.remove('wob');
+          wasReady[i] = ready;
           el.classList.toggle('full', k >= L);
           el.classList.toggle('last', i === lastTap);
           el.classList.toggle('call', i === called);
@@ -438,18 +450,20 @@
           const t = setTimeout(() => { timers.delete(t); el.classList.remove(cls); }, ms);
           timers.add(t);
         }
-        function fly(from, to, color, dur) {
-          const a = cellEls[from], b = cellEls[to];
-          if (!a.animate) return;
-          const d = cs * 0.27;
-          const x0 = a.offsetLeft + cs / 2 - d / 2, y0 = a.offsetTop + cs / 2 - d / 2;
-          const dx = b.offsetLeft - a.offsetLeft, dy = b.offsetTop - a.offsetTop;
-          const dot = h('i', { class: 'pc-fly', style: `left:${x0}px;top:${y0}px;width:${d}px;height:${d}px;--oc:${color}` });
-          grid.appendChild(dot);
-          const anim = dot.animate([{ transform: 'translate(0,0)' }, { transform: `translate(${dx}px,${dy}px)` }],
-            { duration: dur, easing: 'ease-out' });
-          anim.onfinish = () => dot.remove();
-          anim.oncancel = () => dot.remove();
+        // ----- motion (td-fx.js) -----
+        // A chain pops one square after another; each pop sends one orb hopping to each square next door. Long chains
+        // speed up, and "Skip to the end" (or a tap on the board) shows the result at once. Reduced motion: no hops.
+        const fxOn = () => !!(TD.fx && !TD.fx.still());
+        const snd = (nm, v) => { if (TD.sound) TD.sound(nm, v ? { volume: v } : undefined); };
+        let rush = false, busyQuiet = false, endT = 0, endGen = 0;
+        function rushNow() { if (!busy || rush) return; rush = true; if (TD.fx) TD.fx.skip(); }
+        // TD.fx.pop leaves an inline transform behind; clear it so the square's own :active press still works.
+        const bump = (el, o) => (TD.fx ? TD.fx.pop(el, o).then(() => { el.style.transform = ''; }) : Promise.resolve());
+        function hop(from, to, color, dur) {
+          if (rush || !fxOn()) return Promise.resolve();
+          const d = Math.max(12, Math.round(cs * 0.27));
+          return TD.fx.arc({ cls: 'pc-orbtok', size: d, html: '<i class="pc-orbtok-in" style="--oc:' + color + '"></i>' },
+            cellEls[from], cellEls[to], { duration: dur, height: Math.round(cs * 0.35) });
         }
 
         const allMine = () => {
@@ -470,10 +484,10 @@
         const unCall = () => { const c = called; called = -1; if (c >= 0) paintCell(c); };
 
         async function tap(i) {
-          if (busy || over || dead) return;
+          if (busy) { rushNow(); return; } // a tap during a chain finishes it
+          if (over || dead) return;
           if (owner[i] >= 0 && owner[i] !== turn) {
-            flash(cellEls[i], 'nope', 320);
-            TD.beep('bad');
+            if (TD.fx) TD.fx.shake(cellEls[i], { sound: 'nope' }).then(() => { cellEls[i].style.transform = ''; });
             say("That square belongs to " + players[owner[i]].name + '. Tap an empty square or one of yours.');
             return;
           }
@@ -483,7 +497,7 @@
             unCall();
             called = i;
             paintCell(i);
-            TD.beep('tick');
+            bump(cellEls[i], { scale: 1.08, sound: 'tap' });
             say('This square will pop. Say which squares will turn ' + colourWord(turn) + ', then tap it again.', 'ask');
             return;
           }
@@ -497,36 +511,51 @@
           const prevLast = lastTap;
           lastTap = i;
           if (prevLast >= 0) paintCell(prevLast);
-          busy = true; grid.classList.add('busy'); grid.dataset.busy = '1';
+          busy = true; rush = !fxOn(); grid.classList.add('busy'); grid.dataset.busy = '1';
           paintCtrl();
           moved[turn] = true;
           owner[i] = turn; n[i]++;
           paintCell(i); flash(cellEls[i], 'got', 220);
-          TD.beep('tick');
+          snd('place');
           paintStatus();
 
+          // The chain: each wave pops every full square, one after another. State changes as each square pops (the
+          // same result as popping a wave all at once); the squares next door repaint as their orb lands.
           let waves = 0, popCount = 0;
+          const t0 = performance.now();
+          const color = players[turn].color;
           while (!dead) {
             const pops = [];
             for (let k = 0; k < N; k++) if (n[k] >= limit[k]) pops.push(k);
             if (!pops.length) break;
             if (allMine()) break;            // one player owns everything: stop the chain
             if (++waves > MAX_WAVES) break;  // safety stop
-            const ms = waveMs(waves);
-            await sleep(waves === 1 ? 260 : 40);
+            // long chains speed up: full pace for 2.5 s, then twice as fast, then (after 6 s) straight to the end
+            const el = performance.now() - t0;
+            if (el > 6000) rush = true;
+            const pace = el > 2500 ? 0.5 : 1;
+            const ms = waveMs(waves) * pace;
+            if (!rush) await TD.fx.wait(waves === 1 ? 260 : 60 * pace);
             if (dead) return;
-            const got = new Set();
-            popCount += pops.length;
+            const gap = Math.max(50, Math.min(150, 560 / pops.length)) * pace;
+            const flights = [];
             for (const p of pops) {
               n[p] -= limit[p];
               if (n[p] === 0) owner[p] = -1;
-              for (const q of nb[p]) { n[q]++; owner[q] = turn; got.add(q); fly(p, q, players[turn].color, ms - 40); }
+              popCount++;
+              paintCell(p);
+              if (!rush) { flash(cellEls[p], 'pop', 300); bump(cellEls[p], { scale: 1.12 }); if (popCount <= 16) snd('pop', 0.7); }
+              for (const q of nb[p]) {
+                n[q]++; owner[q] = turn;
+                if (rush) paintCell(q);
+                else flights.push(hop(p, q, color, Math.max(0.16, (ms - 60) / 1000)).then(() => { if (dead) return; paintCell(q); if (!rush) flash(cellEls[q], 'got', 200); }));
+              }
+              if (!rush) await TD.fx.wait(gap);
+              if (dead) return;
             }
-            pops.forEach((p) => { paintCell(p); flash(cellEls[p], 'pop', 300); });
-            if (waves === 1) TD.beep('good'); // one soft sound per chain, not one per wave
-            await sleep(ms - 40);
+            await Promise.all(flights);
             if (dead) return;
-            got.forEach((q) => { paintCell(q); flash(cellEls[q], 'got', 200); });
+            if (rush) { busyQuiet = true; for (let k = 0; k < N; k++) paintCell(k); busyQuiet = false; }
             paintStatus();
           }
           if (dead) return;
@@ -549,9 +578,9 @@
           if (moved.every((m, i) => m || !alive[i])) {
             for (let i = 0; i < P; i++) if (alive[i] && c[i] === 0) { alive[i] = false; out.push(players[i].name); }
           }
-          if (out.length) { TD.beep('bad'); say((msg.textContent ? msg.textContent + ' ' : '') + out.join(' and ') + (out.length > 1 ? ' are' : ' is') + ' out.', 'stay'); }
+          if (out.length) { say((msg.textContent ? msg.textContent + ' ' : '') + out.join(' and ') + (out.length > 1 ? ' are' : ' is') + ' out.', 'stay'); }
           const left = alive.map((a, i) => (a ? i : -1)).filter((i) => i >= 0);
-          busy = false; grid.classList.remove('busy'); grid.dataset.busy = '0';
+          busy = false; rush = false; grid.classList.remove('busy'); grid.dataset.busy = '0';
           if (left.length === 1) { finish(left[0], out); paintCtrl(); return; }
           do { turn = (turn + 1) % P; } while (!alive[turn]);
           paintStatus();
@@ -569,8 +598,20 @@
           frame.style.setProperty('--pc', p.color);
           const orbs = counts()[w];
           const why = outNow && outNow.length ? p.name + "'s last chain took every square from " + outNow.join(' and ') + '. ' : '';
-          TD.gameOver({ title: p.name + ' wins!', sub: why + p.name + ' is the last player with orbs on the board: ' + orbs + ' orbs. Everyone else: next time, look for wobbling squares next to yours before you tap.', color: p.color });
           over_.classList.remove('hidden');
+          // the board first: the winner's squares light up one after another, a soft burst, then the card
+          const mine = cellEls.filter((_, k) => owner[k] === w);
+          const gen = ++endGen;
+          if (TD.fx && mine.length) {
+            TD.fx.glowLine(mine, p.color, { gap: Math.min(0.14, 0.6 / mine.length), sound: 'chime' });
+            TD.fx.burst(frame, p.color, { n: 14, spread: 90 });
+          }
+          clearTimeout(endT);
+          endT = setTimeout(() => {
+            if (dead || !over || gen !== endGen) return;
+            TD.gameOver({ title: p.name + ' wins!', sub: why + p.name + ' is the last player with orbs on the board: ' + orbs + ' orbs. Everyone else: next time, look for wobbling squares next to yours before you tap.', color: p.color, winner: p, players });
+          }, fxOn() ? 1300 : 300);
+          timers.add(endT);
         }
 
         paintAll();

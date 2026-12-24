@@ -235,27 +235,9 @@
       transform: `rotate(-30 ${x - r * 0.3} ${y - r * 0.38})` }, g);
     return g;
   }
-  // Gentle animations (Web Animations API; silently skipped where missing, or when the iPad asks for less motion).
-  const still = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  function slide(el, pts, ms) { // pts: offsets [[dx,dy],...] ending at [0,0]
-    if (still()) return;
-    try { if (el.animate) el.animate(pts.map(([x, y]) => ({ transform: `translate(${x}px,${y}px)` })), { duration: ms, easing: 'ease-in-out' }); } catch (e) { /* ignore */ }
-  }
-  function popIn(el, ms, delay) {
-    try {
-      if (still()) return;
-      el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
-      if (el.animate) el.animate([{ transform: 'scale(0.2)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: ms, delay: delay || 0, easing: 'ease-out', fill: 'backwards' });
-    } catch (e) { /* ignore */ }
-  }
-  function fadeAway(el, ms) {
-    try {
-      el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
-      if (!el.animate || still()) { el.remove(); return; }
-      const a = el.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.4)', opacity: 0 }], { duration: ms, easing: 'ease-in', fill: 'forwards' });
-      a.onfinish = () => el.remove();
-    } catch (e) { el.remove(); }
-  }
+  // Motion comes from TD.fx (td-fx.js): it shows end states at once when the iPad asks for less motion.
+  const fxOn = () => !!(TD.fx && !TD.fx.still());
+  const snd = (n) => { if (TD.sound) TD.sound(n); };
 
   function injectCss(id, aspect, more, chrome) {
     chrome = chrome || 290;
@@ -298,6 +280,9 @@ ${p} .lay.face .bsvg{width:min(calc(100vw - 32px),calc((100dvh - ${chrome + 110}
 }
 .rd-${id}{display:block;margin:10px auto;max-width:100%;height:auto}
 .rd-${id}-cap{text-align:center;font-size:.9rem;color:var(--muted);margin-top:-4px}
+/* the arrow in flight (it travels in td-fx's overlay layer, outside the game) */
+.td-fx-token.${id}-arrowtok{background:#fff3c4;box-shadow:0 0 0 3px #3b2f2a,0 3px 6px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center}
+.td-fx-token.${id}-arrowtok svg{width:80%;height:80%;display:block}
 ${more || ''}`;
     document.head.appendChild(TD.h('style', { id: 'css-' + id }, css));
   }
@@ -326,7 +311,8 @@ ${more || ''}`;
       const run = () => TD.guide(steps(), { id: G.id });
       if (guideAsk) { guideAsk = false; setTimeout(run, 300); } else guideCard = TD.offerGuide(G.id, run);
     };
-    const endGuide = () => { if (guideCard) guideCard.remove(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
+    // Close a running guide or its offer card without marking anything as seen.
+    const endGuide = () => { if (guideCard) guideCard.remove(); if (TD.guideCancel) TD.guideCancel(); };
     const faceBox = () => {
       const seg = h('div', { class: 'seg' });
       const draw = () => {
@@ -407,13 +393,16 @@ ${more || ''}`;
           paint();
           if (result && !announced) {
             announced = true;
-            const w = result.winner;
+            const w = result.winner, res = result;
+            // the board first (the boxed-in amazons light up), then the card
+            if (board.winFx) board.winFx(res);
             const t = setTimeout(() => {
-              if (w != null) TD.gameOver({ title: players[w].name + ' wins!', sub: result.why, color: players[w].color });
-              else TD.gameOver({ title: 'A draw', sub: result.why, color: '#6b7780' });
-            }, 450);
+              if (!result || !board.el.isConnected) { announced = false; return; }
+              if (w != null) TD.gameOver({ title: players[w].name + ' wins!', sub: res.why, color: players[w].color, winner: players[w], players });
+              else TD.gameOver({ title: 'A draw', sub: res.why, color: '#6b7780', winner: null, players });
+            }, fxOn() ? 1400 : 450);
             timers.push(t);
-          } else if (!result) TD.beep(sound || 'tick');
+          }
         },
       };
       const board = G.board(ctx);
@@ -441,11 +430,12 @@ ${more || ''}`;
       }
       function undo() {
         if (!cur.hist.length) return;
+        if (TD.fx && TD.fx.busy()) TD.fx.skip(); // never leave a half-moved piece
         cur.state = cur.hist.pop();
         result = computeResult();
         board.reset();
         save();
-        TD.beep('tick');
+        snd('tap');
         paint();
       }
       function paint() {
@@ -498,18 +488,22 @@ ${more || ''}`;
     ctx.extraCtl.appendChild(back);
     // "Who has more room?": a question first, the count only on a second tap. Resets after every move.
     let room = 0, roomFor = null;
-    const roomBtn = TD.h('button', { class: 'btn ghost', onclick: () => { room = room === 1 ? 2 : room === 2 ? 0 : 1; TD.beep('tick'); ctx.paint(); } });
+    const roomBtn = TD.h('button', { class: 'btn ghost', onclick: () => { room = room === 1 ? 2 : room === 2 ? 0 : 1; snd('tap'); ctx.paint(); } });
     ctx.extraCtl.appendChild(roomBtn);
 
     svg.addEventListener('click', (e) => {
       if (ctx.over()) return;
+      if (TD.fx && TD.fx.busy()) TD.fx.skip(); // a tap during a move finishes it first
       const p = svgPoint(svg, e);
       const c = Math.floor((p.x - M) / CW), r = Math.floor((p.y - M) / CW);
       if (r < 0 || c < 0 || r >= n || c >= n) return;
       tap(r * n + c);
     });
     const dotted = () => (ctx.show && ctx.show() ? 'a dotted square' : 'another square');
-    function cancel() { if (phase !== 'arrow') return; anim = { slide: [to, sel] }; phase = 'dest'; to = -1; msg = null; TD.beep('tick'); ctx.paint(); }
+    function cancel() { if (phase !== 'arrow') return; anim = { slide: [to, sel] }; phase = 'dest'; to = -1; msg = null; ctx.paint(); }
+    // "Not there": repaint with the reason, then a gentle shake on the piece the tap was about.
+    let els = {}, lastFx = null;
+    const nope = (i) => { ctx.paint(); const e = els[i]; if (e && TD.fx) TD.fx.shake(e, { sound: 'nope' }); else snd('nope'); };
 
     function tap(i) {
       const st = ctx.state, b = st.b, me = st.turn + 1;
@@ -525,24 +519,24 @@ ${more || ''}`;
           return;
         }
         msg = 'An arrow flies straight or on a slant. It can’t pass anything. Tap ' + dotted() + '.';
-        TD.beep('bad'); ctx.paint(); return;
+        nope(w[i] && w[i] !== me ? i : to); return;
       }
       if (b[i] === me) {
-        if (sel === i) { sel = -1; phase = 'pick'; }
-        else if (!E.canMove(b, n, i)) { msg = 'That amazon is boxed in. Pick another one.'; sel = -1; phase = 'pick'; TD.beep('bad'); }
-        else { sel = i; phase = 'dest'; TD.beep('tick'); }
-        ctx.paint(); return;
+        if (sel === i) { sel = -1; phase = 'pick'; ctx.paint(); return; }
+        if (!E.canMove(b, n, i)) { msg = 'That amazon is boxed in. Pick another one.'; sel = -1; phase = 'pick'; nope(i); return; }
+        sel = i; phase = 'dest';
+        ctx.paint(); if (els[i] && TD.fx) TD.fx.pop(els[i], { scale: 1.1, sound: 'tap' });
+        return;
       }
       if (phase === 'dest') {
-        if (E.reach(b, n, sel).includes(i)) { anim = { slide: [sel, i] }; to = i; phase = 'arrow'; TD.beep('tick'); ctx.paint(); return; }
+        if (E.reach(b, n, sel).includes(i)) { anim = { slide: [sel, i] }; to = i; phase = 'arrow'; ctx.paint(); return; }
         msg = 'Amazons move straight or on a slant. They can’t pass anything. Tap ' + dotted() + '.';
-        TD.beep('bad'); ctx.paint(); return;
+        nope(b[i] ? i : sel); return;
       }
       if (b[i] === ARROW) msg = 'That square is burnt. Tap one of your own amazons.';
       else if (b[i]) msg = 'That amazon is ' + ctx.players[b[i] - 1].name + '’s. Tap one of your own.';
       else msg = 'That square is empty. Tap one of your own amazons first.';
-      TD.beep('bad');
-      ctx.paint();
+      nope(i);
     }
 
     function amazon(parent, x, y, p, color) {
@@ -591,7 +585,7 @@ ${more || ''}`;
         const [fx, fy] = xy(sel);
         S('rect', { x: fx - CW / 2 + 8, y: fy - CW / 2 + 8, width: CW - 16, height: CW - 16, rx: 12, fill: 'none', stroke: players[st.turn].color, 'stroke-width': 5, 'stroke-dasharray': '10 8' }, svg);
       }
-      const els = {};
+      els = {};
       for (let i = 0; i < b.length; i++) {
         if (b[i] === ARROW) els[i] = burnt(svg, i);
         else if (b[i]) { const [x, y] = xy(i); els[i] = amazon(svg, x, y, b[i] - 1, players[b[i] - 1].color); }
@@ -617,20 +611,28 @@ ${more || ''}`;
           S('path', { d: `M${x - 11} ${y - 11} L${x + 11} ${y + 11} M${x + 11} ${y - 11} L${x - 11} ${y + 11}`, stroke: '#3b2f2a', 'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-opacity': 0.75 }, svg);
         }
       }
-      // animations
-      if (anim && anim.slide) {
+      // one clear square per cell on top, so the guided turn has something to point at (taps still go to the svg)
+      const cells = [];
+      for (let i = 0; i < n * n; i++) { const [x, y] = xy(i); cells[i] = S('rect', { x: x - CW / 2, y: y - CW / 2, width: CW, height: CW, fill: 'transparent', 'data-cell': i }, svg); }
+      // motion: the amazon slides to her new square; then the arrow flies there and the burnt square appears
+      lastFx = null;
+      if (anim && anim.slide && TD.fx) {
         const [a, z] = anim.slide;
-        if (els[z]) { const [fx, fy] = xy(a), [tx, ty] = xy(z); slide(els[z], [[fx - tx, fy - ty], [0, 0]], 260); }
+        if (els[z]) lastFx = TD.fx.move(els[z], null, { from: TD.fx.where(cells[a]), duration: 0.36, sound: 'slide' });
       }
-      if (anim && anim.arrow) {
-        const [a, z] = anim.arrow, [fx, fy] = xy(a), [tx, ty] = xy(z);
-        const arrowTrail = S('line', { x1: fx, y1: fy, x2: tx, y2: ty, stroke: '#fff3c4', 'stroke-width': 6, 'stroke-linecap': 'round', class: 'pc' }, svg);
-        fadeAway(arrowTrail, 450);
-        if (els[z]) popIn(els[z], 320, 120);
+      if (anim && anim.arrow && TD.fx) {
+        const [a, z] = anim.arrow, burnt = els[z];
+        if (fxOn() && burnt) {
+          const p0 = TD.fx.where(cells[a]), p1 = TD.fx.where(cells[z]);
+          const deg = Math.round(Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180 / Math.PI + 45);
+          const size = Math.max(22, Math.round(cells[a].getBoundingClientRect().width * 0.5));
+          burnt.style.opacity = '0';
+          lastFx = TD.fx.arc({ cls: ID + '-arrowtok', size, html: '<svg viewBox="0 0 20 20" style="transform:rotate(' + deg + 'deg)"><path d="M4 16 L16 4 M16 4 l-7 1 M16 4 l-1 7 M4 16 l-1 -3 M4 16 l3 1" stroke="#3b2f2a" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' },
+            p0, p1, { duration: 0.42, height: 34 })
+            .then(() => { if (!burnt.isConnected) return null; burnt.style.opacity = ''; return TD.fx.land(burnt, { sound: 'place' }); });
+        } else snd('place');
       }
       anim = null;
-      // one clear square per cell on top, so the guided turn has something to point at (taps still go to the svg)
-      for (let i = 0; i < n * n; i++) { const [x, y] = xy(i); S('rect', { x: x - CW / 2, y: y - CW / 2, width: CW, height: CW, fill: 'transparent', 'data-cell': i }, svg); }
       back.classList.toggle('hidden', phase !== 'arrow');
       roomBtn.classList.toggle('hidden', phase !== 'pick' || ctx.over());
       roomBtn.textContent = room === 0 ? '📏 Who has more room?' : room === 1 ? '📏 Show me the count' : '📏 Hide the count';
@@ -648,7 +650,20 @@ ${more || ''}`;
       if (phase === 'arrow') return 'Now tap a square to shoot your arrow there. It burns that square.';
       return null;
     }
-    return { el: svg, render, status, reset() { phase = 'pick'; sel = -1; to = -1; msg = null; anim = null; } };
+    // The end of the game on the board: the boxed-in amazons light up after the last arrow lands, with a soft burst
+    // in the winner's colour.
+    function winFx(res) {
+      const st = ctx.state, fx0 = lastFx;
+      Promise.resolve(fx0).then(() => {
+        if (!TD.fx || ctx.state !== st || !svg.isConnected) return;
+        const w = res.winner;
+        const stuck = [];
+        if (w != null) for (let i = 0; i < st.b.length; i++) if (st.b[i] === 2 - w && els[i]) stuck.push(els[i]);
+        if (stuck.length) TD.fx.glowLine(stuck, '#f2b632', { sound: 'chime' });
+        if (w != null && st.last && els[st.last.arrow]) TD.fx.burst(els[st.last.arrow], ctx.players[w].color, { n: 12, spread: 60 });
+      });
+    }
+    return { el: svg, render, status, winFx, reset() { phase = 'pick'; sel = -1; to = -1; msg = null; anim = null; } };
   }
 
   let size = TD.store.get('amazons:size', 8);

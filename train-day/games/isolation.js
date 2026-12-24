@@ -93,11 +93,6 @@
 .game-isolation .iso-wrap { display: flex; justify-content: center; }
 .game-isolation .iso-svg { display: block; height: auto; max-width: 100%; touch-action: manipulation; }
 .game-isolation .iso-cell { cursor: pointer; }
-.game-isolation .iso-piece { transition: transform .32s cubic-bezier(.4,1.3,.6,1); }
-.game-isolation .iso-sel { animation: iso-pulse 1s ease-in-out infinite alternate; }
-.game-isolation .iso-fall { animation: iso-fall .45s ease-in forwards; transform-box: fill-box; transform-origin: center; }
-@keyframes iso-pulse { from { opacity: .45; } to { opacity: 1; } }
-@keyframes iso-fall { from { transform: scale(1); opacity: 1; } to { transform: scale(.4); opacity: 0; } }
 .game-isolation .iso-chips { display: flex; gap: 8px; justify-content: center; margin-bottom: 8px; flex-wrap: wrap; }
 .game-isolation .iso-chip { --pc: #888; border: 3px solid var(--pc); border-radius: 12px; padding: 3px 10px; background: #fff; font-weight: 800; font-size: .9rem; display: flex; gap: 6px; align-items: center; }
 .game-isolation .iso-chip b { color: var(--pc); }
@@ -254,7 +249,7 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
       const unbind = () => {
         if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
         if (guideCard) { guideCard.remove(); guideCard = null; }
-        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+        if (TD.guideCancel) TD.guideCancel(); // closes a running guide without marking it seen
       };
       let showMoves = TD.store.get(SHOW, true);
       let mode = TD.store.get(ID + ':mode', 'knight');
@@ -373,12 +368,18 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
           const hit = el('rect', { x: X(i), y: Y(i), width: S, height: S, fill: 'transparent', class: 'iso-cell', 'data-i': i }, hitG);
           hit.addEventListener('click', () => tap(i));
         }
+        // Each piece is an outer group that sits on its square and an inner group that the motion moves.
         const pieceEls = players.map((p, seat) => {
-          const g = el('g', { filter: 'url(#iso-sh)' }, pieceG);
-          g.innerHTML = pieceSVG(queenOf(seat), p.color, 'iso-p' + seat);
+          const g = el('g', { filter: 'url(#iso-sh)', 'data-td-shape': 'circle' }, pieceG);
+          const inner = el('g', {}, g);
+          inner.innerHTML = pieceSVG(queenOf(seat), p.color, 'iso-p' + seat);
           return g;
         });
-        const placePiece = (seat, i) => { pieceEls[seat].style.transform = `translate(${X(i) + 6}px, ${Y(i) + 2}px) scale(.88)`; };
+        const innerOf = (seat) => pieceEls[seat].firstChild;
+        const placePiece = (seat, i) => { pieceEls[seat].setAttribute('transform', `translate(${X(i) + 6} ${Y(i) + 2}) scale(.88)`); };
+        const fxOn = () => !!(TD.fx && !TD.fx.still());
+        const finishFx = () => { if (TD.fx && TD.fx.busy()) TD.fx.skip(); };
+        let endT = 0;
 
         const banner = TD.turnBanner();
         const chips = h('div', { class: 'iso-chips' });
@@ -432,23 +433,35 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
         onResize = layout;
         window.addEventListener('resize', onResize);
 
-        function paint(fallen) {
+        // mv: { seat, from, to, fromPt } right after a move, so the piece travels and the square it left drops away.
+        function paint(mv) {
+          if (TD.fx) TD.fx.unglow(svg);
+          const fallen = mv ? mv.from : null;
           for (let i = 0; i < N * N; i++) {
             const on = st.removed[i];
             sqEls[i].holeR.setAttribute('opacity', on ? '1' : '0');
             sqEls[i].rim.setAttribute('opacity', on ? '.8' : '0');
             sqEls[i].holeR.classList.remove('iso-fall');
           }
-          if (fallen != null) {
-            // the square just left: show the tile dropping away
-            const tile = el('rect', { x: X(fallen) + 2, y: Y(fallen) + 2, width: S - 4, height: S - 4, rx: 8, fill: (Math.floor(fallen / N) + fallen % N) % 2 ? '#dcb987' : '#f3e2c2', class: 'iso-fall' }, markG);
-            setTimeout(() => tile.remove(), 500);
-          }
           [...markG.childNodes].forEach((n) => { if (!n.classList || !n.classList.contains('iso-fall')) n.remove(); });
+          let tile = null;
+          if (fallen != null && fxOn()) {
+            // the square just left: a copy of the tile sits on top of the new hole, then drops away
+            tile = el('rect', { x: X(fallen) + 2, y: Y(fallen) + 2, width: S - 4, height: S - 4, rx: 8, fill: (Math.floor(fallen / N) + fallen % N) % 2 ? '#dcb987' : '#f3e2c2', class: 'iso-fall' }, markG);
+          }
           st.pos.forEach((i, seat) => {
             placePiece(seat, i);
             pieceEls[seat].setAttribute('opacity', st.alive[seat] ? '1' : '.4');
           });
+          if (mv && TD.fx) {
+            // the piece travels: a knight hops over the board, a queen slides along her line
+            const inner = innerOf(mv.seat);
+            const go = mv.fromPt && fxOn() ? (queenOf(mv.seat)
+              ? TD.fx.move(inner, null, { from: mv.fromPt, duration: 0.4, sound: 'slide' })
+              : TD.fx.arc(inner, mv.fromPt, TD.fx.where(inner), { duration: 0.42, height: 46, sound: 'place' })) : Promise.resolve();
+            if (tile) TD.fx.sequence([140, () => TD.fx.capture(tile, null, { remove: true, sound: null })]);
+            mv.done = go;
+          }
           const lastStep = st.path[st.path.length - 1];
           if (lastStep) {
             const col = players[lastStep.seat].color;
@@ -471,7 +484,20 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
             banner.set(w, w.name + ' wins!');
             text = text || (newOuts.length ? outNames(newOuts) + (newOuts.length > 1 ? ' have' : ' has') + ' no moves left. ' : '') + w.name + ' is the last one able to move.';
             const lost = st.outs.map((o) => players[o.seat].name);
-            if (!celebrated) end(w.name + ' wins!', (lost.length ? lost.join(' and ') + ' ran out of moves. ' : '') + w.name + ' is the last one able to move, after ' + moves.length + ' moves.', w.color);
+            if (!celebrated) {
+              // the board first: the winner's piece lights up, then the card
+              const k = moves.length, winSeat = st.winner;
+              Promise.resolve(mv && mv.done).then(() => {
+                if (!st.over || moves.length !== k || !svg.isConnected || !TD.fx) return;
+                TD.fx.glowLine([pieceEls[winSeat]], w.color, { sound: 'chime' });
+                TD.fx.burst(pieceEls[winSeat], w.color, { n: 12, spread: 60 });
+              });
+              clearTimeout(endT);
+              endT = setTimeout(() => {
+                if (!st.over || moves.length !== k || !svg.isConnected) return;
+                end(w.name + ' wins!', (lost.length ? lost.join(' and ') + ' ran out of moves. ' : '') + w.name + ' is the last one able to move, after ' + k + ' moves.', w.color, w);
+              }, fxOn() ? 1300 : 300);
+            }
             celebrated = true;
             TD.store.del(SAVE);
             over.classList.remove('hidden');
@@ -497,17 +523,18 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
           paintCtrl();
         }
 
-        function end(title, sub, color) {
+        function end(title, sub, color, winner) {
           if (ended) TD.celebrate(title, sub, color);
-          else TD.gameOver({ title, sub, color });
+          else TD.gameOver({ title, sub, color, winner, players });
           ended = true;
         }
 
         function tap(i) {
           if (st.over) return;
-          if (i === st.pos[st.mover]) { msg = 'That is your ' + word(st.mover) + '. Tap ' + (showMoves ? 'a dot' : 'an open square') + ' to move it.'; TD.beep('tick'); paint(); return; }
+          finishFx();
+          if (i === st.pos[st.mover]) { msg = 'That is your ' + word(st.mover) + '. Tap ' + (showMoves ? 'a dot' : 'an open square') + ' to move it.'; paint(); if (TD.fx) TD.fx.pop(innerOf(st.mover), { sound: 'tap' }); return; }
           if (!st.options.includes(i)) {
-            TD.beep('bad');
+            if (TD.fx) TD.fx.shake(innerOf(st.mover), { sound: 'nope' });
             msg = st.removed[i] ? 'That square is a hole. Tap ' + (showMoves ? 'a dot' : 'an open square') + '.'
               : st.pos.includes(i) ? 'Another piece is there. Tap ' + (showMoves ? 'a dot' : 'an open square') + '.'
                 : queenOf(st.mover) ? 'A queen can\'t reach there in one straight line. Tap ' + (showMoves ? 'a dot' : 'another square') + '.' : 'A knight can\'t jump there. Remember the L shape. Tap ' + (showMoves ? 'a dot' : 'another square') + '.';
@@ -515,27 +542,29 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
             return;
           }
           disarm();
-          const from = st.pos[st.mover];
+          const seat = st.mover, from = st.pos[seat];
+          const fromPt = TD.fx ? TD.fx.where(innerOf(seat)) : null;
           moves.push(i);
           st = compute(saveObj());
           if (!st.over) save();
-          TD.beep(st.over ? 'good' : st.outs.some((o) => o.after === moves.length) ? 'bad' : 'tick');
-          paint(from);
+          paint({ seat, from, to: i, fromPt });
         }
 
         function undo() {
           if (!moves.length) return;
+          finishFx();
+          clearTimeout(endT);
           moves.pop();
           st = compute(saveObj());
           save();
-          TD.beep('tick');
+          if (TD.sound) TD.sound('tap');
           paint();
         }
 
         if (!st.over) save();
         paint();
         layout();
-        requestAnimationFrame(() => { layout(); pieceEls.forEach((g) => g.classList.add('iso-piece')); });
+        requestAnimationFrame(layout);
         // Guided first turn: move once, see the hole, then the goal.
         if (isNew && !st.over && st.options.length) {
           const from0 = st.pos[st.mover], to0 = st.options[Math.floor(st.options.length / 2)];

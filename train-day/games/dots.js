@@ -92,10 +92,6 @@ TD.register({
 .game-dots .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; box-shadow: 0 3px 0 #a73a18; }
 .game-dots .board-svg { width: min(92vw, calc(100vh - 330px), 720px); }
 @supports (height: 100dvh) { .game-dots .board-svg { width: min(92vw, calc(100dvh - 330px), 720px); } }
-.game-dots .dots-new { animation: dots-draw .24s ease-out; }
-.game-dots .dots-box-new { animation: dots-fill .35s ease-out; }
-@keyframes dots-draw { from { stroke-dasharray: 0 100; } to { stroke-dasharray: 100 0; } }
-@keyframes dots-fill { from { opacity: 0; } to { opacity: 1; } }
 @media (orientation: landscape) and (min-width: 900px) {
   .game-dots .board-svg { width: min(calc(min(100vw, 980px) - 354px), calc(100vh - 100px), 720px); }
   @supports (height: 100dvh) { .game-dots .board-svg { width: min(calc(min(100vw, 980px) - 354px), calc(100dvh - 100px), 720px); } }
@@ -146,7 +142,8 @@ TD.register({
       h('h3', { class: 'mt' }, 'How are you sitting?'), faceSeg,
       h('p', { class: 'small muted' }, 'Face to face (2 players): lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.'),
       h('label', { class: 'dots-gd' }, gd, h('span', null, '👋 Show me how: start with a guided turn')));
-    const endGuide = () => { if (guideCard) { guideCard.remove(); guideCard = null; } const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
+    // Close a running guide or its offer card without marking anything as seen.
+    const endGuide = () => { if (guideCard) { guideCard.remove(); guideCard = null; } if (TD.guideCancel) TD.guideCancel(); };
 
     // The whole game is the list of lines drawn: [kind, r, c]. Everything else is worked out from it,
     // so Undo and Continue can never get out of step.
@@ -283,33 +280,59 @@ TD.register({
         }, armed === 'new' ? 'Tap again: new game' : 'New game'));
       }
 
+      // ----- motion: a new line grows from one dot to the other, a closed box pops in, a win lights the boxes -----
+      // Every effect is finished (finishFx) before the next tap, Take back or repaint acts on the board.
+      let growTw = null, fxGen = 0, endT = 0;
+      const finishFx = () => {
+        if (growTw) { const t = growTw; growTw = null; t.progress(1); }
+        if (TD.fx && TD.fx.busy()) TD.fx.skip();
+      };
+      const moving = () => !!(TD.fx && !TD.fx.still() && window.gsap);
+      function grow(ln) {
+        if (!moving()) return Promise.resolve();
+        const x1 = +ln.getAttribute('x1'), y1 = +ln.getAttribute('y1'), x2 = +ln.getAttribute('x2'), y2 = +ln.getAttribute('y2');
+        return new Promise((res) => {
+          growTw = window.gsap.fromTo(ln, { attr: { x2: x1, y2: y1 } }, { attr: { x2, y2 }, duration: 0.26, ease: 'power2.out',
+            onComplete: () => { growTw = null; ln.setAttribute('x2', x2); ln.setAttribute('y2', y2); res(); },
+            onInterrupt: () => { growTw = null; ln.setAttribute('x2', x2); ln.setAttribute('y2', y2); res(); } });
+        });
+      }
+      const sound = (n) => { if (TD.sound) TD.sound(n); };
+
       function move(kind, r, c) {
         if (st.over) return;
+        finishFx();
         const arr = kind === 'h' ? st.H : st.V;
-        if (arr[r][c] >= 0) { msg = 'That line is already drawn. Tap an empty gap between two dots.'; TD.beep('bad'); paint(); return; }
+        if (arr[r][c] >= 0) {
+          msg = 'That line is already drawn. Tap an empty gap between two dots.'; paint();
+          if (TD.fx) TD.fx.shake(lineEls[kind][r][c], { sound: 'nope' });
+          return;
+        }
         if (armed) disarm();
         const same = pending && pending[0] === kind && pending[1] === r && pending[2] === c;
         pending = null;
         if (!same && warnOn(players[st.turn]) && gives(kind, r, c) && safeLeft()) {
           pending = [kind, r, c];
           msg = 'That line gives a box away. Tap it again to draw it, or pick another line.';
-          TD.beep('bad');
+          sound('nope');
           paint();
           return;
         }
         moves.push([kind, r, c]);
         st = compute(gameObj());
-        TD.beep(st.made ? 'good' : 'tick');
+        sound('place');
         save();
         paint(true);
       }
       function undo() {
         if (!moves.length) return;
+        finishFx();
+        clearTimeout(endT);
         moves.pop();
         pending = null;
         st = compute(gameObj());
         msg = 'Took back the last line. ' + players[st.turn].name + ', tap a gap to draw a line.';
-        TD.beep('tick');
+        sound('tap');
         save();
         paint();
       }
@@ -318,7 +341,10 @@ TD.register({
       // animate: true only right after a line is drawn, so Undo, Warn and resume don't replay the motion.
       const shown = [];
       function paint(animate) {
+        const gen = ++fxGen;
+        if (TD.fx) TD.fx.unglow(svg);
         const lastMove = moves[moves.length - 1];
+        const fresh = []; // boxes closed by this line, shown after the line has grown
         for (const kind of ['h', 'v']) {
           const arr = kind === 'h' ? st.H : st.V;
           arr.forEach((row, r) => row.forEach((who, c) => {
@@ -328,20 +354,34 @@ TD.register({
             ln.setAttribute('stroke', who >= 0 ? players[who].color : isPending ? players[st.turn].color : '#e6dfd2');
             ln.setAttribute('stroke-width', isLast ? 12 : 8);
             if (isPending) ln.setAttribute('stroke-dasharray', '10 10'); else ln.removeAttribute('stroke-dasharray');
-            ln.classList.toggle('dots-new', !!(isLast && animate));
             if (who >= 0) hitEls[kind][r][c].dataset.done = '1'; else delete hitEls[kind][r][c].dataset.done;
           }));
         }
         for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
           const o = st.B[r][c];
-          boxEls[r][c].classList.toggle('dots-box-new', !!(animate && o >= 0 && !shown[r * N + c]));
-          boxText[r][c].classList.toggle('dots-box-new', !!(animate && o >= 0 && !shown[r * N + c]));
+          if (animate && o >= 0 && !shown[r * N + c]) fresh.push([r, c]);
           shown[r * N + c] = o >= 0;
+          boxEls[r][c].style.opacity = ''; boxText[r][c].style.opacity = '';
           boxEls[r][c].setAttribute('fill', o >= 0 ? players[o].color : 'transparent');
           boxEls[r][c].setAttribute('fill-opacity', o >= 0 ? '0.35' : '0');
           boxText[r][c].textContent = o >= 0 ? players[o].name.slice(0, 1).toUpperCase() : '';
           boxText[r][c].setAttribute('fill', o >= 0 ? players[o].color : 'none');
         }
+        // the new line grows, then each box it closed pops in, in the player's colour
+        let shown_ = Promise.resolve();
+        if (animate && lastMove && moving()) {
+          const ln = lineEls[lastMove[0]][lastMove[1]][lastMove[2]];
+          fresh.forEach(([r, c]) => { boxEls[r][c].style.opacity = '0'; boxText[r][c].style.opacity = '0'; });
+          shown_ = grow(ln).then(() => {
+            if (gen !== fxGen) return null;
+            if (!fresh.length) return null;
+            sound('pop');
+            return Promise.all(fresh.flatMap(([r, c]) => {
+              boxEls[r][c].style.opacity = ''; boxText[r][c].style.opacity = '';
+              return [TD.fx.land(boxEls[r][c]), TD.fx.land(boxText[r][c])];
+            }));
+          });
+        } else if (animate && fresh.length) sound('pop');
         bar.update(st.scores, st.over ? -1 : st.turn);
         let text = msg; msg = '';
         if (!st.over) {
@@ -362,8 +402,22 @@ TD.register({
             const tally = players.map((p, i) => p.name + ' ' + st.scores[i]).join(', ');
             const sub = winners.length > 1 ? 'Every line is drawn. ' + best + ' boxes each. ' + tally + '.'
               : 'Every line is drawn. ' + winners[0].name + ' has the most boxes: ' + tally + '.';
-            const t = setTimeout(() => TD.gameOver({ title: title + '!', sub, color: winners[0].color }), 350);
-            timers.push(t);
+            // the board first: the winner's boxes light up one after another, then the card
+            const win1 = winners.length === 1 ? winners[0] : null, wi = win1 ? players.indexOf(win1) : -1;
+            const k = moves.length;
+            shown_.then(() => {
+              if (gen !== fxGen || !TD.fx) return;
+              const mine = [];
+              if (wi >= 0) for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (st.B[r][c] === wi) mine.push(boxEls[r][c]);
+              if (mine.length) TD.fx.glowLine(mine, win1.color, { gap: Math.min(0.14, 0.5 / mine.length), sound: 'chime' });
+              if (win1) TD.fx.burst(svg, win1.color, { n: 12, spread: 70 });
+            });
+            clearTimeout(endT);
+            endT = setTimeout(() => {
+              if (!st.over || moves.length !== k || !svg.isConnected) return;
+              TD.gameOver({ title: title + '!', sub, color: winners[0].color, winner: win1, players });
+            }, moving() ? 1200 : 350);
+            timers.push(endT);
           }
           celebrated = true;
           over.classList.remove('hidden');

@@ -64,6 +64,7 @@ TD.register({
       <li>Press <b>Guess</b>. The iPad gives the clue.</li>
     </ol>
     <p>The clue has two numbers. <b>🎯</b> counts right digits in the right place. <b>🔄</b> counts right digits in the wrong place. They don't say which digits. That is the puzzle.</p>
+    <p>The little pegs say the same thing. A gold peg is a 🎯. A ringed peg is a 🔄. They drop in one at a time.</p>
     <p>Use the <b>Notes</b> strip. Tap a digit once to cross it out. Tap again to mark it as sure. Tap a third time to clear it.</p>
     <h3>How to win</h3>
     <p class="win">Get all 🎯 to crack the code. Team: fewer guesses is better. Race: the first to crack it wins.</p>
@@ -105,7 +106,8 @@ TD.register({
     let S = null;
     let alive = true;
     let guideAsk = false, guideCard = null;
-    const endGuide = () => { if (guideCard) { guideCard.remove(); guideCard = null; } const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
+    // Close a running guide or its offer card without marking anything as seen.
+    const endGuide = () => { if (guideCard) { guideCard.remove(); guideCard = null; } if (TD.guideCancel) TD.guideCancel(); };
     const opts = Object.assign({ mode: 'ipad', style: 'team', len: 4 }, TD.store.get(OKEY, {}));
     injectCss();
 
@@ -227,7 +229,7 @@ TD.register({
       const pad = h('div', { class: 'cb-pad' });
       const key = (d) => h('button', {
         class: 'cb-key', disabled: entry.includes(d) || entry.length >= len,
-        onclick: () => { entry.push(d); popSlot = entry.length - 1; TD.beep('tick'); onChange(); },
+        onclick: () => { entry.push(d); popSlot = entry.length - 1; if (TD.sound) TD.sound('tap'); onChange(); },
       }, d);
       ['1', '2', '3', '4', '5', '6', '7', '8', '9'].forEach((d) => pad.appendChild(key(d)));
       pad.appendChild(h('button', {
@@ -294,11 +296,27 @@ TD.register({
         const { b, c } = score(S.secret, g);
         S.guesses.push({ p: S.turn, g, b, c });
         entry.length = 0; fitStep = 0; undoArmed = false; giveArmed = false;
-        if (b === S.len) { S.phase = 'solved'; save(); TD.beep('win'); endRound(); return; }
-        TD.beep(b || c ? 'good' : 'tick');
+        if (b === S.len) {
+          // Cracked: the result is saved at once; the table sees the pegs drop and the code light up on the log
+          // first, then the end screen.
+          S.phase = 'solved'; save();
+          endState();
+          root.classList.add('cb-locked');
+          paint();
+          runPegs().then(() => {
+            if (!alive) return;
+            const row = root.querySelector('.cb-row.newest .cb-g');
+            if (row && TD.fx) {
+              TD.fx.glowLine(row.children, '#2a9d8f', { sound: 'chime' });
+              TD.fx.burst(row, '#2a9d8f', { n: 12, spread: 60 });
+            }
+            return TD.fx ? TD.fx.wait(900) : null;
+          }).then(() => { if (!alive) return; root.classList.remove('cb-locked'); endShow(); });
+          return;
+        }
         msg = '';
         S.turn = S.mode === 'set' ? nextBreaker(S.turn) : (S.turn + 1) % S.players.length;
-        save(); paint();
+        save(); paint(); runPegs();
       }
 
       function paint() {
@@ -346,12 +364,15 @@ TD.register({
           h('button', { class: 'btn ghost', onclick: showTips }, '💡 How to think'),
           last ? h('button', { class: 'btn ghost', onclick: () => {
             if (!undoArmed) { undoArmed = true; paint(); return; }
+            if (TD.fx && TD.fx.busy()) TD.fx.skip();
             S.guesses.pop(); S.turn = last.p; undoArmed = false; msg = 'Took back ' + P(last.p).name + "'s guess " + spaced(last.g) + '.';
+            shownLog = S.guesses.length;
             save(); paint();
           } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null,
           h('button', { class: 'btn ghost', onclick: () => {
             if (!giveArmed) { giveArmed = true; paint(); return; }
-            S.phase = 'gaveup'; save(); TD.beep('bad'); endRound();
+            if (TD.fx && TD.fx.busy()) TD.fx.skip();
+            S.phase = 'gaveup'; save(); endRound();
           } }, giveArmed ? 'Tap again to give up' : '🏳️ Give up')));
 
         // log
@@ -361,13 +382,12 @@ TD.register({
       // Guided first guess: tap the digits, press Guess, then read the two clues.
       if (!S.guesses.length && S.phase === 'break') {
         const digits = '1234'.slice(0, S.len).split('');
-        const keyBtn = (d) => () => [...root.querySelectorAll('.cb-key')].find((b) => b.textContent === d);
-        const steps = () => digits.map((d, i) => ({ target: keyBtn(d), wait: 250,
-          text: i === 0 ? 'A guess is ' + S.len + ' different digits. Tap ' + d + '.' : 'Tap ' + d + '.' }))
-          .concat([
-            { target: () => root.querySelector('.cb-key.go'), text: 'Now tap Guess.' },
-            { target: () => root.querySelector('.cb-log'), next: true, text: '🎯 counts right digits in the right place. 🔄 counts right digits in the wrong place. Use them to plan the next guess. Your go.' },
-          ]);
+        const steps = () => [
+          { target: () => root.querySelector('.cb-pad'), wait: 250, until: () => entry.length >= S.len,
+            text: 'A guess is ' + S.len + ' different digits. Tap ' + digits.join(', ') + ' on the keypad.' },
+          { target: () => root.querySelector('.cb-key.go'), wait: 1100, text: 'Now tap Guess.' },
+          { target: () => root.querySelector('.cb-log'), next: true, text: 'Each 🎯 peg is a right digit in the right place. Each 🔄 peg is a right digit in the wrong place. Use them to plan the next guess. Your go.' },
+        ];
         if (guideAsk) { guideAsk = false; setTimeout(() => TD.guide(steps(), { id: 'codebreaker' }), 300); }
         else guideCard = TD.offerGuide('codebreaker', () => { guideCard = null; TD.guide(steps(), { id: 'codebreaker' }); }) || null;
       }
@@ -396,16 +416,53 @@ TD.register({
       for (let i = S.guesses.length - 1; i >= 0; i--) {
         const q = S.guesses[i], pl = P(q.p);
         const win = q.b === S.len;
-        list.appendChild(h('div', { class: 'cb-row' + (i === S.guesses.length - 1 ? ' newest' + (fresh ? ' anim' : '') : '') + (win ? ' win' : '') },
+        // feedback pegs: one solid peg per 🎯, one ringed peg per 🔄, empty holes for the rest
+        const pegs = [];
+        for (let k = 0; k < S.len; k++) pegs.push(h('i', { class: 'pg' + (k < q.b ? ' b' : k < q.b + q.c ? ' c' : '') }));
+        const bN = h('b', { class: 'cb-n' }, String(q.b)), cN = h('b', { class: 'cb-n' }, String(q.c));
+        const newest = i === S.guesses.length - 1;
+        list.appendChild(h('div', { class: 'cb-row' + (newest ? ' newest' + (fresh ? ' anim' : '') : '') + (win ? ' win' : '') },
           h('span', { class: 'cb-num' }, String(i + 1)),
           h('span', { class: 'cb-who', style: '--pc:' + pl.color }, pl.name),
           h('span', { class: 'cb-g' }, [...q.g].map((d) => h('i', null, d))),
+          h('span', { class: 'cb-pegs', 'aria-hidden': 'true' }, pegs),
           h('span', { class: 'cb-clue' },
-            h('span', { class: 'cb-b' }, '🎯 ' + q.b),
-            h('span', { class: 'cb-c' }, '🔄 ' + q.c))));
+            h('span', { class: 'cb-b' }, '🎯 ', bN),
+            h('span', { class: 'cb-c' }, '🔄 ', cN))));
+        if (newest && fresh && !reveal) {
+          const drop = pegs.slice(0, q.b + q.c);
+          if (TD.fx && !TD.fx.still() && drop.length) { drop.forEach((pg) => { pg.style.visibility = 'hidden'; }); bN.textContent = '0'; cN.textContent = '0'; }
+          pendingPegs = { drop, bN, cN, q };
+        }
       }
       box.appendChild(list);
       return box;
+    }
+
+    // The newest clue's pegs drop in one by one and the 🎯 / 🔄 numbers count up with them (about 0.7 s).
+    let pendingPegs = null;
+    function runPegs() {
+      const a = pendingPegs; pendingPegs = null;
+      if (!a) return Promise.resolve();
+      const { drop, bN, cN, q } = a;
+      const fin = () => { drop.forEach((pg) => { pg.style.visibility = ''; }); bN.textContent = String(q.b); cN.textContent = String(q.c); };
+      if (!TD.fx || TD.fx.still() || !drop.length) { fin(); return Promise.resolve(); }
+      let b = 0, c = 0;
+      // pegs start 110 ms apart and overlap: 4 pegs take about 0.65 s
+      const steps = [120], moves = [];
+      drop.forEach((pg, k) => {
+        if (k) steps.push(110);
+        steps.push(() => {
+          if (!pg.isConnected) return null;
+          pg.style.visibility = '';
+          const isB = pg.classList.contains('b');
+          if (isB) bN.textContent = String(++b); else cN.textContent = String(++c);
+          const w = TD.fx.where(pg);
+          moves.push(TD.fx.move(pg, null, { from: { x: w.x, y: w.y - 22 }, duration: 0.2, lift: 1, sound: isB ? 'place' : 'tap' }));
+          return null;
+        });
+      });
+      return TD.fx.sequence(steps).then(() => Promise.all(moves)).then(fin);
     }
 
     function showTips() {
@@ -423,29 +480,40 @@ TD.register({
     }
 
     // ---------- end of a round / game ----------
-    function endRound() {
+    // endState() records the round (and saves); endShow() shows the end screen. A cracked code runs the board's
+    // motion between the two, so a reload in that moment still finds the round finished.
+    function endRound() { endState(); endShow(); }
+    function endState() {
+      if (S.ended === S.round + ':' + S.guesses.length) return;
+      S.ended = S.round + ':' + S.guesses.length;
       const n = S.guesses.length;
       const solved = S.phase === 'solved';
       S.cracked = solved;
-      const last = S.guesses[n - 1];
       if (S.mode === 'set') {
         const pts = solved ? n : Math.max(10, n);
         S.scores[S.setter] += pts;
         S.lastPts = pts;
         S.round++;
         S.phase = S.round >= S.players.length ? 'over' : 'roundover';
-        save();
-        renderEnd();
-        const maker = P(S.setter);
+      }
+      save();
+    }
+    function endShow() {
+      const n = S.guesses.length;
+      const solved = !!S.cracked;
+      const last = S.guesses[n - 1];
+      renderEnd();
+      if (S.mode === 'set') {
+        const maker = P(S.setter), pts = S.lastPts;
         if (S.phase === 'over') finalOver();
         else TD.celebrate(solved ? 'Cracked in ' + n + ' guess' + (n === 1 ? '' : 'es') : 'The code was ' + spaced(S.secret),
           maker.name + ' scores ' + pts + '.', solved ? P(last.p).color : maker.color);
         return;
       }
-      save();
-      renderEnd();
-      if (!solved) TD.gameOver({ title: 'The code was ' + spaced(S.secret), sub: 'After ' + n + ' guesses. Look back at the log: which clue was the hardest to use?', color: '#1f4e5f' });
-      else if (S.style === 'race') TD.gameOver({ title: P(last.p).name + ' cracked it!', sub: 'The code was ' + spaced(S.secret) + ', found on guess ' + n + '.', color: P(last.p).color });
+      // Race: the breaker who cracks it wins (a give-up has no winner). Team play is shared, so it keeps no tally.
+      const race = S.style === 'race' ? { winner: solved ? P(last.p) : null, players: S.players } : {};
+      if (!solved) TD.gameOver(Object.assign({ title: 'The code was ' + spaced(S.secret), sub: 'After ' + n + ' guesses. Look back at the log: which clue was the hardest to use?', color: '#1f4e5f' }, race));
+      else if (S.style === 'race') TD.gameOver(Object.assign({ title: P(last.p).name + ' cracked it!', sub: 'The code was ' + spaced(S.secret) + ', found on guess ' + n + '.', color: P(last.p).color }, race));
       else TD.gameOver({ title: 'Cracked in ' + n + ' guesses', sub: 'The code was ' + spaced(S.secret) + '. ' + P(last.p).name + ' made the last guess.', color: '#2a9d8f' });
     }
 
@@ -453,7 +521,7 @@ TD.register({
       const best = Math.max(...S.scores);
       const winners = S.players.filter((_, i) => S.scores[i] === best);
       const title = winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(' and ') : winners[0].name + ' wins!';
-      TD.gameOver({ title, sub: 'The hardest code to crack scored ' + best + ' points.', color: winners[0].color });
+      TD.gameOver({ title, sub: 'The hardest code to crack scored ' + best + ' points.', color: winners[0].color, winner: winners.length > 1 ? winners : winners[0], players: S.players });
     }
 
     function renderEnd() {
@@ -554,7 +622,7 @@ TD.register({
 .game-codebreaker .cb-log-head { display: flex; justify-content: space-between; font-weight: 800; margin-bottom: 4px; }
 .game-codebreaker .cb-log-list { overflow-y: auto; -webkit-overflow-scrolling: touch; min-height: 0; flex: 1; }
 .game-codebreaker .cb-empty { padding: 6px 0; }
-.game-codebreaker .cb-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 10px; }
+.game-codebreaker .cb-row { display: flex; align-items: center; gap: 5px; padding: 5px 4px; border-radius: 10px; }
 .game-codebreaker .cb-row + .cb-row { border-top: 1px dashed var(--line); }
 .game-codebreaker .cb-row.newest { background: #fff4c9; }
 .game-codebreaker .cb-row.anim { animation: cb-in .35s ease-out; }
@@ -566,6 +634,12 @@ TD.register({
 .game-codebreaker .cb-g { display: flex; gap: 3px; }
 .game-codebreaker .cb-g i { font-style: normal; width: 28px; height: 32px; border-radius: 7px; display: flex; align-items: center; justify-content: center; background: #2b3944; color: #fff; font-weight: 900; font-size: 1.1rem; }
 .game-codebreaker .cb-clue { margin-left: auto; display: flex; gap: 5px; }
+.game-codebreaker .cb-pegs { display: grid; grid-template-columns: repeat(2, 8px); gap: 2px; flex: none; padding: 3px; border-radius: 6px; background: #e9e1d2; }
+.game-codebreaker .cb-pegs .pg { display: block; width: 8px; height: 8px; border-radius: 50%; background: #cdbfa6; box-shadow: inset 0 1px 2px rgba(0,0,0,.35); }
+.game-codebreaker .cb-pegs .pg.b { background: radial-gradient(circle at 35% 30%, #ffe9a0, #c9901a 70%); box-shadow: 0 1px 1px rgba(0,0,0,.35); }
+.game-codebreaker .cb-pegs .pg.c { background: #fff; box-shadow: inset 0 0 0 2px #2c7a97, 0 1px 1px rgba(0,0,0,.3); }
+.game-codebreaker .cb-n { font-weight: 900; }
+.game-codebreaker.cb-locked .cb-play, .game-codebreaker .cb-locked .cb-play, .cb-locked .cb-play { pointer-events: none; }
 .game-codebreaker .cb-b, .game-codebreaker .cb-c { border-radius: 99px; padding: 2px 9px; font-weight: 900; font-size: .95rem; white-space: nowrap; }
 .game-codebreaker .cb-b { background: #fbe7b0; color: #6b4a00; }
 .game-codebreaker .cb-c { background: #d6eaf2; color: #1f4e5f; }
