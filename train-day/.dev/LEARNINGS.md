@@ -59,3 +59,27 @@ Together
 Engineering
 - `TD.timer` doesn't expose time left: store an end time or read `.timer-digits` into the save; rebuild with `seconds: left` on resume. Test resume on a fresh load (a resume call early in mount can hit a later `const`).
 - Self-play bots check that rules work, not balance. Write balance advice as "usually" with a fair match format and flag what is open.
+
+## Round 3 (iPad visual and touch, plus the parent's live requests)
+Parent feedback from the train (2026-12-24): instructions were hard to follow; Game Inventor was too vague; Sea Battle
+boats wouldn't turn; chess needs a view for the far player; parents are Appa and Amma.
+- Rules format for every game (styled in style.css): `<h3>Goal</h3><p class="goal">`, Setting up, `<ol>` On your turn
+  (3–5 steps starting with the tap), `<p class="win">` How to win, picture, then `<hr>` and extras. Sentences ≤ ~12 words.
+- Status lines always end with the next tap ("Go again: tap another gap").
+- A creative game for a 9-year-old needs blanks, not open questions: one-button steps, fill-in-the-blank rules with the
+  worked example as placeholder text, one-tap "what went wrong?" choices that each map to one fix.
+- "Turn" must act on the thing the player just touched. After placing a boat, Turn turned the NEXT boat: test the
+  obvious gesture (tap the placed thing again) as well as the button.
+- Scroll to the top when a game screen replaces setup; the sticky header otherwise hides the turn banner.
+- Square boards in landscape need a side panel (`.td-lay`); stacked layouts cap boards near 480px on 1180×820.
+- In iPad portrait give picture grids the full width; put results where the eyes already are.
+- Emoji next to a secret word reads as a picture of the word; keep category icons small.
+- Prefix game CSS classes with a game code; generic names (`.talk-card`) collide with shared styles.
+- Sowing/relay moves need one moving thing to follow (an "In hand" sign) plus "Skip to the end" in the place of the
+  disabled Undo, so buttons don't shift.
+- The CSS reduced-motion rule doesn't reach JS-driven animation: check `matchMedia('(prefers-reduced-motion: reduce)')`.
+- Check contrast with a script: white on the green player colour was 3.3:1; overlays at 80% colour + 20% black pass AA.
+- Let the Talk-about-it card fold away so the family can look at the final board.
+- Estimate label widths (bold digits ≈ 0.7 × font size); on narrow screens show fewer labels, not smaller ones.
+- Shipping while agents edit: copy only finished files onto a clean worktree of HEAD, build, run the full suite there,
+  push, then `git reset` the main tree to the new commit (scratchpad ship.sh).
