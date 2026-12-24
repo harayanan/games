@@ -5,6 +5,8 @@
   const ID = 'bigttt';
   const SAVE = 'bigttt:save';
   const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+  const LINE_NAME = ['the top row of boards', 'the middle row of boards', 'the bottom row of boards', 'the left column of boards',
+    'the middle column of boards', 'the right column of boards', 'three boards corner to corner', 'three boards corner to corner'];
   const lineOf = (arr, v) => LINES.find((l) => l.every((k) => arr[k] === v)) || null;
 
   // Marks are tied to the player's colour slot: slot 0 draws a cross, slot 1 a ring.
@@ -28,6 +30,17 @@
 .game-bigttt .bt-game > .bt-wrap { order: 4; }
 .game-bigttt .bt-side > .scorebar { order: 1; } .game-bigttt .bt-side > .turn { order: 2; } .game-bigttt .bt-side > .bt-status { order: 3; }
 .game-bigttt .bt-side > .bt-controls { order: 5; } .game-bigttt .bt-side > .game-over { order: 6; }
+.game-bigttt .bt-side > .bt-far { order: 0; }
+/* Face to face: the far player's line, turned to face them. Fixed height so the board never moves. */
+.game-bigttt .bt-far { --pc: #888; height: 64px; margin-bottom: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; border-radius: 14px; padding: 4px 12px; background: #ece6da; color: #6b6255; transform: rotate(180deg);
+  font-weight: 700; font-size: .92rem; line-height: 1.2; overflow: hidden; transition: background .25s, color .25s; }
+.game-bigttt .bt-far b { font-size: 1.05rem; font-weight: 800; }
+.game-bigttt .bt-far.on { background: var(--pc); color: #fff; box-shadow: 0 3px 0 color-mix(in srgb, var(--pc) 70%, black); }
+.game-bigttt .bt-game.side .bt-far { height: 86px; margin-bottom: 10px; }
+.game-bigttt .bt-opts h3 { margin-top: 14px; }
+.game-bigttt .bt-first { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.game-bigttt .bt-first .btn { min-height: 44px; }
 .game-bigttt .bt-game.side { flex-direction: row; align-items: flex-start; justify-content: center; gap: 22px; }
 .game-bigttt .bt-game.side > .bt-wrap { order: 0; padding: 6px 0 0 6px; }
 .game-bigttt .bt-game.side .bt-side { display: flex; flex-direction: column; width: 270px; flex: none; padding-top: 6px; }
@@ -218,7 +231,7 @@
     ],
     rules: `
       <h3>Goal</h3>
-      <p>Win three small boards in a row on the big board.</p>
+      <p class="goal">Win three small boards in a row on the big board.</p>
       <h3>Setup</h3>
       <p>The big board holds nine small boards. Orange plays crosses (✕), green plays rings (◯). The first name starts, in any small board.</p>
       <h3>On your turn</h3>
@@ -227,10 +240,10 @@
         <li>Tap an empty square in it. A pale mark shows.</li>
         <li>A dashed line shows where this sends the other player. Tap the same square again to play.</li>
         <li>Your square's spot picks their board. Top-left square sends them to the top-left board.</li>
-        <li>Pass the iPad.</li>
+        <li>Pass the iPad, or play face to face.</li>
       </ol>
       <h3>How to win</h3>
-      <p>Three in a row on a small board wins that board. Win three boards in a row to win the game.</p>
+      <p class="win">Three in a row on a small board wins that board. Win three boards in a row to win the game.</p>
       <figure class="rd-bigttt">${DIAG_SEND}
         <figcaption><b>1.</b> Orange plays in the top-right square of the middle board. <b>2.</b> So Green must play next in the top-right board. It glows green.</figcaption></figure>
       <figure class="rd-bigttt">${DIAG_SMALLWIN}
@@ -249,8 +262,10 @@
         <figcaption>Orange has won three boards corner to corner. Orange wins the game.</figcaption></figure>
       <h3>Helpers on the screen</h3>
       <ul>
-        <li><b>Look first</b>: the first tap shows where you would send them. Turn it off to play with one tap.</li>
-        <li><b>Undo</b>: tap it, then "Yes, take it back". You can undo more than one move.</li>
+        <li><b>Look first</b>: the first tap shows where you would send them. Turn it off to play with one tap. Each player sets their own.</li>
+        <li><b>↶ Take back</b>: tap it, then "Yes, take it back". You can take back more than one move.</li>
+        <li><b>Face to face</b> (setup): lay the iPad flat between you. The far player gets their own turn line at the top, turned to face them.</li>
+        <li><b>Show me how</b> (setup): a guided first turn.</li>
       </ul>
       <h3>Tips</h3>
       <ul>
@@ -281,13 +296,36 @@
       let onResize = null;
       const unbindResize = () => { if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
 
+      // Look first is set per player, by name. A name not set yet uses the older shared setting.
+      const previewAll = TD.store.get('bigttt:preview', true);
+      const aids = TD.store.get('bigttt:aids', {});
+      const aidOn = (name) => (Object.prototype.hasOwnProperty.call(aids, name) ? !!aids[name] : previewAll);
+      let face = TD.store.get('bigttt:face', true) !== false;
+      let guideNext = false; // "Show me how" on the setup screen: run the guided turn as soon as the game opens
+      const dropGuide = () => {
+        if (TD.guideCancel) { TD.guideCancel(); return; }
+        document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
+      const faceSeg = h('div', { class: 'seg' });
+      const drawFace = () => {
+        TD.clear(faceSeg);
+        [[true, 'Face to face'], [false, 'Side by side']].forEach(([v, label]) => faceSeg.appendChild(h('button', {
+          class: 'seg-btn' + (face === v ? ' on' : ''), onclick: () => { face = v; TD.store.set('bigttt:face', v); drawFace(); },
+        }, label)));
+      };
       // Starter mode: -1 off, or the colour slot (0/1) of the player who may always play anywhere.
       let starter = TD.store.get('bigttt:starter', -1);
       const seg = h('div', { class: 'seg' });
-      const starterBox = h('div', { class: 'bt-starter' },
-        h('h3', null, 'Starter mode'),
-        h('p', { class: 'small muted' }, 'A head start: the player you pick may always play in any open board.'),
-        seg);
+      const starterBox = h('div', { class: 'bt-opts' },
+        h('div', { class: 'bt-first' }, h('span', { class: 'small muted' }, 'First time?'),
+          h('button', { class: 'btn ghost', onclick: () => { guideNext = true; const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); } }, '👀 Show me how')),
+        h('h3', null, 'How are you sitting?'), faceSeg,
+        h('p', { class: 'small muted' }, 'Face to face: lay the iPad flat between you. The second name sits at the top. Their turn line is turned to face them.'),
+        h('div', { class: 'bt-starter' },
+          h('h3', null, 'Starter mode'),
+          h('p', { class: 'small muted' }, 'A head start: the player you pick may always play in any open board.'),
+          seg));
       let liveNames = TD.names();
       const drawSeg = () => {
         TD.clear(seg);
@@ -307,24 +345,29 @@
             h('h3', null, 'A game is still going'),
             h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(' and ') + ', ' + saved.moves.length + ' moves played.'),
             h('div', { class: 'row center mt' },
-              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.starter, saved.moves) }, 'Keep playing'),
+              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.starter, saved.moves, saved.face == null ? face : saved.face, saved.far) }, 'Keep playing'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Throw it away'))));
         }
         liveNames = TD.names();
-        drawSeg();
-        TD.playerSetup(root, { id: ID, min: 2, max: 2, extra: starterBox }, (ps) => { TD.store.del(SAVE); play(ps, starter, []); });
+        drawSeg(); drawFace();
+        TD.playerSetup(root, { id: ID, min: 2, max: 2, extra: starterBox }, (ps) => { TD.store.del(SAVE); play(ps, starter, [], face, ps[1].name); });
         root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); drawSeg(); }));
       }
 
-      function play(players, starterSlot, startMoves) {
+      // faceOn: face-to-face view. far: name of the player at the top edge (keeps their seat after Play again).
+      function play(players, starterSlot, startMoves, faceOn, far) {
         unbindResize();
+        dropGuide();
         TD.clear(root);
+        faceOn = faceOn !== false;
+        if (!players.some((q) => q.name === far)) far = players[1].name;
         window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         let moves = startMoves.slice();
         let st = compute(moves);
         let confirming = false, celebrated = false, pick = null, note = '';
-        let preview = TD.store.get('bigttt:preview', true);
-        const save = () => TD.store.set(SAVE, { players, starter: starterSlot, moves });
+        const save = () => TD.store.set(SAVE, { players, starter: starterSlot, moves, face: faceOn, far });
+        const farSeat = players.findIndex((q) => q.name === far);
+        const farEl = faceOn ? h('div', { class: 'bt-far', 'aria-hidden': 'true' }) : null;
 
         const bar = TD.scorebar(players);
         const banner = TD.turnBanner();
@@ -346,10 +389,10 @@
         const controls = h('div', { class: 'bt-controls' });
         const overBox = h('div', { class: 'game-over hidden mt' },
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => play(players.slice(1).concat(players[0]), starterSlot, []) }, 'Play again'),
+            h('button', { class: 'btn primary big', onclick: () => play(players.slice(1).concat(players[0]), starterSlot, [], faceOn, far) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players')));
         // In landscape the scores, turn and buttons move to a side panel so the board can use the full height.
-        const side = h('div', { class: 'bt-side' }, bar, banner, status, controls, overBox);
+        const side = h('div', { class: 'bt-side' }, farEl, bar, banner, status, controls, overBox);
         const game = h('div', { class: 'bt-game' }, wrap, side);
         root.appendChild(game);
 
@@ -420,15 +463,15 @@
             if (st.winner >= 0) {
               const w = players[st.winner];
               banner.set(w, w.name + ' wins!');
-              if (!celebrated) TD.gameOver({ title: w.name + ' wins!', sub: 'Three small boards in a row. Next game, watch which board each move sends the other player to.', color: w.color });
+              if (!celebrated) TD.gameOver({ title: w.name + ' wins!', sub: w.name + ' won ' + LINE_NAME[LINES.findIndex((l) => l.join() === st.winLine.join())] + '. Boards won: ' + players[0].name + ' ' + won[0] + ', ' + players[1].name + ' ' + won[1] + '.', color: w.color, winner: w, players });
             } else {
               banner.set(null, "It's a draw.");
-              if (!celebrated) TD.gameOver({ title: "It's a draw", sub: players[0].name + ' won ' + won[0] + ' boards and ' + players[1].name + ' won ' + won[1] + '. Nobody got three in a row.', color: '#7a8791' });
+              if (!celebrated) TD.gameOver({ title: "It's a draw", sub: players[0].name + ' won ' + won[0] + ' boards and ' + players[1].name + ' won ' + won[1] + '. Nobody got three in a row.', color: '#7a8791', winner: null, players });
             }
             celebrated = true;
             overBox.classList.remove('hidden');
             TD.store.del(SAVE);
-            status.textContent = st.winner >= 0 ? 'The gold glow shows the three boards in a row.' : 'Every small board is won or tied.';
+            status.textContent = st.winner >= 0 ? players[st.winner].name + ' won ' + LINE_NAME[LINES.findIndex((l) => l.join() === st.winLine.join())] + '. The gold glow shows it.' : 'Every small board is won or tied.';
             status.classList.remove('warn');
           } else {
             const free = st.forced === -1 || isStarter(st.turn);
@@ -440,6 +483,17 @@
             overBox.classList.add('hidden');
           }
           paintControls();
+          paintFar();
+        }
+
+        // The far player's copy of the turn line and status, in their colour on their turn.
+        function paintFar() {
+          if (!farEl) return;
+          TD.clear(farEl);
+          const mine = !st.over && st.turn === farSeat;
+          farEl.classList.toggle('on', mine || (st.over && st.winner === farSeat));
+          farEl.style.setProperty('--pc', players[farSeat].color);
+          farEl.append(h('b', null, banner.textContent), h('span', null, status.textContent));
         }
 
         // One plain sentence: why the glowing boards glow, or where the picked square would send the other player.
@@ -477,11 +531,12 @@
           controls.appendChild(h('button', {
             class: 'btn ghost', disabled: !moves.length,
             onclick: () => { confirming = true; paintControls(); },
-          }, '↩ Undo'));
+          }, '↶ Take back'));
+          const me = players[st.turn].name, on = aidOn(me);
           controls.appendChild(h('button', {
-            class: 'btn ghost tog' + (preview ? ' on' : ''), 'aria-pressed': String(preview),
-            onclick: () => { preview = !preview; TD.store.set('bigttt:preview', preview); pick = null; paint(false); },
-          }, 'Look first: ' + (preview ? 'on' : 'off')));
+            class: 'btn ghost tog' + (on ? ' on' : ''), 'aria-pressed': String(on),
+            onclick: () => { aids[me] = !on; TD.store.set('bigttt:aids', aids); pick = null; paint(false); },
+          }, 'Look first for ' + me + ': ' + (on ? 'on' : 'off')));
           if (starterSlot >= 0) {
             const sp = players.find((q) => q.index === starterSlot);
             if (sp) controls.appendChild(h('span', { class: 'chip' }, 'Starter mode: ' + sp.name + ' can play anywhere'));
@@ -495,12 +550,15 @@
             note = st.small[b] !== -1 ? 'That board is closed. Tap a square in a glowing board.' : 'Not that board. Tap a square in the glowing board.';
             pick = null; paint(false); return;
           }
-          if (st.cells[b][c] >= 0) return;
+          if (st.cells[b][c] >= 0) { TD.beep('bad'); note = 'That square is taken. Tap an empty one.'; pick = null; paint(false); return; }
           // Look first: the first tap shows where the move sends the other player; the second tap plays it.
-          if (preview && !(pick && pick.b === b && pick.c === c)) { pick = { b, c }; confirming = false; TD.beep('tick'); paint(false); return; }
+          if (aidOn(players[st.turn].name) && !(pick && pick.b === b && pick.c === c)) { pick = { b, c }; confirming = false; TD.beep('tick'); paint(false); return; }
           pick = null;
           const before = st.small[b];
           moves.push({ b, c });
+          // The first move answers the "First time?" card.
+          const oc = document.querySelector('.td-guide-offer');
+          if (oc) { oc.remove(); TD.store.set('guide:' + ID, true); }
           confirming = false;
           st = compute(moves);
           if (!st.over) TD.beep(before === -1 && st.small[b] !== -1 && st.small[b] !== 2 ? 'good' : 'tick');
@@ -518,14 +576,35 @@
           paint(false);
         }
 
+        // Guided first turn: the first player plays the top-right square of the middle board, which sends the other
+        // player to the top-right board. They play its middle square, which sends the first player back to the middle.
+        function runGuide() {
+          const p0 = players[0].name, p1 = players[1].name;
+          const cell = (b, c) => () => cellEls[b][c];
+          const look = (nm, b, c) => ({ target: cell(b, c), text: 'The dashed board shows where this sends ' + nm + '. Tap the same square again to play.' });
+          const steps = [{ target: cell(4, 2), text: p0 + ': tap the glowing square. It is in the middle board.' }];
+          if (aidOn(p0)) steps.push(look(p1, 4, 2));
+          steps.push({ next: true, target: () => smallEls[2], text: isStarter(1)
+            ? 'You played a top-right square. That would send ' + p1 + ' to the top-right board, but Starter mode lets ' + p1 + ' play anywhere.'
+            : 'You played a top-right square. So ' + p1 + ' must play in the top-right board. It glows.' });
+          steps.push({ target: cell(2, 4), text: p1 + ': tap the glowing square in the top-right board.' });
+          if (aidOn(p1)) steps.push(look(p0, 2, 4));
+          steps.push({ next: true, text: 'Your go, ' + p0 + '. That middle square sends you to the middle board. Three in a row wins a small board. Three boards in a row wins the game.' });
+          TD.guide(steps, { id: ID });
+        }
+
         paint(false);
         if (st.over) celebrated = true;
         layout();
         requestAnimationFrame(layout);
+        if (!moves.length && !st.over) {
+          if (guideNext) { guideNext = false; setTimeout(() => { if (big.isConnected) runGuide(); }, 300); }
+          else TD.offerGuide(ID, runGuide);
+        }
       }
 
       setup();
-      return () => unbindResize();
+      return () => { unbindResize(); dropGuide(); };
     },
   });
 })();

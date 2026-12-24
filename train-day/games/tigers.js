@@ -172,15 +172,23 @@ ${g} .bg-ctrl .btn{min-height:44px;padding:8px 14px}
 ${g} .bg-ctrl .btn.armed{background:#fff0ea;border-color:var(--coral);color:#8a2d0e;box-shadow:0 3px 0 var(--coral)}
 ${g} .bg-ctrl .btn.on{background:#e3f3ef;border-color:var(--leaf);color:#145c41;box-shadow:0 3px 0 var(--leaf)}
 ${g} .bg-over{grid-area:over}
+/* Face to face: the far player's banner and status sit at the top edge, turned to face them */
+${g} .bg.face{grid-template-areas:"far" "info" "board" "banner" "status" "ctrl" "over"}
+${g} .bg-far{grid-area:far;display:flex;flex-direction:column;gap:6px;transform:rotate(180deg)}
+${g} .bg-far .turn{margin:0}
+${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 480px),760px)}
+${g} .gd-ask{display:flex;align-items:center;gap:10px;font-weight:700;min-height:44px;cursor:pointer;margin-top:10px}
+${g} .gd-cb{width:24px;height:24px;accent-color:var(--leaf);flex:none}
 ${g} .bg-hit{cursor:pointer}
 ${g} .pc{transform-box:fill-box;transform-origin:center}
 ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
 @keyframes tg-pulse{0%,100%{opacity:1}50%{opacity:.45}}
-@media (max-width:520px){ ${g} .bg{gap:6px} ${g} .bg-pl{padding:5px 8px} ${g} .bg-pl .pips{display:none} ${g} .bg-status{font-size:.95rem;min-height:4.05em} ${g} .bg-ctrl .btn{padding:8px 11px} }
+@media (max-width:520px){ ${g} .bg-far{display:none} ${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 372px),760px)} ${g} .bg{gap:6px} ${g} .bg-pl{padding:5px 8px} ${g} .bg-pl .pips{display:none} ${g} .bg-status{font-size:.95rem;min-height:4.05em} ${g} .bg-ctrl .btn{padding:8px 11px} }
 @media (orientation:landscape) and (min-width:900px){
  ${g} .bg{max-width:none;grid-template-columns:auto minmax(260px,1fr);grid-template-areas:"board info" "board banner" "board status" "board ctrl" "board over" "board .";grid-template-rows:auto auto auto auto auto 1fr;align-items:start;column-gap:18px}
  ${g} .bg-info{flex-direction:column}
- ${g} .bg-svg{width:min(calc(100dvh - 130px),calc(min(100vw,980px) - 330px),720px)}
+ ${g} .bg-svg, ${g} .bg.face .bg-svg{width:min(calc(100dvh - 130px),calc(min(100vw,980px) - 330px),720px)}
+ ${g} .bg.face{grid-template-areas:"board far" "board info" "board banner" "board status" "board ctrl" "board over";grid-template-rows:auto auto auto auto auto 1fr}
 }`;
     document.head.appendChild(TD.h('style', { id: 'css-' + ID }, css));
   }
@@ -256,6 +264,7 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
       <p>Tigers are easier to learn. Give the child the tigers in the first game.</p>
       <p>When the adult has the tigers, pick "7 goats" on the setup screen. The adult must catch 7. When the adult has the goats, pick "3 goats". The child's tigers win sooner.</p>
       <p>When you swap sides for the next game, the iPad flips 3 and 7 for you. You can still change it.</p>
+      <p>Tap <b>Show moves</b> until it shows the child's name. The hints are then for the child only.</p>
       <p>Won with the tigers? Now try the goats. Trapping all four tigers is the best win in the game.</p>
       <h3>Make it yours</h3>
       <ul>
@@ -271,6 +280,24 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
       const { h } = TD;
       injectCSS();
       let hints = TD.store.get(ID + ':hints', true);
+      // Show moves can be on for one player only: 'all', 'none' or a player's name. Older versions kept on/off.
+      let hintsFor = TD.store.get(ID + ':aid', hints ? 'all' : 'none');
+      let face = TD.store.get(ID + ':face', true);
+      // Guided first turn: offered the first time; "Show me how" on the setup screen asks for it again.
+      let guideAsk = false, guideCard = null;
+      const guideBox = () => {
+        const cb = h('input', { type: 'checkbox', class: 'gd-cb' });
+        cb.checked = guideAsk;
+        cb.addEventListener('change', () => { guideAsk = cb.checked; });
+        return h('label', { class: 'gd-ask' }, cb, h('span', null, '👋 Show me how: start with a guided turn'));
+      };
+      const offerGuide = (steps) => {
+        if (guideCard) { guideCard.remove(); guideCard = null; }
+        if (!TD.guide) return;
+        const run = () => TD.guide(steps(), { id: ID });
+        if (guideAsk) { guideAsk = false; setTimeout(run, 300); } else guideCard = TD.offerGuide(ID, run);
+      };
+      const endGuide = () => { if (guideCard) guideCard.remove(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       let G = null; // { players, goatIdx, states, moves }
       let sel = -1, flash = '', anim = null;
       const timers = [];
@@ -281,7 +308,7 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
       const roleName = (side) => (side === 'g' ? 'Goats' : 'Tigers');
       const emoji = (side) => (side === 'g' ? '🐐' : '🐯');
 
-      function save() { TD.store.set(ID + ':game', { v: 1, players: G.players, goatIdx: G.goatIdx, need: G.need, moves: G.moves }); }
+      function save() { TD.store.set(ID + ':game', { v: 1, players: G.players, goatIdx: G.goatIdx, need: G.need, face: G.face, moves: G.moves }); }
       function replay(g) {
         const states = [E.init(g.need)], moves = [];
         for (const sm of g.moves || []) {
@@ -292,7 +319,7 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
           states.push(E.play(states, m));
           moves.push({ from: m.from, to: m.to });
         }
-        return { players: g.players, goatIdx: g.goatIdx, need: states[0].need, states, moves };
+        return { players: g.players, goatIdx: g.goatIdx, need: states[0].need, face: g.face == null ? face : !!g.face, states, moves };
       }
       function loadSaved() {
         const g = TD.store.get(ID + ':game', null);
@@ -346,17 +373,28 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
           }, k + ' goats' + (k === WIN_CAPS ? ' (usual)' : ''))));
         };
         drawSeg2();
+        const faceSeg = h('div', { class: 'seg' });
+        const drawFace = () => {
+          TD.clear(faceSeg);
+          [[true, 'Face to face'], [false, 'Side by side']].forEach(([v, label]) => faceSeg.appendChild(h('button', {
+            class: 'seg-btn' + (face === v ? ' on' : ''), onclick: () => { face = v; TD.store.set(ID + ':face', v); drawFace(); },
+          }, label)));
+        };
+        drawFace();
         const extra = h('div', null, h('h3', null, 'The first player has the'), seg,
           h('p', { class: 'muted small mt mb' }, 'Goats always go first. "Play again" swaps sides. First game? Give the child the tigers: they are easier to learn.'),
-          h('h3', null, 'Tigers win after catching'), seg2);
+          h('h3', null, 'Tigers win after catching'), seg2,
+          h('h3', { class: 'mt' }, 'How are you sitting?'), faceSeg,
+          h('p', { class: 'muted small mt' }, 'Face to face: lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.'),
+          guideBox());
         TD.playerSetup(root, { id: ID, min: 2, max: 2, extra }, (ps) => {
-          G = replay({ players: ps, goatIdx: side === 'g' ? 0 : 1, need, moves: [] });
-          save(); drawPlay();
+          G = replay({ players: ps, goatIdx: side === 'g' ? 0 : 1, need, face, moves: [] });
+          save(); drawPlay(true);
         });
       }
 
       // ---------- play ----------
-      function drawPlay() {
+      function drawPlay(fresh) {
         TD.clear(root); sel = -1; flash = ''; anim = null;
         const info = h('div', { class: 'bg-info' });
         const cards = ['g', 't'].map((side) => {
@@ -369,8 +407,13 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
         const banner = TD.turnBanner();
         const status = h('div', { class: 'bg-status', 'aria-live': 'polite' });
         const svg = sv('svg', { viewBox: `0 0 ${W} ${W}`, class: 'bg-svg', role: 'img', 'aria-label': 'Tigers and Goats board' });
-        const undoBtn = twoTap('↶ Undo', 'Tap again to undo', undo);
-        const hintBtn = h('button', { class: 'btn ghost', onclick: () => { hints = !hints; TD.store.set(ID + ':hints', hints); render(); } });
+        const undoBtn = twoTap('↶ Take back', 'Tap again to take back', undo);
+        const aidOpts = [0, 1].map((k) => G.players[k].name);
+        aidOpts.unshift('all'); aidOpts.push('none');
+        if (!aidOpts.includes(hintsFor)) hintsFor = 'all';
+        const hintBtn = h('button', { class: 'btn ghost', onclick: () => { hintsFor = aidOpts[(aidOpts.indexOf(hintsFor) + 1) % aidOpts.length]; TD.store.set(ID + ':aid', hintsFor); render(); } });
+        // face to face: a copy of the banner and status for the player at the top, turned to face them
+        const far = G.face ? { banner: TD.turnBanner(), status: h('div', { class: 'bg-status' }) } : null;
         const newBtn = twoTap('New game', 'Tap again: new game', () => { TD.store.del(ID + ':game'); setup(); });
         // Next game's target. A handicap of 3 or 7 belongs to a person, so after the swap it flips (3 <-> 7).
         let nextNeed = WIN_CAPS * 2 - G.need;
@@ -387,17 +430,30 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
           h('p', { class: 'small', style: 'margin:0 0 6px;font-weight:700' }, `Next game ${nextTiger} has the tigers. Tigers win after catching:`),
           h('div', { class: 'row center mb' }, needSeg),
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => { G = replay({ players: G.players, goatIdx: 1 - G.goatIdx, need: nextNeed, moves: [] }); TD.store.set(ID + ':need', nextNeed); save(); drawPlay(); } }, 'Play again (swap sides)'),
+            h('button', { class: 'btn primary big', onclick: () => { G = replay({ players: G.players, goatIdx: 1 - G.goatIdx, need: nextNeed, face: G.face, moves: [] }); TD.store.set(ID + ':need', nextNeed); save(); drawPlay(); } }, 'Play again (swap sides)'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'Change players')));
-        root.appendChild(h('div', { class: 'bg' }, info, banner, status,
+        root.appendChild(h('div', { class: 'bg' + (far ? ' face' : '') }, far ? h('div', { class: 'bg-far' }, far.banner, far.status) : null, info, banner, status,
           h('div', { class: 'bg-board' }, svg),
           h('div', { class: 'bg-ctrl' }, undoBtn, hintBtn, newBtn), over));
         // static wood board, then a layer for pieces and marks
         const board = sv('g', {}, svg);
         board.innerHTML = boardSVG('tgb', sideP('t').color, sideP('g').color);
         const layer = sv('g', {}, svg);
-        ui = { cards, banner, status, svg, layer, undoBtn, hintBtn, newBtn, over };
+        ui = { cards, banner, status, svg, layer, undoBtn, hintBtn, newBtn, over, far };
         render();
+        if (fresh) offerGuide(guideSteps);
+      }
+
+      // The guided turn: place a goat, move a tiger, then the two ways to win.
+      function guideSteps() {
+        const gp = sideP('g'), tp = sideP('t');
+        const hit = (p) => () => ui && ui.layer.querySelector('[data-hit="' + p + '"]');
+        return [
+          { target: hit(12), text: gp.name + ' has the goats 🐐. Goats go first. Tap the middle point to put a goat there.' },
+          { target: hit(0), text: 'Now ' + tp.name + ' has a go with the tigers 🐯. Tap this tiger.' },
+          { target: hit(1), text: 'A tiger steps along a line to the next point. Tap the glowing point.' },
+          { target: () => ui && ui.svg, next: true, text: 'A tiger catches a goat by jumping over it to an empty point. Goats win by trapping every tiger. Your go, ' + gp.name + '.' },
+        ];
       }
 
       function doMove(m) {
@@ -421,8 +477,12 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
         if (G.announced) return; // undo then win again: celebrate once per game
         G.announced = true;
         const t = setTimeout(() => {
+          // Say why, with the numbers: goats caught, goats still to place, tigers stuck
+          const s = cur(), stuck = E.trapped(s);
+          const facts = r.winner === 't' ? (s.hand ? ' ' + s.hand + ' 🐐 were still waiting to be placed.' : '')
+            : r.winner === 'g' ? ' ' + stuck + ' of 4 🐯 stuck, ' + s.cap + ' 🐐 lost.' : '';
           if (r.draw) TD.gameOver({ title: "It's a draw", sub: r.why, color: '#66707a' });
-          else TD.gameOver({ title: sideP(r.winner).name + ' wins!', sub: r.why, color: sideP(r.winner).color });
+          else TD.gameOver({ title: sideP(r.winner).name + ' wins!', sub: sideP(r.winner).name + ' had the ' + roleName(r.winner).toLowerCase() + '. ' + r.why + facts, color: sideP(r.winner).color });
         }, 450);
         timers.push(() => clearTimeout(t));
       }
@@ -477,14 +537,15 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
         if (!ui) return;
         const s = cur();
         const turnSide = s.result ? null : s.turn;
+        hints = hintsFor === 'all' || hintsFor === sideP(s.turn).name;
         ui.cards.forEach((c) => {
           const p = sideP(c.side);
           c.nm.textContent = emoji(c.side) + ' ' + p.name;
           if (c.side === 'g') {
-            c.sub.textContent = `Goats · ${s.hand} to place · ${s.cap} lost`;
+            c.sub.textContent = `Goats · ${s.hand} 🐐 to place · ${s.cap} lost`;
             c.pips.textContent = '🐐'.repeat(Math.min(s.hand, 20)) || ' ';
           } else {
-            c.sub.textContent = `Tigers · caught ${s.cap} of ${s.need} · ${E.trapped(s)} stuck`;
+            c.sub.textContent = `Tigers · caught ${s.cap} of ${s.need} 🐐 · ${E.trapped(s)} 🐯 stuck`;
             c.pips.textContent = '🐐'.repeat(s.cap) + '◽'.repeat(Math.max(0, s.need - s.cap));
           }
           c.el.classList.toggle('on', c.side === turnSide);
@@ -498,8 +559,13 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
         ui.status.innerHTML = statusHTML(s);
         ui.over.classList.toggle('hidden', !s.result);
         ui.undoBtn.disabled = G.states.length < 2;
-        ui.hintBtn.textContent = 'Show moves: ' + (hints ? 'On' : 'Off');
-        ui.hintBtn.classList.toggle('on', hints);
+        ui.hintBtn.textContent = 'Show moves: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor);
+        ui.hintBtn.classList.toggle('on', hintsFor !== 'none');
+        if (ui.far) {
+          ui.far.banner.textContent = ui.banner.textContent;
+          ui.far.banner.style.cssText = ui.banner.style.cssText;
+          ui.far.status.innerHTML = ui.status.innerHTML;
+        }
         drawPieces(s);
       }
 
@@ -557,7 +623,7 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
       }
 
       setup();
-      return () => { timers.forEach((f) => f()); };
+      return () => { timers.forEach((f) => f()); endGuide(); };
     },
   });
 })();

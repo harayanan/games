@@ -150,7 +150,7 @@
     <h3>Goal</h3>
     <p class="goal">Get from the start word to the goal word, one letter at a time.</p>
     <h3>Setting up</h3>
-    <p>2 or 3 players share this iPad. Pick <b>Team</b> and <b>3 letters</b> for your first game.</p>
+    <p>2 or 3 players share this iPad. Pick <b>Team</b> and <b>3 letters</b> for your first game. New to it? Tap <b>🧭 Show me how</b> for a guided first turn.</p>
     <h3>On your turn</h3>
     <ol>
       <li>Tap the letter you want to change in the top word.</li>
@@ -185,8 +185,8 @@
     </ul>
     <h3>Where it comes from</h3>
     <p>Lewis Carroll invented this puzzle in 1877. He wrote Alice in Wonderland. He called it Doublets.</p>
-    <h3>Undo and saving</h3>
-    <p>Tap Undo twice to take back the last rung. If you close the app, tap Continue next time.</p>`,
+    <h3>Take back and saving</h3>
+    <p>Tap <b>↶ Take back</b> twice to take back the last rung. If you close the app, tap Continue next time.</p>`,
 
     mount(root) {
       const { h } = TD;
@@ -208,6 +208,41 @@
       const solvers = () => S.players.map((_, i) => i).filter((i) => S.mode !== 'make' || i !== S.maker);
       const ladderOf = (i) => (S.mode === 'race' ? S.ladders[i] : S.ladders[0]);
       const top = (i) => { const l = ladderOf(i); return l[l.length - 1]; };
+      // who added each rung (Team and Make your own share one ladder). Older saves have no S.who.
+      const whoOf = (i) => { const k = S.mode === 'race' ? i : 0; S.who = S.who || []; return (S.who[k] = S.who[k] || []); };
+
+      // ---------- guided first turn (TD.guide) ----------
+      // A step with `until: 'name'` waits for guideEvent('name') from the game; its Next button stays hidden.
+      let gWait = null, wantGuide = false, guideTried = false;
+      const setWait = (w) => { gWait = w; document.body.classList.toggle('wl-gwait', !!w); };
+      function runGuide(steps) {
+        const st = steps.map((x) => Object.assign({}, x, { next: x.next || !!x.until,
+          target: () => { setWait(x.until || null); return typeof x.target === 'function' ? x.target() : root.querySelector(x.target); } }));
+        return TD.guide(st, { id: 'wordladder' }).then(() => setWait(null));
+      }
+      function guideEvent(name) {
+        if (gWait !== name) return;
+        setWait(null);
+        const b = document.querySelector('.td-guide-bubble .btn.primary');
+        if (b) b.click();
+      }
+      function maybeGuide() {
+        if (S.hist.length || (guideTried && !wantGuide)) return;
+        guideTried = true;
+        const steps = () => {
+          const me = P(S.turn).name, sv = solvers(), nx = P(sv[(sv.indexOf(S.turn) + 1) % sv.length]).name;
+          return [
+            { target: '.wl-edit .wl-word', text: me + ': tap the letter of ' + U(top(S.turn)) + ' you want to change.', wait: 400 },
+            { target: '.wl-kb', text: 'Tap a new letter for that place.', wait: 400 },
+            { target: '.wl-right', text: 'Is it a real word? The line at the top says. Then tap Add. Not a word? Tap another letter.', until: 'rung' },
+            { target: () => root.querySelector('.wl-left'), text: 'Your word is a new rung. Green letters already match the goal.', next: true },
+            { target: () => root.querySelector('.wl-target'), text: 'Try to reach the goal in this many steps. Your go, ' + nx + '.', next: true },
+          ];
+        };
+        if (wantGuide) { wantGuide = false; runGuide(steps()); }
+        else TD.offerGuide('wordladder', () => runGuide(steps()));
+      }
+
       let goalDist = null; // distances to the goal, rebuilt per puzzle
       const graph = () => {
         const g = wlGraph(S.len);
@@ -248,6 +283,9 @@
             extra.appendChild(seg([[3, '3 letters'], [4, '4 letters'], [5, '5 letters']], 'len'));
           }
           if (!wordsReady()) extra.appendChild(h('p', { class: 'muted small' }, 'The word list is still loading.'));
+          if (opts.mode !== 'make') extra.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: () => {
+            wantGuide = true; const go = root.querySelector('.setup .btn.primary.big'); if (go) go.click();
+          } }, '🧭 Show me how (a guided first turn)')));
         };
         drawOpts();
         TD.playerSetup(root, { id: 'wordladder', min: 2, max: 3, title: "Who's climbing?", extra }, startNew);
@@ -268,6 +306,7 @@
         S.recent = (S.recent || []).concat([pz.start, pz.goal]).slice(-30);
         const n = S.players.length;
         S.ladders = S.mode === 'race' ? S.players.map(() => [pz.start]) : [[pz.start]];
+        S.who = S.ladders.map(() => [-1]);
         S.turnsTaken = Array(n).fill(0);
         S.reached = Array(n).fill(null);
         S.turn = solvers()[0];
@@ -285,11 +324,13 @@
       const resetEdit = () => { edit = { pos: -1, ch: null }; hintStep = 0; undoArmed = false; giveArmed = false; msg = ''; };
 
       // ---------- keyboard ----------
+      // The same QWERTY layout and key size as the other word games: ⌫ on the left of the bottom row, the action key on the right.
       function keyboard(onKey, extraKeys, pulse) {
-        const rows = ['abcdefg', 'hijklmn', 'opqrstu', 'vwxyz'];
+        const rows = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
         return h('div', { class: 'wl-kb' + (pulse ? ' pulse' : '') }, rows.map((r, ri) => h('div', { class: 'wl-kbrow' },
+          ri === 2 ? extraKeys[0] : null,
           [...r].map((c) => h('button', { class: 'wl-key', 'data-k': c, onclick: () => onKey(c) }, U(c))),
-          ri === 3 ? extraKeys : null)));
+          ri === 2 ? extraKeys[1] : null)));
       }
 
       // ---------- tiles ----------
@@ -300,13 +341,15 @@
       const changedAt = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return i; return -1; };
 
       function ladderEl(lad, o = {}) {
+        const who = o.who || [];
         const box = h('div', { class: 'wl-ladder' + (o.small ? ' small' : '') + (o.color ? ' own' : ''), style: o.color ? '--pc:' + o.color : null });
         if (o.label) box.appendChild(h('div', { class: 'wl-lab' }, o.label));
         const list = h('div', { class: 'wl-rungs' });
         lad.forEach((w, i) => {
           const isGoal = w === S.goal && i > 0;
           list.appendChild(h('div', { class: 'wl-rung' + (i === 0 ? ' start' : '') + (isGoal ? ' goal' : '') + (i === lad.length - 1 && i > 0 && !isGoal ? ' newest' : '') },
-            h('span', { class: 'wl-num' }, i === 0 ? '' : String(i)),
+            h('span', { class: 'wl-num' + (who[i] >= 0 && S.players[who[i]] ? ' by' : ''), style: who[i] >= 0 && S.players[who[i]] ? '--pc:' + S.players[who[i]].color : null,
+              title: who[i] >= 0 && S.players[who[i]] ? S.players[who[i]].name : null }, i === 0 ? '' : String(i)),
             tiles(w, { changed: i ? changedAt(lad[i - 1], w) : -1, match: i > 0 && !isGoal }),
             h('span', { class: 'wl-num' }, '')));
         });
@@ -336,7 +379,7 @@
       }
 
       function snapshot() {
-        S.hist.push(JSON.stringify({ ladders: S.ladders, turn: S.turn, turnsTaken: S.turnsTaken, reached: S.reached, finishTurn: S.finishTurn }));
+        S.hist.push(JSON.stringify({ ladders: S.ladders, who: S.who, turn: S.turn, turnsTaken: S.turnsTaken, reached: S.reached, finishTurn: S.finishTurn }));
         if (S.hist.length > 60) S.hist.shift();
       }
 
@@ -345,6 +388,8 @@
         if (!c || !checkCand(c).ok) return;
         snapshot();
         ladderOf(S.turn).push(c);
+        whoOf(S.turn)[ladderOf(S.turn).length - 1] = S.turn;
+        guideEvent('rung');
         TD.beep(c === S.goal ? 'win' : 'good');
         afterTurn(c === S.goal);
       }
@@ -406,7 +451,7 @@
           const g = graph();
           const d = goalDist.d;
           const left = stepsToGoal(g, d, t);
-          if (left === Infinity) box.appendChild(h('p', { class: 'wl-no' }, 'From ' + U(t) + ' I can\'t find a way with everyday words. Undo a step and try another way.'));
+          if (left === Infinity) box.appendChild(h('p', { class: 'wl-no' }, 'From ' + U(t) + ' I can\'t find a way with everyday words. Take back a step and try another way.'));
           else {
             const nexts = left === 1 ? [S.goal] : g.nb(t).filter((n) => d.get(n) === left - 1 && !ladderOf(S.turn).includes(n));
             box.appendChild(h('p', { class: 'wl-yes' }, 'From ' + U(t) + ', the goal is ' + left + ' step' + (left > 1 ? 's' : '') + ' away.' +
@@ -447,31 +492,32 @@
         const kb = keyboard((k) => {
           if (edit.pos < 0) { msg = 'First tap a letter in the word.'; renderPlay(); return; }
           edit.ch = k; TD.beep('tick'); renderPlay();
-        }, [h('button', { class: 'wl-key back', 'aria-label': 'Clear', onclick: () => { resetEdit(); renderPlay(); } }, '⌫'), addBtnKey(chk)], edit.pos >= 0 && !edit.ch);
+        }, [h('button', { class: 'wl-key wide back', 'aria-label': 'Clear', onclick: () => { resetEdit(); renderPlay(); } }, '⌫'), addBtnKey(chk)], edit.pos >= 0 && !edit.ch);
 
         const tools = h('div', { class: 'wl-tools' },
           h('button', { class: 'btn ghost', onclick: () => { hintStep = 1; renderPlay(); } }, '💡 Hint'),
-          S.hist.length ? h('button', { class: 'btn ghost', onclick: () => { if (!undoArmed) { undoArmed = true; renderPlay(); return; } undo(); } }, undoArmed ? 'Tap again to undo' : '↩ Undo') : null,
+          S.hist.length ? h('button', { class: 'btn ghost', onclick: () => { if (!undoArmed) { undoArmed = true; renderPlay(); return; } undo(); } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null,
           S.mode === 'race' ? h('button', { class: 'btn ghost', onclick: passTurn }, '⏭ Pass') : null,
           h('button', { class: 'btn ghost', onclick: () => { if (!giveArmed) { giveArmed = true; renderPlay(); return; } S.gaveUp = true; finish(); } }, giveArmed ? 'Tap again to stop' : '🏳️ Give up'));
 
         let ladders;
         if (S.mode === 'race') {
           ladders = h('div', { class: 'wl-ladders n' + S.players.length }, S.players.map((pl, i) => ladderEl(S.ladders[i], {
-            small: true, color: pl.color, label: pl.name + (S.reached[i] != null ? ' 🏁 ' + S.reached[i] : ' · ' + (S.ladders[i].length - 1)),
+            small: true, color: pl.color, label: pl.name + (S.reached[i] != null ? ' 🏁 ' + S.reached[i] : ' · ' + (S.ladders[i].length - 1) + ' 🪜'),
           })));
-        } else ladders = ladderEl(S.ladders[0], {});
+        } else ladders = ladderEl(S.ladders[0], { who: whoOf(0) });
 
         const play = h('div', { class: 'wl-play' },
           h('div', { class: 'wl-head' }, banner, goalbar),
           h('div', { class: 'wl-left' }, ladders),
           h('div', { class: 'wl-right' }, statusEl, editRow, kb, tools), hintBox());
         root.appendChild(play);
+        maybeGuide();
         const rungs = play.querySelectorAll('.wl-rungs');
         rungs.forEach((r) => { const nw = r.querySelector('.newest, .goal:not(.far)'); if (nw && r.scrollHeight > r.clientHeight) r.scrollTop = Math.max(0, nw.offsetTop - r.clientHeight / 2); });
       }
       function addBtnKey(chk) {
-        return h('button', { class: 'wl-key go wl-add', disabled: !(chk && chk.ok), 'aria-label': 'Add rung', onclick: addRung }, 'Add');
+        return h('button', { class: 'wl-key wide go wl-add', disabled: !(chk && chk.ok), 'aria-label': 'Add rung', onclick: addRung }, 'Add');
       }
 
       // ---------- finish ----------
@@ -490,7 +536,8 @@
           const best = Math.min(...done.map((i) => S.reached[i]));
           const win = done.filter((i) => S.reached[i] === best);
           const title = win.length > 1 ? 'A tie: ' + win.map((i) => P(i).name).join(' and ') : P(win[0]).name + ' wins!';
-          TD.gameOver({ title, sub: U(S.start) + ' to ' + U(S.goal) + ' in ' + best + ' steps. The target was ' + S.target + '.', color: win.length > 1 ? '#1f4e5f' : P(win[0]).color });
+          const each = S.players.map((pl, i) => pl.name + (S.reached[i] != null ? ' ' + S.reached[i] + ' 🪜' : ' did not reach it')).join(' · ');
+          TD.gameOver({ title, sub: 'Fewest steps from ' + U(S.start) + ' to ' + U(S.goal) + ': ' + each + '. The target was ' + S.target + '.', color: win.length > 1 ? '#1f4e5f' : P(win[0]).color });
           return;
         }
         const n = S.ladders[0].length - 1;
@@ -516,7 +563,7 @@
         const best = shortestPath(g, S.start, S.goal);
         const ladders = S.mode === 'race'
           ? h('div', { class: 'wl-ladders n' + S.players.length }, S.players.map((pl, i) => ladderEl(S.ladders[i], { small: true, color: pl.color, label: pl.name })))
-          : ladderEl(S.ladders[0], {});
+          : ladderEl(S.ladders[0], { who: whoOf(0) });
         const wrap = h('div', { class: 'wl-over' },
           h('div', null, ladders),
           h('div', { class: 'card wl-best' },
@@ -554,8 +601,8 @@
           if (mk[mk.sel].length < 5) mk[mk.sel] += k;
           if (mk.sel === 'a' && mk.a.length >= 5) mk.sel = 'b';
           TD.beep('tick'); renderMake();
-        }, [h('button', { class: 'wl-key back', 'aria-label': 'Delete', onclick: () => { mk.result = null; mk[mk.sel] = mk[mk.sel].slice(0, -1); renderMake(); } }, '⌫'),
-          h('button', { class: 'wl-key go', 'aria-label': 'Check', onclick: checkMake }, '✓')]);
+        }, [h('button', { class: 'wl-key wide back', 'aria-label': 'Delete', onclick: () => { mk.result = null; mk[mk.sel] = mk[mk.sel].slice(0, -1); renderMake(); } }, '⌫'),
+          h('button', { class: 'wl-key wide go', 'aria-label': 'Check', onclick: checkMake }, 'Check')]);
         const solversNames = solvers().map((i) => P(i).name).join(' and ');
         root.appendChild(h('div', { class: 'wl-make' },
           banner,
@@ -651,18 +698,23 @@
 .game-wordladder .wl-edit { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .game-wordladder .wl-edit-lab { font-size: .8rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 
-.game-wordladder .wl-kb { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 600px; margin: 0 auto; }
-.game-wordladder .wl-kbrow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.game-wordladder .wl-kb { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.game-wordladder .wl-kbrow { display: flex; gap: 5px; justify-content: center; }
 .game-wordladder .wl-key {
-  min-height: 52px; border-radius: 12px; border: 0; font-size: 1.45rem; font-weight: 900; color: var(--ink);
-  background: linear-gradient(180deg, #ffffff, #f1ebdf); box-shadow: 0 3px 0 #cfc4b0, inset 0 1px 0 #fff; padding: 0;
+  position: relative; flex: 1 1 0; max-width: 60px; min-width: 0; min-height: 52px; border-radius: 10px; border: 0; font-size: 1.25rem; font-weight: 900; color: var(--ink);
+  background: linear-gradient(180deg, #ffffff, #f1ebdf); box-shadow: 0 3px 0 #cfc4b0; padding: 0;
 }
+.game-wordladder .wl-key.wide { flex: 1.6 1 0; max-width: 96px; font-size: 1rem; }
 .game-wordladder .wl-key:active { transform: translateY(2px); box-shadow: 0 1px 0 #cfc4b0; }
 .game-wordladder .wl-key.back { background: linear-gradient(180deg, #f6efe2, #e6dccb); }
-.game-wordladder .wl-key.go { background: linear-gradient(180deg, #3bb3a4, #2a9d8f); color: #fff; box-shadow: 0 3px 0 #1d6f65; font-size: 1.1rem; }
+.game-wordladder .wl-key.go { background: linear-gradient(180deg, #3bb3a4, #2a9d8f); color: #fff; box-shadow: 0 3px 0 #1d6f65; }
 .game-wordladder .wl-key.go:not(:disabled) { animation: wl-pulse 1.4s ease-in-out infinite; }
 .game-wordladder .wl-key:disabled { opacity: .4; }
 .game-wordladder .wl-kb.pulse .wl-key:not(.back):not(.go) { animation: wl-pulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .game-wordladder .wl-key, .game-wordladder .wl-word.pulse .wl-t, .game-wordladder .wl-rung.newest .wl-word { animation: none !important; } }
+.game-wordladder .wl-num.by { color: var(--pc); }
+.game-wordladder .wl-num.by::before { content: ''; display: block; width: 10px; height: 10px; margin: 0 auto 1px; border-radius: 50%; background: var(--pc); }
+body.wl-gwait .td-guide-bubble .btn.primary { display: none; }
 
 .game-wordladder .wl-tools { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .game-wordladder .wl-tools .btn { min-height: 46px; padding: 6px 12px; font-size: .95rem; }
@@ -678,10 +730,11 @@
 .game-wordladder .wl-right { display: flex; flex-direction: column; gap: 8px; }
 @media (max-width: 520px) {
   .game-wordladder .wl-word.big .wl-t { width: 50px; height: 54px; font-size: 1.8rem; }
-  .game-wordladder .wl-key { min-height: 46px; font-size: 1.25rem; }
-  .game-wordladder .wl-kb, .game-wordladder .wl-kbrow { gap: 5px; }
+  .game-wordladder .wl-key { min-height: 46px; font-size: 1.05rem; border-radius: 8px; }
+  .game-wordladder .wl-kb { gap: 5px; }
+  .game-wordladder .wl-kbrow { gap: 4px; }
   .game-wordladder .wl-play, .game-wordladder .wl-right { gap: 6px; }
-  .game-wordladder .wl-rungs { max-height: calc(100dvh - 560px); min-height: 110px; gap: 3px; }
+  .game-wordladder .wl-rungs { max-height: calc(100dvh - 584px); min-height: 110px; gap: 3px; }
   .game-wordladder .wl-ladder.small .wl-t { width: 21px; height: 26px; font-size: .85rem; }
   .game-wordladder .wl-ladder.small .wl-word { gap: 2px; }
   .game-wordladder .wl-tools .btn { font-size: .85rem; padding: 4px 9px; }
@@ -696,7 +749,8 @@
   .game-wordladder .wl-t { width: 31px; height: 37px; font-size: 1.2rem; }
 }
 @media (min-width: 760px) and (min-height: 1000px) {
-  .game-wordladder .wl-key { min-height: 70px; font-size: 1.8rem; }
+  .game-wordladder .wl-key { min-height: 70px; font-size: 1.6rem; max-width: 74px; }
+  .game-wordladder .wl-key.wide { max-width: 110px; font-size: 1.1rem; }
   .game-wordladder .wl-rungs { max-height: calc(100dvh - 700px); min-height: 240px; }
 }
 @media (orientation: landscape) and (min-width: 900px) {
@@ -709,6 +763,7 @@
   .game-wordladder .wl-head .turn { flex: 0 1 auto; padding-left: 18px; padding-right: 18px; }
   .game-wordladder .wl-goalbar { flex: 1; }
 }
+@media (min-width: 900px) and (max-height: 900px) { .game-wordladder .wl-key { min-height: 60px; font-size: 1.4rem; max-width: 64px; } }
 .game-wordladder .wl-make { max-width: 600px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
 .game-wordladder .wl-make .turn { margin: 0; }
 .game-wordladder .wl-mkrow { display: flex; align-items: center; gap: 12px; justify-content: center; background: #fffdf8; border: 3px solid var(--line); border-radius: 16px; padding: 8px; }
@@ -726,7 +781,11 @@
       }
 
       setup();
-      return () => { alive = false; };
+      return () => {
+        alive = false; setWait(null);
+        if (TD.guideCancel) TD.guideCancel(); // a guide or a "Show me how" card never follows the family out of the game
+        else document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+      };
     },
   });
 })();

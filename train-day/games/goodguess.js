@@ -874,6 +874,39 @@
       <p>Scientists call this a Fermi question, after Enrico Fermi. He worked out big answers by breaking them into small guesses.</p>`,
 
     mount(root) {
+      // Round 4: a guided first turn, offered once. "👀 Show me how" on the setup screen plays it again.
+      // tour.start(steps, next) on the first play screen; tour.part(key, steps, next) on a later screen continues it.
+      const tour = (function (id) {
+        let card = null, more = null, want = false, offered = false;
+        const away = (e) => { if (card && !card.contains(e.target)) drop(); };
+        function drop() { if (card) card.remove(); card = null; document.removeEventListener('pointerdown', away, true); }
+        function go(steps, next) {
+          drop(); more = next || null;
+          TD.guide(steps, { id }).then((ok) => { if (!ok) more = null; });
+        }
+        return {
+          start(steps, next) {
+            if (want) { want = false; offered = true; setTimeout(() => go(steps, next), 350); return; }
+            if (offered || TD.guideSeen(id)) return;
+            offered = true;
+            card = TD.offerGuide(id, () => go(steps, next)) || null;
+            if (card) setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+          },
+          part(key, steps, next) {
+            if (more !== key) return;
+            more = null;
+            // Start only if the screen is still showing the first target (a quick tap may have moved on).
+            setTimeout(() => { const t = steps[0].target; if (typeof t === 'function' ? t() : document.querySelector(t)) go(steps, next); }, 600);
+          },
+          button(onStart) {
+            return TD.h('div', { class: 'row center mt' }, TD.h('button', { class: 'btn ghost', onclick: () => {
+              want = true;
+              if (onStart) onStart(); else { const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); }
+            } }, '👀 Show me how'));
+          },
+          stop() { drop(); more = null; want = false; const s = document.querySelector('.td-guide-skip'); if (s) s.click(); },
+        };
+      })('goodguess');
       const { h } = TD;
       if (!document.getElementById('css-goodguess')) document.head.appendChild(h('style', { id: 'css-goodguess' }, CSS));
 
@@ -935,6 +968,7 @@
         stopTimers();
         TD.clear(root);
         TD.playerSetup(root, { id: 'goodguess', min: 2, max: 3, extra: settings() }, (players) => start(players));
+        root.appendChild(tour.button());
       }
 
       function start(players) {
@@ -999,6 +1033,11 @@
         root.appendChild(go);
         root.appendChild(h('div', { class: 'row center mt' },
           h('button', { class: 'btn ghost', onclick: () => { TD.beep('tick'); nextQuestion(); } }, 'Skip this question')));
+        tour.start([
+          { target: () => root.querySelector('.gg-top'), text: reader.name + ' reads the question out loud.', next: true },
+          { target: () => root.querySelector('.gg-inputs'), text: 'Everyone writes a guess on paper first. Then type each guess in its box.', next: true },
+          { target: () => root.querySelector('.gg-inputs + .btn.primary'), text: 'Then tap here. Closest guess: 2 points. Within 10%: 1 more. Your go.', next: true },
+        ], 'gg-reveal');
       }
 
       function countStep(item, guesses) {
@@ -1119,7 +1158,7 @@
           if (diffs[i] === best) why.push('closest');
           if (diffs[i] <= tolOf(i) + 1e-9) why.push(item.year ? 'within ' + tolOf(i) + ' years' : isWide(i) ? 'within 25%' : 'within 10%');
           return h('div', { class: pts[i] ? 'win' : '', style: '--pc:' + p.color },
-            h('div', { class: 'row between' }, h('span', { class: 'nm' }, p.name), h('span', { class: 'pts' }, '+' + pts[i])),
+            h('div', { class: 'row between' }, h('span', { class: 'nm' }, p.name), h('span', { class: 'pts' }, '+' + pts[i] + (pts[i] === 1 ? ' point' : ' points'))),
             h('div', { class: 'gs' }, fmt(guesses[i], item.year)),
             h('div', { class: 'why' }, diffs[i] === 0 ? 'Exactly right' : (why.length ? why.join(', ') : 'off by ' + fmt(diffs[i]))));
         })));
@@ -1136,6 +1175,10 @@
         const last = game.asked >= game.n;
         root.appendChild(h('button', { class: 'btn primary big wide mt', onclick: () => (last ? finish() : nextQuestion()) },
           last ? 'See the final scores' : 'Next question'));
+        tour.part('gg-reveal', [
+          { target: () => root.querySelector('.gg-line'), text: 'The star is the answer. Each dot is a guess, in that player\'s colour.', next: true },
+          { target: () => root.querySelector('.gg-res'), text: 'Here is why each player got points.', next: true },
+        ]);
       }
 
       function finish() {
@@ -1156,7 +1199,7 @@
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => start(game.players.slice(1).concat(game.players[0])) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change settings'))));
-        TD.gameOver({ title: msg + '!', sub: best + ' points from ' + game.n + ' questions', color: winners[0].color });
+        TD.gameOver({ title: msg + '!', sub: 'Points: ' + ranked.map(({ p, s }) => p.name + ' ' + s).join(' · ') + '. ' + game.n + ' questions.', color: winners[0].color });
       }
 
       // Resume a game in progress, if there is one.
@@ -1178,7 +1221,7 @@
         setup();
       }
 
-      return stopTimers;
+      return () => { stopTimers(); tour.stop(); };
     },
   });
 })();

@@ -221,6 +221,23 @@
   .game-go .go-status { text-align: left; }
 }
 .game-go .pscore { min-width: 0; }
+/* Face to face: the top line is turned to face the player across the table. Fixed height so the board stays put. */
+.game-go .go-layout.face { grid-template-areas: "far" "score" "turn" "board" "status" "ctrl" "over"; }
+.game-go .go-layout.face .go-board svg { width: min(100%, calc(100vh - 430px), 780px); width: min(100%, calc(100dvh - 430px), 780px); }
+.game-go .go-far { grid-area: far; transform: rotate(180deg); height: 72px; overflow: hidden; border-radius: 14px; padding: 6px 12px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;
+  background: #e9eef0; color: #3d4a52; line-height: 1.2; }
+.game-go .go-far b { font-size: 1.05rem; }
+.game-go .go-far span { font-size: .9rem; font-weight: 600; }
+.game-go .go-far.on { background: color-mix(in srgb, var(--pc) 80%, black); color: #fff; }
+.game-go .go-first { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 10px; font-weight: 700; }
+@media (orientation: landscape) and (min-width: 640px) {
+  .game-go .go-layout.face { grid-template-rows: auto auto auto auto auto 1fr;
+    grid-template-areas: "board far" "board score" "board turn" "board status" "board ctrl" "board over"; }
+  .game-go .go-layout.face .go-board svg { width: min(calc(100vh - 110px), 700px); width: min(calc(100dvh - 110px), 700px); }
+  .game-go .go-far { height: auto; min-height: 66px; overflow: visible; }
+}
+@media (max-width: 520px) { .game-go .go-far span { font-size: .8rem; } }
 @media (max-width: 520px) { .game-go .pscore b small { display: none; } .game-go .pscore { padding: 6px 8px; } .game-go .go-board { margin: 0 -10px; } .game-go .go-board svg { width: min(100%, calc(100vh - 330px)); width: min(100%, calc(100dvh - 330px)); } }
 `;
 
@@ -237,7 +254,7 @@
     blurb: 'Place stones, surround space and capture groups that run out of room.',
     rules: `
     <h3>Goal</h3>
-    <p>Capture Go: be first to capture. Full game: surround the most space.</p>
+    <p class="goal">Capture Go: be first to capture. Full game: surround the most space.</p>
     <h3>Setup</h3>
     <p>The board starts empty, or with four crossed stones. The first name plays black and goes first.</p>
     <h3>On your turn</h3>
@@ -248,7 +265,7 @@
       <li>Pass the iPad across the table.</li>
     </ol>
     <h3>How to win</h3>
-    <p>Capture Go: the first to capture wins. Full game: more points wins.</p>
+    <p class="win">Capture Go: the first to capture wins. Full game: more points wins.</p>
     ${dia(['.....', '..l..', '.lBl.', '..l..', '.....'], 'This black stone has 4 liberties: the green dots.')}
     <h3>Key words</h3>
     <ul>
@@ -276,9 +293,11 @@
     </ul>
     <h3>Buttons on the screen</h3>
     <ul>
-      <li><b>Atari check</b>: the app asks if you can see a group in atari. Tap <b>Show me</b> if you are stuck. It gets a red ring.</li>
+      <li><b>Atari check</b>: the app asks if you can see a group in atari. Tap <b>Show me</b> if you are stuck. It gets a red ring. Each player turns their own check on or off.</li>
       <li><b>Pass</b>: skip your turn. Use it when nothing useful is left.</li>
-      <li><b>Undo</b>: takes back the last move.</li>
+      <li><b>↶ Take back</b>: takes back the last move.</li>
+      <li><b>Face to face</b> (a setup choice): lay the iPad flat between you. The line at the top is turned to face the second player.</li>
+      <li><b>👀 Show me how</b> on the setup screen plays a guided first turn.</li>
     </ul>
     <h3>Setup choices</h3>
     <ul>
@@ -338,6 +357,18 @@
       const opt = Object.assign({ mode: 'capture', target: 1, N: 9, komi9: 3.5, komi13: 6.5, handicap: 0, atari: true, wExtra: 0, start: 'empty' },
         TD.store.get('go:opts', {}));
       const saveOpt = () => TD.store.set('go:opts', opt);
+      if (opt.face == null) opt.face = true;
+      // Atari check is set for each player by name. A name not seen yet uses the older shared setting.
+      const aids = TD.store.get('go:aids', {}) || {};
+      const aidOf = (name) => (name in aids ? !!aids[name] : !!opt.atari);
+      const setAid = (name, v) => { aids[name] = v; TD.store.set('go:aids', aids); };
+      let guideNext = false; // "Show me how" on the setup screen: start the game with the guided first turn
+      // Remove a guide card or a running guide left from an earlier screen.
+      const clearGuide = () => {
+        if (TD.guideCancel) { TD.guideCancel(); return; }
+        document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
 
       function segRow(items, cur, onPick) {
         const seg = h('div', { class: 'seg' });
@@ -354,6 +385,8 @@
         const nm = (i) => liveNames[i] || ['Player 1', 'Player 2'][i];
         const draw = () => {
           TD.clear(box);
+          box.appendChild(h('div', { class: 'go-first' }, h('span', null, 'New to Go?'),
+            h('button', { class: 'btn ghost', onclick: () => { guideNext = true; const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); } }, '👀 Show me how')));
           box.appendChild(h('h3', null, 'Game'));
           box.appendChild(segRow([['capture', 'Capture Go (learn)'], ['full', 'Full game']], opt.mode, (v) => { opt.mode = v; saveOpt(); draw(); }));
           box.appendChild(h('p', { class: 'small muted' }, opt.mode === 'capture'
@@ -389,6 +422,11 @@
               ? nm(0) + ' wins with ' + opt.target + (opt.target > 1 ? ' captures' : ' capture') + ', ' + nm(1) + ' needs ' + (opt.target + opt.wExtra) + '. Put the stronger player second.'
               : 'Both players need the same number of captures.'));
           }
+          box.appendChild(h('h3', null, 'How are you sitting?'));
+          box.appendChild(segRow([[true, 'Face to face'], [false, 'Side by side']], opt.face, (v) => { opt.face = v; saveOpt(); draw(); }));
+          box.appendChild(h('p', { class: 'small muted' }, opt.face
+            ? 'Lay the iPad flat between you. ' + nm(1) + ' sits at the top. The top line is turned to face them.'
+            : 'Sit side by side, or pass the iPad across.'));
         };
         draw();
         return box;
@@ -406,7 +444,7 @@
               h('p', null, sv0.players[0].name + ' (black) vs ' + sv0.players[1].name + ' (white), ' +
                 sv0.cfg.N + '×' + sv0.cfg.N + ', ' + (sv0.cfg.mode === 'capture' ? 'Capture Go' : 'full game') + ', move ' + st.moveNo + '.'),
               h('div', { class: 'row center mt' },
-                h('button', { class: 'btn primary big', onclick: () => start(sv0.players, sv0.cfg, sv0.moves, sv0.dead || []) }, 'Continue'),
+                h('button', { class: 'btn primary big', onclick: () => start(sv0.players, sv0.cfg, sv0.moves, sv0.dead || [], { face: sv0.face, far: sv0.far }) }, 'Continue'),
                 h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); newSetup(); } }, 'New game'))));
             return;
           }
@@ -419,22 +457,26 @@
           const cfg = { N: opt.N, mode: opt.mode, komi: opt.mode === 'full' ? opt[opt.N === 9 ? 'komi9' : 'komi13'] : 0,
             handicap: opt.handicap, target: opt.mode === 'capture' ? opt.target : 1,
             wExtra: opt.mode === 'capture' ? opt.wExtra : 0, start: opt.mode === 'capture' ? opt.start : 'empty' };
-          start(ps, cfg, [], []);
+          start(ps, cfg, [], [], { face: opt.face, far: ps[1].name });
         });
       }
 
       // ---------- play ----------
       let G = null; // { players, cfg, moves, dead }
-      function start(players, cfg, moves, dead) {
-        G = { players, cfg, moves: moves.slice(), dead: dead.slice() };
+      // seat: { face, far } — face to face, and the name of the player at the top (kept when Play again swaps colours).
+      function start(players, cfg, moves, dead, seat) {
+        seat = seat || {};
+        G = { players, cfg, moves: moves.slice(), dead: dead.slice(), face: !!seat.face, far: seat.far || players[1].name };
         playScreen();
       }
       const persist = () => TD.store.set(SAVE, G);
 
       function playScreen() {
         TD.clear(root);
+        clearGuide();
         window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         const { players, cfg } = G;
+        const face = G.face, farName = G.far;
         const N = cfg.N, SP = 100, M = 62, W = (N - 1) * SP + 2 * M;
         const pOf = (color) => players[color - 1];
         const xy = (p) => [M + (p % N) * SP, M + ((p / N) | 0) * SP];
@@ -449,6 +491,8 @@
         const status = h('div', { class: 'go-status' });
         const ctrl = h('div', { class: 'go-ctrl' });
         const over = h('div', { class: 'game-over hidden' });
+        const farEl = face ? h('div', { class: 'go-far', 'aria-hidden': 'true' }) : null;
+        const atariOn = () => aidOf(pOf(st.turn).name); // the Atari check of the player to move
 
         const svg = sv('svg', { viewBox: `0 0 ${W} ${W}`, role: 'img', 'aria-label': 'Go board' });
         const defs = sv('defs', {});
@@ -476,13 +520,51 @@
         const hit = sv('rect', { x: 0, y: 0, width: W, height: W, fill: 'transparent', style: 'cursor:pointer' });
         svg.appendChild(hit);
 
-        hit.addEventListener('click', (e) => {
+        // The listener sits on the whole board, so the guide's see-through spots on top pass their taps on.
+        svg.addEventListener('click', (e) => {
           const r = svg.getBoundingClientRect();
           const x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * W / r.height;
           const c = Math.round((x - M) / SP), rr = Math.round((y - M) / SP);
           if (c < 0 || rr < 0 || c >= N || rr >= N) return;
           tap(rr * N + c, r.width / N);
         });
+        // A see-through square over one point, for the guide to ring. Made once per guide step.
+        const spot = (key, getP) => {
+          let e = svg.querySelector('.go-spot');
+          if (e && e.dataset.k === key) return e;
+          if (e) e.remove();
+          const p = getP();
+          if (p == null || p < 0) return null;
+          const [x, y] = xy(p);
+          e = sv('rect', { class: 'go-spot', 'data-k': key, x: x - SP / 2, y: y - SP / 2, width: SP, height: SP, fill: 'transparent' });
+          svg.appendChild(e);
+          return e;
+        };
+        // The allowed point nearest the middle: a natural first stone.
+        const nearMiddle = () => {
+          const c = (N - 1) / 2;
+          const pts = legalPoints(st).map((p) => [Math.abs((p % N) - c) + Math.abs(((p / N) | 0) - c) + ((p % N) < c ? 0.1 : 0), p]).sort((a, b) => a[0] - b[0]);
+          return pts.length ? pts[0][1] : -1;
+        };
+        function runGuide() {
+          if (st.phase !== 'play' || G.moves.length) return;
+          const a = pOf(st.turn), b = pOf(other(st.turn));
+          const two = svg.getBoundingClientRect().width / N < 40; // small screens place a stone with two taps
+          const again = (key) => (two ? [{ target: () => spot(key, nearMiddle), text: 'The see-through stone shows where it goes. Tap the same point again to place it.' }] : []);
+          TD.guide([
+            { target: () => spot('a', nearMiddle), text: a.name + ' plays ' + CNAME[st.turn] + ' and goes first. Tap the glowing point. Stones go where the lines cross.' },
+            ...again('a'),
+            { target: () => status, next: true, text: 'The empty points next to a stone, along the lines, are its liberties. A group with no liberties left is captured.' },
+            { target: () => spot('b', nearMiddle), text: 'Now ' + b.name + ' plays ' + CNAME[other(st.turn)] + '. Tap the glowing point.' },
+            ...again('b'),
+            { text: 'Your go. ' + (cfg.mode === 'capture'
+              ? (st.targetW !== st.target ? pOf(BLACK).name + ' wins with ' + plural(st.target, 'capture') + ', ' + pOf(WHITE).name + ' needs ' + st.targetW + '.'
+                : st.target > 1 ? 'The first to capture ' + st.target + ' stones wins.' : 'The first capture wins.')
+              : 'Surround more space than the other player. When you both pass, count.') },
+          ], { id: ID }).then(() => svg.querySelectorAll('.go-spot').forEach((n) => n.remove()));
+        }
+        // The first move answers the "guided turn?" card: they chose to play.
+        const dropOffer = () => { const c = document.querySelector('.td-guide-offer'); if (c) { c.remove(); TD.store.set('guide:' + ID, true); } };
 
         function setMsg(t, warn) { msg = t; msgWarn = !!warn; }
 
@@ -490,7 +572,7 @@
           if (asking) return;
           if (st.phase === 'mark') { toggleDead(p); return; }
           if (st.phase !== 'play') return;
-          if (st.b[p] !== EMPTY) { pending = -1; render(); return; }
+          if (st.b[p] !== EMPTY) { pending = -1; TD.beep('bad'); setMsg('That point already has a stone. Tap an empty point.', true); render(); return; }
           // On small screens, the first tap shows a see-through stone; the second tap places it.
           if (cellPx < 40 && pending !== p) {
             const r = play(st, p);
@@ -501,7 +583,7 @@
           const r = play(st, p);
           if (!r.ok) { TD.beep('bad'); setMsg(whyText(r.why), true); render(); return; }
           prevBoard = st.b;
-          st = r.st; G.moves.push(p); G.dead = []; reveal = false;
+          st = r.st; G.moves.push(p); G.dead = []; reveal = false; dropOffer();
           TD.beep(r.st.lastCaptured.length ? 'good' : 'tick');
           setMsg(r.st.lastCaptured.length ? pOf(other(st.turn)).name + ' captured ' + plural(r.st.lastCaptured.length, 'stone') + '. ' + pOf(st.turn).name + ', tap a point.' : '');
           persist(); render();
@@ -562,7 +644,9 @@
             if (!st.winner) return { title: 'A draw', sub: 'Both players passed and nobody captured a stone.' };
             const w = pOf(st.winner);
             const need = st.winner === BLACK ? st.target : st.targetW;
-            return { title: w.name + ' wins!', sub: w.name + ' (' + CNAME[st.winner] + ') ' + (need > 1 ? 'captured ' + st.caps[st.winner] + ' stones first.' : 'made the first capture.'), p: w };
+            const n = st.lastCaptured.length, lost = CNAME[other(st.winner)];
+            const last = n ? ' The last capture: ' + plural(n, lost + ' stone') + ' with no liberties left (' + (n > 1 ? 'red rings' : 'red ring') + ').' : '';
+            return { title: w.name + ' wins!', sub: w.name + ' (' + CNAME[st.winner] + ') ' + (need > 1 ? 'captured ' + st.caps[st.winner] + ' stones first.' : 'made the first capture.') + last, p: w };
           }
           const sc = score(st, G.dead, cfg.komi);
           const line = 'Black ' + sc.black + ', white ' + (sc.white - cfg.komi) + (cfg.komi ? ' + ' + cfg.komi + ' komi = ' + sc.white : '') + '.';
@@ -594,10 +678,10 @@
           if (st.phase === 'over' && !celebrated) {
             celebrated = true;
             const r = resultText();
-            TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f' });
+            TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f', winner: r.p || null, players });
             TD.clear(over);
             over.appendChild(h('div', { class: 'row center' },
-              h('button', { class: 'btn primary big', onclick: () => start(cfg.handicap || cfg.wExtra ? players : players.slice(1).concat(players[0]), cfg, [], []) }, 'Play again'),
+              h('button', { class: 'btn primary big', onclick: () => start(cfg.handicap || cfg.wExtra ? players : players.slice(1).concat(players[0]), cfg, [], [], { face, far: farName }) }, 'Play again'),
               h('button', { class: 'btn ghost', onclick: newSetup }, 'Change players')));
             over.classList.remove('hidden');
           }
@@ -631,6 +715,14 @@
             }
           }
           prevBoard = null;
+          // Capture Go is over: show the stones whose capture won it, as faint stones with red rings.
+          if (st.phase === 'over' && cfg.mode === 'capture' && st.winner && st.lastCaptured.length) {
+            st.lastCaptured.forEach((p) => {
+              stone(p, other(st.winner), '', { opacity: 0.35 }).firstChild.setAttribute('opacity', 0);
+              const [x, y] = xy(p);
+              layer.appendChild(sv('circle', { cx: x, cy: y, r: 46, fill: 'none', stroke: '#e0312b', 'stroke-width': 8, 'stroke-dasharray': '18 9' }));
+            });
+          }
           if (sc) {
             for (let p = 0; p < N * N; p++) {
               if ((st.b[p] === EMPTY || dead.has(p)) && sc.owner[p]) {
@@ -646,7 +738,7 @@
             layer.appendChild(sv('circle', { cx: x, cy: y, r: 16, fill: 'none', stroke: st.b[st.last] === BLACK ? '#fff' : '#111', 'stroke-width': 6 }));
           }
           // Atari rings only after "Show me": the player looks first.
-          if (st.phase === 'play' && opt.atari && reveal) {
+          if (st.phase === 'play' && atariOn() && reveal) {
             allGroups(st.b, N).forEach((g) => {
               if (g.libs.size !== 1) return;
               g.stones.forEach((p) => {
@@ -672,15 +764,16 @@
             const me = st.turn;
             const groups = allGroups(st.b, N).filter((g) => g.libs.size === 1);
             const mineA = groups.some((g) => g.color === me), theirsA = groups.some((g) => g.color !== me);
-            if (opt.atari && (mineA || theirsA) && !reveal) {
+            const atari = atariOn();
+            if (atari && (mineA || theirsA) && !reveal) {
               // Question first; Show me rings the groups.
               t = mineA && theirsA ? 'Some groups have one liberty left. Can you find them? Capture, or save yours?'
                 : mineA ? 'Careful: one of your groups has only one liberty left. Can you find it?'
                 : 'A ' + CNAME[other(me)] + ' group has only one liberty left. Can you find it?';
               warn = mineA;
-            } else if (opt.atari && mineA && theirsA) { t = 'Red rings: both sides have a group in atari. Capture, or save your own?'; warn = true; }
-            else if (opt.atari && mineA) { t = 'Red ring: your group has one liberty left. Save it or let it go.'; warn = true; }
-            else if (opt.atari && theirsA) t = 'Red ring: that ' + CNAME[other(me)] + ' group has one liberty left.';
+            } else if (atari && mineA && theirsA) { t = 'Red rings: both sides have a group in atari. Capture, or save your own?'; warn = true; }
+            else if (atari && mineA) { t = 'Red ring: your group has one liberty left. Save it or let it go.'; warn = true; }
+            else if (atari && theirsA) t = 'Red ring: that ' + CNAME[other(me)] + ' group has one liberty left.';
             else if (st.ko >= 0) t = 'Ko: you may not play on the red square now. ' + pOf(me).name + ', tap another point.';
             else if (st.lastPass) t = pOf(st.lastPass).name + ' passed. ' + pOf(me).name + ', tap a point or Pass.';
             else if (st.moveNo === 0) t = (cfg.mode === 'capture'
@@ -698,6 +791,13 @@
           status.textContent = t;
           status.classList.toggle('warn', warn);
           msg = ''; // messages show once
+          if (farEl) { // the same words, turned to face the player at the top; their colour when it is their turn
+            const tp = st.phase === 'play' ? pOf(st.turn) : st.phase === 'over' ? resultText().p : null;
+            TD.clear(farEl);
+            farEl.append(h('b', null, banner.textContent), h('span', null, t));
+            farEl.classList.toggle('on', !!tp && tp.name === farName);
+            farEl.style.setProperty('--pc', tp ? tp.color : '#888');
+          }
         }
 
         function drawCtrl() {
@@ -705,30 +805,38 @@
           TD.clear(ctrl);
           const btn = (label, cls, fn) => ctrl.appendChild(h('button', { class: 'btn ' + cls, onclick: fn }, label));
           if (st.phase === 'play') {
-            const anyAtari = opt.atari && !reveal && allGroups(st.b, N).some((g) => g.libs.size === 1);
+            const atari = atariOn(), nm = pOf(st.turn).name;
+            const anyAtari = atari && !reveal && allGroups(st.b, N).some((g) => g.libs.size === 1);
             if (anyAtari) btn('Show me', 'sun', () => { reveal = true; TD.beep('tick'); render(); });
             btn('Pass', anyAtari ? 'ghost' : 'sun', doPass);
-            btn('Undo', 'ghost', () => G.moves.length && ask('Take back the last move?', 'Yes, undo', undo));
-            btn((opt.atari ? '✓ ' : '') + 'Atari check', opt.atari ? 'ghost on' : 'ghost', () => { opt.atari = !opt.atari; saveOpt(); render(); });
+            btn('↶ Take back', 'ghost', () => {
+              if (G.moves.length) ask('Take back the last move?', 'Yes, take it back', undo);
+              else { setMsg('Nothing to take back yet. ' + nm + ', tap a point.'); render(); }
+            });
+            btn((atari ? '✓ ' : '') + 'Atari check for ' + nm, atari ? 'ghost on' : 'ghost', () => { setAid(nm, !atari); render(); });
             btn('Menu', 'ghost', () => ask('Leave this game? It stays saved.', 'Yes, leave', setupScreen));
           } else if (st.phase === 'mark') {
             btn('Done counting', 'primary', () => ask('Is everyone happy with the dead stones?', 'Yes, finish', finish));
             btn('Keep playing', 'ghost', () => { st = resume(st); G.moves.push('resume'); G.dead = []; setMsg('Play goes on. ' + pOf(st.turn).name + ', tap a point.'); persist(); render(); });
-            btn('Undo pass', 'ghost', () => ask('Take back the last pass?', 'Yes, undo', undo));
+            btn('↶ Take back the pass', 'ghost', () => ask('Take back the last pass?', 'Yes, take it back', undo));
           }
           if (st.phase !== 'over') over.classList.add('hidden');
         }
 
-        const side = [bar, banner, h('div', { class: 'go-board' }, svg), status, ctrl];
+        const side = [farEl, bar, banner, h('div', { class: 'go-board' }, svg), status, ctrl];
         side.push(over);
-        root.appendChild(h('div', { class: 'go-layout' }, side));
+        root.appendChild(h('div', { class: 'go-layout' + (face ? ' face' : '') }, side));
         if (st.phase === 'over') { TD.store.del(SAVE); celebrated = true; }
         persist();
         render();
+        if (st.phase === 'play' && !G.moves.length) {
+          if (guideNext) { guideNext = false; setTimeout(() => { if (svg.isConnected) runGuide(); }, 300); }
+          else TD.offerGuide(ID, runGuide);
+        }
       }
 
       setupScreen();
-      return () => { timers.forEach(clearTimeout); };
+      return () => { timers.forEach(clearTimeout); clearGuide(); };
     },
   });
 })();

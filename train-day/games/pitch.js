@@ -97,6 +97,39 @@ TD.register({
     <p>Things like the paper clip were made better by many people over many years.</p>`,
 
   mount(root) {
+    // Round 4: a guided first turn, offered once. "👀 Show me how" on the setup screen plays it again.
+    // tour.start(steps, next) on the first play screen; tour.part(key, steps, next) on a later screen continues it.
+    const tour = (function (id) {
+      let card = null, more = null, want = false, offered = false;
+      const away = (e) => { if (card && !card.contains(e.target)) drop(); };
+      function drop() { if (card) card.remove(); card = null; document.removeEventListener('pointerdown', away, true); }
+      function go(steps, next) {
+        drop(); more = next || null;
+        TD.guide(steps, { id }).then((ok) => { if (!ok) more = null; });
+      }
+      return {
+        start(steps, next) {
+          if (want) { want = false; offered = true; setTimeout(() => go(steps, next), 350); return; }
+          if (offered || TD.guideSeen(id)) return;
+          offered = true;
+          card = TD.offerGuide(id, () => go(steps, next)) || null;
+          if (card) setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+        },
+        part(key, steps, next) {
+          if (more !== key) return;
+          more = null;
+          // Start only if the screen is still showing the first target (a quick tap may have moved on).
+          setTimeout(() => { const t = steps[0].target; if (typeof t === 'function' ? t() : document.querySelector(t)) go(steps, next); }, 600);
+        },
+        button(onStart) {
+          return TD.h('div', { class: 'row center mt' }, TD.h('button', { class: 'btn ghost', onclick: () => {
+            want = true;
+            if (onStart) onStart(); else { const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); }
+          } }, '👀 Show me how'));
+        },
+        stop() { drop(); more = null; want = false; const s = document.querySelector('.td-guide-skip'); if (s) s.click(); },
+      };
+    })('pitch');
     const { h } = TD;
     if (!document.getElementById('css-pitch')) {
       document.head.appendChild(h('style', { id: 'css-pitch' }, `
@@ -389,6 +422,7 @@ TD.register({
         save();
         newRound();
       });
+      root.appendChild(tour.button());
     }
 
     const who = (p) => h('span', { class: 'pitch-who' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name);
@@ -438,6 +472,11 @@ TD.register({
       root.appendChild(after);
       root.appendChild(h('div', { class: 'row center mt' },
         h('button', { class: 'btn ghost', onclick: finish }, G.round > 1 ? 'Finish game' : 'Back to setup')));
+      tour.start([
+        { target: () => drawBtn, text: 'Tap to turn over the problem card.', wait: 800 },
+        { target: () => card, text: 'Read the problem out loud. Everyone invents something that fixes it.', next: true },
+        { target: () => after.querySelector('.btn.primary'), text: 'Tap Start sketching when everyone has paper.', wait: 0 },
+      ], 'pc-sketch');
     }
 
     function sketch(problem) {
@@ -457,6 +496,10 @@ TD.register({
       root.appendChild(h('div', { class: 'row center mt' },
         h('button', { class: 'btn primary big', onclick: () => pitchTurn(problem, 0) }, 'Ready to pitch ›')));
       t.start();
+      tour.part('pc-sketch', [
+        { target: () => root.querySelector('.timer'), text: 'Everyone draws an invention on paper. Give it a name and labels. The clock is running.', next: true },
+        { target: () => root.querySelector('.timer').parentNode.querySelector('.row.center.mt:last-child .btn.primary'), text: 'Then tap here. Each inventor shows their sketch for one minute. Your go.', next: true },
+      ]);
     }
 
     function pitchTurn(problem, k) {
@@ -635,10 +678,10 @@ TD.register({
         h('button', { class: 'btn ghost', onclick: () => { TD.store.del('pitch:game'); G = null; setup(); } }, 'Change players'))));
       TD.store.del('pitch:game');
       TD.gameOver(duo ? { title: 'Two inventors, ' + played * 2 + ' inventions', sub: 'Which medal are you proudest of?', color: '#c9911a' }
-        : { title: msg + '!', sub: best + ' points', color: winners[0].color });
+        : { title: msg + '!', sub: 'Votes: ' + G.players.slice().sort((a, b) => G.tally[b.index] - G.tally[a.index]).map((p) => p.name + ' ' + G.tally[p.index]).join(' · ') + '. One point for each vote.', color: winners[0].color });
     }
 
     setup();
-    return stopTimers;
+    return () => { stopTimers(); tour.stop(); };
   },
 });

@@ -231,11 +231,11 @@
   @keyframes cl-glow2 { 0%, 100% { box-shadow: 0 6px 0 var(--ink), 0 0 0 0 rgba(242,182,50,0); } 50% { box-shadow: 0 6px 0 var(--ink), 0 0 0 12px rgba(242,182,50,.6); } }
   .game-creaturelab button.cl-q { border: 0; background: none; padding: 0; display: block; }
   .game-creaturelab .cl-ex { background: #fff8e3; border: 2px dashed #d9b14a; border-radius: 14px; padding: 10px 14px; margin: 8px auto; max-width: 560px; font-weight: 700; }
-  .game-creaturelab .cl-guide { background: #fff; border: 3px solid var(--sun); border-radius: 18px; padding: 14px 16px; box-shadow: 0 4px 0 #d9a92c; }
-  .game-creaturelab .cl-guide-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
-  .game-creaturelab .cl-dots { display: flex; gap: 5px; }
-  .game-creaturelab .cl-dots i { width: 10px; height: 10px; border-radius: 50%; background: #e4dccd; display: block; }
-  .game-creaturelab .cl-dots i.on { background: var(--sun); }
+  .game-creaturelab .cl-guide { background: #fff3cf; border: 2px solid #e0b94a; border-radius: 14px; padding: 10px 14px 14px; }
+  .game-creaturelab .cl-guide-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .game-creaturelab .cl-guide-n { background: #e0b94a; color: #3b2a00; border-radius: 8px; padding: 2px 8px; font-size: .85rem; font-weight: 800; }
+  .game-creaturelab .cl-guide .cl-ex { background: #fffdf6; }
+  @media (prefers-reduced-motion: reduce) { .game-creaturelab .glow, .game-creaturelab .cl-q.glowq .cl-q-back { animation: none; box-shadow: 0 0 0 5px rgba(242,182,50,.7); } }
   .game-creaturelab .cl-names { display: grid; gap: 8px; max-width: 560px; margin: 0 auto; }
   .game-creaturelab .cl-opt { min-height: 56px; padding: 10px 16px; border-radius: 14px; border: 3px solid var(--line); background: #fff; font-weight: 800; font-size: 1.1rem; text-align: left; color: var(--ink); box-shadow: 0 3px 0 var(--line); display: flex; align-items: center; gap: 10px; }
   .game-creaturelab .cl-opt.on { border-color: var(--rail); background: #e9f1f4; box-shadow: 0 3px 0 var(--rail); }
@@ -307,7 +307,11 @@
       const rotate = (ps) => { const k = again % ps.length; return ps.slice(k).concat(ps.slice(0, k)); };
       const timers = [];
       const later = (fn, ms) => { const t = setTimeout(() => { if (alive) fn(); }, ms); timers.push(t); };
-      const stopAll = () => { timers.forEach(clearTimeout); timers.length = 0; if (timerEl) timerEl.stop(); };
+      const stopAll = () => { timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); timers.length = 0; if (timerEl) timerEl.stop(); };
+      // First visit: offer the quick one. Any tap in the game drops the offer card (without marking it seen).
+      let offered = false;
+      const dropOffer = () => document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+      root.addEventListener('click', dropOffer, true);
 
       function keyboard(initial, max, onChange) {
         let val = initial || '';
@@ -365,8 +369,8 @@
       function guideBox(n, total) {
         const box = h('div', { class: 'cl-guide' });
         box.appendChild(h('div', { class: 'cl-guide-top' },
-          h('div', { class: 'cl-dots' }, Array.from({ length: total }, (_, i) => h('i', { class: i <= n ? 'on' : '' }))),
-          h('button', { class: 'btn ghost', onclick: () => { stopAll(); G = null; home(); } }, n >= total ? 'Close' : 'Skip')));
+          h('span', { class: 'cl-guide-n' }, (n + 1) + ' of ' + total),
+          h('button', { class: 'btn ghost', onclick: () => { stopAll(); G = null; home(); } }, n >= total - 1 ? 'Close' : 'Skip')));
         root.appendChild(box);
         return box;
       }
@@ -385,6 +389,7 @@
         } else {
           card.appendChild(h('div', { class: 'row center' }, h('button', { class: 'btn primary big', onclick: guideStart }, '▶ Try a quick one')));
           card.appendChild(h('p', { class: 'small muted mt' }, 'One creature, about two minutes. Have a pencil ready.'));
+          if (!offered) { offered = true; TD.offerGuide('creaturelab', () => guideStart()); }
         }
         root.appendChild(card);
         let chosen = TD.store.get('creaturelab:level', 'starter');
@@ -427,7 +432,7 @@
 
       // ---------- guided quick one ----------
       let G = null;
-      function guideStart() { G = { step: 0, spun: false, up: false, name: null }; guideView(); }
+      function guideStart() { TD.store.set('guide:creaturelab', true); dropOffer(); G = { step: 0, spun: false, up: false, name: null }; guideView(); }
       function guideView() {
         stopAll();
         TD.clear(root); top();
@@ -466,14 +471,15 @@
           const ideas = nameIdeas(parts);
           box.appendChild(h('div', { class: 'cl-names' }, ideas.map((nm, i) => h('button', { class: 'cl-opt' + (i === 0 ? ' glow' : ''), onclick: () => {
             G.name = nm;
-            book.push({ id: 'c' + Date.now().toString(36), name: nm, by: me.name, date: today(), parts });
-            saveBook(); TD.beep('good'); G.step = 4; guideView();
+            // A second quick one doesn't fill the book with the same practice creature.
+            if (!book.some((b) => b.guide && b.name === nm)) { book.push({ id: 'c' + Date.now().toString(36), name: nm, by: me.name, date: today(), parts, guide: true }); saveBook(); }
+            TD.beep('good'); G.step = 4; guideView();
           } }, specimen(parts), nm))));
         } else {
-          status.textContent = G.name + ' is in the Creature Book. That is the whole game.';
-          box.appendChild(h('p', { class: 'center' }, 'In a real round, everyone presents their own drawing and answers two questions. The Bigger level adds legs, a special power and a home.'));
+          status.textContent = 'You made 1 creature and answered 1 question. ' + G.name + ' is in the 📗 Creature Book. Your go.';
+          box.appendChild(h('p', { class: 'center' }, 'In a real round, everyone presents their own drawing and answers 2 ❓ questions. The Bigger level adds legs, a special power and a home.'));
           box.appendChild(h('div', { class: 'row center mt' },
-            h('button', { class: 'btn primary big', onclick: () => { G = null; setup('starter'); } }, 'Play Starter ›'),
+            h('button', { class: 'btn primary big', onclick: () => { G = null; setup('starter'); } }, '▶ Play Starter'),
             h('button', { class: 'btn ghost', onclick: () => { G = null; home(); } }, 'See all the levels')));
         }
       }
@@ -487,7 +493,9 @@
           if (!r) return;
           r.classList.add('spin');
           const e = r.querySelector('.e'), t = r.querySelector('.t');
-          const iv = setInterval(() => { const j = TD.rand(poolSize(k)); e.textContent = partEmoji(k, j); }, 90);
+          // Reduced motion: no flicker, the reels just land.
+          const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+          const iv = calm ? 0 : setInterval(() => { const j = TD.rand(poolSize(k)); e.textContent = partEmoji(k, j); }, 90);
           timers.push(iv);
           later(() => {
             clearInterval(iv);
@@ -601,7 +609,7 @@
         TD.clear(root); top();
         const pi = presenterIdx(st.pres), p = st.players[pi];
         const banner = TD.turnBanner();
-        banner.set(p, p.name + ' presents · ' + (st.pres + 1) + ' of ' + st.players.length);
+        banner.set(p, p.name + ' presents · 🎤 ' + (st.pres + 1) + ' of ' + st.players.length);
         root.appendChild(banner);
         if (st.parts) root.appendChild(recipe(st.parts));
         const others = st.players.filter((_, i) => i !== pi).map((x) => x.name).join(' and ');
@@ -626,7 +634,7 @@
             st.qUp = false;
             if (!more) { st.phase = 'name'; }
             save(); TD.beep('good'); go();
-          } }, more ? 'Answered. Next question ›' : 'Answered. Name it ›'));
+          } }, more ? 'Answered. Next: ❓ ' + (st.qs.length + 1) + ' of ' + st.qn + ' ›' : 'Answered. Name it ›'));
         }
         root.appendChild(btns);
         root.appendChild(savedRow());
@@ -642,7 +650,9 @@
         banner.set(p, p.name + ' names the creature');
         root.appendChild(banner);
         const parts = st.parts || { home: st.home };
-        const ideas = nameIdeas(parts);
+        // Everyone drew the same recipe, so don't offer a name someone already took this round.
+        const used = st.made.map((m) => m.name), all = nameIdeas(parts), fresh = all.filter((nm) => !used.includes(nm));
+        const ideas = fresh.length ? fresh : all.map((nm) => nm + ' Junior');
         let picked = st.pickName || null;
         let typed = picked && !ideas.includes(picked) ? picked : '';
         root.appendChild(h('div', { class: 'cl-status', style: 'color:' + p.color }, p.name + ': tap a name, or spell your own.'));
@@ -717,13 +727,13 @@
           root.appendChild(h('div', { class: 'cl-parts', style: '--pc:' + p.color }, ADAPT_PARTS.map(([e, t], i) => h('button', { class: 'cl-part' + (sel === i ? ' on' : ''), onclick: () => { st.adaptSel = i; save(); TD.beep('tick'); explainView(); } }, e + ' ' + t))));
           root.appendChild(h('div', { class: 'cl-ex center' }, sel != null ? 'Say: “My creature has ' + ADAPT_PARTS[sel][1] + ' that … so that it can …”' : 'Say: “My creature has … so that it can …”'));
           root.appendChild(h('div', { class: 'row center mt' },
-            k > 0 ? h('button', { class: 'btn ghost', onclick: () => { const last = st.adapt.pop(); st.adaptSel = last ? last.p : null; save(); explainView(); } }, '↩ Back') : null,
+            k > 0 ? h('button', { class: 'btn ghost', onclick: () => { const last = st.adapt.pop(); st.adaptSel = last ? last.p : null; save(); explainView(); } }, '↶ Take back') : null,
             h('button', { class: 'btn primary big', disabled: sel == null, onclick: () => { st.adapt.push({ ch, p: sel }); st.adaptSel = null; save(); TD.beep('good'); explainView(); } }, 'Explained ›')));
         } else {
           root.appendChild(h('div', { class: 'cl-status', style: 'color:' + p.color }, 'Now the others ask a scientist question.'));
           root.appendChild(h('div', { class: 'cl-page' }, h('ul', null, st.adapt.map((a) => h('li', null, '✅ ' + a.ch + ': ' + ADAPT_PARTS[a.p][0] + ' ' + ADAPT_PARTS[a.p][1])))));
           root.appendChild(h('div', { class: 'row center mt' },
-            h('button', { class: 'btn ghost', onclick: () => { const last = st.adapt.pop(); st.adaptSel = last.p; save(); explainView(); } }, '↩ Back'),
+            h('button', { class: 'btn ghost', onclick: () => { const last = st.adapt.pop(); st.adaptSel = last.p; save(); explainView(); } }, '↶ Take back'),
             h('button', { class: 'btn primary big', onclick: () => { st.phase = 'present'; st.qs = []; st.qUp = false; save(); go(); } }, 'Questions ›')));
         }
         root.appendChild(savedRow());
@@ -750,12 +760,15 @@
           root.appendChild(h('div', { class: 'card center' }, h('h2', null, '📗 ' + done.made.length + ' new creature' + (done.made.length === 1 ? '' : 's') + ' in the book'),
             h('div', { class: 'cl-saved' }, done.made.map((m) => h('span', { class: 'cl-chip', style: '--pc:' + m.color }, m.name))),
             h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big', onclick: () => setup(done.level) }, 'Another round'), h('button', { class: 'btn ghost', onclick: home }, 'Creature Book'))));
-          TD.gameOver({ title: 'Lab closed', sub: done.made.map((m) => m.name).join(', ') + ' joined the Creature Book.', color: '#2a6f97' });
+          TD.gameOver({ title: 'Lab closed', sub: done.made.length + ' 📗 new: ' + done.made.map((m) => m.name).join(', ') + '. Everyone explained how their creature lives, so everyone wins.', color: '#2a6f97' });
         } }, 'We talked about it. Close the lab ›')));
       }
 
       home();
-      return () => { alive = false; stopAll(); };
+      return () => {
+        alive = false; stopAll();
+        dropOffer(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
     },
   });
 })();

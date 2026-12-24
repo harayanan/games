@@ -85,6 +85,39 @@
     <p>People who make games test them many times. Every test finds something to change.</p>`,
 
     mount(root) {
+      // Round 4: a guided first turn, offered once. "👀 Show me how" on the setup screen plays it again.
+      // tour.start(steps, next) on the first play screen; tour.part(key, steps, next) on a later screen continues it.
+      const tour = (function (id) {
+        let card = null, more = null, want = false, offered = false;
+        const away = (e) => { if (card && !card.contains(e.target)) drop(); };
+        function drop() { if (card) card.remove(); card = null; document.removeEventListener('pointerdown', away, true); }
+        function go(steps, next) {
+          drop(); more = next || null;
+          TD.guide(steps, { id }).then((ok) => { if (!ok) more = null; });
+        }
+        return {
+          start(steps, next) {
+            if (want) { want = false; offered = true; setTimeout(() => go(steps, next), 350); return; }
+            if (offered || TD.guideSeen(id)) return;
+            offered = true;
+            card = TD.offerGuide(id, () => go(steps, next)) || null;
+            if (card) setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+          },
+          part(key, steps, next) {
+            if (more !== key) return;
+            more = null;
+            // Start only if the screen is still showing the first target (a quick tap may have moved on).
+            setTimeout(() => { const t = steps[0].target; if (typeof t === 'function' ? t() : document.querySelector(t)) go(steps, next); }, 600);
+          },
+          button(onStart) {
+            return TD.h('div', { class: 'row center mt' }, TD.h('button', { class: 'btn ghost', onclick: () => {
+              want = true;
+              if (onStart) onStart(); else { const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); }
+            } }, '👀 Show me how'));
+          },
+          stop() { drop(); more = null; want = false; const s = document.querySelector('.td-guide-skip'); if (s) s.click(); },
+        };
+      })('inventor');
       const { h } = TD;
       if (!document.getElementById('css-inventor')) {
         document.head.appendChild(h('style', { id: 'css-inventor' }, `
@@ -350,6 +383,7 @@
         } else {
           start.appendChild(h('div', { class: 'row center mt' },
             h('button', { class: 'btn primary big', onclick: () => { newDraft(); stepView(1); } }, 'Start ›')));
+          start.appendChild(tour.button(() => { newDraft(); stepView(1); }));
         }
         root.appendChild(start);
         root.appendChild(exampleFold(false));
@@ -487,6 +521,11 @@
           }, 200 + keys().length * 300 + 300);
         };
         root.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: home }, '‹ Back'), dealBtn, nextBtn));
+        if (!draft.dealt) tour.start([
+          { target: () => dealBtn, text: 'Tap Deal to turn the cards over.', wait: 300 },
+          { target: () => root.querySelector('.inv-kit'), text: 'These cards are your kit. Your game must use them. Don’t like one? Tap Re-deal under it.', next: true },
+          { target: () => nextBtn, text: 'Then tap Next. Four more small steps, and you have a new game. Your go.', next: true },
+        ]);
       }
 
       // ---------- step 2: pick the goal ----------
@@ -729,7 +768,7 @@
       }
 
       home();
-      return stopTimers;
+      return () => { stopTimers(); tour.stop(); };
     },
   });
 })();

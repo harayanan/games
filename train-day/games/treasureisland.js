@@ -530,10 +530,13 @@
         root.appendChild(h('div', { class: 'card' },
           h('h3', null, 'Levels, easiest first'),
           h('div', { class: 'ti-steps' }, step(1, 'starter', '🐣'), step(2, 'pirate', '🏴‍☠️'), step(3, 'expert', '🧭'), step(4, 'paper', '✏️'))));
+        TD.offerGuide('treasureisland', () => quick());
       }
+      const dropOffer = () => document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
 
       // ---------- Try a quick one ----------
       function quick() {
+        dropOffer(); TD.store.set('guide:treasureisland', true); top();
         const n = 6, cave = 2 * n + 1, T = 2 * n + 3;
         let step = 0, msg = '', path = [], dug = false;
         const STEPS = [
@@ -541,19 +544,22 @@
           'East is to the right. Look at the compass: N is up. Tap the next square east.',
           'That is 1 step. Tap the next square east.',
           'That is 2 steps. Clue 2: “It is in a square with a palm tree.” Is there one here? Tap Dig.',
-          'Found it. In a real game the Pirate hides it. A wrong dig hears “warmer” (closer) or “colder”.',
+          '💰 Found in 1 dig. In a real game the Pirate hides it. A wrong dig hears “warmer” (closer) or “colder”. Your go.',
         ];
         const glowFor = () => (step === 0 ? [cave] : step === 1 ? [cave + 1] : step === 2 ? [cave + 2] : []);
         const paint = () => {
           TD.clear(root);
           const m = mapEl(QUICK, { glow: glowFor(), path, treasure: dug ? T : -1, pop: dug, aim: step === 3 ? T : -1, label: 'Practice island' }, tap);
           const btn = step === 3 ? h('button', { class: 'btn sun big ti-pulse', onclick: () => { dug = true; step = 4; TD.beep('win'); paint(); } }, '⛏️ Dig at D3')
-            : step === 4 ? h('button', { class: 'btn primary big', onclick: () => home('Next: play Starter. One of you is the Pirate.') }, 'Pick a level ›') : null;
+            : step === 4 ? h('button', { class: 'btn primary big', onclick: () => setup('starter') }, 'Play Starter ›') : null;
           root.appendChild(h('div', { class: 'td-lay ti-lay' },
             h('div', { class: 'td-side' },
-              h('div', { class: 'ti-quick-head' }, h('b', null, 'Quick one · step ' + Math.min(step + 1, 5) + ' of 5'),
-                h('button', { class: 'btn ghost ti-skip', onclick: () => home() }, 'Skip')),
-              h('div', { class: 'ti-say' }, msg || STEPS[step]),
+              h('div', { class: 'ti-guide' },
+                h('span', { class: 'ti-guide-n' }, Math.min(step + 1, 5) + ' of 5'),
+                h('span', { class: 'ti-say' }, msg || STEPS[step]),
+                step < 4 ? h('button', { class: 'btn ghost ti-skip', onclick: () => home() }, 'Skip') : null,
+                // hidden marker: app.js skips its goal card while a guided round runs
+                h('i', { class: 'td-guide', hidden: true, 'aria-hidden': 'true' })),
               h('div', { class: 'ti-clues small' }, h('b', null, 'Clues'), h('ol', null, h('li', null, 'From the cave, walk 2 squares east.'), h('li', null, 'It is in a square with a palm tree.')))),
             m,
             h('div', { class: 'td-bot ti-bot' }, btn)));
@@ -575,7 +581,7 @@
 
       // ---------- setup ----------
       function setup(level) {
-        TD.clear(root); top();
+        dropOffer(); TD.clear(root); top();
         if (level === 'paper') root.appendChild(paperCard());
         const extra = h('div', null);
         const drawOpts = () => {
@@ -615,6 +621,7 @@
         S.phase = 'hide'; S.covered = true; S.digs = []; S.aim = -1; S.lastMsg = '';
       }
       async function resume() {
+        dropOffer();
         if (S.phase === 'hide' && S.covered) {
           TD.clear(root);
           root.appendChild(h('div', { class: 'card center' }, h('p', null, P(pirateIdx()).name + ' is the Pirate.')));
@@ -780,7 +787,7 @@
       function digView(msg) {
         TD.clear(root);
         const map = S.map, n = map.n, pir = P(pirateIdx()), me = P(digger());
-        const sb = TD.scorebar(S.players); sb.update(S.scores, digger());
+        const sb = TD.scorebar(S.players); sb.update(S.scores.map((x) => '⛏️ ' + x), digger());
         const side = h('div', { class: 'td-side' }, sb, banner(me, '⛏️ ' + me.name + ': your dig'));
         if (S.level !== 'paper') side.appendChild(h('div', { class: 'ti-clues' }, h('b', null, '🏴‍☠️ ' + pir.name + '’s clues'),
           h('ol', null, S.clues.map((cl) => h('li', null, clueText(cl, n))))));
@@ -792,7 +799,7 @@
           text = (text ? text + ' ' : '') + ask;
         }
         side.appendChild(status(text, last ? 'k-' + last.kind : ''));
-        side.appendChild(h('p', { class: 'small muted ti-hide-phone' }, 'Digs this round: ' + S.digs.length + '. Fewest digs in the end wins.'));
+        side.appendChild(h('p', { class: 'small muted ti-hide-phone' }, '⛏️ ' + S.digs.length + ' dig' + (S.digs.length === 1 ? '' : 's') + ' this round. Fewest digs in the end wins.'));
         const m = mapEl(map, { digs: S.digs, aim: S.aim, aimCol: me.color, label: map.name + ', tap a square to dig' }, (i) => {
           if (S.level !== 'paper' && !diggable(map, i)) { TD.beep('bad'); digView(map.land[i] ? 'You can’t dig in the ' + FEAT[map.feat[i]].name + '. Pick a land square.' : 'That is the sea. The treasure is on land.'); return; }
           if (S.digs.some((d) => d.i === i)) { TD.beep('bad'); digView('Someone already dug at ' + coord(i, n) + '. Pick a new square.'); return; }
@@ -832,7 +839,7 @@
         TD.clear(root);
         const map = S.map, n = map.n, pir = P(pirateIdx()), k = S.digs.length, last = S.digs[k - 1];
         const total = S.players.length * S.times, isLast = S.round + 1 >= total;
-        const sb = TD.scorebar(S.players); sb.update(S.scores, -1);
+        const sb = TD.scorebar(S.players); sb.update(S.scores.map((x) => '⛏️ ' + x), -1);
         const side = h('div', { class: 'td-side' }, sb, banner(P(last.by), '💰 ' + P(last.by).name + ' found it at ' + coord(S.treasure, n)));
         side.appendChild(status('Found on dig ' + k + '. ' + diggers().map((j) => P(j).name).join(' and ') + ' each add ' + k + '. ' + pir.name + ', which clue did you think was hardest?'));
         if (S.level !== 'paper') side.appendChild(h('div', { class: 'ti-clues' }, h('b', null, pir.name + '’s clues'),
@@ -850,11 +857,13 @@
         TD.store.del(KEY);
         const best = Math.min(...sc), w = ps.filter((_, i) => sc[i] === best);
         const title = w.length > 1 ? 'A tie: ' + w.map((p) => p.name).join(' and ') : w[0].name + ' wins';
-        TD.gameOver({ title, sub: 'Total digs: ' + ps.map((p, i) => p.name + ' ' + sc[i]).join(', ') + '. Fewest wins.', color: w[0].color });
+        const why = (w.length > 1 ? (w.length === 2 ? 'Both' : 'All three') + ' took the fewest digs: ⛏️ ' + best + '. ' : w[0].name + ' took the fewest digs: ⛏️ ' + best + '. ')
+          + 'Total digs: ' + ps.map((p, i) => p.name + ' ⛏️ ' + sc[i]).join(', ') + '.';
+        TD.gameOver({ title, sub: why, color: w[0].color });
         TD.clear(root);
         root.appendChild(h('div', { class: 'card game-over' },
           h('h2', null, title),
-          h('p', null, 'Total digs: ' + ps.map((p, i) => p.name + ' ' + sc[i]).join(', ') + '.'),
+          h('p', null, 'Total digs: ' + ps.map((p, i) => p.name + ' ⛏️ ' + sc[i]).join(', ') + '. Fewest wins.'),
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => {
               const nps = ps.slice(1).concat(ps[0]);
@@ -866,7 +875,10 @@
       }
 
       home();
-      return () => { alive = false; timers.forEach(clearTimeout); document.querySelectorAll('.ti-ideas').forEach((x) => x.remove()); };
+      return () => {
+        alive = false; timers.forEach(clearTimeout); document.querySelectorAll('.ti-ideas').forEach((x) => x.remove()); dropOffer();
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
     },
   });
 
@@ -893,8 +905,9 @@
 .game-treasureisland .ti-status.k-colder { border-color: #2f6fb3; background: #eaf2fb; }
 .game-treasureisland .turn { margin-bottom: 8px; }
 .game-treasureisland .scorebar { margin-bottom: 8px; }
-.game-treasureisland .ti-say { font-size: 1.15rem; font-weight: 800; min-height: 4.4em; line-height: 1.35; background: #fff8e3; border-radius: 14px; padding: 10px 14px; margin-bottom: 8px; }
-.game-treasureisland .ti-quick-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.game-treasureisland .ti-guide { display: flex; align-items: flex-start; gap: 10px; background: #fff3cf; border: 2px solid #e0b94a; border-radius: 14px; padding: 8px 10px 8px 14px; margin-bottom: 8px; min-height: 4.6em; }
+.game-treasureisland .ti-guide-n { flex: none; background: #e0b94a; color: #3b2a00; border-radius: 8px; padding: 2px 8px; font-size: .85rem; font-weight: 800; margin-top: 3px; }
+.game-treasureisland .ti-say { flex: 1; font-size: 1.12rem; font-weight: 800; line-height: 1.35; }
 .game-treasureisland .ti-skip { min-height: 44px; padding: 6px 16px; }
 .game-treasureisland .ti-clues { background: #fffdf6; border: 2px solid #d9c59a; border-radius: 14px; padding: 8px 12px; margin-bottom: 8px; }
 .game-treasureisland .ti-clues ol { padding-left: 22px; margin-top: 4px; font-weight: 700; }
@@ -941,6 +954,7 @@
 .game-treasureisland .ti-pop { animation: ti-pop .6s ease-out; transform-box: view-box; }
 @keyframes ti-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 @keyframes ti-pop { 0% { transform: scale(.2); opacity: 0; } 70% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .game-treasureisland .ti-glow, .game-treasureisland .ti-pulse, .game-treasureisland .ti-pop { animation: none; } }
 @media (orientation: landscape) and (min-width: 900px) {
   .game-treasureisland .ti-lay .ti-btns, .game-treasureisland .ti-lay .ti-log { justify-content: flex-start; }
 }

@@ -49,6 +49,13 @@
     }
     return out;
   }
+  // How a winning line runs, in words.
+  function lineWords(l) {
+    const z = l.map((i) => (i / 16) | 0), k = l.map((i) => i % 16);
+    if (z.every((v) => v === z[0])) return 'inside layer ' + (z[0] + 1);
+    if (k.every((v) => v === k[0])) return 'straight down through all four layers';
+    return 'on a slope through all four layers';
+  }
   const legal = (st) => (st.over ? [] : st.b.map((v, i) => (v < 0 ? i : -1)).filter((i) => i >= 0));
 
   const shade = (hex, f) => {
@@ -123,6 +130,15 @@
 .game-cubettt .btn.tgl.on { background: #dcecf0; }
 .game-cubettt .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; box-shadow: 0 3px 0 #a73a18; }
 .game-cubettt .ct-resume { max-width: 520px; margin: 0 auto 14px; }
+/* Face to face: the far player's line, turned to face them. Fixed height so the layers never move. */
+.game-cubettt .ct-far { --pc: #888; height: 64px; margin-bottom: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; border-radius: 14px; padding: 4px 12px; background: #ece6da; color: #6b6255; transform: rotate(180deg);
+  font-weight: 700; font-size: .92rem; line-height: 1.2; overflow: hidden; transition: background .25s, color .25s; }
+.game-cubettt .ct-far b { font-size: 1.05rem; font-weight: 800; }
+.game-cubettt .ct-far.on { background: var(--pc); color: #fff; box-shadow: 0 3px 0 color-mix(in srgb, var(--pc) 70%, black); }
+.game-cubettt .ct-game.side .ct-far { height: 86px; margin-bottom: 10px; }
+.game-cubettt .ct-first { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.game-cubettt .ct-first .btn { min-height: 44px; }
 .game-cubettt .turn { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .game-cubettt .ct-bm { display: inline-flex; width: 1.5em; height: 1.5em; background: #fff; border-radius: 8px; }
 .game-cubettt .ct-bm svg { width: 100%; height: 100%; }
@@ -211,17 +227,17 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
     ],
     rules: `
       <h3>Goal</h3>
-      <p>Get four of your marks in a straight line inside the cube.</p>
+      <p class="goal">Get four of your marks in a straight line inside the cube.</p>
       <h3>Setup</h3>
       <p>The cube is 4 flat boards stacked up. Each board is a <b>layer</b>. Layer 1 is the top, layer 4 the bottom. The first name plays crosses (✕) and goes first.</p>
       <h3>On your turn</h3>
       <ol>
         <li>Look at the coloured bar. It shows whose turn it is.</li>
         <li>Tap any empty cell in any layer.</li>
-        <li>Pass the iPad.</li>
+        <li>Pass the iPad, or play face to face.</li>
       </ol>
       <h3>How to win</h3>
-      <p>Four in a line wins: in one layer, straight down, or on a slope. A full cube with no line is a draw.</p>
+      <p class="win">Four in a line wins: in one layer, straight down, or on a slope. A full cube with no line is a draw.</p>
       ${cubeDiagram}
       <p class="rdc-cubettt">The four layers stacked up. The dashed line runs from a top corner, through the middle, to the opposite bottom corner.</p>
       ${layersDiagram([1, 17, 33, 49], 'Straight down', '#2a9d8f')}
@@ -240,10 +256,12 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
       </ul>
       <h3>Helpers on the screen</h3>
       <ul>
-        <li><b>Line helper</b>: if anyone has three in a line with a gap, a question appears. Look for it first.</li>
+        <li><b>Line helper</b>: if anyone has three in a line with a gap, a question appears. Look for it first. Each player turns it on or off for their own turns.</li>
         <li>Stuck? Tap <b>Show me</b>. A star shows where you can win. A ! shows where you must block. Dashed rings show the other three marks of that line.</li>
         <li>The last mark played has a dark frame.</li>
-        <li><b>Undo</b>: tap it twice, so nobody does it by mistake.</li>
+        <li><b>↶ Take back</b>: tap it twice, so nobody does it by mistake.</li>
+        <li><b>Face to face</b> (setup): lay the iPad flat between you. The far player gets their own turn line at the top, turned to face them.</li>
+        <li><b>Show me how</b> (setup): a guided first turn.</li>
         <li>Close the app and the game waits. Tap Continue next time.</li>
       </ul>
       <h3>Tips</h3>
@@ -274,7 +292,17 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
       injectCSS();
       let onResize = null;
       const unbind = () => { if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
-      let helper = TD.store.get(SHOW, true);
+      // Line helper is set per player, by name. A name not set yet uses the older shared setting.
+      const helperAll = TD.store.get(SHOW, true);
+      const aids = TD.store.get(ID + ':aids', {});
+      const aidOn = (name) => (Object.prototype.hasOwnProperty.call(aids, name) ? !!aids[name] : helperAll);
+      let face = TD.store.get(ID + ':face', true) !== false;
+      let guideNext = false; // "Show me how" on the setup screen: run the guided turn as soon as the game opens
+      const dropGuide = () => {
+        if (TD.guideCancel) { TD.guideCancel(); return; }
+        document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
 
       const loadSaved = () => {
         const s = TD.store.get(SAVE, null);
@@ -292,7 +320,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
             h('h3', null, 'A game is still going'),
             h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(' and ') + ': ' + saved.moves.length + ' marks placed.'),
             h('div', { class: 'row center mt' },
-              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.moves, saved.hs || null) }, 'Continue'),
+              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.moves, saved.hs || null, saved.face == null ? face : saved.face, saved.far) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
         }
         // Head start: hs.slot = colour slot of the player who gets it (-1 nobody). That player always goes first;
@@ -314,18 +342,35 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
             : nm + ' goes first in every game' + (hs.extra ? ' and places 2 marks on the first turn.' : '.');
         };
         drawHs();
-        const extra = h('div', null, h('h3', null, 'Head start'), whoSeg, hsNote, howSeg);
+        const faceSeg = h('div', { class: 'seg' });
+        const drawFace = () => {
+          TD.clear(faceSeg);
+          [[true, 'Face to face'], [false, 'Side by side']].forEach(([v, label]) => faceSeg.appendChild(h('button', {
+            class: 'seg-btn' + (face === v ? ' on' : ''), onclick: () => { face = v; TD.store.set(ID + ':face', v); drawFace(); },
+          }, label)));
+        };
+        drawFace();
+        const extra = h('div', null,
+          h('div', { class: 'ct-first' }, h('span', { class: 'small muted' }, 'First time?'),
+            h('button', { class: 'btn ghost', onclick: () => { guideNext = true; const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); } }, '👀 Show me how')),
+          h('h3', null, 'How are you sitting?'), faceSeg,
+          h('p', { class: 'small muted' }, 'Face to face: lay the iPad flat between you. The second name sits at the top. Their turn line is turned to face them.'),
+          h('h3', null, 'Head start'), whoSeg, hsNote, howSeg);
         TD.playerSetup(root, { id: ID, min: 2, max: 2, extra }, (ps) => {
           TD.store.del(SAVE);
-          play(ps, [], hs.slot >= 0 ? { slot: hs.slot, extra: hs.extra } : null);
+          play(ps, [], hs.slot >= 0 ? { slot: hs.slot, extra: hs.extra } : null, face, ps[1].name);
         });
         root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); drawHs(); }));
       }
 
       // hs: { slot, extra } head start or null. The head-start player sits in seat 0 (goes first).
-      function play(players, startMoves, hs) {
+      // faceOn: face-to-face view. far: name of the player at the top edge (keeps their seat after Play again).
+      function play(players, startMoves, hs, faceOn, far) {
         unbind();
+        dropGuide();
         TD.clear(root);
+        faceOn = faceOn !== false;
+        if (!players.some((q) => q.name === far)) far = players[1].name;
         window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         if (hs) {
           const k = players.findIndex((p) => p.index === hs.slot);
@@ -335,7 +380,10 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
         const extra = hs ? hs.extra || 0 : 0;
         const moves = startMoves.slice();
         let st = compute(moves, extra), celebrated = st.over, ended = false, reveal = false;
-        const save = () => TD.store.set(SAVE, { players, moves, hs, extra });
+        const save = () => TD.store.set(SAVE, { players, moves, hs, extra, face: faceOn, far });
+        const farSeat = players.findIndex((q) => q.name === far);
+        const farEl = faceOn ? h('div', { class: 'ct-far', 'aria-hidden': 'true' }) : null;
+        let note = '';
         const shapeOf = (seat) => players[seat].index % 2;
 
         const banner = TD.turnBanner();
@@ -358,7 +406,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
         const ctrl = h('div', { class: 'ct-ctrl' });
         const over = h('div', { class: 'game-over hidden mt' },
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => play(hs ? players : players.slice(1).concat(players[0]), [], hs) }, 'Play again'),
+            h('button', { class: 'btn primary big', onclick: () => play(hs ? players : players.slice(1).concat(players[0]), [], hs, faceOn, far) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
         // Portrait: banner, status, layers, buttons from top to bottom. Landscape: the layers on the left, two by
         // two and as big as the height allows, with turn, status and buttons in a side panel.
@@ -366,8 +414,8 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
         const game = h('div', { class: 'ct-game' }, wrap, sidePanel);
         root.appendChild(game);
         const place = (wide) => {
-          if (wide) sidePanel.append(banner, status, ctrl, over);
-          else { game.insertBefore(status, wrap); game.insertBefore(banner, status); game.append(ctrl, over); }
+          if (wide) { if (farEl) sidePanel.append(farEl); sidePanel.append(banner, status, ctrl, over); }
+          else { game.insertBefore(status, wrap); game.insertBefore(banner, status); if (farEl) game.insertBefore(farEl, banner); game.append(ctrl, over); }
           sidePanel.classList.toggle('hidden', !wide);
         };
 
@@ -379,11 +427,14 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
           ctrl.appendChild(h('button', {
             class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: !moves.length,
             onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
-          }, armed === 'undo' ? 'Tap again to undo' : '↶ Undo'));
-          ctrl.appendChild(h('button', {
-            class: 'btn ghost tgl' + (helper ? ' on' : ''), 'aria-pressed': String(helper),
-            onclick: () => { helper = !helper; TD.store.set(SHOW, helper); paint(false); },
-          }, 'Line helper: ' + (helper ? 'on' : 'off')));
+          }, armed === 'undo' ? 'Tap again to take back' : '↶ Take back'));
+          if (!st.over) {
+            const me = players[st.turn].name, on = aidOn(me);
+            ctrl.appendChild(h('button', {
+              class: 'btn ghost tgl' + (on ? ' on' : ''), 'aria-pressed': String(on),
+              onclick: () => { aids[me] = !on; TD.store.set(ID + ':aids', aids); paint(false); },
+            }, 'Line helper for ' + me + ': ' + (on ? 'on' : 'off')));
+          }
           if (!st.over) ctrl.appendChild(h('button', {
             class: 'btn ghost' + (armed === 'new' ? ' armed' : ''),
             onclick: () => (armed === 'new' ? (disarm(), TD.store.del(SAVE), setup()) : arm('new')),
@@ -435,8 +486,9 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
             if (st.winner >= 0) {
               const w = players[st.winner];
               banner.set(w, w.name + ' wins!');
-              text = 'Four in a line. The glowing cells show it.';
-              if (!celebrated) end(w.name + ' wins!', 'Four in a line through the cube.', w.color);
+              const how = lineWords(st.win);
+              text = w.name + ' made four ' + how + '. The glowing cells show it.';
+              if (!celebrated) end(w.name + ' wins!', w.name + ' made four in a line ' + how + '.', w.color, w);
             } else {
               banner.set(null, "It's a draw.");
               text = 'All 64 cells are full and nobody made a line.';
@@ -452,7 +504,8 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
             text = extra && moves.length <= extra
               ? 'Head start: ' + p.name + ' places 2 marks. Tap a cell for mark ' + (moves.length + 1) + ' of 2.'
               : 'Tap any empty cell in any layer.';
-            if (helper) {
+            if (note) text = note;
+            else if (aidOn(p.name)) {
               const th = threats(st.b);
               const mine = th.filter((t) => t.p === st.turn), theirs = th.filter((t) => t.p !== st.turn);
               if (th.length && !reveal) {
@@ -470,21 +523,32 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
               }
             }
           }
+          note = '';
           status.textContent = text;
+          if (farEl) {
+            TD.clear(farEl);
+            farEl.classList.toggle('on', st.over ? st.winner === farSeat : st.turn === farSeat);
+            farEl.style.setProperty('--pc', players[farSeat].color);
+            farEl.append(h('b', null, banner.textContent), h('span', null, text));
+          }
           requestAnimationFrame(layout);
           if (showBtn) status.appendChild(h('button', { class: 'ct-show', onclick: () => { reveal = true; TD.beep('tick'); paint(false); } }, 'Show me'));
           paintCtrl();
         }
 
-        function end(title, sub, color) {
+        function end(title, sub, color, winner) {
           if (ended) TD.celebrate(title, sub, color);
-          else TD.gameOver({ title, sub, color });
+          else TD.gameOver({ title, sub, color, winner: winner || null, players });
           ended = true;
         }
 
         function tap(i) {
-          if (st.over || st.b[i] >= 0) { if (!st.over) TD.beep('bad'); return; }
+          if (st.over) return;
+          if (st.b[i] >= 0) { TD.beep('bad'); note = 'That cell is taken. Tap an empty one.'; paint(false); return; }
           disarm();
+          // The first mark answers the "First time?" card.
+          const oc = document.querySelector('.td-guide-offer');
+          if (oc) { oc.remove(); TD.store.set('guide:' + ID, true); }
           reveal = false;
           moves.push(i);
           st = compute(moves, extra);
@@ -502,13 +566,32 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
           paint(false);
         }
 
+        // Guided first turn. With a head start the first player takes two opposite corners of the cube, and the other
+        // player blocks the long line between them through the middle.
+        function runGuide() {
+          const p0 = players[0].name, p1 = players[1].name;
+          const cell = (i) => () => cellEls[i];
+          const steps = [{ target: cell(0), text: p0 + ': tap the glowing cell in layer 1, the top layer.' }];
+          if (extra) steps.push({ target: cell(63), text: 'Head start: ' + p0 + ' places a second mark. Tap the glowing corner of layer 4.' });
+          steps.push({ target: cell(21), text: p1 + ', your turn: tap the glowing cell in layer 2.' +
+            (extra ? ' It blocks the line from corner to corner.' : '') });
+          // The whole cube when there is room for the bubble under it; on a phone only layer 1, so Next stays on screen.
+          steps.push({ next: true, target: () => (layersEl.getBoundingClientRect().bottom + 230 < innerHeight ? layersEl : layersEl.querySelector('.ct-layer')), text: 'Lines can stay in one layer. They can also go down through all four layers: straight down, or on a slope. Check every layer.' });
+          steps.push({ next: true, text: 'Your go, ' + p0 + '. Four in a line wins. Cells with a small dot are on the most lines.' });
+          TD.guide(steps, { id: ID });
+        }
+
         paint(false);
         layout();
         requestAnimationFrame(layout);
+        if (!moves.length && !st.over) {
+          if (guideNext) { guideNext = false; setTimeout(() => { if (layersEl.isConnected) runGuide(); }, 300); }
+          else TD.offerGuide(ID, runGuide);
+        }
       }
 
       setup();
-      return unbind;
+      return () => { unbind(); dropGuide(); };
     },
   });
 })();

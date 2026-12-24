@@ -105,11 +105,11 @@
       <li>Look at the other row too. Don't leave an empty pit just before a big pile.</li>
       <li>Check my count only tells you about the first trip round. After that, follow the seeds yourself.</li>
       <li>The dashed ring shows where the last turn started.</li>
-      <li>Count fast? Turn Count first off. Then one tap plays.</li>
+      <li>Count fast? Tap <b>Count first</b> until it says nobody. Then one tap plays. It can also be on for one player only.</li>
       <li>The "In hand" sign shows how many seeds are left to drop. In a hurry? Tap <b>Skip to the end</b>.</li>
     </ul>
     <h3>Head start for the child</h3>
-    <p>The adult says out loud where their last seed will land, before they tap. The adult never uses Check my count. The child may use it. Or the child may undo one move per game.</p>
+    <p>The adult says out loud where their last seed will land, before they tap. Tap <b>Count first</b> until it shows the child's name: the adult then plays with one tap and no Check my count. Or the child may take back one move per game.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>Play several rounds. Each new round, fill your pits with 5 seeds from your store, from the left. A pit you cannot fill stays empty. Stop when someone cannot fill one pit. Keep score on paper.</li>
@@ -155,12 +155,31 @@
     let face = TD.store.get('pallanguzhi:face', true);
     let speed = TD.store.get('pallanguzhi:speed', 'slow');
     let showMoves = TD.store.get('pallanguzhi:show', true);
+    // Count first can be on for one player only: 'all', 'none' or a player's name. Older versions kept on/off.
+    let aidFor = TD.store.get('pallanguzhi:aid', showMoves ? 'all' : 'none');
+    // Guided first turn: offered the first time; "Show me how" on the setup screen asks for it again.
+    let guideAsk = false, guideCard = null;
+    const guideBox = () => {
+      const cb = h('input', { type: 'checkbox', class: 'gd-cb' });
+      cb.checked = guideAsk;
+      cb.addEventListener('change', () => { guideAsk = cb.checked; });
+      return h('label', { class: 'gd-ask' }, cb, h('span', null, '👋 Show me how: start with a guided turn'));
+    };
+    const offerGuide = (steps) => {
+      if (guideCard) { guideCard.remove(); guideCard = null; }
+      if (!TD.guide) return;
+      const run = () => TD.guide(steps(), { id: 'pallanguzhi' });
+      if (guideAsk) { guideAsk = false; setTimeout(run, 300); } else guideCard = TD.offerGuide('pallanguzhi', run);
+    };
+    const endGuide = () => { if (guideCard) guideCard.remove(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
 
     if (!document.getElementById('css-pallanguzhi')) {
       document.head.appendChild(h('style', { id: 'css-pallanguzhi' }, `
 .game-pallanguzhi .pz-play { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 /* iPad upright, lying flat between two players: centre the board so both ends of the table get the same space */
-@media (orientation: portrait) and (min-width: 600px) { .game-pallanguzhi .pz-play { min-height: calc(100dvh - 170px); justify-content: center; } }
+@media (orientation: portrait) and (min-width: 600px) { .game-pallanguzhi .pz-play { min-height: calc(100dvh - 170px); justify-content: center; }
+  /* room for two rows of buttons, so the centred board stays still when "Check my count" appears */
+  .game-pallanguzhi .pz-controls { min-height: 114px; align-content: flex-start; } }
 .game-pallanguzhi .pz-status { --pc: #888; width: 100%; max-width: 980px; min-height: 74px; display: flex; align-items: center; justify-content: center;
   gap: 8px; text-align: center; font-weight: 800; font-size: 1.1rem; border-radius: 14px; padding: 8px 14px;
   background: #efe5d3; color: #5a3a1c; border: 3px solid transparent; line-height: 1.25; }
@@ -171,6 +190,8 @@
 .game-pallanguzhi .pz-controls { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
 .game-pallanguzhi .pz-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; font-weight: 800; }
 .game-pallanguzhi .pz-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
+.game-pallanguzhi .gd-ask { display: flex; align-items: center; gap: 10px; font-weight: 700; min-height: 44px; cursor: pointer; }
+.game-pallanguzhi .gd-cb { width: 24px; height: 24px; accent-color: var(--leaf); flex: none; }
 @media (max-width: 520px) {
   .game-pallanguzhi .pz-status { font-size: .95rem; min-height: 80px; padding: 6px 10px; }
   .game-pallanguzhi .pz-svg { width: 100%; }
@@ -191,7 +212,7 @@
       if (saved && saved.players && saved.pits) {
         root.appendChild(h('div', { class: 'card pz-resume' },
           h('h2', null, 'Finish your last game?'),
-          h('p', null, saved.players[0].name + ' has ' + saved.stores[0] + ' seeds, ' + saved.players[1].name + ' has ' + saved.stores[1] + '.'),
+          h('p', null, saved.players[0].name + ' has ' + saved.stores[0] + ' 🌰, ' + saved.players[1].name + ' has ' + saved.stores[1] + ' 🌰.'),
           h('div', { class: 'row' },
             h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.starter, saved) }, 'Continue'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
@@ -213,7 +234,8 @@
       const extra = h('div', { class: 'stack' },
         h('div', null, h('h3', null, 'Seeds'), seedSeg),
         h('div', null, h('h3', null, 'How are you sitting?'), faceSeg,
-          h('p', { class: 'muted small mt' }, 'Face to face: lay the iPad flat between you. The second player gets the top row, and their words are turned to face them.')));
+          h('p', { class: 'muted small mt' }, 'Face to face: lay the iPad flat between you. The second player gets the top row, and their words are turned to face them.')),
+        guideBox());
       TD.playerSetup(root, { id: 'pallanguzhi', min: 2, max: 2, extra }, (ps) => play(ps, 0, null));
     }
 
@@ -232,6 +254,10 @@
       const flip = S.face !== false;
       let busy = false, over = false;
       const owner = (i) => (i < 7 ? 0 : 1);
+      const aidOpts = ['all', players[0].name, players[1].name, 'none'];
+      if (!aidOpts.includes(aidFor)) aidFor = 'all';
+      const aidOn = (p) => aidFor === 'all' || aidFor === players[p].name;
+      showMoves = aidOn(S.turn);
 
       // geometry (viewBox 740 x 400)
       const W = 740, H = 400;
@@ -421,7 +447,7 @@
         if (confirming) {
           controls.appendChild(h('div', { class: 'pz-confirm' },
             h('span', null, 'Take back the last turn?'),
-            h('button', { class: 'btn primary', onclick: doUndo }, 'Yes, undo'),
+            h('button', { class: 'btn primary', onclick: doUndo }, 'Yes, take it back'),
             h('button', { class: 'btn ghost', onclick: () => { confirming = false; drawControls(); } }, 'No')));
           return;
         }
@@ -437,11 +463,12 @@
         }, '🔍 Check my count'));
         // while seeds move, the Undo slot holds "Skip to the end", so the row does not jump about
         if (busy) controls.appendChild(h('button', { class: 'btn sun', disabled: skipping, onclick: () => { skipping = true; drawControls(); } }, '⏩ Skip to the end'));
-        else controls.appendChild(h('button', { class: 'btn ghost', disabled: !undo.length, onclick: () => { confirming = true; drawControls(); } }, '↩ Undo'));
+        else controls.appendChild(h('button', { class: 'btn ghost', disabled: !undo.length, onclick: () => { confirming = true; drawControls(); } }, '↶ Take back'));
+        // Count first for everyone, for one player, or for nobody
         controls.appendChild(h('button', {
-          class: 'btn ' + (showMoves ? 'sun' : 'ghost'),
-          onclick: () => { showMoves = !showMoves; TD.store.set('pallanguzhi:show', showMoves); startTurn(); },
-        }, showMoves ? '💡 Count first: on' : '💡 Count first: off'));
+          class: 'btn ' + (aidFor !== 'none' ? 'sun' : 'ghost'),
+          onclick: () => { aidFor = aidOpts[(aidOpts.indexOf(aidFor) + 1) % aidOpts.length]; TD.store.set('pallanguzhi:aid', aidFor); startTurn(); },
+        }, '💡 Count first: ' + (aidFor === 'all' ? 'everyone' : aidFor === 'none' ? 'nobody' : aidFor)));
         controls.appendChild(speedSeg);
       }
       function doUndo() {
@@ -485,6 +512,7 @@
 
       function startTurn() {
         busy = false; skipping = false; activePit = -1; hand = 0; flash = {}; sel = -1; preview = null;
+        showMoves = aidOn(S.turn);
         const mine = S.pits.slice(S.turn * 7, S.turn * 7 + 7).reduce((a, b) => a + b, 0);
         if (mine === 0) { endGame(); return; }
         save();
@@ -496,13 +524,13 @@
       async function tap(i) {
         if (busy || over || confirming) return;
         if (owner(i) !== S.turn) { TD.beep('bad'); setStatus(players[S.turn].name + ': pick a pit in your own row', S.turn); return; }
-        if (S.pits[i] === 0) { TD.beep('bad'); setStatus('That pit is empty. Pick one with seeds', S.turn); return; }
+        if (S.pits[i] === 0) { TD.beep('bad'); setStatus('That pit is empty. Pick one with seeds 🌰', S.turn); return; }
         if (showMoves && sel !== i) {
           // Count first: she says where the last seed lands. The answer waits behind "Check my count".
           sel = i; preview = null;
           const n = S.pits[i];
           TD.beep('tick');
-          setStatus(n + (n === 1 ? ' seed' : ' seeds') + '. Where will the last one land? Count, then tap again to sow.', S.turn);
+          setStatus(n + ' 🌰. Where will the last one land? Count, then tap again to sow.', S.turn);
           render(); drawControls();
           return;
         }
@@ -527,7 +555,7 @@
         hand = S.pits[start]; S.pits[start] = 0; activePit = start;
         placeHand(pitEls[start].x);
         TD.beep('tick');
-        setStatus(name + ' picks up ' + hand, me);
+        setStatus(name + ' picks up ' + hand + ' 🌰', me);
         render();
         await sleep(sp().pick);
         let i = start, pickups = 0;
@@ -541,14 +569,14 @@
               render();
               flash = { [i]: '#fff6a8' };
               S.stores[o] += 4; S.pits[i] = 0;
-              setStatus('Pasu: 4 seeds for ' + players[o].name, o);
+              setStatus('Pasu: 4 🌰 for ' + players[o].name, o);
               TD.beep('good');
               render();
               await sleep(sp().cap);
               flash = {};
             } else {
               if (speed === 'slow' && !skipping) TD.beep('tick');
-              setStatus(name + ' is sowing: ' + hand + ' left', me);
+              setStatus(name + ' is sowing: ' + hand + ' 🌰 left', me);
               render();
             }
           }
@@ -558,7 +586,7 @@
             await sleep(sp().pick);
             hand = S.pits[n]; S.pits[n] = 0; activePit = n; i = n;
             placeHand(pitEls[n].x);
-            setStatus(name + ' picks up ' + hand + ' from the next pit', me);
+            setStatus(name + ' picks up ' + hand + ' 🌰 from the next pit', me);
             TD.beep('tick');
             render();
             await sleep(sp().pick);
@@ -569,7 +597,7 @@
           if (S.pits[n] === 0 && S.pits[m] > 0) {
             const got = S.pits[m];
             flash = { [n]: '#ffffff', [m]: players[me].color };
-            setStatus('Next pit empty. ' + name + ' wins ' + got + ' seeds', me);
+            setStatus('Next pit empty. ' + name + ' wins ' + got + ' 🌰', me);
             render();
             await sleep(spEnd().cap);
             S.stores[me] += got; S.pits[m] = 0; flash = {};
@@ -599,22 +627,39 @@
         render();
         const [a, b] = S.stores;
         let msg;
-        if (a === b) msg = 'A tie: ' + a + ' seeds each';
+        if (a === b) msg = 'A tie: ' + a + ' 🌰 each';
         else msg = players[a > b ? 0 : 1].name + ' wins';
-        const sub = players[0].name + ' ' + a + ', ' + players[1].name + ' ' + b +
-          (left ? '. ' + players[other].name + ' kept the last ' + left + ' seeds.' : '.');
-        setStatus(msg + '. ' + sub, a === b ? 2 : a > b ? 0 : 1);
+        // Why it ended, then who kept what, then the count
+        const sub = players[S.turn].name + "'s row was empty, so the game ended. " +
+          (left ? players[other].name + ' kept the last ' + left + ' 🌰. ' : '') +
+          players[0].name + ' ' + a + ' 🌰, ' + players[1].name + ' ' + b + ' 🌰.';
+        setStatus(msg + '. ' + players[0].name + ' ' + a + ' 🌰, ' + players[1].name + ' ' + b + ' 🌰.', a === b ? 2 : a > b ? 0 : 1);
         drawControls();
         TD.gameOver({ title: msg + (a === b ? '' : '!'), sub, color: a === b ? '#b9860f' : players[a > b ? 0 : 1].color });
         overBox.classList.remove('hidden');
       }
 
+      // The guided turn: tap a pit, count, then watch the sowing.
+      function guideSteps() {
+        const me = S.turn, other = players[1 - me].name;
+        const mine = [];
+        for (let i = me * 7; i < me * 7 + 7; i++) if (S.pits[i] > 0) mine.push(i);
+        const pick = mine[Math.floor(mine.length / 2)];
+        const pit = () => pitEls[pick].g;
+        const steps = [{ target: pit, text: players[me].name + ': tap a pit on your side. Your row is the one nearest you.' }];
+        if (showMoves) steps.push({ target: pit, text: 'Count first. ' + S.pits[pick] + ' 🌰 go one by one into the next pits. Where does the last one land? Tap the pit again to sow.' });
+        steps.push({ target: () => svg, next: true, text: 'Watch the seeds. Next pit full? Pick it up and keep going. Next pit empty? You win the pit after it. Then it is ' + other + "'s go." });
+        return steps;
+      }
+
       render();
       startTurn();
+      if (!saved && !over && mineOK()) offerGuide(guideSteps);
+      function mineOK() { return S.pits.slice(S.turn * 7, S.turn * 7 + 7).some((n) => n > 0); }
     }
 
     setup();
-    return () => { token.dead = true; };
+    return () => { token.dead = true; endGuide(); };
   },
 });
 })();

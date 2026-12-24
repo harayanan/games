@@ -234,7 +234,7 @@
       <li>Other players' pegs are ladders too.</li>
     </ul>
     <h3>Head start for the child</h3>
-    <p>The adult may only hop over their own pegs, never the child's. Or the child may use Undo once per game. Agree before you start.</p>
+    <p>The adult may only hop over their own pegs, never the child's. Or the child may use Take back once per game. Agree before you start.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>"No going back": a peg may never end its turn further from its target.</li>
@@ -346,8 +346,19 @@ ${p} .controls .btn{min-height:44px;padding:8px 14px}
 ${p} .tg.on{background:var(--leaf);border-color:#1d7368;color:#fff;box-shadow:0 3px 0 #1d7368}
 ${p} .game-over h3{margin-top:6px}
 ${p} .pc{pointer-events:none}
+${p} .gd-ask{display:flex;align-items:center;gap:10px;font-weight:700;min-height:44px;cursor:pointer;margin-top:10px}
+${p} .gd-cb{width:24px;height:24px;accent-color:var(--leaf);flex:none}
+/* Face to face: the far player's banner and status sit at the top edge, turned to face them; the near
+   player's banner and status move below the board, next to them */
+${p} .far{grid-area:far;width:100%;max-width:860px;transform:rotate(180deg)}
+${p} .lay.face{grid-template-areas:"far" "board" "top" "bot"}
+${p} .lay.face .bsvg{width:min(calc(100vw - 32px),calc((100dvh - ${chrome + 110}px) * ${aspect}),860px)}
+@media (max-width:520px){${p} .far{display:none} ${p} .lay.face .bsvg{width:min(calc(100vw - 32px),calc((100dvh - ${chrome}px) * ${aspect}),860px)}}
 @media (orientation:landscape) and (min-width:900px){
  ${p} .lay{grid-template-columns:auto 300px;grid-template-rows:auto 1fr;grid-template-areas:"board top" "board bot";align-items:start;justify-items:stretch;gap:0 18px}
+ ${p} .lay.face{grid-template-rows:auto auto 1fr;grid-template-areas:"board far" "board top" "board bot"}
+ ${p} .lay.face .far{margin-bottom:10px}
+ ${p} .lay.face .bsvg{width:min(calc(min(100vw,980px) - 352px),calc((100dvh - 104px) * ${aspect}),700px)}
  ${p} .bsvg{width:min(calc(min(100vw,980px) - 352px),calc((100vh - 104px) * ${aspect}),700px)}
  @supports (height:100dvh){${p} .bsvg{width:min(calc(min(100vw,980px) - 352px),calc((100dvh - 104px) * ${aspect}),700px)}}
  ${p} .status{text-align:left;justify-content:flex-start;align-items:flex-start;min-height:5.4em}
@@ -365,7 +376,37 @@ ${more || ''}`;
     const { h } = TD;
     const SAVE = G.id + ':game';
     let showMoves = TD.store.get(G.id + ':show', true);
+    // Show moves can be on for one player only: 'all', 'none' or a player's name. Older versions kept on/off.
+    let showFor = TD.store.get(G.id + ':aid', showMoves ? 'all' : 'none');
+    let face = TD.store.get(G.id + ':face', true);
     const timers = [];
+    // Guided first turn: offered the first time; "Show me how" on the setup screen asks for it again.
+    let guideAsk = false, guideCard = null;
+    const guideBox = () => {
+      const cb = h('input', { type: 'checkbox', class: 'gd-cb' });
+      cb.checked = guideAsk;
+      cb.addEventListener('change', () => { guideAsk = cb.checked; });
+      return h('label', { class: 'gd-ask' }, cb, h('span', null, '👋 Show me how: start with a guided turn'));
+    };
+    const offerGuide = (steps) => {
+      if (guideCard) { guideCard.remove(); guideCard = null; }
+      if (!TD.guide) return;
+      const run = () => TD.guide(steps(), { id: G.id });
+      if (guideAsk) { guideAsk = false; setTimeout(run, 300); } else guideCard = TD.offerGuide(G.id, run);
+    };
+    const endGuide = () => { if (guideCard) guideCard.remove(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
+    const faceBox = () => {
+      const seg = h('div', { class: 'seg' });
+      const draw = () => {
+        TD.clear(seg);
+        [[true, 'Face to face'], [false, 'Side by side']].forEach(([v, label]) => seg.appendChild(h('button', {
+          class: 'seg-btn' + (face === v ? ' on' : ''), onclick: () => { face = v; TD.store.set(G.id + ':face', v); draw(); },
+        }, label)));
+      };
+      draw();
+      return h('div', null, h('h3', { class: 'mt' }, 'How are you sitting?'), seg,
+        h('p', { class: 'muted small mt' }, 'Face to face: lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.'));
+    };
 
     function setup() {
       TD.clear(root);
@@ -374,14 +415,15 @@ ${more || ''}`;
         root.appendChild(h('div', { class: 'setup card' },
           h('h2', null, 'A game is waiting'),
           h('p', null, saved.players.map((p) => p.name).join(' vs ') + '. ' + (G.savedLine ? G.savedLine(saved.state, saved.players) : '')),
-          h('button', { class: 'btn primary big', onclick: () => play(saved.players, saved.state, saved.hist || []) }, 'Continue'),
+          h('button', { class: 'btn primary big', onclick: () => play(saved.players, saved.state, saved.hist || [], false, saved.face) }, 'Continue'),
           h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); fresh(); } }, 'New game')));
       } else fresh();
     }
     function fresh() {
       TD.clear(root);
-      TD.playerSetup(root, { id: G.id, min: G.min, max: G.max, extra: G.extra ? G.extra() : null },
-        (ps) => play(ps, G.init(ps.length), []));
+      const extra = h('div', null, G.extra ? G.extra() : null, G.face ? faceBox() : null, guideBox());
+      TD.playerSetup(root, { id: G.id, min: G.min, max: G.max, extra },
+        (ps) => play(ps, G.init(ps.length), [], true));
     }
     function twoTap(label, armedLabel, fn) {
       let armed = false, t = null;
@@ -395,27 +437,33 @@ ${more || ''}`;
       return b;
     }
 
-    function play(players, state0, hist0) {
+    function play(players, state0, hist0, isNew, face0) {
       TD.clear(root);
+      const sitFace = !!G.face && players.length === 2 && (face0 == null ? face : !!face0);
+      const aidOpts = ['all'].concat(players.map((p) => p.name), ['none']);
+      if (!aidOpts.includes(showFor)) showFor = 'all';
       const cur = { state: state0, hist: hist0 };
       let result = null, announced = false; // announced: TD.gameOver shown once per game, even after undo
       const banner = TD.turnBanner();
       const statusEl = h('div', { class: 'status', 'aria-live': 'polite' });
       const bar = G.score ? TD.scorebar(players) : null;
       const extraCtl = h('span', { style: 'display:contents' });
-      const undoBtn = twoTap('↶ Undo', 'Tap again to undo', undo);
-      const showBtn = h('button', { class: 'btn ghost tg', onclick: () => { showMoves = !showMoves; TD.store.set(G.id + ':show', showMoves); paint(); } });
+      const undoBtn = twoTap('↶ Take back', 'Tap again to take back', undo);
+      // Show moves for everyone, for one player, or for nobody
+      const showBtn = h('button', { class: 'btn ghost tg', onclick: () => { showFor = aidOpts[(aidOpts.indexOf(showFor) + 1) % aidOpts.length]; TD.store.set(G.id + ':aid', showFor); paint(); } });
+      // face to face: a copy of the banner and status for the player at the top, turned to face them
+      const far = sitFace ? { banner: TD.turnBanner(), status: h('div', { class: 'status' }) } : null;
       const newBtn = twoTap('New game', 'Tap again: new game', () => { TD.store.del(SAVE); fresh(); });
       const overEl = h('div', { class: 'game-over hidden' },
         h('div', { class: 'row center' },
-          h('button', { class: 'btn primary big', onclick: () => play(players.slice(1).concat(players[0]), G.init(players.length), []) }, 'Play again'),
+          h('button', { class: 'btn primary big', onclick: () => play(players.slice(1).concat(players[0]), G.init(players.length), [], true, sitFace) }, 'Play again'),
           h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); fresh(); } }, 'Change players')),
         h('p', { class: 'muted small mt' }, 'Play again lets the next player start.'));
 
       const ctx = {
         players,
         get state() { return cur.state; },
-        show: () => showMoves,
+        show: () => showFor === 'all' || (!!players[cur.state.turn] && showFor === players[cur.state.turn].name),
         over: () => !!result,
         extraCtl,
         paint: () => paint(),
@@ -457,7 +505,7 @@ ${more || ''}`;
       }
       function save() {
         if (result) TD.store.del(SAVE);
-        else TD.store.set(SAVE, { players, state: cur.state, hist: cur.hist });
+        else TD.store.set(SAVE, { players, state: cur.state, hist: cur.hist, face: sitFace });
       }
       function undo() {
         if (!cur.hist.length) return;
@@ -481,22 +529,28 @@ ${more || ''}`;
         if (bar) bar.update(G.score(st), result ? -1 : st.turn);
         overEl.classList.toggle('hidden', !result);
         undoBtn.disabled = !cur.hist.length;
-        showBtn.textContent = showMoves ? '👀 Show moves: on' : '👀 Show moves: off';
-        showBtn.classList.toggle('on', showMoves);
+        showBtn.textContent = '👀 Show moves: ' + (showFor === 'all' ? 'everyone' : showFor === 'none' ? 'nobody' : showFor);
+        showBtn.classList.toggle('on', showFor !== 'none');
         board.render();
+        if (far) {
+          far.banner.textContent = banner.textContent; far.banner.style.cssText = banner.style.cssText;
+          far.status.textContent = statusEl.textContent;
+        }
       }
 
-      root.appendChild(h('div', { class: 'lay' },
+      root.appendChild(h('div', { class: 'lay' + (far ? ' face' : '') },
+        far ? h('div', { class: 'far' }, far.banner, far.status) : null,
         h('div', { class: 'top' }, bar, banner, statusEl),
         h('div', { class: 'bw' }, board.el),
         h('div', { class: 'bot' }, h('div', { class: 'row controls' }, extraCtl, undoBtn, showBtn, newBtn), overEl)));
       result = computeResult();
       save();
       paint();
+      if (isNew && !result && G.guide) offerGuide(() => G.guide(ctx, board));
     }
 
     setup();
-    return () => { timers.forEach(clearTimeout); };
+    return () => { timers.forEach(clearTimeout); endGuide(); };
   }
 
   // ---------- board UI ----------
@@ -643,6 +697,8 @@ ${more || ''}`;
         }
       }
       anim = null;
+      // one clear circle per hole on top, so the guided turn has something to point at (taps still go to the svg)
+      XY.forEach(([x, y], i) => S('circle', { cx: x, cy: y, r: D * 0.48, fill: 'transparent', 'data-cell': i }, svg));
       endBtn.classList.toggle('hidden', !chain);
       overBtn.classList.toggle('hidden', !chain);
     }
@@ -685,6 +741,19 @@ ${more || ''}`;
     },
     savedLine(st, players) { return (st.n === 6 ? 'Quick game, 6 pegs each. ' : '') + players[st.turn].name + ' is next.'; },
     board: makeBoard,
+    // The guided turn: one step, then hops and the goal.
+    guide(ctx) {
+      const st = ctx.state, me = st.turn + 1, P = ctx.players;
+      const all = [];
+      st.b.forEach((v, i) => { if (v === me) E.steps(st.b, i).forEach((k) => all.push([i, k])); });
+      const [from, to] = all[Math.floor(all.length / 2)];
+      const cell = (i) => () => document.querySelector('.game-halma [data-cell="' + i + '"]');
+      return [
+        { target: cell(from), text: P[st.turn].name + ' goes first. Tap this peg.' },
+        { target: cell(to), text: 'A peg steps to a hole next door. Tap the glowing hole.' },
+        { target: () => document.querySelector('.game-halma .bsvg'), next: true, text: 'A peg can also hop over one peg, any colour, into the hole behind. Hops can chain. Fill the point shaded in your colour to win. Your go, ' + P[(st.turn + 1) % P.length].name + '.' },
+      ];
+    },
   };
 
   TD.register({

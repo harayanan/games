@@ -321,6 +321,39 @@
     _sets: SETS,
 
     mount(root) {
+      // Round 4: a guided first turn, offered once. "👀 Show me how" on the setup screen plays it again.
+      // tour.start(steps, next) on the first play screen; tour.part(key, steps, next) on a later screen continues it.
+      const tour = (function (id) {
+        let card = null, more = null, want = false, offered = false;
+        const away = (e) => { if (card && !card.contains(e.target)) drop(); };
+        function drop() { if (card) card.remove(); card = null; document.removeEventListener('pointerdown', away, true); }
+        function go(steps, next) {
+          drop(); more = next || null;
+          TD.guide(steps, { id }).then((ok) => { if (!ok) more = null; });
+        }
+        return {
+          start(steps, next) {
+            if (want) { want = false; offered = true; setTimeout(() => go(steps, next), 350); return; }
+            if (offered || TD.guideSeen(id)) return;
+            offered = true;
+            card = TD.offerGuide(id, () => go(steps, next)) || null;
+            if (card) setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+          },
+          part(key, steps, next) {
+            if (more !== key) return;
+            more = null;
+            // Start only if the screen is still showing the first target (a quick tap may have moved on).
+            setTimeout(() => { const t = steps[0].target; if (typeof t === 'function' ? t() : document.querySelector(t)) go(steps, next); }, 600);
+          },
+          button(onStart) {
+            return TD.h('div', { class: 'row center mt' }, TD.h('button', { class: 'btn ghost', onclick: () => {
+              want = true;
+              if (onStart) onStart(); else { const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); }
+            } }, '👀 Show me how'));
+          },
+          stop() { drop(); more = null; want = false; const s = document.querySelector('.td-guide-skip'); if (s) s.click(); },
+        };
+      })('twenty');
       const { h } = TD;
       if (!document.getElementById('css-twenty')) {
         document.head.appendChild(h('style', { id: 'css-twenty' }, `
@@ -483,6 +516,7 @@
         closeSheets();
         TD.clear(root);
         TD.playerSetup(root, { id: 'twenty', min: 2, max: 3, extra }, (ps) => (mode === 'person' ? person(ps) : ipad(ps)));
+        root.appendChild(tour.button());
       }
       const againRow = (players, fn) => h('div', { class: 'row center' },
         h('button', { class: 'btn primary big', onclick: () => fn(players.slice(1).concat(players[0])) }, 'Play again'),
@@ -519,6 +553,9 @@
             h('div', { class: 'card stack center' },
               h('p', null, 'Pass the iPad to ' + a.name + '. Everyone else, look away.'),
               h('button', { class: 'btn primary big wide', onclick: () => TD.passTo(a, 'Only you look at the card.').then(() => show(ai, deck.next())) }, 'Pass to ' + a.name))));
+          tour.start([
+            { target: () => root.querySelector('.tw-layout .btn.primary'), text: 'Everyone else looks away. Tap here and give the iPad to ' + a.name + '.', wait: 0 },
+          ], 'tw-show');
         }
         function show(ai, c) {
           const a = players[ai];
@@ -528,6 +565,10 @@
               h('p', null, 'Answer every question truthfully. If there is no clear answer, say "sometimes" or "it depends".'),
               h('button', { class: 'btn primary big wide', onclick: () => play(ai, c) }, 'Hide card and start'),
               h('button', { class: 'btn ghost', onclick: () => show(ai, deck.next()) }, "I don't know this one: new card"))));
+          tour.part('tw-show', [
+            { target: () => root.querySelector('.tw-card'), text: 'This is your secret card. Only you see it.', next: true },
+            { target: () => root.querySelector('.tw-layout .btn.primary'), text: 'Tap here to hide it. Then put the iPad in the middle.', wait: 0 },
+          ], 'tw-play');
         }
         function play(ai, c, log) {
           const a = players[ai];
@@ -558,12 +599,16 @@
               right.appendChild(h('div', { class: 'card center' }, h('h3', null, 'No questions left'), h('p', null, 'Did the last question guess it? If not, ' + a.name + ' wins the round.')));
             }
             right.appendChild(h('div', { class: 'tw-actions' },
-              h('button', { class: 'btn ghost', disabled: !n, onclick: () => { R.log.pop(); draw(); } }, '↩︎ Undo'),
+              h('button', { class: 'btn ghost', disabled: !n, onclick: () => { R.log.pop(); draw(); } }, '↶ Take back'),
               h('button', { class: 'btn ghost', onclick: () => TD.passTo(a, 'Only ' + a.name + ' looks.').then(peek) }, '👀 Peek')));
             right.appendChild(h('div', { class: 'tw-actions' },
               h('button', { class: 'btn primary', onclick: guessed }, '🙋 Someone guessed it'),
               h('button', { class: 'btn sun', onclick: () => end(-1) }, n >= 20 ? 'Show the card' : 'Give up: show it')));
             root.appendChild(h('div', { class: 'tw-layout' }, left, right));
+            tour.part('tw-play', [
+              { target: () => root.querySelector('.tw-answers'), text: 'The others ask yes-or-no questions. ' + a.name + ' says the answer out loud, then taps it.', next: true },
+              { target: () => root.querySelector('.tw-actions + .tw-actions .btn.primary'), text: 'When someone names the thing, tap here. Your go.', next: true },
+            ]);
           };
           const tap = (k) => { if (R.log.length >= 20) return; R.log.push(k); TD.beep(k === 'y' ? 'good' : k === 'n' ? 'bad' : 'tick'); draw(); };
           const peek = () => {
@@ -575,7 +620,7 @@
           const guessed = () => {
             const cov = h('div', { class: 'pass-cover', style: '--pc:#1f4e5f' },
               h('div', { class: 'pass-in' }, h('div', { class: 'pass-emoji' }, '🙋'), h('h2', null, 'Who guessed it?'),
-                h('div', { class: 'row center' }, others.map((p) => h('button', { class: 'btn big', onclick: () => { cov.remove(); end(players.indexOf(p)); } }, p.name))),
+                h('div', { class: 'row center' }, others.map((p) => h('button', { class: 'btn big', style: 'background:' + p.color + ';color:#fff;border-color:#fff', onclick: () => { cov.remove(); end(players.indexOf(p)); } }, p.name))),
                 h('button', { class: 'btn', onclick: () => cov.remove() }, 'Back')));
             document.body.appendChild(cov);
           };
@@ -602,7 +647,7 @@
           const win = players.filter((_, i) => G.scores[i] === best);
           const msg = best === 0 ? 'Nobody scored this time' : win.length > 1 ? 'A tie: ' + andList(win.map((p) => p.name)) : win[0].name + ' wins!';
           root.appendChild(h('div', { class: 'card game-over' }, h('h2', null, msg), againRow(players, person)));
-          TD.gameOver({ title: msg, sub: best + (best === 1 ? ' point' : ' points'), color: win.length === 1 && best > 0 ? win[0].color : null });
+          TD.gameOver({ title: msg, sub: 'Points: ' + players.map((p, i) => ({ p, s: G.scores[i] })).sort((a, b) => b.s - a.s).map((x) => x.p.name + ' ' + x.s).join(' · ') + '. A right guess scores 1. So does a card nobody guesses in 20.', color: win.length === 1 && best > 0 ? win[0].color : null });
         }
       }
 
@@ -656,6 +701,13 @@
           const field = h('div', { class: 'tw-field', 'aria-label': 'Possible things' }, ITEMS.map((it) =>
             h('div', { class: 'tw-it' + (B.alive.includes(it) ? '' : ' out' + (gone.includes(it.w) ? ' gone' : '')), title: it.w }, h('span', { class: 'e' }, it.e), h('span', { class: 'n' }, it.w))));
           root.appendChild(h('div', { class: 'tw-layout tw-ipadlayout' }, left, h('div', { class: 'card' }, field)));
+          tour.start([
+            { target: () => root.querySelector('.tw-field'), text: 'The iPad has picked one of these things. Find it in ' + B.maxQ + ' questions or fewer.', next: true },
+            { target: () => root.querySelector('.tw-acts .btn.ghost'), text: 'Tap Question list, then pick a question. A good one fades out about half the pictures.', wait: 0 },
+          ], 'tw-ans');
+          if (B.last) tour.part('tw-ans', [
+            { target: () => root.querySelector('.tw-last'), text: 'The iPad answered. The faded pictures are out. Your go.', next: true },
+          ]);
         }
 
         // ----- our own question: the team marks which pictures would get Yes (or Sometimes) -----
@@ -851,7 +903,7 @@
       } else {
         setup();
       }
-      return closeSheets;
+      return () => { closeSheets(); tour.stop(); };
     },
   });
 })();

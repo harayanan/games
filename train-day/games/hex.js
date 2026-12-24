@@ -38,7 +38,7 @@
   const RULES = `
     <style>.rules-body svg.rd-hex, svg.rd-hex { display: block; width: 100%; max-width: 340px; height: auto; margin: 10px auto; }</style>
     <h3>Goal</h3>
-    <p>Build a path of your stones that joins your two sides.</p>
+    <p class="goal">Build a path of your stones that joins your two sides.</p>
     <h3>Setup</h3>
     <p>The board is made of six-sided cells. Your two sides are painted in your colour. The first name goes first, unless someone has a head start.</p>
     <h3>On your turn</h3>
@@ -49,7 +49,7 @@
       <li>Pass the iPad. Now it is the other player's turn.</li>
     </ol>
     <h3>How to win</h3>
-    <p>Join your two sides with a chain of touching stones. Hex never ends in a draw.</p>
+    <p class="win">Join your two sides with a chain of touching stones. Hex never ends in a draw.</p>
     <p>Orange owns the top and bottom. The ringed stones touch in a chain from top to bottom. Orange wins.</p>
     ${winPic}
     <p>A <b>bridge</b>: two stones with two empty cells between them (dashed). If green takes one, orange takes the other. So the two stones are safely joined.</p>
@@ -66,7 +66,9 @@
     <h3>Buttons and choices</h3>
     <ul>
       <li><b>Board size</b>: 7×7 is quick. 11×11 is the classic board (iPad only).</li>
-      <li><b>Undo</b> takes back the last move, if you both agree.</li>
+      <li><b>↶ Take back</b> takes back the last move, if you both agree.</li>
+      <li><b>Face to face</b>: lay the iPad flat between you. The line at the top is turned to face the second player.</li>
+      <li><b>👀 Show me how</b> on the setup screen plays a guided first turn.</li>
       <li><b>Swap rule</b>: going first is a big help. With swap on, the second player may take the very first stone. It turns into their colour. So the first player should pick a fair spot, not the best one.</li>
       <li>The iPad may turn the board on its side so the cells are bigger. The painted sides always show who owns what.</li>
     </ul>
@@ -114,7 +116,15 @@
     let swapOn = TD.store.get('hex:swap', false);
     // Head start: slot = colour slot of the player who gets it (-1 nobody); extra = extra stones on their first turn.
     let hs = Object.assign({ slot: -1, extra: 1 }, TD.store.get('hex:hs', {}));
+    let faceOn = TD.store.get('hex:face', true);
     let onResize = null;
+    let guideNext = false; // "Show me how" on the setup screen: start the game with the guided first turn
+    // Remove a guide card or a running guide left from an earlier screen.
+    const clearGuide = () => {
+      if (TD.guideCancel) { TD.guideCancel(); return; }
+      document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+      const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+    };
 
     if (!document.getElementById('css-hex')) {
       document.head.appendChild(h('style', { id: 'css-hex' }, `
@@ -130,6 +140,16 @@
 .game-hex .hx-controls { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 10px; min-height: 56px; }
 .game-hex .hx-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; font-weight: 800; }
 .game-hex .hx-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
+/* Face to face: the top line is turned to face the player across the table. Fixed height so the board stays put. */
+.game-hex .hx-far { width: 100%; transform: rotate(180deg); height: 72px; overflow: hidden; border-radius: 14px; padding: 6px 12px; margin-bottom: 8px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;
+  background: #e9eef0; color: #3d4a52; line-height: 1.2; }
+.game-hex .hx-far b { font-size: 1.05rem; }
+.game-hex .hx-far span { font-size: .9rem; font-weight: 600; }
+@media (max-width: 520px) { .game-hex .hx-far span { font-size: .8rem; } }
+.game-hex .hx-far.on { background: color-mix(in srgb, var(--pc) 80%, black); color: #fff; }
+.game-hex .hx-status.warn { color: #b23a12; }
+.game-hex .hx-first { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-weight: 700; }
 `));
     }
 
@@ -142,16 +162,21 @@
           h('h2', null, 'Finish your last game?'),
           h('p', null, saved.players[0].name + ' and ' + saved.players[1].name + ', ' + saved.size + '×' + saved.size + ' board, ' + saved.hist.length + ' moves so far.'),
           h('div', { class: 'row' },
-            h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.starter, saved, saved.extra || 0) }, 'Continue'),
+            h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.starter, saved, saved.extra || 0, { face: saved.face, far: saved.far }) }, 'Continue'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
       }
       const sizeSeg = h('div', { class: 'seg' });
-      const swapSeg = h('div', { class: 'seg' });
+      const swapSeg = h('div', { class: 'seg' }), faceSeg = h('div', { class: 'seg' }), faceNote = h('p', { class: 'muted small mt' });
       const whoSeg = h('div', { class: 'seg' }), extraSeg = h('div', { class: 'seg' });
       const hsNote = h('p', { class: 'muted small mt' }), swapBox = h('div');
       const liveNames = TD.names();
       const drawOpts = () => {
-        TD.clear(sizeSeg); TD.clear(swapSeg); TD.clear(whoSeg); TD.clear(extraSeg);
+        TD.clear(sizeSeg); TD.clear(swapSeg); TD.clear(whoSeg); TD.clear(extraSeg); TD.clear(faceSeg);
+        [[true, 'Face to face'], [false, 'Side by side']].forEach(([v, label]) => faceSeg.appendChild(h('button', {
+          class: 'seg-btn' + (faceOn === v ? ' on' : ''), onclick: () => { faceOn = v; TD.store.set('hex:face', v); drawOpts(); },
+        }, label)));
+        faceNote.textContent = faceOn ? 'Lay the iPad flat between you. ' + (liveNames[1] || 'Player 2') + ' sits at the top. The top line is turned to face them.'
+          : 'Sit side by side, or pass the iPad across.';
         [[-1, 'Nobody'], [0, liveNames[0] || 'Player 1'], [1, liveNames[1] || 'Player 2']].forEach(([v, label]) => whoSeg.appendChild(h('button', {
           class: 'seg-btn' + (hs.slot === v ? ' on' : ''), onclick: () => { hs.slot = v; TD.store.set('hex:hs', hs); drawOpts(); },
         }, v >= 0 ? h('span', { class: 'dot', style: 'width:14px;height:14px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[v] }) : null, label)));
@@ -175,24 +200,31 @@
       };
       drawOpts();
       const extra = h('div', { class: 'stack' },
+        h('div', { class: 'hx-first' }, h('span', null, 'New to Hex?'),
+          h('button', { class: 'btn ghost', onclick: () => { guideNext = true; const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); } }, '👀 Show me how')),
         h('div', null, h('h3', null, 'Board size'), sizeSeg,
           smallScreen() ? h('p', { class: 'muted small mt' }, '7×7 is quick. 9×9 is a good first board. 11×11 is on the iPad only.') : h('p', { class: 'muted small mt' }, '7×7 is quick. 9×9 is a good first board. 11×11 is the classic board.')),
         h('div', null, h('h3', null, 'Head start'), whoSeg, hsNote, extraSeg),
-        swapBox);
+        swapBox,
+        h('div', null, h('h3', null, 'How are you sitting?'), faceSeg, faceNote));
       swapBox.append(h('h3', null, 'Swap rule'), swapSeg,
         h('p', { class: 'muted small mt' }, 'On: the second player may take the first stone. This makes going first fair.'));
       TD.playerSetup(root, { id: 'hex', min: 2, max: 2, extra }, (ps) => {
         const seat = hs.slot < 0 ? -1 : ps.findIndex((p) => p.index === hs.slot);
-        play(ps, seat >= 0 ? seat : 0, null, seat >= 0 ? hs.extra : 0);
+        play(ps, seat >= 0 ? seat : 0, null, seat >= 0 ? hs.extra : 0, { face: faceOn, far: ps[1].name });
       });
       root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); drawOpts(); }));
     }
 
     // extra: the starter places 1 + extra stones on the first turn (a head start). The swap rule is off then.
-    function play(players, starter, saved, extra) {
+    // seat: { face, far } — face to face, and the name of the player at the top.
+    function play(players, starter, saved, extra, seat) {
       extra = extra || 0;
+      seat = seat || {};
+      const face = !!seat.face, farName = seat.far || players[1].name;
       if (onResize) window.removeEventListener('resize', onResize);
       TD.clear(root);
+      clearGuide();
       window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
       const N = saved ? saved.size : size;
       const useSwap = extra ? false : saved ? saved.swap : swapOn;
@@ -214,7 +246,7 @@
       };
       rebuild();
       const canSwap = () => useSwap && hist.length === 1 && !winPath;
-      const save = () => TD.store.set(SAVE, { size: N, swap: useSwap, starter, players, hist, extra });
+      const save = () => TD.store.set(SAVE, { size: N, swap: useSwap, starter, players, hist, extra, face, far: farName });
 
       const NB = [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0]];
       // BFS for player p from its first edge to its second. Returns path of [r,c] or null.
@@ -252,9 +284,18 @@
       const controls = h('div', { class: 'hx-controls' });
       const overBox = h('div', { class: 'game-over hidden' },
         h('div', { class: 'row center' },
-          h('button', { class: 'btn primary big', onclick: () => play(players, extra ? starter : 1 - starter, null, extra) }, 'Play again'),
+          h('button', { class: 'btn primary big', onclick: () => play(players, extra ? starter : 1 - starter, null, extra, { face, far: farName }) }, 'Play again'),
           h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
-      root.appendChild(h('div', { class: 'hx-play' }, banner, statusEl, svg, controls, overBox));
+      const farEl = face ? h('div', { class: 'hx-far', 'aria-hidden': 'true' }) : null;
+      // The same words as the banner and status, turned to face the player at the top; their colour on their turn.
+      const paintFar = (p) => {
+        if (!farEl) return;
+        TD.clear(farEl);
+        farEl.append(h('b', null, banner.textContent), h('span', null, statusEl.textContent));
+        farEl.classList.toggle('on', !!p && p.name === farName);
+        farEl.style.setProperty('--pc', p ? p.color : '#888');
+      };
+      root.appendChild(h('div', { class: 'hx-play' }, farEl, banner, statusEl, svg, controls, overBox));
 
       const el = (tag, attrs, parent) => {
         const e = document.createElementNS(NS, tag);
@@ -298,7 +339,7 @@
         const bw = bx1 - bx0, bh = by1 - by0;
         // pick the orientation that gives bigger cells
         const availW = Math.max(240, root.clientWidth || window.innerWidth - 32);
-        const availH = Math.max(240, window.innerHeight - 290);
+        const availH = Math.max(240, window.innerHeight - 290 - (farEl ? 92 : 0));
         const fitStd = Math.min(availW / bw, availH / bh);
         const fitTall = Math.min(availW / bh, availH / bw);
         const tall = fitTall > fitStd;
@@ -378,11 +419,11 @@
         if (confirming) {
           controls.appendChild(h('div', { class: 'hx-confirm' },
             h('span', null, 'Take back the last move?'),
-            h('button', { class: 'btn primary', onclick: () => { confirming = false; pend = null; hist.pop(); rebuild(); TD.beep('tick'); save(); paint(); } }, 'Yes, undo'),
+            h('button', { class: 'btn primary', onclick: () => { confirming = false; pend = null; hist.pop(); rebuild(); TD.beep('tick'); save(); paint(); } }, 'Yes, take it back'),
             h('button', { class: 'btn ghost', onclick: () => { confirming = false; drawControls(); } }, 'No')));
           return;
         }
-        controls.appendChild(h('button', { class: 'btn ghost', disabled: hist.length === 0, onclick: () => { confirming = true; drawControls(); } }, '↩ Undo'));
+        controls.appendChild(h('button', { class: 'btn ghost', disabled: hist.length === 0, onclick: () => { confirming = true; drawControls(); } }, '↶ Take back'));
         if (canSwap()) {
           controls.appendChild(h('button', { class: 'btn sun', onclick: doSwap }, '⇄ Swap: take that stone'));
         }
@@ -407,8 +448,10 @@
         if (!msg && hist[hist.length - 1] === 'swap') msg = players[1 - t].name + ' swapped. ' + players[t].name + ', tap an empty cell.';
         if (!msg) msg = 'Tap an empty cell to place your stone.';
         statusEl.textContent = msg;
+        statusEl.classList.toggle('warn', /taken/.test(msg));
         note = '';
         drawControls();
+        paintFar(players[t]);
       }
       // On small screens a stone is placed with two taps: the first shows a see-through stone.
       const cellPx = () => {
@@ -417,12 +460,14 @@
       };
 
       function place(r, c) {
-        if (winPath || confirming || board[r][c] >= 0) return;
+        if (winPath || confirming) return;
+        if (board[r][c] >= 0) { TD.beep('bad'); pend = null; note = 'That cell is taken. Tap an empty cell.'; paint(); return; }
         if (cellPx() < 40 && !(pend && pend[0] === r && pend[1] === c)) { pend = [r, c]; TD.beep('tick'); paint(); return; }
         pend = null;
         const t = turnOf();
         hist.push([r, c]);
         board[r][c] = t;
+        dropOffer();
         const path = findWin(t);
         if (path) { win(t, path); return; }
         TD.beep('tick');
@@ -450,18 +495,58 @@
         controls.classList.add('hidden');
         banner.set(players[t], players[t].name + ' wins!');
         statusEl.textContent = 'The white line shows the winning chain.';
-        TD.gameOver({ title: players[t].name + ' wins!', sub: 'A chain of ' + path.length + ' stones joins the two ' + TD.COLOR_NAMES[players[t].index] + ' sides.', color: players[t].color });
+        paintFar(players[t]);
+        TD.gameOver({ title: players[t].name + ' wins!', sub: 'A chain of ' + path.length + ' stones joins the two ' + TD.COLOR_NAMES[players[t].index] + ' sides.', color: players[t].color, winner: players[t], players });
         overBox.classList.remove('hidden');
+      }
+
+      // ---------- guided first turn ----------
+      // The first move answers the "guided turn?" card: they chose to play.
+      function dropOffer() { const c = document.querySelector('.td-guide-offer'); if (c) { c.remove(); TD.store.set('guide:hex', true); } }
+      // The empty cell nearest the middle, chosen once per guide step.
+      const chosen = {};
+      const cellFor = (key) => {
+        if (!chosen[key]) {
+          const m = (N - 1) / 2;
+          let best = null, bd = 1e9;
+          for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+            if (board[r][c] >= 0) continue;
+            const d = Math.abs(r - m) + Math.abs(c - m) + Math.abs(r + c - 2 * m) * 0.5;
+            if (d < bd) { bd = d; best = [r, c]; }
+          }
+          chosen[key] = best;
+        }
+        const k = chosen[key];
+        return k && svg.querySelector('.hx-cell[data-r="' + k[0] + '"][data-c="' + k[1] + '"]');
+      };
+      function runGuide() {
+        if (hist.length || winPath) return;
+        const a = players[turnOf()], b = players[1 - turnOf()];
+        const two = cellPx() < 40; // small screens place a stone with two taps
+        const put = (key, text) => [{ target: () => cellFor(key), text }].concat(two
+          ? [{ target: () => cellFor(key), text: 'The see-through stone shows where it goes. Tap the same cell again to place it.' }] : []);
+        const steps = put('a', a.name + ' goes first. Your sides are painted ' + TD.COLOR_NAMES[a.index] + '. Tap the glowing cell.');
+        steps.push({ target: () => statusEl, next: true, text: 'Each cell touches six others. Build a chain of your colour from one of your painted sides to the other.' });
+        if (extra) steps.push({ text: 'Head start: ' + a.name + ' places ' + extra + ' more ' + (extra > 1 ? 'stones' : 'stone') + ' now. Then ' + b.name + ' goes. Your go.' });
+        else {
+          steps.push(...put('b', 'Now ' + b.name + '. Your sides are painted ' + TD.COLOR_NAMES[b.index] + '. Tap the glowing cell.'));
+          steps.push({ text: 'Your go. The first chain that joins your two sides wins. There is always a winner.' });
+        }
+        TD.guide(steps, { id: 'hex' });
       }
 
       onResize = () => { if (root.isConnected) paint(); };
       window.addEventListener('resize', onResize);
       const done = findWin(0) || findWin(1);
       if (done) win(board[done[0][0]][done[0][1]], done); else paint();
+      if (!done && !hist.length) {
+        if (guideNext) { guideNext = false; setTimeout(() => { if (svg.isConnected) runGuide(); }, 300); }
+        else TD.offerGuide('hex', runGuide);
+      }
     }
 
     setup();
-    return () => { if (onResize) window.removeEventListener('resize', onResize); };
+    return () => { if (onResize) window.removeEventListener('resize', onResize); clearGuide(); };
   },
 });
 })();

@@ -82,6 +82,39 @@ TD.register({
     </ul>`,
 
   mount(root) {
+    // Round 4: a guided first turn, offered once. "👀 Show me how" on the setup screen plays it again.
+    // tour.start(steps, next) on the first play screen; tour.part(key, steps, next) on a later screen continues it.
+    const tour = (function (id) {
+      let card = null, more = null, want = false, offered = false;
+      const away = (e) => { if (card && !card.contains(e.target)) drop(); };
+      function drop() { if (card) card.remove(); card = null; document.removeEventListener('pointerdown', away, true); }
+      function go(steps, next) {
+        drop(); more = next || null;
+        TD.guide(steps, { id }).then((ok) => { if (!ok) more = null; });
+      }
+      return {
+        start(steps, next) {
+          if (want) { want = false; offered = true; setTimeout(() => go(steps, next), 350); return; }
+          if (offered || TD.guideSeen(id)) return;
+          offered = true;
+          card = TD.offerGuide(id, () => go(steps, next)) || null;
+          if (card) setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+        },
+        part(key, steps, next) {
+          if (more !== key) return;
+          more = null;
+          // Start only if the screen is still showing the first target (a quick tap may have moved on).
+          setTimeout(() => { const t = steps[0].target; if (typeof t === 'function' ? t() : document.querySelector(t)) go(steps, next); }, 600);
+        },
+        button(onStart) {
+          return TD.h('div', { class: 'row center mt' }, TD.h('button', { class: 'btn ghost', onclick: () => {
+            want = true;
+            if (onStart) onStart(); else { const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); }
+          } }, '👀 Show me how'));
+        },
+        stop() { drop(); more = null; want = false; const s = document.querySelector('.td-guide-skip'); if (s) s.click(); },
+      };
+    })('talk');
     const { h } = TD;
     if (!document.getElementById('css-talk')) {
       document.head.appendChild(h('style', { id: 'css-talk' }, `
@@ -438,6 +471,7 @@ TD.register({
       const extra = h('div', { class: 'stack' }, h('h3', null, 'How to play'), guessSeg(),
         h('p', { class: 'muted small' }, 'Guess first: before someone answers, the others guess what they will say.'));
       TD.playerSetup(root, { id: 'talk', min: 2, max: 3, extra, startLabel: 'Draw a question' }, play);
+      root.appendChild(tour.button());
     };
 
     function play(players) {
@@ -571,7 +605,7 @@ TD.register({
       root.appendChild(deckEl);
       root.appendChild(h('div', { class: 'talk-actions' }, backBtn, nextBtn));
       root.appendChild(h('div', { class: 'row center mt' },
-        h('button', { class: 'btn ghost', onclick: () => {
+        h('button', { class: 'btn ghost tk-dig', onclick: () => {
           if (!card) return;
           if (!digPool.length) digPool = TD.shuffle(FOLLOW);
           digEl.textContent = '🔁 ' + digPool.pop();
@@ -586,8 +620,15 @@ TD.register({
       drawCats();
       drawFavs();
       next(true);
+      tour.start([
+        { target: () => root.querySelector('.tk-qcard'), text: 'Read the question out loud. The name above it says who answers first.', next: true },
+        { target: () => root.querySelector('.tk-dig'), text: 'Tap Dig deeper for a follow-up question.' },
+        { target: () => root.querySelector('.talk-heart'), text: 'Like this question? Tap the heart to keep it.', next: true },
+        { target: () => nextBtn, text: 'When everyone has answered, tap Next question. Your go.', next: true },
+      ]);
     }
 
     setup();
+    return () => tour.stop();
   },
 });

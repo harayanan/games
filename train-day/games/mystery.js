@@ -684,6 +684,39 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
     rules: RULES,
 
     mount(root) {
+      // Round 4: a guided first turn, offered once. "👀 Show me how" on the setup screen plays it again.
+      // tour.start(steps, next) on the first play screen; tour.part(key, steps, next) on a later screen continues it.
+      const tour = (function (id) {
+        let card = null, more = null, want = false, offered = false;
+        const away = (e) => { if (card && !card.contains(e.target)) drop(); };
+        function drop() { if (card) card.remove(); card = null; document.removeEventListener('pointerdown', away, true); }
+        function go(steps, next) {
+          drop(); more = next || null;
+          TD.guide(steps, { id }).then((ok) => { if (!ok) more = null; });
+        }
+        return {
+          start(steps, next) {
+            if (want) { want = false; offered = true; setTimeout(() => go(steps, next), 350); return; }
+            if (offered || TD.guideSeen(id)) return;
+            offered = true;
+            card = TD.offerGuide(id, () => go(steps, next)) || null;
+            if (card) setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+          },
+          part(key, steps, next) {
+            if (more !== key) return;
+            more = null;
+            // Start only if the screen is still showing the first target (a quick tap may have moved on).
+            setTimeout(() => { const t = steps[0].target; if (typeof t === 'function' ? t() : document.querySelector(t)) go(steps, next); }, 600);
+          },
+          button(onStart) {
+            return TD.h('div', { class: 'row center mt' }, TD.h('button', { class: 'btn ghost', onclick: () => {
+              want = true;
+              if (onStart) onStart(); else { const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); }
+            } }, '👀 Show me how'));
+          },
+          stop() { drop(); more = null; want = false; const s = document.querySelector('.td-guide-skip'); if (s) s.click(); },
+        };
+      })('mystery');
       const { h } = TD;
       if (!document.getElementById('css-mystery')) {
         const s = document.createElement('style');
@@ -751,7 +784,8 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
               st.done ? h('button', { class: 'btn primary big', onclick: () => go('end') }, 'Read the ending again') :
                 h('button', { class: 'btn primary big', onclick: () => go('ch', cont) }, started() ? (cont === 5 ? 'Continue: the accusation' : 'Continue: Chapter ' + cont) : 'Start the case'),
               started() ? h('button', { class: 'btn', onclick: () => go('clues') }, '🗂️ Clue list') : null,
-              started() ? h('button', { class: 'btn ghost', onclick: startOver }, 'Start over') : null))));
+              started() ? h('button', { class: 'btn ghost', onclick: startOver }, 'Start over') : null),
+            st.done ? null : tour.button(() => go('ch', cont)))));
       }
 
       // ---------- clue cards
@@ -974,6 +1008,12 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         root.appendChild(h('div', { class: 'md-nb' }, h('h3', null, '📓 Case notebook'), h('p', { html: chap.notebook })));
         root.appendChild(holder);
         puzzlePanel(chap, n, holder);
+        tour.start([
+          { target: () => root.querySelector('.md-part'), text: 'Take turns reading out loud. The label says who reads each part.', next: true },
+          { target: () => root.querySelector('.md-clue:not(.open) .md-clue-head') || root.querySelector('.md-clue-head'), text: 'Tap a clue card to turn it over. Read it out loud.' },
+          { target: () => root.querySelector('.md-nb'), text: 'Write what you find in your case notebook, on paper.', next: true },
+          { target: () => root.querySelector('.md-lock, .md-pz'), text: 'Open every clue card. Then solve the puzzle to open the next chapter. Your go.', next: true },
+        ]);
       }
 
       // ---------- accusation
@@ -1083,6 +1123,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         else title();
       }
       render();
+      return () => tour.stop();
     },
   });
 })();

@@ -178,6 +178,39 @@
       <p>Families play this all over the world. In France it is Le Petit Bac. In many Spanish-speaking countries it is Stop or Basta. The first to finish shouts it.</p>`,
 
     mount(root) {
+      // Round 4: a guided first turn, offered once. "👀 Show me how" on the setup screen plays it again.
+      // tour.start(steps, next) on the first play screen; tour.part(key, steps, next) on a later screen continues it.
+      const tour = (function (id) {
+        let card = null, more = null, want = false, offered = false;
+        const away = (e) => { if (card && !card.contains(e.target)) drop(); };
+        function drop() { if (card) card.remove(); card = null; document.removeEventListener('pointerdown', away, true); }
+        function go(steps, next) {
+          drop(); more = next || null;
+          TD.guide(steps, { id }).then((ok) => { if (!ok) more = null; });
+        }
+        return {
+          start(steps, next) {
+            if (want) { want = false; offered = true; setTimeout(() => go(steps, next), 350); return; }
+            if (offered || TD.guideSeen(id)) return;
+            offered = true;
+            card = TD.offerGuide(id, () => go(steps, next)) || null;
+            if (card) setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+          },
+          part(key, steps, next) {
+            if (more !== key) return;
+            more = null;
+            // Start only if the screen is still showing the first target (a quick tap may have moved on).
+            setTimeout(() => { const t = steps[0].target; if (typeof t === 'function' ? t() : document.querySelector(t)) go(steps, next); }, 600);
+          },
+          button(onStart) {
+            return TD.h('div', { class: 'row center mt' }, TD.h('button', { class: 'btn ghost', onclick: () => {
+              want = true;
+              if (onStart) onStart(); else { const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); }
+            } }, '👀 Show me how'));
+          },
+          stop() { drop(); more = null; want = false; const s = document.querySelector('.td-guide-skip'); if (s) s.click(); },
+        };
+      })('npat');
       const { h } = TD;
       if (!document.getElementById('css-npat')) document.head.appendChild(h('style', { id: 'css-npat' }, CSS));
 
@@ -226,6 +259,7 @@
         stopAll();
         TD.clear(root);
         TD.playerSetup(root, { id: 'npat', min: 2, max: 3, extra: settings() }, (players) => start(players));
+        root.appendChild(tour.button());
       }
 
       function start(players) {
@@ -258,7 +292,7 @@
         const last = game.history[game.history.length - 1];
         root.appendChild(h('div', { class: 'np-head' },
           h('span', { class: 'chip' }, 'Round ' + game.round + ' of ' + game.rounds),
-          last ? h('span', { class: 'muted small' }, 'Last round (' + last.letter + '): ' + game.players.map((p, i) => p.name + ' ' + last.scores[i]).join(' · ')) : null));
+          last ? h('span', { class: 'muted small' }, 'Last round (' + last.letter + '): ' + game.players.map((p, i) => p.name + ' ' + last.scores[i]).join(' · ') + ' points') : null));
 
         const stage = h('div', { class: 'np-stage' });
         root.appendChild(stage);
@@ -277,6 +311,10 @@
           const btn = h('button', { class: 'btn sun big wide' }, '🎲 Spin for a letter');
           btn.onclick = () => { btn.disabled = true; spin(tile); };
           stage.appendChild(btn);
+          tour.start([
+            { target: () => root.querySelector('.np-cats'), text: 'Everyone writes these headings across the top of the paper.', next: true },
+            { target: () => root.querySelector('.np-stage .btn.sun'), text: spinner.name + ', tap Spin to get a letter.', wait: 0 },
+          ], 'np-letter');
           return;
         }
 
@@ -304,6 +342,11 @@
           again,
           h('button', { class: 'btn primary big', onclick: () => { stopAll(); scoreScreen(); } }, 'Score this round')));
         if (started) again.classList.add('hidden');
+        tour.part('np-letter', [
+          { target: () => root.querySelector('.np-tile'), text: 'Every word must start with ' + game.letter + '. One word for each heading.', next: true },
+          { target: () => root.querySelector('.timer .btn.primary'), text: 'Now everyone writes. Tap Start when ready.' },
+          { target: () => root.querySelector('.np-col .btn.primary.big'), text: 'When the time is up, tap Score this round. Your go.', next: true },
+        ], 'np-score');
       }
 
       function spin(tile) {
@@ -388,6 +431,10 @@
         } }, lastRound ? 'Save and see the winner' : 'Save scores and start round ' + (game.round + 1)));
         root.appendChild(h('div', { class: 'row center mt' },
           h('button', { class: 'btn ghost', onclick: () => { persist(); roundScreen(); } }, 'Back to the letter')));
+        tour.part('np-score', [
+          { target: () => root.querySelector('.np-sheet'), text: 'Read your words out loud. Tap 10 if nobody else wrote it, 5 if someone did, 0 if it is blank.', next: true },
+          { target: () => root.querySelector('.np-sheets + p + .btn.primary'), text: 'When every square is scored, tap here. Your go.', next: true },
+        ]);
       }
 
       function finish() {
@@ -412,7 +459,9 @@
               game = g; game.rounds++; game.round++; game.phase = 'spin'; save(); roundScreen();
             } }, 'One more round'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change settings'))));
-        TD.gameOver({ title: msg + '!', sub: best + ' points after ' + g.history.length + ' rounds', color: winners[0].color });
+        // Say why: every player's total, highest first.
+        const why = g.players.map((p, i) => ({ p, t: g.totals[i] })).sort((a, b) => b.t - a.t).map((x) => x.p.name + ' ' + x.t).join(' · ');
+        TD.gameOver({ title: msg + '!', sub: 'Points: ' + why + ', after ' + g.history.length + ' round' + (g.history.length === 1 ? '' : 's') + '.', color: winners[0].color });
       }
 
       const saved = TD.store.get(KEY, null);
@@ -427,7 +476,7 @@
       } else {
         setup();
       }
-      return stopAll;
+      return () => { stopAll(); tour.stop(); };
     },
   });
 })();

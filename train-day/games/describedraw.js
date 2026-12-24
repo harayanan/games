@@ -209,11 +209,11 @@
   @keyframes dd-glow { 0%, 100% { box-shadow: 0 3px 0 var(--rail), 0 0 0 0 rgba(242,182,50,0); } 50% { box-shadow: 0 3px 0 var(--rail), 0 0 0 10px rgba(242,182,50,.6); } }
   .game-describedraw .dd-ring { animation: dd-ring 1.2s ease-in-out infinite; }
   @keyframes dd-ring { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
-  .game-describedraw .dd-guide { background: #fff; border: 3px solid var(--sun); border-radius: 18px; padding: 14px 16px; box-shadow: 0 4px 0 #d9a92c; }
-  .game-describedraw .dd-guide-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
-  .game-describedraw .dd-dots { display: flex; gap: 5px; }
-  .game-describedraw .dd-dots i { width: 10px; height: 10px; border-radius: 50%; background: #e4dccd; display: block; }
-  .game-describedraw .dd-dots i.on { background: var(--sun); }
+  .game-describedraw .dd-guide { background: #fff3cf; border: 2px solid #e0b94a; border-radius: 14px; padding: 10px 14px 14px; }
+  .game-describedraw .dd-guide-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .game-describedraw .dd-guide-n { background: #e0b94a; color: #3b2a00; border-radius: 8px; padding: 2px 8px; font-size: .85rem; font-weight: 800; }
+  .game-describedraw .dd-guide .dd-ex { background: #fffdf6; }
+  @media (prefers-reduced-motion: reduce) { .game-describedraw .glow, .game-describedraw .dd-ring { animation: none; } .game-describedraw .glow { box-shadow: 0 0 0 5px rgba(242,182,50,.7); } }
   .game-describedraw .dd-starters { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 6px 0; }
   .game-describedraw .dd-starters span { background: #f2ead9; border-radius: 999px; padding: 4px 12px; font-weight: 700; font-size: .92rem; }
   .game-describedraw .dd-rows { display: grid; gap: 8px; }
@@ -258,6 +258,10 @@
       const rotate = (ps) => { const k = again % ps.length; return ps.slice(k).concat(ps.slice(0, k)); };
       const stop = () => { if (timerEl) timerEl.stop(); };
       const svgEl = (html) => h('div', { html });
+      // First visit: offer the quick one. Any tap in the game drops the offer card (without marking it seen).
+      let offered = false;
+      const dropOffer = () => document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+      root.addEventListener('click', dropOffer, true);
 
       // ---------- home ----------
       function home() {
@@ -271,6 +275,7 @@
         else {
           card.appendChild(h('div', { class: 'row center' }, h('button', { class: 'btn primary big', onclick: guideStart }, '▶ Try a quick one')));
           card.appendChild(h('p', { class: 'small muted mt' }, 'Two shapes, about two minutes. Have paper and a pencil ready.'));
+          if (!offered) { offered = true; TD.offerGuide('describedraw', () => guideStart()); }
         }
         root.appendChild(card);
         let chosen = TD.store.get('describedraw:level', 'easy');
@@ -287,17 +292,19 @@
 
       // ---------- guided quick one ----------
       let G = null;
-      function guideStart() { G = { step: 0, ticks: [[false, false, false, false], [false, false, false, false]] }; guideView(); }
-      function guideView() {
-        TD.clear(root); top();
+      function guideStart() { TD.store.set('guide:describedraw', true); dropOffer(); G = { step: 0, ticks: [[false, false, false, false], [false, false, false, false]] }; guideView(); }
+      function guideView(keep) {
+        const y = window.scrollY;
+        TD.clear(root);
         const names = TD.names();
         const me = { name: names[0], color: TD.COLORS[0] }, dr = { name: names[1], color: TD.COLORS[1] };
         const n = G.step;
         const box = h('div', { class: 'dd-guide' });
         box.appendChild(h('div', { class: 'dd-guide-top' },
-          h('div', { class: 'dd-dots' }, [0, 1, 2, 3, 4].map((i) => h('i', { class: i <= n ? 'on' : '' }))),
+          h('span', { class: 'dd-guide-n' }, (n + 1) + ' of 6'),
           h('button', { class: 'btn ghost', onclick: () => { G = null; home(); } }, n >= 5 ? 'Close' : 'Skip')));
         root.appendChild(box);
+        window.scrollTo(0, keep === true ? y : 0);
         const status = h('div', { class: 'dd-status' });
         box.appendChild(status);
         const next = (label) => h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big glow', onclick: () => { G.step++; TD.beep('good'); guideView(); } }, label));
@@ -316,15 +323,15 @@
           box.appendChild(next(k === 0 ? 'I said it. Next shape ›' : 'I said it ›'));
         } else if (n === 4) {
           status.textContent = 'Turn the iPad round. Compare with ' + dr.name + '’s drawing. Tap each thing that is right.';
-          box.appendChild(svgEl(picSvg(GUIDE_PIC, 3, { nums: true })));
-          box.appendChild(checklist(GUIDE_PIC, 3, G.ticks, dr.color, () => guideView(), true));
+          box.appendChild(h('div', { class: 'dd-reveal' }, svgEl(picSvg(GUIDE_PIC, 3, { nums: true })),
+            checklist(GUIDE_PIC, 3, G.ticks, dr.color, () => guideView(true), true)));
           box.appendChild(next('We checked ›'));
         } else {
           const got = G.ticks.flat().filter(Boolean).length;
-          status.textContent = dr.name + ' got ' + got + ' of 8 ticks. That is the whole game.';
+          status.textContent = dr.name + ' got ✓ ' + got + ' of 8 ticks. That is the whole game. Your go.';
           box.appendChild(h('div', { class: 'dd-ex' }, '💬 Talk: which word helped the most? Where did a word mean two things?'));
           box.appendChild(h('div', { class: 'row center mt' },
-            h('button', { class: 'btn primary big', onclick: () => { G = null; setup('easy'); } }, 'Play Easy ›'),
+            h('button', { class: 'btn primary big', onclick: () => { G = null; setup('easy'); } }, '▶ Play Easy'),
             h('button', { class: 'btn ghost', onclick: () => { G = null; home(); } }, 'See all the levels')));
         }
       }
@@ -426,7 +433,7 @@
         const lay = h('div', { class: 'dd-reveal' },
           svgEl(picSvg(st.pic, st.n, { nums: true, grid: 'faint' })),
           h('div', null, checklist(st.pic, st.n, st.ticks[di], dp.color, () => { save(); const y = window.scrollY; revealView(); window.scrollTo(0, y); }),
-            h('div', { class: 'dd-total', style: 'color:' + dp.color }, dp.name + ': ' + got + ' of ' + max + ' ticks')));
+            h('div', { class: 'dd-total', style: 'color:' + dp.color }, dp.name + ': ✓ ' + got + ' of ' + max + ' ticks')));
         root.appendChild(lay);
         const last = st.tab >= ds.length - 1;
         root.appendChild(h('div', { class: 'row center mt' },
@@ -450,8 +457,8 @@
         const x = st.log[st.log.length - 1];
         const d = st.players[x.by];
         root.appendChild(h('div', { class: 'card center' },
-          h('h2', null, x.got + ' of ' + x.max + ' ticks'),
-          h('p', null, 'from ' + d.name + '’s description.'),
+          h('h2', null, '✓ ' + x.got + ' of ' + x.max + ' ticks'),
+          h('p', null, 'from ', h('b', { style: 'color:' + d.color }, d.name + '’s'), ' description.'),
           h('div', { class: 'dd-ex' }, '💬 Talk first: which word helped the most? Where did a word mean two things?')));
         root.appendChild(logCard());
         const more = st.round + 1 < st.total;
@@ -468,11 +475,13 @@
         again++;
         st = null; TD.store.del('describedraw:game');
         TD.clear(root); top();
-        root.appendChild(h('div', { class: 'card center' }, h('h2', null, 'Together: ' + got + ' of ' + max + ' ticks'),
+        const best = done.log.reduce((a, x) => (!a || x.got / x.max > a.got / a.max ? x : a), null);
+        const bestLine = best && done.log.length > 1 ? ' Most ticks: ' + done.players[best.by].name + '’s description, ✓ ' + best.got + ' of ' + best.max + '.' : '';
+        root.appendChild(h('div', { class: 'card center' }, h('h2', null, 'Together: ✓ ' + got + ' of ' + max + ' ticks'),
           h('ul', { class: 'dd-log', style: 'max-width:420px;margin:0 auto;text-align:left' }, done.log.map((x) => h('li', null, h('span', { style: 'color:' + done.players[x.by].color }, done.players[x.by].name + ' described'), h('span', null, x.got + ' of ' + x.max)))),
           h('p', { class: 'small muted mt' }, 'Next time, try to beat ' + got + ', or move up a level.'),
           h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big', onclick: () => setup(done.level) }, 'Play again'), h('button', { class: 'btn ghost', onclick: home }, 'Levels'))));
-        TD.gameOver({ title: got + ' of ' + max + ' ticks together', sub: done.log.length + ' pictures, ' + LEVELS.find((l) => l.id === done.level).name + ' level.', color: '#1f4e5f' });
+        TD.gameOver({ title: '✓ ' + got + ' of ' + max + ' ticks together', sub: done.log.length + ' 🖼️ pictures, ' + LEVELS.find((l) => l.id === done.level).name + ' level.' + bestLine + ' Beat ' + got + ' next time to win together.', color: '#1f4e5f' });
       }
 
       // ---------- Make your own: build the picture ----------
@@ -485,7 +494,7 @@
         root.appendChild(banner);
         const count = st.pic.length;
         const msg = h('div', { class: 'dd-msg' });
-        root.appendChild(h('div', { class: 'dd-status', style: 'color:' + d.color }, d.name + ': ' + (count < 3 ? 'pick a shape, colour and size. Then tap a square.' : 'add more shapes, or tap Done.') + ' Shapes: ' + count + ' (3 to 7).'));
+        root.appendChild(h('div', { class: 'dd-status', style: 'color:' + d.color }, d.name + ': ' + (count < 3 ? 'pick a shape, colour and size. Then tap a square.' : 'add more shapes, or tap Done.') + ' 🔷 ' + count + ' shapes (3 to 7).'));
         const pal = h('div');
         const seg = (items, cur, set) => h('div', { class: 'dd-pal' }, items.map(([v, label]) => h('button', { class: v === cur ? 'on' : '', onclick: () => { set(v); save(); TD.beep('tick'); buildView(true); }, 'aria-label': typeof label === 'string' ? label : String(v) }, typeof label === 'string' ? label : label)));
         pal.appendChild(seg([[3, '3×3 grid'], [4, '4×4 grid']], b.n, (v) => { if (v !== b.n) { b.n = v; st.n = v; st.pic = []; } }));
@@ -514,14 +523,17 @@
         });
         root.appendChild(h('div', { class: 'dd-builder' }, board, h('div', null, pal, msg)));
         root.appendChild(h('div', { class: 'row center mt' },
-          h('button', { class: 'btn ghost', disabled: !count, onclick: () => { st.pic.pop(); save(); TD.beep('tick'); buildView(true); } }, '↩ Undo'),
+          h('button', { class: 'btn ghost', disabled: !count, onclick: () => { st.pic.pop(); save(); TD.beep('tick'); buildView(true); } }, '↶ Take back'),
           h('button', { class: 'btn primary big', disabled: count < 3, onclick: () => { st.phase = 'describe'; save(); go(); } }, 'Done: describe it ›')));
         if (count) root.appendChild(h('p', { class: 'small muted center' }, 'Tell the drawers: draw a ' + b.n + '×' + b.n + ' grid.'));
         window.scrollTo(0, keep === true ? y : 0);
       }
 
       home();
-      return () => { alive = false; stop(); document.querySelectorAll('.pass-cover').forEach((c) => c.remove()); };
+      return () => {
+        alive = false; stop(); document.querySelectorAll('.pass-cover').forEach((c) => c.remove());
+        dropOffer(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
     },
   });
 })();

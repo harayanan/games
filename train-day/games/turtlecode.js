@@ -260,7 +260,7 @@
     <h3>Changing the program</h3>
     <ul>
       <li>Tap a tile in the strip. You can take it out, swap it, or add tiles after it.</li>
-      <li><b>Undo</b> takes back your last change. <b>Clear</b> empties the strip.</li>
+      <li><b>↶ Take back</b> undoes your last change. <b>Clear</b> empties the strip.</li>
     </ul>
     <h3>The levels</h3>
     <ul>
@@ -300,6 +300,7 @@
       let play = null; // running playback
       let G = null; // guided first round
       const top = () => window.scrollTo(0, 0);
+      const RM = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
       // The guide accepts only the glowing tap.
       root.addEventListener('click', (e) => {
@@ -318,7 +319,7 @@
         const head = h('div', { class: 'card center tc-home' },
           h('div', { class: 'tc-hero', html: pictureSvg({ segs: TCS.run(TCS.parse('4[4[F2 R] R]'), [5, 5, 0]).segs, start: [5, 5, 1], attrs: 'aria-hidden="true"' }) }),
           h('p', { class: 'tc-goal' }, 'Build a program from tiles. The turtle walks it and draws.'),
-          h('button', { class: 'btn sun big tc-quick', onclick: () => quickOne() }, '▶ Try a quick one'),
+          h('button', { class: 'btn primary big tc-quick', onclick: () => quickOne() }, '▶ Try a quick one'),
           h('p', { class: 'muted small mt' }, 'One minute. The iPad shows you each tap.'));
         root.appendChild(head);
         const lv = h('div', { class: 'tc-levels' });
@@ -342,32 +343,34 @@
           h('label', { class: 'tc-check' }, h('input', { type: 'checkbox', checked: S.guess, onchange: (e) => { S.guess = e.target.checked; save(); } }),
             ' Before each run, the others guess where the turtle stops')));
         root.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost big', onclick: finish }, '🏁 We\'re done')));
+        TD.offerGuide(ID, () => quickOne());
       }
+      const dropOffer = () => document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
 
       function changePlayers() {
-        TD.clear(root);
+        dropOffer(); TD.clear(root);
         TD.playerSetup(root, { id: ID, min: 1, max: 3, title: 'Who is coding today?', startLabel: 'Save' }, (ps) => {
           S.players = ps; S.coder = 0; save(); home();
         });
       }
 
       function finish() {
-        stopPlay();
+        stopPlay(); dropOffer();
         const solved = Object.keys(S.solved).length;
         const fewest = Object.keys(S.solved).filter((id) => ALL[id] && S.solved[id] <= ALL[id].fewest).length;
         const ps = players();
         const guesses = ps.filter((p) => S.right[p.name]).map((p) => p.name + ' ' + S.right[p.name]).join(', ');
         TD.gameOver({
           title: solved ? 'Good coding' : 'See you next time',
-          sub: 'Pictures matched: ' + solved + (fewest ? ' (' + fewest + ' with the fewest tiles)' : '') + '. Designs saved: ' + gallery.length + '.'
-            + (guesses ? ' Right guesses: ' + guesses + '.' : ''),
+          sub: '🖼️ ' + solved + ' picture' + (solved === 1 ? '' : 's') + ' matched' + (fewest ? ' (⭐ ' + fewest + ' with the fewest tiles)' : '') + '. 💾 ' + gallery.length + ' design' + (gallery.length === 1 ? '' : 's') + ' saved.'
+            + (guesses ? ' 🎯 Right guesses: ' + guesses + '.' : ''),
           color: '#2a9d8f',
         });
       }
 
       // ---------- level list ----------
       function levelView(L) {
-        stopPlay(); G = null;
+        stopPlay(); G = null; dropOffer();
         TD.clear(root); top();
         root.appendChild(h('div', { class: 'row between mb' },
           h('button', { class: 'btn ghost', onclick: home }, '‹ Levels'),
@@ -386,6 +389,7 @@
 
       // ---------- guided first round ----------
       function quickOne() {
+        dropOffer(); TD.store.set('guide:' + ID, true);
         const pal = (t) => () => root.querySelector('.tc-pal [data-t="' + t + '"]');
         const run = () => root.querySelector('.tc-run-btn');
         G = { i: -1, steps: [
@@ -414,13 +418,13 @@
         if (!bar) return;
         TD.clear(bar);
         if (G.step) {
-          bar.appendChild(h('span', { class: 'tc-guide-n' }, (G.i + 1) + '/' + G.steps.length));
+          bar.appendChild(h('span', { class: 'tc-guide-n' }, (G.i + 1) + ' of ' + G.steps.length));
           bar.appendChild(h('span', { class: 'tc-guide-t' }, G.step.text));
-          bar.appendChild(h('button', { class: 'btn ghost', onclick: () => { G = null; paintGuide(); } }, 'Skip'));
+          bar.appendChild(h('button', { class: 'btn ghost', onclick: () => { G = null; home(); } }, 'Skip'));
           const t = G.step.target && G.step.target();
-          if (t) t.classList.add('tc-glow');
+          if (t) { t.classList.add('tc-glow'); if (t.scrollIntoView) t.scrollIntoView({ block: 'nearest' }); }
         } else {
-          bar.appendChild(h('span', { class: 'tc-guide-t' }, '✓ You wrote a program. Three tiles, and it matches.'));
+          bar.appendChild(h('span', { class: 'tc-guide-t' }, '✓ Your first program: 3 tiles, and it matches. Your go.'));
           bar.appendChild(h('button', { class: 'btn primary', onclick: () => { G = null; levelView(LEVELS[0]); } }, 'Starter puzzles ›'));
         }
       }
@@ -486,9 +490,13 @@
           h('div', { class: 'tc-head-t' },
             h('b', null, (p.level === 'debug' ? '🐞 ' : '') + p.name),
             h('span', { class: 'small muted' }, isMake ? 'Free drawing. Any tiles.' : (p.level === 'debug' ? 'Find the bug. ' : '') + 'Match the dashed lines' + (p.fewest ? ' · fewest ' + p.fewest + ' tiles' : ''))),
+          // One button shows the speed and switches it (it used to be a second row of buttons under Run).
+          h('button', { class: 'btn ghost tc-spd', 'aria-label': 'Turtle speed: ' + (S.speed === 'quick' ? 'quick' : 'calm') + '. Tap to change.',
+            onclick: () => { if (play) return; S.speed = S.speed === 'quick' ? 'calm' : 'quick'; save(); drawBench(); } }, S.speed === 'quick' ? '🐇 Quick' : '🐢 Calm'),
           ps.length > 1 ? h('span', { class: 'tc-coder', style: '--pc:' + cd.color }, '🧑‍💻 ' + cd.name) : null);
         root.appendChild(head);
-        if (G) root.appendChild(h('div', { class: 'tc-guide' }));
+        // A hidden .td-guide marker tells app.js a guided round is running, so it skips its goal card.
+        if (G) { root.appendChild(h('div', { class: 'tc-guide' })); root.appendChild(h('i', { class: 'td-guide', hidden: true, 'aria-hidden': 'true' })); }
         const board = h('div', { class: 'tc-board' });
         board.appendChild(boardSvg());
         const side = h('div', { class: 'tc-side' });
@@ -555,6 +563,7 @@
         return wrap;
       }
       function placeTurtle(x, y, ms, pen, col) {
+        if (RM()) ms = 0;
         turtleG.style.transition = ms ? 'transform ' + ms + 'ms ease-in-out' : 'none';
         turtleG.style.transform = `translate(${x}px, ${y}px) rotate(${turnDeg}deg) scale(1.3)`;
         const dot = turtleG.querySelector('.tc-pen');
@@ -570,7 +579,7 @@
         ln.setAttribute('x1', m[0]); ln.setAttribute('y1', m[1]); ln.setAttribute('x2', m[2]); ln.setAttribute('y2', m[3]);
         ln.setAttribute('stroke', PENS[m[5]]); ln.setAttribute('stroke-width', '.22'); ln.setAttribute('stroke-linecap', 'round');
         ln.setAttribute('pathLength', '1');
-        if (ms) { ln.style.strokeDasharray = '1'; ln.style.strokeDashoffset = '1'; ln.style.animation = `tc-draw ${ms}ms linear forwards`; }
+        if (ms && !RM()) { ln.style.strokeDasharray = '1'; ln.style.strokeDashoffset = '1'; ln.style.animation = `tc-draw ${ms}ms linear forwards`; }
         drawLayer.appendChild(ln);
       }
       function paintGuesses() {
@@ -699,10 +708,8 @@
         const n = TCS.count(W.prog);
         bar.appendChild(h('button', { class: 'btn primary big tc-run-btn', disabled: !n, onclick: () => beginRun('run') }, '▶ Run'));
         bar.appendChild(h('button', { class: 'btn big tc-step-btn', disabled: !n, onclick: () => beginRun('step') }, '👣 Steps'));
-        bar.appendChild(h('button', { class: 'btn ghost', disabled: !W.hist.length, onclick: undo }, '↶ Undo'));
+        bar.appendChild(h('button', { class: 'btn ghost', disabled: !W.hist.length, onclick: undo }, '↶ Take back'));
         bar.appendChild(h('button', { class: 'btn ghost', disabled: !n, onclick: () => edit(() => { W.prog = []; W.cursor = { path: [], pos: 0 }; }) }, 'Clear'));
-        bar.appendChild(h('div', { class: 'seg tc-speed' },
-          ['calm', 'quick'].map((sp) => h('button', { class: 'seg-btn' + (S.speed === sp ? ' on' : ''), onclick: () => { S.speed = sp; save(); drawBench(); } }, sp === 'calm' ? '🐢 Calm' : '🐇 Quick'))));
         if (W.mode === 'make') bar.appendChild(h('button', { class: 'btn sun', disabled: !n, onclick: saveDesign }, '💾 Save'));
         if (W.p.tip && W.mode !== 'make') bar.appendChild(h('button', { class: 'btn ghost', onclick: () => setStatus('🧢 ' + W.p.tip, 'ask') }, '🧢 Hint'));
         return bar;
@@ -733,7 +740,7 @@
         const goBtn = h('button', { class: 'btn big' }, '▶ Run the rest');
         const stopBtn = h('button', { class: 'btn ghost', onclick: () => { stopPlay(); drawBench(); } }, '⏹ Stop');
         if (how === 'step') rb.append(stepBtn, goBtn, stopBtn); else rb.append(stopBtn);
-        const T = S.speed === 'quick' ? { mv: 220, turn: 200, other: 160, gap: 60 } : { mv: 520, turn: 460, other: 380, gap: 140 };
+        const T = runSpeed(res);
         let stepGo = null;
         stepBtn.onclick = () => { if (stepGo) { const g = stepGo; stepGo = null; g(); } };
         goBtn.onclick = () => { me.how = 'run'; stepBtn.remove(); goBtn.remove(); if (stepGo) { const g = stepGo; stepGo = null; g(); } };
@@ -758,6 +765,20 @@
         root.querySelector('.tc-lay').classList.remove('busy');
         Object.values(flatEls).forEach((el) => el.classList.remove('running'));
         finishRun();
+      }
+      // Calm is slow enough to follow one tile at a time, but a long program would take a minute.
+      // Squeeze every run into a time budget (Calm about 12 s, Quick about 5 s), never faster than a floor.
+      function runSpeed(res) {
+        const base = S.speed === 'quick' ? { mv: 220, turn: 200, other: 160, gap: 60 } : { mv: 520, turn: 460, other: 380, gap: 140 };
+        let est = 0;
+        res.events.forEach((ev) => {
+          est += base.gap + (ev.k === 'F' ? ev.moves.length * base.mv : ev.k in { L: 1, R: 1, l: 1, r: 1 } ? base.turn : base.other);
+        });
+        const budget = S.speed === 'quick' ? 5000 : 12000;
+        const f = Math.max(S.speed === 'quick' ? 0.4 : 0.3, Math.min(1, budget / Math.max(1, est)));
+        const T = {};
+        Object.keys(base).forEach((k) => { T[k] = Math.round(base[k] * f); });
+        return T;
       }
       function describe(ev) {
         if (ev.k === 'REP') return 'Repeat: time ' + ev.rep[ev.rep.length - 1].i + ' of ' + ev.rep[ev.rep.length - 1].n;
@@ -881,7 +902,7 @@
       // ---------- make your own + gallery ----------
       const FREE = { id: 'free', name: 'Free drawing', start: [5, 5, 0], tiles: ALL_TILES, level: 'make' };
       function makeHome() {
-        stopPlay(); G = null;
+        stopPlay(); G = null; dropOffer();
         TD.clear(root); top();
         root.appendChild(h('div', { class: 'row between mb' },
           h('button', { class: 'btn ghost', onclick: home }, '‹ Levels'),
@@ -955,7 +976,10 @@
       }
 
       home();
-      return () => { alive = false; stopPlay(); };
+      return () => {
+        alive = false; stopPlay(); dropOffer();
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
     },
   });
 
@@ -965,8 +989,6 @@
 .game-turtlecode .tc-home { max-width: 640px; margin: 0 auto 14px; }
 .game-turtlecode .tc-hero svg { width: 150px; height: 150px; display: block; margin: 0 auto 6px; }
 .game-turtlecode .tc-goal { font-size: 1.2rem; font-weight: 800; margin: 4px 0 12px; }
-.game-turtlecode .tc-quick { animation: tc-pulse 1.8s ease-in-out infinite; }
-@keyframes tc-pulse { 0%,100% { box-shadow: 0 3px 0 #b9860f, 0 0 0 0 rgba(242,182,50,.55); } 50% { box-shadow: 0 3px 0 #b9860f, 0 0 0 10px rgba(242,182,50,0); } }
 .game-turtlecode .tc-levels { display: grid; gap: 10px; max-width: 640px; margin: 0 auto; }
 .game-turtlecode .tc-level { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; min-height: 72px; border-radius: 16px; border: 2px solid var(--line); background: #fff; box-shadow: 0 3px 0 var(--line); color: var(--ink); }
 .game-turtlecode .tc-lv-n { width: 30px; height: 30px; border-radius: 50%; background: var(--rail); color: #fff; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex: none; }
@@ -997,7 +1019,7 @@
 .game-turtlecode .tc-svg { width: min(92vw, 44vh, 560px); height: auto; display: block; touch-action: manipulation; }
 @media (orientation: landscape) and (min-width: 900px) {
   .game-turtlecode .tc-lay { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: start; }
-  .game-turtlecode .tc-svg { width: min(52vw, calc(100vh - 170px), 640px); }
+  .game-turtlecode .tc-svg { width: min(46vw, calc(100vh - 222px), 640px); }
 }
 .game-turtlecode .tc-turtle { transform-origin: 0 0; }
 .game-turtlecode .tc-turtle.bump .tc-t-body { animation: tc-bump .4s; }
@@ -1051,7 +1073,7 @@
 .game-turtlecode .tc-pal { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; background: #fff; border: 2px solid var(--line); border-radius: 14px; }
 .game-turtlecode .tc-runbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .game-turtlecode .tc-runbar .btn.big { min-height: 56px; padding: 8px 18px; }
-.game-turtlecode .tc-speed .seg-btn { min-height: 40px; padding: 6px 10px; }
+.game-turtlecode .tc-spd { min-height: 44px; padding: 6px 10px; white-space: nowrap; flex: none; }
 .game-turtlecode .tc-lay.busy .tc-pal, .game-turtlecode .tc-lay.busy .tc-strip, .game-turtlecode .tc-lay.busy .tc-actions { pointer-events: none; }
 .game-turtlecode .tc-lay.busy .tc-pal { opacity: .5; }
 .game-turtlecode .tc-glow { position: relative; z-index: 2; animation: tc-glow 1.1s ease-in-out infinite !important; }
@@ -1065,14 +1087,35 @@
 .game-turtlecode .tc-savebox { display: flex; flex-direction: column; gap: 8px; width: 100%; background: #fff8e3; border: 2px solid #e7cf8a; border-radius: 14px; padding: 10px; }
 @media (max-width: 520px) {
   .game-turtlecode .tc-tile { width: 50px; min-height: 56px; }
-  .game-turtlecode .tc-tile.big { width: 56px; min-height: 60px; }
+  .game-turtlecode .tc-tile.big { width: 52px; min-height: 60px; }
   .game-turtlecode .tc-tile.big .ic { width: 24px; height: 24px; }
   .game-turtlecode .tc-tile .w, .game-turtlecode .tc-tile.big .w { font-size: .66rem; }
   .game-turtlecode .tc-pal { gap: 5px; padding: 6px; }
   .game-turtlecode .tc-slot, .game-turtlecode .tc-caret { min-height: 56px; }
   .game-turtlecode .tc-status { font-size: .95rem; }
-  .game-turtlecode .tc-svg { width: min(92vw, 40vh); }
-  .game-turtlecode .tc-guide { font-size: .98rem; }
+  .game-turtlecode .tc-svg { width: min(80vw, 30vh); }
+  .game-turtlecode .tc-spd { padding: 4px 8px; font-size: .9rem; }
+  .game-turtlecode .tc-coder { padding: 6px 9px; font-size: .9rem; }
+  .game-turtlecode .tc-guide { font-size: .95rem; min-height: 0; padding: 6px 8px 6px 10px; gap: 8px; }
+  .game-turtlecode .tc-head { margin-bottom: 6px; }
+  .game-turtlecode .tc-head-t > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .8rem; }
+  .game-turtlecode .tc-head-t b { font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .game-turtlecode .tc-lay, .game-turtlecode .tc-side { gap: 6px; }
+  .game-turtlecode .tc-status { min-height: 2.8em; padding: 4px 10px; }
+  .game-turtlecode .tc-strip-wrap { max-height: 15vh; padding: 4px; }
+  .game-turtlecode .tc-strip { min-height: 58px; }
+  .game-turtlecode .tc-runbar { gap: 6px; }
+  .game-turtlecode .tc-runbar .btn.big { min-height: 48px; padding: 6px 14px; font-size: 1.05rem; }
+  .game-turtlecode .tc-runbar .btn { padding: 6px 10px; }
+}
+@media (orientation: landscape) and (min-width: 900px) {
+  .game-turtlecode .tc-strip-wrap { max-height: 24vh; }
+  .game-turtlecode .tc-tile.big { width: 62px; min-height: 64px; }
+  .game-turtlecode .tc-runbar .btn.big { min-height: 50px; padding: 6px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-turtlecode .tc-glow { animation: none !important; box-shadow: 0 0 0 5px #f2b632, 0 0 16px 6px rgba(242,182,50,.7); }
+  .game-turtlecode .tc-miss, .game-turtlecode .tc-caret { animation: none; }
 }`;
     document.head.appendChild(TD.h('style', { id: 'css-' + ID }, css));
   }

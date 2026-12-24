@@ -159,6 +159,39 @@
   function guessEngine(root, cfg) {
     const { h } = TD;
     const ID = cfg.id;
+    // Round 4: a guided first turn, offered once. "👀 Show me how" on the setup screen plays it again.
+    // tour.start(steps, next) on the first play screen; tour.part(key, steps, next) on a later screen continues it.
+    const tour = (function (id) {
+      let card = null, more = null, want = false, offered = false;
+      const away = (e) => { if (card && !card.contains(e.target)) drop(); };
+      function drop() { if (card) card.remove(); card = null; document.removeEventListener('pointerdown', away, true); }
+      function go(steps, next) {
+        drop(); more = next || null;
+        TD.guide(steps, { id }).then((ok) => { if (!ok) more = null; });
+      }
+      return {
+        start(steps, next) {
+          if (want) { want = false; offered = true; setTimeout(() => go(steps, next), 350); return; }
+          if (offered || TD.guideSeen(id)) return;
+          offered = true;
+          card = TD.offerGuide(id, () => go(steps, next)) || null;
+          if (card) setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+        },
+        part(key, steps, next) {
+          if (more !== key) return;
+          more = null;
+          // Start only if the screen is still showing the first target (a quick tap may have moved on).
+          setTimeout(() => { const t = steps[0].target; if (typeof t === 'function' ? t() : document.querySelector(t)) go(steps, next); }, 600);
+        },
+        button(onStart) {
+          return TD.h('div', { class: 'row center mt' }, TD.h('button', { class: 'btn ghost', onclick: () => {
+            want = true;
+            if (onStart) onStart(); else { const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); }
+          } }, '👀 Show me how'));
+        },
+        stop() { drop(); more = null; want = false; const s = document.querySelector('.td-guide-skip'); if (s) s.click(); },
+      };
+    })(ID);
     if (!document.getElementById('css-' + ID)) {
       const g = '.game-' + ID;
       document.head.appendChild(h('style', { id: 'css-' + ID }, `
@@ -241,6 +274,7 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
       stopAll();
       TD.clear(root);
       TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => (ps.length === 2 ? coop(ps) : versus(ps)));
+      root.appendChild(tour.button());
     }
 
     const decks = {};
@@ -302,6 +336,10 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
             h('div', null, h('h3', null, d.name + "'s words"), lvBox),
             h('p', null, 'Pass the iPad to ' + d.name + '. Everyone else, look away.'),
             h('button', { class: 'btn primary big wide', onclick: () => { const t = token; TD.passTo(d, 'Only you look. Everyone else, look away.').then(() => { if (t === token) ready(di, deckFor(lvOf(d)).next(), true); }); } }, 'Pass to ' + d.name))));
+        tour.start([
+          { target: () => root.querySelector('.scorebar'), text: 'A right guess scores 1 point for the guesser and 1 for the ' + cfg.role + '.', next: true },
+          { target: () => root.querySelector('.gx-layout .btn.primary'), text: 'Everyone else looks away. Tap here and give the iPad to ' + d.name + '.', wait: 0 },
+        ], 'gx-ready');
       }
 
       // pre: the clock has not started yet
@@ -318,6 +356,10 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
           side.appendChild(h('button', { class: 'btn primary big wide', onclick: () => playing(di, item) }, 'Hide it and go'));
         }
         root.appendChild(h('div', { class: 'gx-layout' }, faceCard(item, d), side));
+        tour.part('gx-ready', [
+          { target: () => root.querySelector('.gx-card'), text: 'This is your secret word. Read it, but do not say it.', next: true },
+          { target: () => side.querySelector('.btn.primary'), text: 'Tap here. The word hides and the clock starts. Then ' + cfg.verb + ' it.', wait: 0 },
+        ], 'gx-play');
       }
 
       function playing(di, item) {
@@ -339,6 +381,9 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
               TD.passTo(d, 'New word for ' + d.name + '. Everyone else, look away.').then(() => { if (t === token) ready(di, deckFor(lvOf(d)).next(), false); });
             } }, '⏭ Skip (new word)'),
             h('p', { class: 'small muted center' }, ruleLine()))));
+        tour.part('gx-play', [
+          { target: () => root.querySelector('.gx-who'), text: 'Everyone else guesses out loud. When someone gets it, tap their name. Your go.', next: true },
+        ]);
       }
 
       function guessed(di, gi, item) {
@@ -378,7 +423,7 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => versus(players.slice(1).concat(players[0])) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players'))));
-        TD.gameOver({ title: msg, sub: best + (best === 1 ? ' point' : ' points'), color: win.length === 1 && best > 0 ? win[0].color : null });
+        TD.gameOver({ title: msg, sub: 'Points: ' + players.map((p, i) => ({ p, s: G.scores[i] })).sort((a, b) => b.s - a.s).map((x) => x.p.name + ' ' + x.s).join(' · ') + '. A right guess scores 1 for the guesser and 1 for the ' + cfg.role + '.', color: win.length === 1 && best > 0 ? win[0].color : null });
       }
     }
 
@@ -431,6 +476,10 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
             lvRows,
             h('p', { class: 'small muted' }, ruleLine()),
             h('button', { class: 'btn primary big wide', onclick: () => pass() }, 'Pass to ' + players[0].name))));
+        tour.start([
+          { target: () => root.querySelector('.gx-layout .card'), text: 'You play as a team. Take turns: one ' + cfg.verb + 's, the other guesses.', next: true },
+          { target: () => root.querySelector('.gx-layout .btn.primary'), text: players[1].name + ' looks away. Tap here and give the iPad to ' + players[0].name + '.', wait: 0 },
+        ], 'gx-ready');
       }
 
       function pass() {
@@ -456,6 +505,10 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
           side.appendChild(timer);
         }
         root.appendChild(h('div', { class: 'gx-layout' }, faceCard(item, d), side));
+        tour.part('gx-ready', [
+          { target: () => root.querySelector('.gx-card'), text: 'This is your secret word. Read it, but do not say it.', next: true },
+          { target: () => side.querySelector('.btn.primary'), text: 'Tap here. The word hides and the clock starts. Then ' + cfg.verb + ' it.', wait: 0 },
+        ], 'gx-play');
       }
       function playing(item) {
         const d = players[C.di], o = players[1 - C.di];
@@ -468,6 +521,9 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
             } }, '✅ ' + o.name + ' got it'),
             h('button', { class: 'btn ghost wide', onclick: () => { C.skipped++; TD.beep('tick'); readClock(); save(); pass(); } }, '⏭ Skip (same ' + cfg.role + ', new word)'),
             h('p', { class: 'small muted center' }, ruleLine()))));
+        tour.part('gx-play', [
+          { target: () => root.querySelector('.gx-layout > .stack:not(.gx-timer) .btn.primary'), text: 'When ' + o.name + ' guesses it, tap here. Then the iPad goes to ' + o.name + '. Your go.', next: true },
+        ]);
       }
       function done() {
         document.querySelectorAll('.pass-cover').forEach((n) => n.remove());
@@ -501,6 +557,6 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
     } else {
       setup();
     }
-    return stopAll;
+    return () => { stopAll(); tour.stop(); };
   }
 })();

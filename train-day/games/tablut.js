@@ -246,15 +246,23 @@ ${g} .bg-ctrl .btn{min-height:44px;padding:8px 14px}
 ${g} .bg-ctrl .btn.armed{background:#fff0ea;border-color:var(--coral);color:#8a2d0e;box-shadow:0 3px 0 var(--coral)}
 ${g} .bg-ctrl .btn.on{background:#e3f3ef;border-color:var(--leaf);color:#145c41;box-shadow:0 3px 0 var(--leaf)}
 ${g} .bg-over{grid-area:over}
+/* Face to face: the far player's banner and status sit at the top edge, turned to face them */
+${g} .bg.face{grid-template-areas:"far" "info" "board" "banner" "status" "ctrl" "over"}
+${g} .bg-far{grid-area:far;display:flex;flex-direction:column;gap:6px;transform:rotate(180deg)}
+${g} .bg-far .turn{margin:0}
+${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 470px),760px)}
+${g} .gd-ask{display:flex;align-items:center;gap:10px;font-weight:700;min-height:44px;cursor:pointer;margin-top:10px}
+${g} .gd-cb{width:24px;height:24px;accent-color:var(--leaf);flex:none}
 ${g} .bg-hit{cursor:pointer}
 ${g} .pc{transform-box:fill-box;transform-origin:center}
 ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
 @keyframes tb-pulse{0%,100%{opacity:1}50%{opacity:.45}}
-@media (max-width:520px){ ${g} .bg{gap:7px} ${g} .bg-pl{padding:5px 8px} ${g} .bg-status{min-height:4.05em} } /* three lines on a phone, so the board does not jump */
+@media (max-width:520px){ ${g} .bg-far{display:none} ${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 340px),760px)} ${g} .bg{gap:7px} ${g} .bg-pl{padding:5px 8px} ${g} .bg-status{min-height:4.05em} } /* three lines on a phone, so the board does not jump */
 @media (orientation:landscape) and (min-width:900px){
  ${g} .bg{max-width:none;grid-template-columns:auto minmax(260px,1fr);grid-template-areas:"board info" "board banner" "board status" "board ctrl" "board over" "board .";grid-template-rows:auto auto auto auto auto 1fr;align-items:start;column-gap:18px}
  ${g} .bg-info{flex-direction:column}
- ${g} .bg-svg{width:min(calc(100dvh - 130px),calc(min(100vw,980px) - 330px),720px)}
+ ${g} .bg-svg, ${g} .bg.face .bg-svg{width:min(calc(100dvh - 130px),calc(min(100vw,980px) - 330px),720px)}
+ ${g} .bg.face{grid-template-areas:"board far" "board info" "board banner" "board status" "board ctrl" "board over";grid-template-rows:auto auto auto auto auto 1fr}
 }`;
     document.head.appendChild(TD.h('style', { id: 'css-' + ID }, css));
   }
@@ -340,7 +348,8 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
       <h3>Head start for the child</h3>
       <p>Defenders are usually easier for a beginner. Give the child the defenders first.</p>
       <p>Play a match of two games and swap sides. Each win once? The quicker win takes the match. The end screen shows how many moves it took.</p>
-      <p>When the child has the attackers, the child may use Undo three times. The adult may not use it. Say this out loud before you start.</p>
+      <p>When the child has the attackers, the child may use Take back three times. The adult may not use it. Say this out loud before you start.</p>
+      <p>Tap <b>Show moves</b> until it shows the child's name. The hints are then for the child only.</p>
       <h3>Make it yours</h3>
       <ul>
         <li>Draw a 5 by 5 board on paper. Play the king and 1 defender against 4 attackers, with coins. Where should they start?</li>
@@ -355,6 +364,24 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
       const { h } = TD;
       injectCSS();
       let hints = TD.store.get(ID + ':hints', true);
+      // Show moves can be on for one player only: 'all', 'none' or a player's name. Older versions kept on/off.
+      let hintsFor = TD.store.get(ID + ':aid', hints ? 'all' : 'none');
+      let face = TD.store.get(ID + ':face', true);
+      // Guided first turn: offered the first time; "Show me how" on the setup screen asks for it again.
+      let guideAsk = false, guideCard = null;
+      const guideBox = () => {
+        const cb = h('input', { type: 'checkbox', class: 'gd-cb' });
+        cb.checked = guideAsk;
+        cb.addEventListener('change', () => { guideAsk = cb.checked; });
+        return h('label', { class: 'gd-ask' }, cb, h('span', null, '👋 Show me how: start with a guided turn'));
+      };
+      const offerGuide = (steps) => {
+        if (guideCard) { guideCard.remove(); guideCard = null; }
+        if (!TD.guide) return;
+        const run = () => TD.guide(steps(), { id: ID });
+        if (guideAsk) { guideAsk = false; setTimeout(run, 300); } else guideCard = TD.offerGuide(ID, run);
+      };
+      const endGuide = () => { if (guideCard) guideCard.remove(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       let G = null; // { players, attIdx, states, moves }
       let sel = -1, flash = '', anim = null;
       const timers = [];
@@ -364,7 +391,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
       const sideP = (side) => G.players[side === 'a' ? G.attIdx : 1 - G.attIdx];
       const roleName = (side) => (side === 'a' ? 'Attackers' : 'Defenders');
 
-      function save() { TD.store.set(ID + ':game', { v: 1, players: G.players, attIdx: G.attIdx, corner: G.corner, n: G.n, moves: G.moves }); }
+      function save() { TD.store.set(ID + ':game', { v: 1, players: G.players, attIdx: G.attIdx, corner: G.corner, n: G.n, face: G.face, moves: G.moves }); }
       function replay(g) {
         const n = g.n === 7 ? 7 : 9;
         const states = [E.init(g.corner, n)], moves = [];
@@ -376,7 +403,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
           states.push(E.play(states, m));
           moves.push({ from: m.from, to: m.to });
         }
-        return { players: g.players, attIdx: g.attIdx, corner: states[0].corner, n, states, moves };
+        return { players: g.players, attIdx: g.attIdx, corner: states[0].corner, n, face: g.face == null ? face : !!g.face, states, moves };
       }
       function loadSaved() {
         const g = TD.store.get(ID + ':game', null);
@@ -444,18 +471,29 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
           }, label)));
         };
         drawSize(); drawSeg2();
+        const faceSeg = h('div', { class: 'seg' });
+        const drawFace = () => {
+          TD.clear(faceSeg);
+          [[true, 'Face to face'], [false, 'Side by side']].forEach(([v, label]) => faceSeg.appendChild(h('button', {
+            class: 'seg-btn' + (face === v ? ' on' : ''), onclick: () => { face = v; TD.store.set(ID + ':face', v); drawFace(); },
+          }, label)));
+        };
+        drawFace();
         const extra = h('div', null, h('h3', null, 'Board'), segSize, sizeNote,
           h('h3', { class: 'mt' }, 'The first player has the'), seg,
           h('p', { class: 'muted small mt mb' }, 'Attackers always go first. "Play again" swaps sides. First game? Give the child the defenders.'),
-          escBox);
+          escBox,
+          h('h3', { class: 'mt' }, 'How are you sitting?'), faceSeg,
+          h('p', { class: 'muted small mt' }, 'Face to face: lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.'),
+          guideBox());
         TD.playerSetup(root, { id: ID, min: 2, max: 2, extra }, (ps) => {
-          G = replay({ players: ps, attIdx: side === 'a' ? 0 : 1, corner, n: size, moves: [] });
-          save(); drawPlay();
+          G = replay({ players: ps, attIdx: side === 'a' ? 0 : 1, corner, n: size, face, moves: [] });
+          save(); drawPlay(true);
         });
       }
 
       // ---------- play ----------
-      function drawPlay() {
+      function drawPlay(fresh) {
         TD.clear(root); sel = -1; flash = ''; anim = null;
         setSize(G.n); W = N * S + 2 * P;
         const info = h('div', { class: 'bg-info' });
@@ -469,21 +507,41 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         const banner = TD.turnBanner();
         const status = h('div', { class: 'bg-status', 'aria-live': 'polite' });
         const svg = sv('svg', { viewBox: `0 0 ${W} ${W}`, class: 'bg-svg', role: 'img', 'aria-label': 'Tablut board' });
-        const undoBtn = twoTap('↶ Undo', 'Tap again to undo', undo);
-        const hintBtn = h('button', { class: 'btn ghost', onclick: () => { hints = !hints; TD.store.set(ID + ':hints', hints); render(); } });
+        const undoBtn = twoTap('↶ Take back', 'Tap again to take back', undo);
+        const aidOpts = [0, 1].map((k) => G.players[k].name);
+        aidOpts.unshift('all'); aidOpts.push('none');
+        if (!aidOpts.includes(hintsFor)) hintsFor = 'all';
+        const hintBtn = h('button', { class: 'btn ghost', onclick: () => { hintsFor = aidOpts[(aidOpts.indexOf(hintsFor) + 1) % aidOpts.length]; TD.store.set(ID + ':aid', hintsFor); render(); } });
+        // face to face: a copy of the banner and status for the player at the top, turned to face them
+        const far = G.face ? { banner: TD.turnBanner(), status: h('div', { class: 'bg-status' }) } : null;
         const newBtn = twoTap('New game', 'Tap again: new game', () => { TD.store.del(ID + ':game'); setup(); });
         const over = h('div', { class: 'bg-over game-over hidden' },
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => { G = replay({ players: G.players, attIdx: 1 - G.attIdx, corner: G.corner, n: G.n, moves: [] }); save(); drawPlay(); } }, 'Play again (swap sides)'),
+            h('button', { class: 'btn primary big', onclick: () => { G = replay({ players: G.players, attIdx: 1 - G.attIdx, corner: G.corner, n: G.n, face: G.face, moves: [] }); save(); drawPlay(); } }, 'Play again (swap sides)'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'Change players')));
-        root.appendChild(h('div', { class: 'bg' }, info, banner, status,
+        root.appendChild(h('div', { class: 'bg' + (far ? ' face' : '') }, far ? h('div', { class: 'bg-far' }, far.banner, far.status) : null, info, banner, status,
           h('div', { class: 'bg-board' }, svg),
           h('div', { class: 'bg-ctrl' }, undoBtn, hintBtn, newBtn), over));
         const board = sv('g', {}, svg);
         board.innerHTML = boardSVG('tbb', sideP('a').color, sideP('d').color, G.corner);
         const layer = sv('g', {}, svg);
-        ui = { cards, banner, status, svg, layer, undoBtn, hintBtn, newBtn, over };
+        ui = { cards, banner, status, svg, layer, undoBtn, hintBtn, newBtn, over, far };
         render();
+        if (fresh) offerGuide(guideSteps);
+      }
+
+      // The guided turn: one attacker slides, then the sandwich rule and the goal.
+      function guideSteps() {
+        const s = cur(), ap = sideP('a'), dp = sideP('d');
+        const ms = E.moves(s);
+        // a slide of two or more squares shows that pieces go as far as they like
+        const m = ms.find((x) => Math.abs(x.to - x.from) >= 2 && Math.abs(x.to - x.from) < G.n) || ms[0];
+        const hit = (p) => () => ui && ui.layer.querySelector('[data-hit="' + p + '"]');
+        return [
+          { target: hit(m.from), text: ap.name + ' has the attackers ⚔️. Attackers go first. Tap this piece.' },
+          { target: hit(m.to), text: 'Pieces slide in a straight line, as far as you like. Tap the glowing square.' },
+          { target: () => ui && ui.svg, next: true, text: 'Trap an enemy piece between two of yours to take it. The king 👑 wins by reaching ' + (s.corner ? 'a corner' : 'the edge') + '. Your go, ' + dp.name + '.' },
+        ];
       }
 
       function doMove(m) {
@@ -508,7 +566,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         G.announced = true;
         const t = setTimeout(() => {
           if (r.draw) TD.gameOver({ title: "It's a draw", sub: r.why, color: '#66707a' });
-          else TD.gameOver({ title: sideP(r.winner).name + ' wins!', sub: r.why + ' It took ' + G.moves.length + ' moves.', color: sideP(r.winner).color });
+          else TD.gameOver({ title: sideP(r.winner).name + ' wins!', sub: sideP(r.winner).name + ' had the ' + roleName(r.winner).toLowerCase() + '. ' + r.why + ' It took ' + G.moves.length + ' moves.', color: sideP(r.winner).color });
         }, 450);
         timers.push(() => clearTimeout(t));
       }
@@ -557,13 +615,14 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         if (!ui) return;
         const s = cur();
         const turnSide = s.result ? null : s.turn;
+        hints = hintsFor === 'all' || hintsFor === sideP(s.turn).name;
         ui.cards.forEach((c) => {
           const p = sideP(c.side);
           c.nm.textContent = (c.side === 'a' ? '⚔️ ' : '👑 ') + p.name;
           const nA = LAYOUT[G.n].att.length, nD = LAYOUT[G.n].def.length;
           c.sub.textContent = c.side === 'a'
-            ? `Attackers · ${nA - s.lostA} left · caught ${s.lostD}`
-            : `Defenders · ${nD - s.lostD} + king · caught ${s.lostA}`;
+            ? `Attackers · ${nA - s.lostA} ⚔️ left · caught ${s.lostD}`
+            : `Defenders · ${nD - s.lostD} + king 👑 · caught ${s.lostA}`;
           c.el.classList.toggle('on', c.side === turnSide);
         });
         if (s.result) {
@@ -573,8 +632,13 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         ui.status.innerHTML = statusHTML(s);
         ui.over.classList.toggle('hidden', !s.result);
         ui.undoBtn.disabled = G.states.length < 2;
-        ui.hintBtn.textContent = 'Show moves: ' + (hints ? 'On' : 'Off');
-        ui.hintBtn.classList.toggle('on', hints);
+        ui.hintBtn.textContent = 'Show moves: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor);
+        ui.hintBtn.classList.toggle('on', hintsFor !== 'none');
+        if (ui.far) {
+          ui.far.banner.textContent = ui.banner.textContent;
+          ui.far.banner.style.cssText = ui.banner.style.cssText;
+          ui.far.status.innerHTML = ui.status.innerHTML;
+        }
         drawPieces(s);
       }
 
@@ -622,7 +686,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
       }
 
       setup();
-      return () => { timers.forEach((f) => f()); };
+      return () => { timers.forEach((f) => f()); endGuide(); };
     },
   });
 })();

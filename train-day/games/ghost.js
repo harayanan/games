@@ -54,7 +54,7 @@
     <h3>Goal</h3>
     <p class="goal">Don't finish a word. The last player who is not a GHOST wins.</p>
     <h3>Setting up</h3>
-    <p>2 or 3 players share this iPad. Pick <b>Starter</b> for your first game. In Starter, only words of 5 letters or more count.</p>
+    <p>2 or 3 players share this iPad. Pick <b>Starter</b> for your first game. In Starter, only words of 5 letters or more count. New to it? Tap <b>🧭 Show me how</b> for a guided first turn.</p>
     <h3>On your turn</h3>
     <ol>
       <li>Think of a word that starts with the letters so far.</li>
@@ -88,8 +88,8 @@
     </ul>
     <h3>Where it comes from</h3>
     <p>Ghost is an old spoken word game. People played it on long trips and at dinner, with no board at all.</p>
-    <h3>Undo and saving</h3>
-    <p>Tap Undo twice to take back the last letter. If you close the app, tap Continue next time.</p>`,
+    <h3>Take back and saving</h3>
+    <p>Tap <b>↶ Take back</b> twice to take back the last letter. If you close the app, tap Continue next time.</p>`,
 
     mount(root) {
       const { h } = TD;
@@ -123,6 +123,25 @@
       }
       const hintOn = () => S.mode === 'starter' && S.hint === S.turn;
 
+      // ---------- guided first turn (TD.guide) ----------
+      let wantGuide = false, guideTried = false;
+      function maybeGuide() {
+        if (S.frag || S.round > 1 || (guideTried && !wantGuide)) return;
+        guideTried = true;
+        const steps = () => {
+          const me = P(S.turn).name, nx = P(nextActive(S.turn)).name;
+          return [
+            { target: () => root.querySelector('.gh-kb'), text: me + ': tap any letter to start a word.', wait: 500 },
+            { target: () => root.querySelector('.gh-key.go'), text: 'Tap Add to put it down.', wait: 500 },
+            { target: () => root.querySelector('.gh-cards'), text: 'Finish a word of ' + minLen() + ' letters or more, and you get a letter of ' + GH.slice(0, S.lives) + '. Spell ' + GH.slice(0, S.lives) + ' and you are out.', next: true },
+            { target: () => root.querySelector('.gh-tools .btn.sun') || root.querySelector('.gh-kb'), text: 'Now ' + nx + ' adds a letter. Think ' + me + ' has no real word in mind? Tap Challenge. Your go, ' + nx + '.', next: true },
+          ];
+        };
+        const run = () => TD.guide(steps(), { id: 'ghost' });
+        if (wantGuide) { wantGuide = false; run(); }
+        else TD.offerGuide('ghost', run);
+      }
+
       // ---------- setup ----------
       function setup() {
         alive = true;
@@ -155,6 +174,9 @@
           }
           extra.appendChild(h('h3', { class: 'mt' }, 'Game length'));
           extra.appendChild(seg([[5, 'G-H-O-S-T'], [3, 'G-H-O (short)']], 'lives'));
+          extra.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: () => {
+            wantGuide = true; const go = root.querySelector('.setup .btn.primary.big'); if (go) go.click();
+          } }, '🧭 Show me how (a guided first turn)')));
         };
         drawOpts();
         TD.playerSetup(root, { id: 'ghost', min: 2, max: 3, title: "Who's playing Ghost?", extra }, startNew);
@@ -180,11 +202,13 @@
       }
 
       // ---------- shared bits ----------
-      function keyboard(onKey, extraKeys) {
-        const rows = ['abcdefg', 'hijklmn', 'opqrstu', 'vwxyz'];
+      // The same QWERTY layout and key size as the other word games: ⌫ on the left of the bottom row, the action key on the right.
+      function keyboard(onKey, backKey, goKey) {
+        const rows = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
         return h('div', { class: 'gh-kb' }, rows.map((r, ri) => h('div', { class: 'gh-kbrow' },
+          ri === 2 ? backKey : null,
           [...r].map((c) => h('button', { class: 'gh-key' + (pending === c ? ' on' : ''), 'data-k': c, onclick: () => onKey(c) }, U(c))),
-          ri === 3 ? extraKeys : null)));
+          ri === 2 ? goKey : null)));
       }
       function ghostCards() {
         return h('div', { class: 'gh-cards n' + S.players.length }, S.players.map((p, i) => h('div', {
@@ -210,7 +234,7 @@
         clearUi();
         save(); render();
       }
-      const undoBtn = (paint) => (S.hist.length ? h('button', { class: 'btn ghost', onclick: () => { if (!undoArmed) { undoArmed = true; paint(); return; } undo(); } }, undoArmed ? 'Tap again to undo' : '↩ Undo') : null);
+      const undoBtn = (paint) => (S.hist.length ? h('button', { class: 'btn ghost', onclick: () => { if (!undoArmed) { undoArmed = true; paint(); return; } undo(); } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null);
 
       // ---------- play ----------
       function renderPlay() {
@@ -231,9 +255,9 @@
           else if (f) { const n = reachable(f).length; hint = h('div', { class: 'gh-hint' + (n ? '' : ' bad') }, '💡 Possible words' + (pending ? ' after ' + U(f) : '') + ': ' + n); }
           else hint = h('div', { class: 'gh-hint' }, '💡 Any letter is safe to start.');
         }
-        const addKey = h('button', { class: 'gh-key go', disabled: !pending, onclick: addLetter, 'aria-label': 'Add letter' }, 'Add');
+        const addKey = h('button', { class: 'gh-key wide go', disabled: !pending, onclick: addLetter, 'aria-label': 'Add letter' }, 'Add');
         const kb = keyboard((c) => { pending = c; undoArmed = false; TD.beep('tick'); renderPlay(); },
-          [h('button', { class: 'gh-key back', 'aria-label': 'Clear', disabled: !pending, onclick: () => { pending = null; renderPlay(); } }, '⌫'), addKey]);
+          h('button', { class: 'gh-key wide back', 'aria-label': 'Clear', disabled: !pending, onclick: () => { pending = null; renderPlay(); } }, '⌫'), addKey);
         const tools = h('div', { class: 'gh-tools' },
           S.frag && prev >= 0 && prev !== S.turn ? h('button', { class: 'btn sun', onclick: startChallenge }, '🤔 Challenge ' + P(prev).name) : null,
           undoBtn(renderPlay));
@@ -245,6 +269,7 @@
             h('div', { class: 'gh-status' }, status),
             hint || h('div', { class: 'gh-hint empty' })),
           h('div', { class: 'gh-bot' }, kb, tools)));
+        maybeGuide();
       }
 
       function addLetter() {
@@ -285,8 +310,8 @@
         [...typed].forEach((ch) => row.appendChild(h('span', { class: 'gh-t typed', style: '--pc:' + q.color }, U(ch))));
         if (typed.length < 10) row.appendChild(h('span', { class: 'gh-t cursor', style: '--pc:' + q.color }, ''));
         const kb = keyboard((ch) => { if (typed.length < 12) typed += ch; chMsg = ''; TD.beep('tick'); renderChallenge(); },
-          [h('button', { class: 'gh-key back', 'aria-label': 'Delete', onclick: () => { typed = typed.slice(0, -1); renderChallenge(); } }, '⌫'),
-            h('button', { class: 'gh-key go', disabled: !typed, onclick: checkWord, 'aria-label': 'Check my word' }, '✓')]);
+          h('button', { class: 'gh-key wide back', 'aria-label': 'Delete', onclick: () => { typed = typed.slice(0, -1); renderChallenge(); } }, '⌫'),
+          h('button', { class: 'gh-key wide go', disabled: !typed, onclick: checkWord, 'aria-label': 'Check my word' }, 'Check'));
         root.appendChild(h('div', { class: 'gh-play' },
           h('div', { class: 'gh-head' }, banner, ghostCards()),
           h('div', { class: 'gh-mid' },
@@ -296,7 +321,6 @@
             h('div', { class: 'gh-hint empty' })),
           h('div', { class: 'gh-bot' }, kb,
             h('div', { class: 'gh-tools' },
-              h('button', { class: 'btn primary', disabled: !typed, onclick: checkWord }, '✓ Check my word'),
               h('button', { class: 'btn ghost', onclick: () => endRound(S.challenged, 'gaveup', '') }, '🏳️ I can\'t'),
               h('button', { class: 'btn ghost', onclick: () => { S.hist.pop(); S.phase = 'play'; S.challenger = -1; S.challenged = -1; clearUi(); save(); renderPlay(); } }, 'Cancel challenge')))));
       }
@@ -328,8 +352,15 @@
         if (S.phase === 'over' && !overShown) {
           overShown = true;
           const w = active()[0];
-          TD.gameOver({ title: P(w).name + ' wins!', sub: 'Everyone else spelled ' + GH.slice(0, S.lives) + '. ' + P(w).name + ' has ' + (S.ghost[w] ? GH.slice(0, S.ghost[w]) : 'no letters') + '.', color: P(w).color });
+          TD.gameOver({ title: P(w).name + ' wins!', sub: storyOf(S.last) + ' ' + (S.players.length > 2 ? 'Everyone else' : P(loser).name) + ' spelled ' + GH.slice(0, S.lives) + '. ' + P(w).name + ' has ' + (S.ghost[w] ? GH.slice(0, S.ghost[w]) : 'no letters') + '.', color: P(w).color });
         }
+      }
+      function storyOf(L) {
+        const lo = P(L.loser);
+        if (L.why === 'word') return U(L.word) + ' is a word, and ' + lo.name + ' finished it.';
+        if (L.why === 'named') return P(L.challenged).name + ' named ' + U(L.word) + '. It is a real word, so ' + lo.name + '\'s challenge failed.';
+        if (L.why === 'gaveup') return P(L.challenged).name + ' could not name a word that starts with ' + U(L.frag) + '.';
+        return P(L.challenged).name + ' could not name a word that starts with ' + U(L.frag) + '. ' + P(L.challenger).name + '\'s challenge was right.';
       }
       function renderRoundOver() {
         if (!alive) return;
@@ -339,10 +370,7 @@
         const over = S.phase === 'over';
         const winner = over ? P(active()[0]) : null;
         banner.set(over ? winner : lo, over ? winner.name + ' wins' : lo.name + ' gets a letter: ' + GH[S.ghost[L.loser] - 1]);
-        let story;
-        if (L.why === 'word') story = U(L.word) + ' is a word, and ' + lo.name + ' finished it.';
-        else if (L.why === 'named') story = P(L.challenged).name + ' named ' + U(L.word) + '. It is a real word, so ' + lo.name + '\'s challenge failed.';
-        else story = P(L.challenged).name + ' could not name a word that starts with ' + U(L.frag) + '. ' + P(L.challenger).name + '\'s challenge was right.';
+        const story = storyOf(L);
         const exLine = L.why === 'word' ? null
           : L.ex.length ? 'Everyday words that start with ' + U(L.frag) + ': ' + L.ex.map(U).join(', ') + '.'
             : L.why === 'named' ? null : 'I don\'t know an everyday word that starts with ' + U(L.frag) + ' either.';
@@ -400,14 +428,15 @@
 .game-ghost .gh-hint.bad { background: #fde3d9; color: #8a2d0e; }
 .game-ghost .gh-hint.empty { background: none; }
 .game-ghost .gh-bot { display: flex; flex-direction: column; gap: 10px; }
-.game-ghost .gh-kb { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 600px; margin: 0 auto; }
-.game-ghost .gh-kbrow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-.game-ghost .gh-key { min-height: 54px; border-radius: 12px; border: 0; font-size: 1.5rem; font-weight: 900; color: var(--ink); padding: 0;
-  background: linear-gradient(180deg, #ffffff, #f1ebdf); box-shadow: 0 3px 0 #cfc4b0, inset 0 1px 0 #fff; }
+.game-ghost .gh-kb { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.game-ghost .gh-kbrow { display: flex; gap: 5px; justify-content: center; }
+.game-ghost .gh-key { position: relative; flex: 1 1 0; max-width: 60px; min-width: 0; min-height: 52px; border-radius: 10px; border: 0; font-size: 1.25rem; font-weight: 900; color: var(--ink); padding: 0;
+  background: linear-gradient(180deg, #ffffff, #f1ebdf); box-shadow: 0 3px 0 #cfc4b0; }
+.game-ghost .gh-key.wide { flex: 1.6 1 0; max-width: 96px; font-size: 1rem; }
 .game-ghost .gh-key:active { transform: translateY(2px); box-shadow: 0 1px 0 #cfc4b0; }
 .game-ghost .gh-key.on { background: #fff4c9; box-shadow: 0 0 0 3px #f2b632, 0 3px 0 #b9860f; }
 .game-ghost .gh-key.back { background: linear-gradient(180deg, #f6efe2, #e6dccb); }
-.game-ghost .gh-key.go { background: linear-gradient(180deg, #3bb3a4, #2a9d8f); color: #fff; box-shadow: 0 3px 0 #1d6f65; font-size: 1.1rem; }
+.game-ghost .gh-key.go { background: linear-gradient(180deg, #3bb3a4, #2a9d8f); color: #fff; box-shadow: 0 3px 0 #1d6f65; }
 .game-ghost .gh-key:disabled { opacity: .4; }
 .game-ghost .gh-tools { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .game-ghost .gh-tools .btn { min-height: 48px; padding: 6px 14px; }
@@ -419,8 +448,9 @@
 @media (max-width: 520px) {
   .game-ghost .gh-t { width: 44px; height: 54px; font-size: 1.8rem; border-width: 3px; border-radius: 11px; }
   .game-ghost .gh-frag { min-height: 58px; gap: 4px; }
-  .game-ghost .gh-key { min-height: 48px; font-size: 1.3rem; }
-  .game-ghost .gh-kb, .game-ghost .gh-kbrow { gap: 5px; }
+  .game-ghost .gh-key { min-height: 46px; font-size: 1.05rem; border-radius: 8px; }
+  .game-ghost .gh-kb { gap: 5px; }
+  .game-ghost .gh-kbrow { gap: 4px; }
   .game-ghost .gh-letters i { width: 18px; height: 22px; font-size: .75rem; }
   .game-ghost .gh-status { font-size: .95rem; }
   .game-ghost .gh-tools .btn { font-size: .88rem; padding: 4px 10px; }
@@ -428,7 +458,8 @@
   .game-ghost .gh-card { padding: 4px; }
 }
 @media (min-width: 760px) and (min-height: 1000px) {
-  .game-ghost .gh-key { min-height: 74px; font-size: 1.9rem; }
+  .game-ghost .gh-key { min-height: 70px; font-size: 1.6rem; max-width: 74px; }
+  .game-ghost .gh-key.wide { max-width: 110px; font-size: 1.1rem; }
   .game-ghost .gh-t { width: 74px; height: 88px; font-size: 3rem; }
   .game-ghost .gh-play { gap: 18px; }
 }
@@ -437,12 +468,18 @@
   .game-ghost .gh-head { grid-area: head; }
   .game-ghost .gh-mid { grid-area: mid; }
   .game-ghost .gh-bot { grid-area: bot; }
-}`;
+}
+@media (min-width: 900px) and (max-height: 900px) { .game-ghost .gh-key { min-height: 60px; font-size: 1.4rem; max-width: 64px; } }
+@media (prefers-reduced-motion: reduce) { .game-ghost .gh-t.pend { animation: none; } }`;
         document.head.appendChild(h('style', { id: 'css-ghost' }, css));
       }
 
       setup();
-      return () => { alive = false; };
+      return () => {
+        alive = false;
+        if (TD.guideCancel) TD.guideCancel(); // a guide or a "Show me how" card never follows the family out of the game
+        else document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+      };
     },
   });
 })();

@@ -51,6 +51,9 @@
     const full = moves.length === R * C;
     return { g, C, R, n, pos, win, winner, draw: winner < 0 && full, over: winner >= 0 || full, turn: whoAt(moves.length, n, extra) };
   }
+  // How a winning line runs, in words: across, up and down, or on a slant.
+  const lineKind = (cells) => cells.every((q) => q[0] === cells[0][0]) ? 'across'
+    : cells.every((q) => q[1] === cells[0][1]) ? 'up and down' : 'on a slant';
   const legal = (st) => (st.over ? [] : [...Array(st.C).keys()].filter((c) => st.g[0][c] < 0));
 
   // ---------- look ----------
@@ -64,6 +67,8 @@
 .game-dropfour .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; box-shadow: 0 3px 0 #a73a18; }
 .game-dropfour .df-resume { max-width: 520px; margin: 0 auto 14px; }
 .game-dropfour .df-note { font-size: .92rem; color: var(--muted); }
+.game-dropfour .df-first { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
+.game-dropfour .df-first .btn { min-height: 44px; }
 .game-dropfour .df-hit { cursor: pointer; }
 .game-dropfour .df-show { margin-left: 6px; border: 2px solid var(--rail); background: #fff; color: var(--rail); border-radius: 10px; padding: 4px 12px; min-height: 44px; font-weight: 800; font-size: .95rem; }
 .game-dropfour .df-hit:active { fill: rgba(255,255,255,.12); }
@@ -143,7 +148,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
     blurb: 'Drop discs down the columns. Get four of yours in a line before anyone else.',
     rules: `
       <h3>Goal</h3>
-      <p>Be the first to get four of your discs in a line.</p>
+      <p class="goal">Be the first to get four of your discs in a line.</p>
       <h3>Setup</h3>
       <p>Type each name. Each player gets a colour. The first name goes first, unless someone has a head start.</p>
       <h3>On your turn</h3>
@@ -154,7 +159,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
         <li>Pass the iPad to the next player.</li>
       </ol>
       <h3>How to win</h3>
-      <p>Four in a line wins: across, up and down, or on a slant. A full board with no line is a draw.</p>
+      <p class="win">Four in a line wins: across, up and down, or on a slant. A full board with no line is a draw.</p>
       ${diagram}
       <p class="rdc-dropfour">Orange has four on a slant, going up to the right. Orange wins.</p>
       <hr>
@@ -166,9 +171,10 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
       </ul>
       <h3>Buttons and choices</h3>
       <ul>
-        <li><b>Show moves</b>: a dashed ring shows where a disc would land in each column.</li>
+        <li><b>Show moves</b>: a dashed ring shows where a disc would land in each column. Each player turns it on or off for their own turns.</li>
         <li>If someone could make four next drop, a question appears first. Look for it yourself. Stuck? Tap <b>Show me</b>.</li>
-        <li><b>Undo</b> takes back the last disc. Tap it twice, so nobody does it by accident.</li>
+        <li><b>↶ Take back</b> takes back the last disc. Tap it twice, so nobody does it by accident.</li>
+        <li><b>Show me how</b> on the setup screen plays a guided first turn.</li>
         <li>A full column takes no more discs. Pick another one.</li>
         <li><b>3 players</b>: the board is 9 wide and 7 tall. With 2 players it is 7 wide and 6 tall.</li>
         <li>If you close the app, tap <b>Continue</b> next time to finish the game.</li>
@@ -212,7 +218,16 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
         raf = 0;
         if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
       };
-      let showMoves = TD.store.get(SHOW, true);
+      // Show moves is set per player, by name. A name not set yet uses the older shared setting.
+      const showAll = TD.store.get(SHOW, true);
+      const aids = TD.store.get(ID + ':aids', {});
+      const aidOn = (name) => (Object.prototype.hasOwnProperty.call(aids, name) ? !!aids[name] : showAll);
+      let guideNext = false; // "Show me how" on the setup screen: run the guided turn as soon as the game opens
+      const dropGuide = () => {
+        if (TD.guideCancel) { TD.guideCancel(); return; }
+        document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
 
       const loadSaved = () => {
         const s = TD.store.get(SAVE, null);
@@ -255,6 +270,8 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
         };
         const extra = h('div', null,
           h('p', { class: 'df-note' }, '2 players: board 7 wide and 6 tall. 3 players: board 9 wide and 7 tall.'),
+          h('div', { class: 'df-first' }, h('span', { class: 'df-note' }, 'First time?'),
+            h('button', { class: 'btn ghost', onclick: () => { guideNext = true; const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); } }, '👀 Show me how')),
           h('h3', null, 'Head start'), whoSeg, hsNote, howSeg);
         const wrap = TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => {
           TD.store.del(SAVE);
@@ -274,6 +291,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
       // hs: { slot, extra } head start or null. The head-start player sits in seat 0 (goes first).
       function play(players, startMoves, hs) {
         unbind();
+        dropGuide();
         TD.clear(root);
         window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         if (hs) {
@@ -375,11 +393,14 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
           ctrl.appendChild(h('button', {
             class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: !moves.length || busy,
             onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
-          }, armed === 'undo' ? 'Tap again to undo' : '↶ Undo'));
-          ctrl.appendChild(h('button', {
-            class: 'btn ghost tgl' + (showMoves ? ' on' : ''), 'aria-pressed': String(showMoves),
-            onclick: () => { showMoves = !showMoves; TD.store.set(SHOW, showMoves); paint(); },
-          }, 'Show moves: ' + (showMoves ? 'on' : 'off')));
+          }, armed === 'undo' ? 'Tap again to take back' : '↶ Take back'));
+          if (!st.over) {
+            const me = players[st.turn].name, on = aidOn(me);
+            ctrl.appendChild(h('button', {
+              class: 'btn ghost tgl' + (on ? ' on' : ''), 'aria-pressed': String(on),
+              onclick: () => { aids[me] = !on; TD.store.set(ID + ':aids', aids); paint(); },
+            }, 'Show moves for ' + me + ': ' + (on ? 'on' : 'off')));
+          }
           if (!st.over) ctrl.appendChild(h('button', {
             class: 'btn ghost' + (armed === 'new' ? ' armed' : ''),
             onclick: () => (armed === 'new' ? (disarm(), TD.store.del(SAVE), setup()) : arm('new')),
@@ -423,8 +444,9 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
               st.win.forEach(([r, c]) => el('circle', { cx: cx(c), cy: cy(r), r: 42, fill: 'none', stroke: '#f2b632', 'stroke-width': 7 }, marks));
               const w = players[st.winner];
               bannerEl.set(w, w.name + ' wins!');
-              statusText = 'Four in a row. The gold line shows it.';
-              if (!celebrated) end(w.name + ' wins!', 'Four in a row.', w.color);
+              const how = lineKind(st.win);
+              statusText = w.name + ' made four ' + how + '. The gold line shows it.';
+              if (!celebrated) end(w.name + ' wins!', w.name + ' made four in a line ' + how + '.', w.color, w);
             } else {
               bannerEl.set(null, "It's a draw.");
               statusText = 'The board is full and nobody made four.';
@@ -447,7 +469,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
             statusText = extra && moves.length <= extra
               ? 'Head start: tap a column. Disc ' + (moves.length + 1) + ' of 2.'
               : 'Tap a column to drop your disc.';
-            if (showMoves) {
+            if (aidOn(p.name)) {
               const wins = [], blocks = [];
               open.forEach((c) => {
                 if (wouldWin(st.g, c, st.turn)) wins.push(c);
@@ -483,6 +505,9 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
           if (busy || st.over) return;
           if (landRow(st.g, c) < 0) { TD.beep('bad'); status.textContent = 'That column is full. Tap another column.'; return; }
           disarm();
+          // The first drop answers the "First time?" card.
+          const oc = document.querySelector('.td-guide-offer');
+          if (oc) { oc.remove(); TD.store.set('guide:' + ID, true); }
           reveal = false;
           moves.push(c);
           st = compute(moves, n, extra);
@@ -507,9 +532,9 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
         }
 
         // The whole game is over: TD.gameOver once per game, a plain celebration if it ends again after an undo.
-        function end(title, sub, color) {
+        function end(title, sub, color, winner) {
           if (ended) TD.celebrate(title, sub, color);
-          else TD.gameOver({ title, sub, color });
+          else TD.gameOver({ title, sub, color, winner: winner || null, players });
           ended = true;
         }
 
@@ -524,14 +549,29 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
           paint();
         }
 
+        // Guided first turn: each player drops one disc into a glowing column, then a rule line.
+        function runGuide() {
+          const mid = Math.floor(C / 2);
+          const col = (c) => () => svg.querySelector('.df-hit[data-col="' + c + '"]');
+          const steps = [{ target: col(mid), wait: 900, text: players[0].name + ': tap the glowing column. Your disc falls to the lowest hole.' }];
+          if (extra) steps.push({ target: col(mid - 1), wait: 900, text: 'Head start: ' + players[0].name + ' drops a second disc. Tap the glowing column.' });
+          for (let k = 1; k < n; k++) steps.push({ target: col(k === 1 ? mid : mid + 1), wait: 900,
+            text: players[k].name + ', your turn: tap the glowing column.' + (k === 1 ? ' Discs can stack on top of each other.' : '') });
+          steps.push({ next: true, text: 'Your go, ' + players[0].name + '. Four in a row wins: across, up or on a slant.' });
+          TD.guide(steps, { id: ID });
+        }
         paintDiscs(false);
         paint();
         layout();
         requestAnimationFrame(layout);
+        if (!moves.length && !st.over) {
+          if (guideNext) { guideNext = false; setTimeout(() => { if (svg.isConnected) runGuide(); }, 300); }
+          else TD.offerGuide(ID, runGuide);
+        }
       }
 
       setup();
-      return unbind;
+      return () => { unbind(); dropGuide(); };
     },
   });
 })();

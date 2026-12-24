@@ -7,6 +7,7 @@
   const ID = 'chess';
   const SAVE = 'chess:game';
   const OPTS = 'chess:opts';
+  const AIDS = 'chess:aids'; // { [player name]: { show, teach } }
 
   // ======================= engine =======================
   const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -314,22 +315,85 @@
     q: '<path d="M28 75 L16 35 L33 51 L35 23 L45 47 L50 19 L55 47 L65 23 L67 51 L84 35 L72 75 Z"/><circle cx="16" cy="33" r="5.5"/><circle cx="35" cy="21" r="5.5"/><circle cx="50" cy="16" r="5.5"/><circle cx="65" cy="21" r="5.5"/><circle cx="84" cy="33" r="5.5"/><path d="M23 89 Q23 75 36 75 H64 Q77 75 77 89 Z"/>',
     k: '<path d="M46 6 H54 V14 H62 V22 H54 V31 H46 V22 H38 V14 H46 Z"/><path d="M27 75 C12 58 19 37 37 42 C41 36 45 33 50 33 C55 33 59 36 63 42 C81 37 88 58 73 75 Z"/><path d="M23 89 Q23 75 36 75 H64 Q77 75 77 89 Z"/><path class="dl" d="M50 40 V72" fill="none"/>',
   };
-  function pieceInner(p, plain) {
+  // Top-down pieces, seen from above like a magnetic travel set. They look the same from both ends of the table.
+  const TOP = {
+    p: '<circle cx="50" cy="50" r="21"/><circle class="dl" cx="50" cy="50" r="12.5" fill="none"/>',
+    r: '<path d="M20 20 L34 20 L34 27 L44 27 L44 20 L56 20 L56 27 L66 27 L66 20 L80 20 L80 34 L73 34 L73 44 L80 44 L80 56 L73 56 L73 66 L80 66 L80 80 L66 80 L66 73 L56 73 L56 80 L44 80 L44 73 L34 73 L34 80 L20 80 L20 66 L27 66 L27 56 L20 56 L20 44 L27 44 L27 34 L20 34 Z"/><rect class="dl" x="33" y="33" width="34" height="34" rx="2" fill="none"/>',
+    n: '<path d="M29.7 74 A33 33 0 1 1 70.3 74 L60.5 61.4 A17 17 0 1 0 39.5 61.4 Z"/><circle class="df" cx="28.3" cy="60.5" r="2.8"/><circle class="df" cx="25.9" cy="41.5" r="2.8"/><circle class="df" cx="37.5" cy="26.3" r="2.8"/><circle class="df" cx="62.5" cy="26.3" r="2.8"/><circle class="df" cx="74.1" cy="41.5" r="2.8"/><circle class="df" cx="71.7" cy="60.5" r="2.8"/>',
+    b: '<circle cx="50" cy="50" r="30"/><path class="dw" d="M37 63 L63 37" fill="none"/>',
+    q: '<path d="M50 9 L60.3 25.1 L79 21 L74.9 39.7 L91 50 L74.9 60.3 L79 79 L60.3 74.9 L50 91 L39.7 74.9 L21 79 L25.1 60.3 L9 50 L25.1 39.7 L21 21 L39.7 25.1 Z"/><circle class="dl" cx="50" cy="50" r="12" fill="none"/><circle class="df" cx="50" cy="50" r="4.5"/>',
+    k: '<circle cx="50" cy="50" r="37"/><circle class="dl" cx="50" cy="50" r="28" fill="none"/><path class="df" d="M45.5 33 H54.5 V45.5 H67 V54.5 H54.5 V67 H45.5 V54.5 H33 V45.5 H45.5 Z"/>',
+  };
+  // Piece styles. classic: the standing pieces; topdown: seen from above; double: drawn twice, like a court card.
+  const STYLES = [
+    ['classic', 'Classic', 'Standing pieces. Face to face turns the far pieces to face their player.'],
+    ['topdown', 'Top-down', 'Pieces seen from above. They look the same from both sides.'],
+    ['double', 'Double-ended', 'Each piece is drawn twice, like a playing card. Both players can read it.'],
+  ];
+  const STYLE_IDS = STYLES.map((x) => x[0]);
+  let STYLE = 'classic'; // the style being drawn now; play() sets it
+  let RULE_STYLE = 'classic'; // the style of the rule-book pictures: the style picked on the setup screen
+  const styleFor = (s, view) => (STYLE_IDS.includes(s) ? s : view === 'face' ? 'topdown' : 'classic');
+  // A piece in a 100×100 box. flip: the piece is shown turned 180° on screen, so its light is turned too and
+  // still comes from the top left. style: one of STYLE_IDS (default: the style in use).
+  function classicInner(p, plain, flip, sw, light) {
     const W = colOf(p) === 'w';
-    const fill = plain ? (W ? '#fbf6ea' : '#2c3238') : (W ? 'url(#chGW)' : 'url(#chGB)');
-    const stroke = W ? '#3a3026' : '#0c0f12';
+    const fill = plain ? (W ? '#fbf6ea' : '#2c3238') : W ? (flip ? 'url(#chGW2)' : 'url(#chGW)') : (flip ? 'url(#chGB2)' : 'url(#chGB)');
+    const stroke = W ? '#3a3026' : light ? '#cfd6dc' : '#0c0f12';
     const detail = W ? '#3a3026' : '#cfd6dc';
-    return `<g fill="${fill}" stroke="${stroke}" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round">` +
+    return `<g fill="${fill}" stroke="${stroke}" stroke-width="${sw || 3.6}" stroke-linejoin="round" stroke-linecap="round">` +
       SHAPES[typeOf(p)].replace(/class="dl"/g, `stroke="${detail}"`).replace(/class="df"/g, `fill="${detail}" stroke="none"`) + '</g>';
   }
-  const miniPiece = (p, size) =>
-    `<svg viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">${pieceInner(p, false)}</svg>`;
+  function topInner(p, plain) {
+    const W = colOf(p) === 'w', sh = TOP[typeOf(p)];
+    const fill = plain ? (W ? '#fbf6ea' : '#2c3238') : W ? 'url(#chTW)' : 'url(#chTB)';
+    const line = W ? '#2a2219' : '#efe7d6'; // the outline is in the opposite tone
+    const body = sh.match(/^<[^>]+>/)[0]; // the outline shape, also used for the shadow
+    return `<g transform="translate(2.5 3.5)" fill="#2b1a0a" opacity=".3" stroke="none">${body}</g>` +
+      `<g fill="${fill}" stroke="${line}" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round">` +
+      sh.replace(/class="dl"/g, `stroke="${line}" stroke-width="3"`).replace(/class="dw"/g, `stroke="${line}" stroke-width="7"`)
+        .replace(/class="df"/g, `fill="${line}" stroke="none"`) + '</g>';
+  }
+  function doubleInner(p, plain) {
+    const W = colOf(p) === 'w';
+    const half = (flip) => `<g transform="translate(25 51) scale(.5)">${classicInner(p, plain, flip, 6, true)}</g>`;
+    return `<circle cx="50" cy="50" r="47" fill="${W ? '#f3e8d2' : '#4b545d'}" stroke="${W ? '#8a7656' : '#20262b'}" stroke-width="2.5"/>` +
+      `<path d="M10 50 H90" stroke="${W ? '#b9a27c' : '#7d8790'}" stroke-width="1.6"/>` +
+      half(false) + `<g transform="rotate(180 50 50)">${half(true)}</g>`;
+  }
+  function pieceInner(p, plain, flip, style) {
+    const st = style || STYLE;
+    if (st === 'topdown') return topInner(p, plain);
+    if (st === 'double') return doubleInner(p, plain);
+    return classicInner(p, plain, flip);
+  }
+  const miniPiece = (p, size, style) =>
+    `<svg viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">${pieceInner(p, false, false, style)}</svg>`;
+  // The six top-down pieces with their names, for the setup screen and the rule book. Sizes are inline so the
+  // picture also renders in the rule book, where the game's CSS is not loaded.
+  const LEGEND_T = ['k', 'q', 'r', 'b', 'n', 'p'];
+  function legendSVG() {
+    let s = '';
+    LEGEND_T.forEach((t, i) => {
+      const x = i * 108;
+      s += `<rect x="${x}" y="0" width="100" height="100" rx="10" fill="${i % 2 ? '#c49a6c' : '#f1e0c0'}"/>` +
+        `<g transform="translate(${x} 0)">${topInner(t.toUpperCase(), true)}</g>` +
+        `<rect x="${x}" y="108" width="100" height="100" rx="10" fill="${i % 2 ? '#f1e0c0' : '#c49a6c'}"/>` +
+        `<g transform="translate(${x} 108)">${topInner(t, true)}</g>` +
+        `<text x="${x + 50}" y="240" text-anchor="middle" font-size="26" font-weight="800" fill="#3a3026" font-family="system-ui, sans-serif">${NAME[t]}</text>`;
+    });
+    return `<svg class="rd-chess-legend" viewBox="-4 -4 652 256" role="img" aria-label="Top-down pieces: king, queen, rook, bishop, knight, pawn" style="display:block;width:100%;max-width:520px;height:auto;margin:8px 0 12px">${s}</svg>`;
+  }
 
   const DEFS = `
 <linearGradient id="chGW" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#f4ecdc"/><stop offset="1" stop-color="#d3c3a4"/></linearGradient>
 <linearGradient id="chGB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#77808a"/><stop offset=".45" stop-color="#363e46"/><stop offset="1" stop-color="#14181c"/></linearGradient>
 <linearGradient id="chSqL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e7cb"/><stop offset="1" stop-color="#ead4ad"/></linearGradient>
 <linearGradient id="chSqD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#bf9162"/><stop offset="1" stop-color="#a7784b"/></linearGradient>
+<linearGradient id="chGW2" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#f4ecdc"/><stop offset="1" stop-color="#d3c3a4"/></linearGradient>
+<linearGradient id="chGB2" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#77808a"/><stop offset=".45" stop-color="#363e46"/><stop offset="1" stop-color="#14181c"/></linearGradient>
+<radialGradient id="chTW" cx=".36" cy=".32" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#f3ead8"/><stop offset="1" stop-color="#d6c6a6"/></radialGradient>
+<radialGradient id="chTB" cx=".36" cy=".32" r=".8"><stop offset="0" stop-color="#6d7781"/><stop offset=".55" stop-color="#333b43"/><stop offset="1" stop-color="#171b1f"/></radialGradient>
 <radialGradient id="chFrame" cx=".5" cy=".5" r=".71"><stop offset=".62" stop-color="#6e4526"/><stop offset=".86" stop-color="#5a371c"/><stop offset="1" stop-color="#43280f"/></radialGradient>
 <radialGradient id="chCheck"><stop offset="0" stop-color="#ff5a3c" stop-opacity=".95"/><stop offset=".6" stop-color="#e4572e" stop-opacity=".55"/><stop offset="1" stop-color="#e4572e" stop-opacity="0"/></radialGradient>
 <pattern id="chGrain" width="160" height="40" patternUnits="userSpaceOnUse">
@@ -393,7 +457,7 @@
       const [x1, y1] = at(a), [x2, y2] = at(b), L = Math.hypot(x2 - x1, y2 - y1), k = (L - 38) / L;
       s += `<line x1="${x1 + 50}" y1="${y1 + 50}" x2="${x1 + 50 + (x2 - x1) * k}" y2="${y1 + 50 + (y2 - y1) * k}" stroke="#1f4e5f" stroke-width="10" stroke-linecap="round" opacity=".8" marker-end="url(#rdArrow)"/>`;
     }
-    for (const [n, p] of Object.entries(pieces)) { const [x, y] = at(n); s += `<g transform="translate(${x},${y})">${pieceInner(p, true)}</g>`; }
+    for (const [n, p] of Object.entries(pieces)) { const [x, y] = at(n); s += `<g transform="translate(${x},${y})">${pieceInner(p, true, false, RULE_STYLE)}</g>`; }
     for (const n of o.dots || []) { const [x, y] = at(n); s += `<circle cx="${x + 50}" cy="${y + 50}" r="15" fill="#1f4e5f" opacity=".75"/>`; }
     for (const n of o.rings || []) { const [x, y] = at(n); s += `<circle cx="${x + 50}" cy="${y + 50}" r="44" fill="none" stroke="#e4572e" stroke-width="8"/>`; }
     const lab = (o.labels || []);
@@ -405,9 +469,9 @@
   }
   function TD_esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-  const RULES = `
+  const rulesHtml = () => `
 <h3>Goal</h3>
-<p>Trap the other king so it cannot escape. This is <b>checkmate</b>.</p>
+<p class="goal">Trap the other king so it cannot escape. This is <b>checkmate</b>.</p>
 <h3>Setup</h3>
 <p>The app sets up the pieces. Player 1 plays white and goes first.</p>
 <p>The setup screen asks how you are sitting:</p>
@@ -422,7 +486,7 @@ ${VIEWS.map((v) => `<li><b>${v[1]}</b>: ${v[2].charAt(0).toLowerCase() + v[2].sl
 <li>Now it is the other player's turn. Their name lights up.</li>
 </ol>
 <h3>How to win</h3>
-<p>Checkmate the other king. If nobody can, it is a draw.</p>
+<p class="win">Checkmate the other king. If nobody can, it is a draw.</p>
 ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: 'r', a7: 'p', b7: 'p', c7: 'p', d7: 'p', e7: 'p', f7: 'p', g7: 'p', h7: 'p', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: 'P', g2: 'P', h2: 'P', a1: 'R', b1: 'N', c1: 'B', d1: 'Q', e1: 'K', f1: 'B', g1: 'N', h1: 'R' }, { cap: 'The start. Each side has 8 pawns, 2 rooks, 2 knights, 2 bishops, a queen and a king.' })}
 <h3>How each piece moves</h3>
 <ul>
@@ -437,6 +501,9 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
 ${diagram({ d4: 'N' }, { cols: [1, 6], rows: [2, 7], dots: ['c6', 'e6', 'b5', 'f5', 'b3', 'f3', 'c2', 'e2'], cap: 'The knight can reach 8 squares from here.' })}
 ${diagram({ e2: 'P', d3: 'n' }, { cols: [2, 7], rows: [3, 8], dots: ['e3', 'e4'], rings: ['d3'], cap: 'This pawn can go one or two steps, or take the knight.' })}
 </div>
+<h3>Piece style</h3>
+<p>The setup screen offers three piece styles. <b>Classic</b> pieces stand up. <b>Top-down</b> pieces are seen from above, so they look the same from both sides of a flat iPad. <b>Double-ended</b> pieces are drawn twice, like a playing card. These are the top-down pieces:</p>
+${legendSVG()}
 <p><b>Taking</b>: move onto the other player's piece. It leaves the board. It goes in the tray by your name.</p>
 <p><b>Check</b>: your king is under attack. It glows red. You must save it at once. Move the king, block the attack, or take the attacker.</p>
 <hr>
@@ -465,11 +532,11 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
 <p>Sometimes a <b>Claim draw</b> button shows up. This happens after 3 repeats, or 50 quiet moves each. Tap it only if you want a draw. You can also both agree a draw at any time.</p>
 <h3>Buttons on the screen</h3>
 <ul>
-<li><b>Show moves</b>: dots for the piece you tapped. It starts on.</li>
+<li><b>Dots</b>: dots for the piece you tapped. It starts on. Each player turns their own dots and teaching on or off.</li>
 <li><b>Teaching</b>: the app checks each move first. Does it leave a piece free to take? Then it asks you. Look first. Tap <b>Show me</b> only if stuck. You may still make the move.</li>
-<li><b>Undo</b> takes back the last move. The other player says yes first.</li>
+<li><b>↶ Take back</b> undoes the last move. The other player says yes first.</li>
 <li>The tray by each name shows what that player took. "+3" means 3 points ahead.</li>
-<li>Face to face: each player has their own Undo, Draw and Resign buttons.</li>
+<li>Face to face: each player has their own Take back, Draw and Resign buttons.</li>
 <li>The move list uses short letters: K king, Q queen, R rook, B bishop, N knight. A pawn has no letter. "x" means took. "+" means check.</li>
 </ul>
 <h3>Tips</h3>
@@ -489,12 +556,12 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
 <li>Full game: they play without a knight, a rook or the queen. Or the queen and a rook, or the queen and both rooks.</li>
 <li>Pawn battle: they start with one or two pawns fewer.</li>
 <li>For a beginner, take off the queen and both rooks. After two wins in a row, make it one step smaller.</li>
-<li>The child may use Undo. The grown-up may not. The grown-up says out loud what they attack.</li>
+<li>The child may use Take back. The grown-up may not. The grown-up says out loud what they attack.</li>
 </ul>
 <h3>Make it yours</h3>
 <ul>
 <li><b>Pawn race</b>: play with all the pieces. The first pawn to reach the far end wins. Does it change which pieces you move first? Check the far end by eye.</li>
-<li><b>Touch and move</b>: once you tap a piece, you must move it. Turn Show moves off. Real tournament players use this rule.</li>
+<li><b>Touch and move</b>: once you tap a piece, you must move it. Turn Dots off. Real tournament players use this rule.</li>
 </ul>
 <p>Try your rule for one game. Then decide together if it made the game better.</p>
 <h3>Where it comes from</h3>
@@ -549,6 +616,11 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
   display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: .85rem; font-weight: 800; color: var(--ink); }
 .game-chess .ch-resume { max-width: 520px; margin: 0 auto 14px; }
 .game-chess .ch-setopt { display: flex; flex-direction: column; gap: 6px; }
+.game-chess .ch-first { margin: 0 0 6px; font-weight: 700; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.game-chess .ch-first .btn { min-height: 44px; }
+.game-chess .ch-stylebtn { display: inline-flex; align-items: center; gap: 6px; }
+.game-chess .ch-stylebtn span { display: inline-flex; }
+.game-chess .ch-legend svg { max-width: 420px; }
 .game-chess .ch-views { margin: 2px 0 0; padding-left: 1.2em; font-size: .9rem; color: var(--muted); line-height: 1.35; }
 .game-chess .ch-views li.on { color: var(--ink); }
 /* Face to face: each player has a panel on their own edge. The far one is turned to face its player. Panels
@@ -597,7 +669,7 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
     players: '2',
     time: '30–60 min',
     blurb: 'The classic battle of kings. The iPad knows every rule, shows the moves and warns about free pieces.',
-    rules: RULES,
+    get rules() { RULE_STYLE = styleFor(TD.store.get('chess:style', null), TD.store.get('chess:view', 'face')); return rulesHtml(); },
     skills: ['strategy', 'logic'],
     coach: [
       'Which of your pieces can be taken right now? Is it protected?',
@@ -635,6 +707,11 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
       let viewPick = TD.store.get('chess:view', 'face');
       if (!VIEW_IDS.includes(viewPick)) viewPick = 'face';
       let bottomPick = TD.store.get('chess:bottom', 'w') === 'b' ? 'b' : 'w';
+      let guideNow = false; // "Show me how" on the setup screen: run the guided first turn as soon as the game opens
+      const dropGuide = () => {
+        document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
 
       function setup() {
         unbind();
@@ -642,8 +719,9 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
         const saved = TD.store.get(SAVE, null);
         if (saved && Array.isArray(saved.players) && saved.players.length === 2 && Array.isArray(saved.moves)) {
           // Older saves have no view: use the choice below, and keep the player who sat at the bottom there.
-          const resumeView = () => ({ view: VIEW_IDS.includes(saved.view) ? saved.view : viewPick,
-            bottom: saved.bottom === 'b' || saved.bottom === 'w' ? saved.bottom : saved.players[1].index === 0 ? 'b' : 'w' });
+          const resumeView = () => { const view = VIEW_IDS.includes(saved.view) ? saved.view : viewPick;
+            return { view, style: styleFor(saved.style, view),
+              bottom: saved.bottom === 'b' || saved.bottom === 'w' ? saved.bottom : saved.players[1].index === 0 ? 'b' : 'w' }; };
           root.appendChild(h('div', { class: 'card ch-resume center' },
             h('h3', null, 'A game is still going'),
             h('p', { class: 'muted' }, (saved.hc && saved.hc.mode === 'pawns' ? 'Pawn battle. ' : '') + saved.players[0].name + ' (white) and ' + saved.players[1].name + ' (black), ' +
@@ -660,6 +738,20 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
           }, label)));
         };
         drawSeg();
+        // Piece style: stored once picked; until then Top-down for Face to face and Classic for the other views.
+        let stylePick = TD.store.get('chess:style', null);
+        const styleSeg = h('div', { class: 'seg' }), styleNote = h('p', { class: 'small muted' }), legendBox = h('div', { class: 'ch-legend' });
+        const drawStyle = () => {
+          TD.clear(styleSeg); TD.clear(legendBox);
+          const cur = styleFor(stylePick, viewPick);
+          STYLES.forEach(([v, label, line]) => {
+            styleSeg.appendChild(h('button', { class: 'seg-btn ch-stylebtn' + (cur === v ? ' on' : ''),
+              onclick: () => { stylePick = v; TD.store.set('chess:style', v); drawStyle(); } },
+              h('span', { html: miniPiece('N', 30, v) + miniPiece('q', 30, v) }), label));
+            if (cur === v) styleNote.textContent = line;
+          });
+          if (cur === 'topdown') legendBox.innerHTML = legendSVG();
+        };
         const viewSeg = h('div', { class: 'seg' }), viewList = h('ul', { class: 'ch-views' });
         const bottomBox = h('div', { class: 'ch-setopt' }), bottomSeg = h('div', { class: 'seg' });
         const drawView = () => {
@@ -673,6 +765,7 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
             class: 'seg-btn' + (bottomPick === v ? ' on' : ''), onclick: () => { bottomPick = v; TD.store.set('chess:bottom', v); drawView(); },
           }, label)));
           bottomBox.classList.toggle('hidden', viewPick !== 'one');
+          drawStyle();
         };
         bottomBox.append(bottomSeg);
         drawView();
@@ -708,18 +801,25 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
         };
         drawHc();
         const extra = h('div', { class: 'ch-setopt' },
+          h('p', { class: 'ch-first' }, 'First time? ', h('button', { class: 'btn ghost', onclick: () => {
+            guideNow = true; const go = root.querySelector('.setup .btn.primary.big'); if (go) go.click(); } }, '👀 Show me how')),
           h('p', { class: 'small muted' }, 'Player 1 plays white and goes first. Play again swaps colours. Stay in your seats: the board turns for you.'),
           h('h3', null, 'How are you sitting?'), viewSeg, viewList, bottomBox,
+          h('h3', { class: 'mt' }, 'Piece style'), styleSeg, styleNote, legendBox,
           h('h3', { class: 'mt' }, 'Game'), modeSeg, modeNote,
           h('h3', { class: 'mt' }, 'Teaching mode'),
-          h('p', { class: 'small muted' }, 'On: the app asks "are you sure?" before you leave a piece free to take.'),
+          h('p', { class: 'small muted' }, 'On: the app asks "are you sure?" before you leave a piece free to take. In the game, each player can turn it off for themselves.'),
           teachSeg,
           h('h3', { class: 'mt' }, 'Head start'),
           whoSeg, hcNote, pieceSeg);
         TD.playerSetup(root, { id: ID, min: 2, max: 2, extra, startLabel: 'Start' }, (ps) => {
           TD.store.del(SAVE);
+          // The setup's teaching choice applies to both players; each can change their own in the game.
+          const aids = TD.store.get(AIDS, {});
+          ps.forEach((q) => { aids[q.name] = Object.assign({}, aids[q.name], { teach: opts.teach }); });
+          TD.store.set(AIDS, aids);
           play(ps, [], { slot: hc.slot, piece: hc.mode === 'pawns' ? hc.pawns : hc.piece, mode: hc.mode },
-            { view: viewPick, bottom: viewPick === 'one' ? bottomPick : 'w' });
+            { view: viewPick, bottom: viewPick === 'one' ? bottomPick : 'w', style: styleFor(stylePick, viewPick) });
         });
         root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); drawHc(); }));
       }
@@ -730,6 +830,8 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
       // (fixed); bottom = the colour whose home row is at the bottom of the screen (face and one).
       function play(players, startMoves, hc, vw) {
         unbind();
+        dropGuide();
+        const wantGuide = guideNow; guideNow = false;
         TD.clear(root);
         window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         // hc: { slot, piece, mode } (older saves: { slot, piece } or null).
@@ -743,9 +845,15 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
         const view = VIEW_IDS.includes(vw && vw.view) ? vw.view : 'face';
         const bottom = vw && vw.bottom === 'b' ? 'b' : 'w';
         const face = view === 'face';
+        const style = styleFor(vw && vw.style, view);
+        STYLE = style; // trays, the promotion picker and the banner draw in this style too
         const seatOf = (c) => (c === 'w' ? 0 : 1);
-        const save = () => TD.store.set(SAVE, { players, moves: rec.moves, hc: hc || null, view, bottom });
+        const save = () => TD.store.set(SAVE, { players, moves: rec.moves, hc: hc || null, view, bottom, style });
         const hasNotes = !!(hcInfo.color && HC_LABEL[hcInfo.piece]) || mode === 'pawns';
+        // Aids (dots, teaching) are set per player, by name. A name with no setting uses the old shared option.
+        const aids = TD.store.get(AIDS, {});
+        const aidOf = (c, k) => { const a = aids[players[seatOf(c)].name]; return a && typeof a[k] === 'boolean' ? a[k] : !!opts[k]; };
+        const setAid = (c, k, v) => { const n = players[seatOf(c)].name; aids[n] = Object.assign({}, aids[n], { [k]: v }); TD.store.set(AIDS, aids); };
 
         // Board angle on screen: 0 puts white's home row at the bottom, 180 puts black's there.
         // rot is where the board is (or is turning to); shown is the angle drawn right now.
@@ -753,7 +861,9 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
         let rot = wantRot(), shown = rot, spinT = 0, spinRaf = 0, busyUntil = 0;
         const topC = () => (rot ? 'w' : 'b'); // the colour whose home row is at the top of the screen
         // Screen angle of a piece or coordinate of colour c. Face to face turns the far player's to face them.
-        const faceAng = (c) => (face && c === topC() ? 180 : 0);
+        // Coordinates always face their player; pieces only in the Classic style (the others read from both sides).
+        const labelAng = (c) => (face && c === topC() ? 180 : 0);
+        const faceAng = (c) => (style === 'classic' ? labelAng(c) : 0);
 
         const banner = TD.turnBanner();
         const NS = 'http://www.w3.org/2000/svg';
@@ -775,7 +885,7 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
         const movesBox = h('details', { class: 'card ch-moves', open: TD.store.get('chess:movesOpen', false),
           ontoggle: (e) => TD.store.set('chess:movesOpen', e.target.open) });
         // Play again swaps colours; everyone keeps their seat, so the colour at the bottom swaps too.
-        const again = () => { TD.store.del(SAVE); play([players[1], players[0]], [], hc, { view, bottom: other(bottom) }); };
+        const again = () => { TD.store.del(SAVE); play([players[1], players[0]], [], hc, { view, bottom: other(bottom), style }); };
         const change = () => { TD.store.del(SAVE); setup(); };
         const overBox = h('div', { class: 'game-over hidden' },
           h('div', { class: 'row center' },
@@ -848,7 +958,7 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
         const pieceG = (p, x, y, cls, extra) => {
           const a = faceAng(colOf(p));
           return `<g class="${cls}"${extra || ''} style="transform:translate(${x}px,${y}px)"><g class="pr" data-a="${a}" transform="rotate(${a - shown} 50 50)">` +
-            `<ellipse cx="52" cy="88" rx="27" ry="7" fill="#2b1a0a" opacity=".28"/>${pieceInner(p)}</g></g>`;
+            (style === 'classic' ? `<ellipse cx="52" cy="88" rx="27" ry="7" fill="#2b1a0a" opacity=".28"/>` : '') + `${pieceInner(p, false, a === 180)}</g></g>`;
         };
         function setAngles(th) {
           shown = th;
@@ -886,12 +996,14 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
           const s = rec.s, last = rec.log[rec.log.length - 1];
           const xy = (sq) => [(sq & 7) * SQ, (sq >> 3) * SQ];
           rotG.setAttribute('transform', `rotate(${shown} 400 400)`);
-          lb.innerHTML = LABELS.map((l) => { const a = faceAng(l.own);
+          lb.innerHTML = LABELS.map((l) => { const a = labelAng(l.own);
             return `<g transform="translate(${l.x} ${l.y})"><text class="ch-coord lr" data-a="${a}" transform="rotate(${a - shown})" text-anchor="middle" y="7.5">${l.t}</text></g>`; }).join('');
           let H = '';
           if (last) for (const q of [last.from, last.to]) { const [x, y] = xy(q); H += `<rect x="${x}" y="${y}" width="${SQ}" height="${SQ}" fill="#f2b632" opacity=".42"/>`; }
           if (sel >= 0) { const [x, y] = xy(sel); H += `<rect class="sel-sq" x="${x}" y="${y}" width="${SQ}" height="${SQ}" fill="#2a9d8f" opacity=".55"/>`; }
-          if (!isOver() && rec.check) { const [x, y] = xy(kingSq(s.b, s.turn)); H += `<circle cx="${x + 50}" cy="${y + 50}" r="52" fill="url(#chCheck)"/>`; }
+          // Check glows on the king; at checkmate the trapped king keeps the glow and gets a red ring.
+          const mate = !ended && st.over && st.reason === 'checkmate';
+          if ((!isOver() || mate) && rec.check) { const [x, y] = xy(kingSq(s.b, s.turn)); H += `<circle cx="${x + 50}" cy="${y + 50}" r="52" fill="url(#chCheck)"/>`; }
           hl.innerHTML = H;
           let P = '';
           const moving = [];
@@ -919,7 +1031,7 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
             }));
           }
           let M = '';
-          if (sel >= 0 && opts.show && !isOver()) {
+          if (sel >= 0 && aidOf(rec.s.turn, 'show') && !isOver()) {
             const seen = new Set();
             for (const m of rec.lg) {
               if (m.from !== sel || seen.has(m.to)) continue;
@@ -932,6 +1044,7 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
           }
           if (ask && ask.target != null) { const [x, y] = xy(ask.target); M += `<rect x="${x + 4}" y="${y + 4}" width="${SQ - 8}" height="${SQ - 8}" rx="10" fill="none" stroke="#1f4e5f" stroke-width="8" stroke-dasharray="16 10"/>`; }
           if (ask && ask.danger) for (const q of ask.danger) { const [x, y] = xy(q); M += `<circle cx="${x + 50}" cy="${y + 50}" r="46" fill="none" stroke="#e4572e" stroke-width="9"/>`; }
+          if (mate) { const [x, y] = xy(kingSq(s.b, s.turn)); M += `<circle cx="${x + 50}" cy="${y + 50}" r="47" fill="none" stroke="#c0392b" stroke-width="9"/>`; }
           mk.innerHTML = M;
         }
 
@@ -959,7 +1072,7 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
           if (win) {
             const w = players[seatOf(win)], l = players[seatOf(other(win))];
             return { win: w, title: w.name + ' wins!', color: w.color,
-              sub: r === 'checkmate' ? 'Checkmate.' : r === 'race' ? w.name + "'s pawn reached the far end." : l.name + ' resigned.' };
+              sub: r === 'checkmate' ? 'Checkmate. ' + l.name + "'s king is in check and has no safe square." : r === 'race' ? w.name + "'s pawn reached the far end." : l.name + ' resigned.' };
           }
           const p = players[seatOf(rec.s.turn)];
           return { win: null, title: "It's a draw", color: '#7a8791',
@@ -1025,11 +1138,15 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
           movesBox.appendChild(rec.sans.length ? ol : h('p', { class: 'small muted mt' }, 'No moves yet.'));
         }
 
-        const toggles = () => [
-          h('button', { class: 'btn ghost tog' + (opts.show ? ' on' : ''), 'aria-pressed': String(opts.show),
-            onclick: () => { opts.show = !opts.show; saveOpts(); paint(); } }, 'Show moves: ' + (opts.show ? 'on' : 'off')),
-          h('button', { class: 'btn ghost tog' + (opts.teach ? ' on' : ''), 'aria-pressed': String(opts.teach),
-            onclick: () => { opts.teach = !opts.teach; saveOpts(); paint(); } }, 'Teaching: ' + (opts.teach ? 'on' : 'off'))];
+        // The aid buttons belong to the player to move and name them.
+        const toggles = () => {
+          const c = rec.s.turn, nm = players[seatOf(c)].name, sh = aidOf(c, 'show'), te = aidOf(c, 'teach');
+          return [
+            h('button', { class: 'btn ghost tog' + (sh ? ' on' : ''), 'aria-pressed': String(sh),
+              onclick: () => { setAid(c, 'show', !sh); paint(); } }, 'Dots for ' + nm + ': ' + (sh ? 'on' : 'off')),
+            h('button', { class: 'btn ghost tog' + (te ? ' on' : ''), 'aria-pressed': String(te),
+              onclick: () => { setAid(c, 'teach', !te); paint(); } }, 'Teaching for ' + nm + ': ' + (te ? 'on' : 'off'))];
+        };
         const chips = () => [
           hcInfo.color && HC_LABEL[hcInfo.piece] ? h('span', { class: 'chip' }, 'Head start: ' + players[seatOf(hcInfo.color)].name + ' plays without ' + HC_LABEL[hcInfo.piece]) : null,
           mode === 'pawns' ? h('span', { class: 'chip' }, 'Pawn battle: first pawn to the far end wins') : null];
@@ -1071,7 +1188,7 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
             if (rec.moves.length && rec.s.turn !== c) row.append(h('button', { class: 'btn ghost', onclick: () => {
               ask = { side: other(c), text: me.name + ' wants to take back the last move. Is that OK?', yesLabel: 'Yes, take it back', yes: undo };
               paint();
-            } }, '↩ Undo'));
+            } }, '↶ Take back'));
             if (rec.s.turn === c && st.claim) row.append(h('button', { class: 'btn sun', onclick: claimDraw },
               st.claim === 'threefold' ? 'Claim draw (3 repeats)' : 'Claim draw (50 moves)'));
             row.append(h('button', { class: 'btn ghost', onclick: () => {
@@ -1101,7 +1218,7 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
             const who = players[seatOf(other(rec.s.turn))].name;
             ask = { text: 'Take back ' + who + "'s last move?", yesLabel: 'Yes, take it back', yes: undo };
             paintControls();
-          } }, '↩ Undo'));
+          } }, '↶ Take back'));
           controls.append(...toggles());
           extraEl.appendChild(h('button', { class: 'btn ghost', onclick: () => {
             ask = { text: 'Do both players agree to a draw?', yesLabel: 'Yes, draw', yes: () => { ended = { winner: null, reason: 'agreed' }; paint(); } };
@@ -1140,6 +1257,7 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
             return;
           }
           if (p) { note = 'That piece belongs to ' + players[seatOf(colOf(p))].name + '. Tap one of yours.'; TD.beep('bad'); paint(); }
+          else { note = 'That square is empty. Tap one of your pieces first.'; TD.beep('bad'); paint(); }
         }
 
         function tryMove(ms) {
@@ -1148,7 +1266,7 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
           checkThenCommit(ms[0]);
         }
         function checkThenCommit(m) {
-          if (opts.teach) {
+          if (aidOf(rec.s.turn, 'teach')) {
             const w = ENGINE.hangWarning(rec.s, m);
             if (w) {
               // Question first. The answer (which piece, ringed) only comes with a second tap.
@@ -1178,6 +1296,9 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
         }
 
         function commit(m) {
+          // Playing a move answers the "First time?" card: they know how.
+          const oc = document.querySelector('.td-guide-offer');
+          if (oc) { oc.remove(); TD.store.set('guide:' + ID, true); }
           const s = rec.s;
           const anim = { moves: [[m.from, m.to]] };
           if (m.castle) anim.moves.push(CASTLE_ROOK[m.to]);
@@ -1202,16 +1323,57 @@ main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
           if (view === 'turn') turnBoard(0);
         }
 
+        // Guided first turn: one real move for each side, then the goal. Each target is a see-through square
+        // on top of the turning board group, so it turns with the board and the tap reaches the board's handler.
+        function runGuide() {
+          if (!svg.isConnected || rec.moves.length || isOver()) return;
+          const spot = (sq) => {
+            let e = rotG.querySelector('.ch-spot[data-sq="' + sq + '"]');
+            if (!e) {
+              rotG.querySelectorAll('.ch-spot').forEach((x) => x.remove());
+              e = document.createElementNS(NS, 'rect');
+              const at = { class: 'ch-spot', 'data-sq': sq, x: (sq & 7) * SQ, y: (sq >> 3) * SQ, width: SQ, height: SQ, fill: 'transparent' };
+              for (const k in at) e.setAttribute(k, at[k]);
+              rotG.appendChild(e);
+            }
+            return e;
+          };
+          const pick = (prefs) => {
+            for (const [f, t] of prefs) { const m = rec.lg.find((x) => x.from === sqIdx(f) && x.to === sqIdx(t)); if (m) return m; }
+            return rec.lg.find((x) => typeOf(x.piece) === 'p' && Math.abs(x.to - x.from) === 16) || rec.lg[0];
+          };
+          const W = players[seatOf('w')], B = players[seatOf('b')];
+          const gw = pick([['e2', 'e4'], ['d2', 'd4']]);
+          const knight = mode === 'full' && rec.s.b[sqIdx('g8')] === 'n';
+          let gb = null;
+          const bMove = () => gb || (gb = pick(knight ? [['g8', 'f6']] : [['e7', 'e5'], ['d7', 'd5']]));
+          const spin = view === 'turn' ? 1100 : 450;
+          const steps = [
+            { target: () => spot(gw.from), text: W.name + ' plays white and goes first. Tap the glowing ' + NAME[typeOf(gw.piece)] + '.' },
+            { target: () => spot(gw.to), text: 'Dots show where it can go. Tap the glowing square.', wait: spin },
+            { target: () => spot(bMove().from), text: B.name + ' plays black. Tap the glowing ' + (knight ? 'knight' : 'pawn') + '.' },
+            { target: () => spot(bMove().to), text: knight ? 'A knight jumps in an L shape. Tap the glowing square.' : 'Tap the glowing square.', wait: spin },
+            { next: true, text: mode === 'pawns' ? 'To win, get a pawn to the far end first.'
+              : 'To win, trap the other king so it cannot escape. That is checkmate.' },
+            { next: true, text: 'Your go, ' + W.name + '. Tap a piece, then a dot.' },
+          ];
+          TD.guide(steps, { id: ID }).then(() => { rotG.querySelectorAll('.ch-spot').forEach((x) => x.remove()); });
+        }
+
         onResize = layout;
         window.addEventListener('resize', onResize);
         paint();
         if (isOver()) celebrated = true;
         layout();
         requestAnimationFrame(layout);
+        if (!rec.moves.length && !isOver()) {
+          if (wantGuide) setTimeout(runGuide, 300);
+          else TD.offerGuide(ID, runGuide);
+        }
       }
 
       setup();
-      return () => { unbind(); document.querySelectorAll('.ch-promo').forEach((n) => n.remove()); };
+      return () => { unbind(); dropGuide(); document.querySelectorAll('.ch-promo').forEach((n) => n.remove()); };
     },
   });
 })();

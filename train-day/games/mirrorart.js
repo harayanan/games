@@ -292,6 +292,11 @@
       injectCss();
       let S = null;          // the game in progress (saved)
       let alive = true;
+      let viewId = 0;        // bumped by home(), so a pending quick-one step can't paint over it
+      // First visit: offer the quick one. Any tap in the game drops the offer card (without marking it seen).
+      let offered = false;
+      const dropOffer = () => document.querySelectorAll('.td-guide-offer').forEach((x) => x.remove());
+      root.addEventListener('click', dropOffer, true);
       const timers = [];
       const later = (fn, ms) => { const t = setTimeout(() => { if (alive) fn(); }, ms); timers.push(t); };
       const opts = Object.assign({ n: 10, sym: 'v', rounds: 6, level: 0, prounds: 2 }, TD.store.get(OKEY, {}));
@@ -364,9 +369,10 @@
 
       // ---------- home ----------
       function home(note) {
-        alive = true;
+        alive = true; viewId++;
         TD.clear(root); top();
         const saved = TD.store.get(KEY, null);
+        if (!offered && !(saved && saved.v === 1 && saved.mode)) { offered = true; TD.offerGuide('mirrorart', () => quick()); }
         const hero = h('div', { class: 'card center ma-hero' },
           h('div', { class: 'ma-hero-pic', html: gridSvg({ n: 12, cells: seedDesign('star', 12), lines: { v: 1, h: 1 }, small: true, label: 'A star tile with two mirror lines' }) }),
           h('h2', null, 'Mirror Art'),
@@ -409,43 +415,47 @@
 
       // ---------- Try a quick one: a guided first round ----------
       function quick() {
+        TD.store.set('guide:mirrorart', true); dropOffer();
         TD.clear(root); top();
+        const me = ++viewId;
+        const after = (fn, ms) => later(() => { if (viewId === me) fn(); }, ms);
         const n = 8;
         const cells = new Array(n * n).fill(0);
-        let step = 0, taps = 0, msg = '', busy = false;
+        let step = 0, taps = 0, made = 0, msg = '', busy = false;
         const STEPS = [
           { sym: 'v', glow: [2 * n + 1], say: 'Tap the glowing square.' },
           { sym: 'v', glow: [], say: 'Now you be the mirror. The green square has no twin yet. Tap where its twin goes.' },
           { sym: 'vh', glow: [1 * n + 2], say: 'Now there are two mirror lines. Tap the glowing square.' },
           { sym: 'vh', glow: [], say: 'Your turn. Tap any 3 squares and watch the mirrors.' },
+          { sym: 'vh', glow: [], say: '' },
         ];
         const paint = () => {
           TD.clear(root);
-          const st = STEPS[step];
+          const st = STEPS[step], done = step === 4;
           const lines = symLines(st.sym);
           const b = board({ n, cells, lines, glow: st.glow, line: step === 1 && /Count/.test(msg), label: 'Practice grid' }, tap);
-          root.appendChild(h('div', { class: 'td-lay ma-lay' },
-            h('div', { class: 'td-side' },
-              h('div', { class: 'ma-quick-head' }, h('b', null, 'Quick one · step ' + (step + 1) + ' of 4'),
-                h('button', { class: 'btn ghost ma-skip', onclick: () => home() }, 'Skip')),
-              h('div', { class: 'ma-say' }, msg || st.say)),
-            b));
-        };
-        const finish = () => {
-          TD.beep('good');
-          home('That is the idea. Start with Mirror pen, or try Finish my half together.');
+          const box = h('div', { class: 'ma-guide' },
+            h('div', { class: 'ma-guide-top' }, h('span', { class: 'ma-guide-n' }, (step + 1) + ' of ' + STEPS.length),
+              h('button', { class: 'btn ghost ma-skip', onclick: () => home() }, done ? 'Close' : 'Skip')),
+            h('div', { class: 'ma-say' }, done
+              ? 'You tapped ' + made + ' times and made ' + cells.filter(Boolean).length + ' 🟦 squares. The mirrors did the rest. Your go.'
+              : msg || st.say));
+          if (done) box.appendChild(h('div', { class: 'row ma-btns' },
+            h('button', { class: 'btn primary big', onclick: () => setupPen() }, '▶ Play Mirror pen'),
+            h('button', { class: 'btn ghost', onclick: () => home() }, 'All the ways to play')));
+          root.appendChild(h('div', { class: 'td-lay ma-lay' }, h('div', { class: 'td-side' }, box), b));
         };
         function tap(i) {
           const st = STEPS[step];
-          if (busy) return;
+          if (busy || step === 4) return;
           if (step === 0 || step === 2) {
             if (!st.glow.includes(i)) { msg = 'Tap the square with the yellow glow.'; paint(); return; }
             images(i, st.sym, n).forEach((j) => { cells[j] = step === 0 ? 4 : 2; });
-            TD.beep('good');
+            TD.beep('good'); made++;
             msg = step === 0 ? 'Its twin appeared on the other side. Both are 3 squares from the line.' : 'One tap made 4 squares. Mirrors save work.';
             paint();
             busy = true;
-            later(() => {
+            after(() => {
               busy = false; step++; msg = '';
               if (step === 1) { cells[5 * n + 2] = 3; }
               paint();
@@ -455,11 +465,11 @@
           if (step === 1) {
             const want = 5 * n + 5;
             if (i === want) {
-              cells[want] = 3; TD.beep('good');
+              cells[want] = 3; TD.beep('good'); made++;
               msg = 'Right. Same row, and 2 squares from the line on both sides.';
               paint();
               busy = true;
-              later(() => { busy = false; step = 2; msg = ''; paint(); }, 2400);
+              after(() => { busy = false; step = 2; msg = ''; paint(); }, 2400);
             } else if (i !== 5 * n + 2) {
               TD.beep('bad');
               msg = 'Count from the line: the green square is 2 squares away. Find the square 2 away on the other side, in the same row.';
@@ -468,12 +478,12 @@
             return;
           }
           if (step === 3) {
-            if (cells[i]) return;
+            if (cells[i]) { msg = 'That square is coloured. Tap a plain one.'; paint(); return; }
             images(i, 'vh', n).forEach((j) => { cells[j] = [1, 5, 4][taps % 3]; });
-            taps++; TD.beep('tick');
+            taps++; made++; TD.beep('tick');
             msg = taps < 3 ? (3 - taps) + ' more.' : 'Done. Every square has three twins.';
             paint();
-            if (taps >= 3) { busy = true; later(finish, 1800); }
+            if (taps >= 3) { busy = true; after(() => { busy = false; step = 4; TD.beep('good'); paint(); }, 1600); }
           }
         }
         paint();
@@ -559,7 +569,7 @@
           palette(S.col, (c) => { S.col = c; save(); drawView(); }),
           symSeg(S.sym, allowed, (s) => { S.sym = s; save(); drawView(); }),
           h('div', { class: 'row ma-btns' },
-            h('button', { class: 'btn ghost', disabled: !S.hist.length, onclick: () => { S.cells = S.hist.pop(); save(); drawView(); } }, '↶ Undo'),
+            h('button', { class: 'btn ghost', disabled: !S.hist.length, onclick: () => { S.cells = S.hist.pop(); save(); drawView(); } }, '↶ Take back'),
             confirmBtn('Clear', 'Tap again to clear', () => { S.hist.push(S.cells); S.cells = enc(new Array(n * n).fill(0)); save(); drawView(); }),
             h('button', { class: 'btn ghost', disabled: !cells.some(Boolean), onclick: () => saveDesign(cells, n, () => { S.savedAs = S.cells; save(); drawView('Saved to the gallery.'); }) }, '💾 Save'),
             (make && cells.some(Boolean) && S.savedAs !== S.cells ? (fn) => confirmBtn('We’re done', 'Not saved. Tap again', fn, 'primary')
@@ -741,11 +751,11 @@
           S.cells = enc(cells); S.shown = false; save(); TD.beep('tick'); halfView();
         });
         const btns = h('div', { class: 'row ma-btns' });
-        if (S.phase !== 'checked' || S.first) btns.appendChild(h('button', { class: 'btn ghost', disabled: !S.hist.length, onclick: () => { S.cells = S.hist.pop(); save(); halfView(); } }, '↶ Undo'));
+        if (S.phase !== 'checked' || S.first) btns.appendChild(h('button', { class: 'btn ghost', disabled: !S.hist.length, onclick: () => { S.cells = S.hist.pop(); save(); halfView(); } }, '↶ Take back'));
         if (isDraw) {
           btns.appendChild(h('button', { class: 'btn primary', disabled: count < 6, onclick: () => {
             S.phase = 'finish'; S.hist = []; S.covered = true; save(); halfStep();
-          } }, count < 6 ? 'Done (' + count + ' of 6 squares)' : 'Done: pass to ' + fin.name));
+          } }, count < 6 ? 'Done (🟦 ' + count + ' of 6)' : 'Done: pass to ' + fin.name));
         } else if (S.phase === 'finish') {
           btns.appendChild(h('button', { class: 'btn primary', onclick: () => {
             const k = diffsOf(cells, n, sym).length;
@@ -770,13 +780,15 @@
         TD.store.del(KEY);
         const w = winnersOf(sc, true);
         const title = w.length > 1 ? 'A tie: ' + w.map((i) => P[i].name).join(' and ') : P[w[0]].name + ' made the best mirror';
-        TD.gameOver({ title, sub: P.map((p, i) => p.name + ' ' + sc[i]).join(', ') + ' differences.', color: P[w[0]].color });
-        overScreen(title, P, () => startHalf(P.slice(1).concat(P[0])));
+        const why = 'Fewest wrong squares wins. ' + P.map((p, i) => p.name + ' ' + sc[i] + ' ✗').join(', ') + '.';
+        TD.gameOver({ title, sub: why, color: P[w[0]].color });
+        overScreen(title, P, () => startHalf(P.slice(1).concat(P[0])), sc, ' ✗');
       }
-      function overScreen(title, P, again) {
+      function overScreen(title, P, again, scores, unit) {
         TD.clear(root);
         root.appendChild(h('div', { class: 'card game-over' },
           h('h2', null, title),
+          scores ? h('div', { class: 'row center' }, P.map((p, i) => h('span', { class: 'chip', style: 'border:3px solid ' + p.color + ';color:' + p.color + ';font-weight:800' }, p.name + ' ' + scores[i] + unit))) : null,
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: again }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => home() }, 'Other ways to play')),
@@ -785,11 +797,13 @@
 
       // ---------- Take turns ----------
       function startTurns(players) {
-        S = { v: 1, mode: 'turns', players, n: opts.n, sym: opts.sym, perPlayer: opts.rounds, col: 1 + (players[0].index % 6),
+        S = { v: 1, mode: 'turns', players, n: opts.n, sym: opts.sym, perPlayer: opts.rounds, col: pcol(players[0]),
           cells: enc(new Array(opts.n * opts.n).fill(0)), t: 0, placed: 0, phase: 'place', pending: null, preview: -1,
           scores: players.map(() => 0), undo: null, msg: '' };
         save(); turnsView();
       }
+      // Each player's squares start in their own colour (they may pick another).
+      const pcol = (p) => ({ '#e4572e': 1, '#2a9d8f': 3, '#7b5ea7': 5 })[p && p.color] || 1;
       const canPlace = (cells, i) => images(i, S.sym, S.n).every((j) => !cells[j]);
       function turnsView() {
         TD.clear(root);
@@ -816,7 +830,7 @@
             : 'Pick a colour and tap an empty square. Choose one that is hard to mirror.';
         }
         side.appendChild(status(text));
-        side.appendChild(h('p', { class: 'small muted' }, 'Squares added: ' + S.placed + ' of ' + total + '. A wrong twin gives a point to the player who added the square.'));
+        side.appendChild(h('p', { class: 'small muted' }, '🟦 ' + S.placed + ' of ' + total + ' squares added. A wrong twin gives a point to the player who added the square.'));
         const b = board({ n, cells: S.phase === 'place' && S.preview >= 0 ? cells.map((v, i) => (i === S.preview ? S.col : v)) : cells,
           lines: symLines(S.sym), glow, rings, ringCol: '#2a9d8f', label: 'Take turns grid' }, tap);
         const btns = h('div', { class: 'row ma-btns' });
@@ -826,7 +840,7 @@
         if (S.phase === 'result') btns.appendChild(h('button', { class: 'btn primary', onclick: afterMirror }, 'OK'));
         if (S.undo && S.phase === 'mirror' && !S.pending.got.length) btns.appendChild(h('button', { class: 'btn ghost', onclick: () => {
           const u = S.undo; S = u; S.undo = null; save(); turnsView();
-        } }, '↶ Undo (' + P[S.pending.by].name + ')'));
+        } }, '↶ Take back (' + P[S.pending.by].name + ')'));
         btns.appendChild(confirmBtn('We’re done', 'Tap again to finish', turnsOver));
         const tools = h('div', { class: 'td-bot ma-tools' }, S.phase === 'place' ? palette(S.col, (c) => { S.col = c; save(); turnsView(); }, false) : null, btns);
         root.appendChild(h('div', { class: 'td-lay ma-lay' }, side, b, tools));
@@ -861,7 +875,7 @@
           cells[S.preview] = S.col;
           S.pending = { by: S.t, idx: S.preview, col: S.col, need: images(S.preview, S.sym, n).filter((j) => j !== S.preview), got: [] };
           S.cells = enc(cells); S.placed++; S.preview = -1;
-          S.t = (S.t + 1) % P.length; S.phase = 'mirror'; S.undo = snap; snap.undo = null;
+          S.t = (S.t + 1) % P.length; S.phase = 'mirror'; S.undo = snap; snap.undo = null; S.col = pcol(P[S.t]);
           TD.beep('tick'); save(); turnsView();
         }
       }
@@ -876,10 +890,11 @@
         TD.store.del(KEY);
         const w = winnersOf(sc, false);
         const title = w.length > 1 ? 'A tie: ' + w.map((i) => P[i].name).join(' and ') : P[w[0]].name + ' wins';
-        TD.gameOver({ title, sub: (typeof why === 'string' ? why + ' ' : '') + P.map((p, i) => p.name + ' ' + sc[i]).join(', ') + ' points.', color: P[w[0]].color });
+        TD.gameOver({ title, sub: (typeof why === 'string' ? why + ' ' : '') + 'Most points wins: you score when someone misses your twin. ' + P.map((p, i) => p.name + ' ' + sc[i] + ' ⭐').join(', ') + '.', color: P[w[0]].color });
         TD.clear(root);
         root.appendChild(h('div', { class: 'card game-over' },
           h('h2', null, title),
+          h('div', { class: 'row center' }, P.map((p, i) => h('span', { class: 'chip', style: 'border:3px solid ' + p.color + ';color:' + p.color + ';font-weight:800' }, p.name + ' ' + sc[i] + ' ⭐'))),
           h('div', { class: 'ma-final', html: gridSvg({ n, cells, lines: symLines(S.sym), small: true }) }),
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => startTurns(P.slice(1).concat(P[0])) }, 'Play again'),
@@ -916,7 +931,7 @@
         const tl = linesOf(target, n);
         const tgt = h('div', { class: 'ma-target' },
           h('div', { html: gridSvg({ n, cells: target, small: true, lines: S.hintStep >= 2 ? tl : null, label: 'Target picture' }) }),
-          h('div', { class: 'ma-target-t' }, h('b', null, 'Target'), h('span', { class: 'ma-taps' }, 'Taps: ' + S.taps)));
+          h('div', { class: 'ma-target-t' }, h('b', null, 'Target'), h('span', { class: 'ma-taps' }, '👆 ' + S.taps + (S.taps === 1 ? ' tap' : ' taps'))));
         side.appendChild(tgt);
         let text = msg;
         if (!text) {
@@ -939,7 +954,7 @@
         });
         const btns = h('div', { class: 'row ma-btns' });
         if (!S.solved) {
-          btns.appendChild(h('button', { class: 'btn ghost', disabled: !S.hist.length, onclick: () => { S.cells = S.hist.pop(); S.taps--; save(); puzzleView(); } }, '↶ Undo'));
+          btns.appendChild(h('button', { class: 'btn ghost', disabled: !S.hist.length, onclick: () => { S.cells = S.hist.pop(); S.taps--; save(); puzzleView(); } }, '↶ Take back'));
           btns.appendChild(confirmBtn('Start over', 'Tap again', () => { S.cells = enc(new Array(n * n).fill(0)); S.hist = []; S.taps = 0; save(); puzzleView(); }));
           btns.appendChild(h('button', { class: 'btn ghost', onclick: () => { S.hintStep = Math.min(2, S.hintStep + 1); save(); puzzleView(); } }, '💡 Hint'));
         } else if (!S.reveal) {
@@ -963,18 +978,23 @@
       function puzzlesOver() {
         const P = S.players, ex = S.extra.slice(), custom = S.custom;
         TD.store.del(KEY);
+        let ttl = 'Puzzles done';
         if (P.length === 1) {
           TD.gameOver({ title: 'Puzzle done', sub: ex[0] === 0 ? 'You found the fewest taps.' : ex[0] + ' taps more than the fewest. Can you see where?', color: P[0].color });
         } else {
           const w = winnersOf(ex, true);
           const title = w.length > 1 ? 'A tie: ' + w.map((i) => P[i].name).join(' and ') : P[w[0]].name + ' wins';
-          TD.gameOver({ title, sub: 'Extra taps: ' + P.map((p, i) => p.name + ' ' + ex[i]).join(', ') + '.', color: P[w[0]].color });
+          ttl = title;
+          TD.gameOver({ title, sub: 'Fewest extra taps wins. ' + P.map((p, i) => p.name + ' 👆 ' + ex[i]).join(', ') + '.', color: P[w[0]].color });
         }
-        overScreen('Puzzles done', P, () => startPuzzles(P.slice(1).concat(P[0]), custom));
+        overScreen(ttl, P, () => startPuzzles(P.slice(1).concat(P[0]), custom), P.length > 1 ? ex : null, ' extra 👆');
       }
 
       home();
-      return () => { alive = false; timers.forEach(clearTimeout); document.querySelectorAll('.ma-save').forEach((x) => x.remove()); };
+      return () => {
+        alive = false; timers.forEach(clearTimeout); document.querySelectorAll('.ma-save').forEach((x) => x.remove());
+        dropOffer(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
     },
   });
 
@@ -1000,7 +1020,11 @@
 .game-mirrorart .turn { margin-bottom: 8px; }
 .game-mirrorart .scorebar { margin-bottom: 8px; }
 .game-mirrorart .ma-say { font-size: 1.2rem; font-weight: 800; min-height: 4.4em; line-height: 1.35; background: #fff8e3; border-radius: 14px; padding: 10px 14px; margin-bottom: 8px; }
-.game-mirrorart .ma-quick-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.game-mirrorart .ma-guide { background: #fff3cf; border: 2px solid #e0b94a; border-radius: 14px; padding: 10px 14px 12px; margin-bottom: 8px; }
+.game-mirrorart .ma-guide-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.game-mirrorart .ma-guide-n { background: #e0b94a; color: #3b2a00; border-radius: 8px; padding: 2px 8px; font-size: .85rem; font-weight: 800; }
+.game-mirrorart .ma-guide .ma-say { background: none; padding: 4px 0; margin: 0; }
+.game-mirrorart .ma-guide .ma-btns { margin-top: 8px; }
 .game-mirrorart .ma-skip { min-height: 44px; padding: 6px 16px; }
 .game-mirrorart .ma-board { touch-action: manipulation; }
 .game-mirrorart .ma-tools { display: flex; flex-direction: column; gap: 8px; align-items: center; margin-top: 8px; }
@@ -1036,6 +1060,7 @@
 .ma-save .row { justify-content: center; }
 .game-mirrorart .ma-glow { animation: ma-pulse 1.1s ease-in-out infinite; }
 .game-mirrorart .ma-linepulse { animation: ma-pulse 0.9s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .game-mirrorart .ma-glow, .game-mirrorart .ma-linepulse { animation: none; } }
 @keyframes ma-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (orientation: landscape) and (min-width: 900px) {
   .game-mirrorart .ma-lay .ma-tools { align-items: stretch; margin-top: 4px; }

@@ -100,7 +100,7 @@
       <li>Keep some space. A piece that can't move is nearly as bad as a lost one.</li>
     </ul>
     <h3>Head start for the child</h3>
-    <p>The child may use Undo and Show me. The adult may use neither. For a bigger head start, the adult warns one turn before making a mill.</p>
+    <p>The child may use Take back and Show me. The adult may use neither. Tap <b>Show moves</b> until it shows the child's name: the hints are then for the child only. For a bigger head start, the adult warns one turn before making a mill.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>No flying: with 3 pieces, keep sliding along lines. Who does that help?</li>
@@ -141,6 +141,24 @@
     const DRAW_AFTER = 50; // moves in a row with no mill
     let mode = TD.store.get('morris:mode', 'nine');
     let showMoves = TD.store.get('morris:show', true);
+    // Show moves can be on for one player only: 'all', 'none' or a player's name. Older versions kept on/off.
+    let aidFor = TD.store.get('morris:aid', showMoves ? 'all' : 'none');
+    let face = TD.store.get('morris:face', true);
+    // Guided first turn: offered the first time; "Show me how" on the setup screen asks for it again.
+    let guideAsk = false, guideCard = null;
+    const guideBox = () => {
+      const cb = h('input', { type: 'checkbox', class: 'gd-cb' });
+      cb.checked = guideAsk;
+      cb.addEventListener('change', () => { guideAsk = cb.checked; });
+      return h('label', { class: 'gd-ask' }, cb, h('span', null, '👋 Show me how: start with a guided turn'));
+    };
+    const offerGuide = (steps) => {
+      if (guideCard) { guideCard.remove(); guideCard = null; }
+      if (!TD.guide) return;
+      const run = () => TD.guide(steps(), { id: 'morris' });
+      if (guideAsk) { guideAsk = false; setTimeout(run, 300); } else guideCard = TD.offerGuide('morris', run);
+    };
+    const endGuide = () => { if (guideCard) guideCard.remove(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
 
     if (!document.getElementById('css-morris')) {
       document.head.appendChild(h('style', { id: 'css-morris' }, `
@@ -168,7 +186,17 @@
 .game-morris .mo-controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; min-height: 52px; }
 .game-morris .mo-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; font-weight: 800; }
 .game-morris .mo-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
-@media (max-width: 520px) { .game-morris .mo-svg { width: 100%; } .game-morris .mo-status { min-height: 3.9em; } }
+.game-morris .gd-ask { display: flex; align-items: center; gap: 10px; font-weight: 700; min-height: 44px; cursor: pointer; margin-top: 10px; }
+.game-morris .gd-cb { width: 24px; height: 24px; accent-color: var(--leaf); flex: none; }
+/* Face to face: the far player's banner and status sit at the top edge, turned to face them.
+   The near player's banner and status move below the board, next to them. */
+.game-morris .mo-far { width: 100%; display: flex; flex-direction: column; gap: 6px; transform: rotate(180deg); }
+.game-morris .mo-far .turn { margin: 0; }
+.game-morris .mo-play.face .mo-far { order: 0; } .game-morris .mo-play.face .mo-players { order: 1; }
+.game-morris .mo-play.face .mo-svg { order: 2; width: min(100%, calc(100dvh - 470px), 760px); }
+.game-morris .mo-play.face > .turn { order: 3; } .game-morris .mo-play.face > .mo-status { order: 4; }
+.game-morris .mo-play.face .mo-controls { order: 5; } .game-morris .mo-play.face .game-over { order: 6; }
+@media (max-width: 520px) { .game-morris .mo-svg, .game-morris .mo-play.face .mo-svg { width: 100%; } .game-morris .mo-far { display: none; } .game-morris .mo-status { min-height: 3.9em; } }
 @media (orientation: landscape) and (min-width: 900px) {
   .game-morris .mo-play { display: grid; grid-template-columns: auto minmax(260px, 340px); justify-content: center; align-items: start; column-gap: 18px; row-gap: 8px;
     grid-template-areas: "board players" "board banner" "board status" "board ctrl" "board over" "board ."; grid-template-rows: auto auto auto auto auto 1fr; }
@@ -178,6 +206,10 @@
   .game-morris .mo-svg { grid-area: board; width: min(calc(100dvh - 120px), calc(100vw - 400px), 700px); }
   .game-morris .mo-controls { grid-area: ctrl; justify-content: flex-start; }
   .game-morris .mo-play .game-over { grid-area: over; }
+  .game-morris .mo-play.face { grid-template-areas: "board far" "board players" "board banner" "board status" "board ctrl" "board over"; grid-template-rows: auto auto auto auto auto 1fr; }
+  .game-morris .mo-far { grid-area: far; }
+  .game-morris .mo-far .mo-status { min-height: 2.6em; }
+  .game-morris .mo-play.face .mo-svg { width: min(calc(100dvh - 120px), calc(100vw - 400px), 700px); }
 }
 `));
     }
@@ -203,9 +235,19 @@
           onclick: () => { mode = k; TD.store.set('morris:mode', k); drawOpts(); },
         }, label)));
       };
-      drawOpts();
+      const faceSeg = h('div', { class: 'seg' });
+      const drawFace = () => {
+        TD.clear(faceSeg);
+        [[true, 'Face to face'], [false, 'Side by side']].forEach(([v, label]) => faceSeg.appendChild(h('button', {
+          class: 'seg-btn' + (face === v ? ' on' : ''), onclick: () => { face = v; TD.store.set('morris:face', v); drawFace(); },
+        }, label)));
+      };
+      drawOpts(); drawFace();
       const extra = h('div', null, h('h3', null, 'Which game?'), modeSeg,
-        h('p', { class: 'muted small mt' }, "Three Men's Morris is a small, quick version: 3 pieces each, and the first row of three wins."));
+        h('p', { class: 'muted small mt' }, "Three Men's Morris is a small, quick version: 3 pieces each, and the first row of three wins."),
+        h('h3', { class: 'mt' }, 'How are you sitting?'), faceSeg,
+        h('p', { class: 'muted small mt' }, 'Face to face: lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.'),
+        guideBox());
       TD.playerSetup(root, { id: 'morris', min: 2, max: 2, extra }, (ps) => play(ps, 0, null));
     }
 
@@ -218,6 +260,10 @@
           removing: false, noMill: 0, last: null, over: null };
       };
       let S = saved ? saved.S : fresh(mode);
+      const sitFace = saved && saved.face != null ? !!saved.face : face;
+      const aidOpts = ['all', players[0].name, players[1].name, 'none'];
+      if (!aidOpts.includes(aidFor)) aidFor = 'all';
+      const aidOn = (p) => aidFor === 'all' || aidFor === players[p].name;
       let undo = saved ? saved.undo || [] : [];
       const B = makeBoard(S.mode);
       let sel = -1, confirming = false, hint = '', reveal = false;
@@ -254,7 +300,7 @@
         return [...out];
       };
       const snap = () => JSON.parse(JSON.stringify(S));
-      const save = () => TD.store.set(SAVE, { players, S, undo: undo.slice(-60) });
+      const save = () => TD.store.set(SAVE, { players, S, face: sitFace, undo: undo.slice(-60) });
 
       // ----- layout -----
       const pcards = players.map((p) => {
@@ -274,8 +320,16 @@
         h('div', { class: 'row center' },
           h('button', { class: 'btn primary big', onclick: () => { TD.store.del(SAVE); mode = S.mode; play(players, 1 - S.starter, null); } }, 'Play again'),
           h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
-      root.appendChild(h('div', { class: 'mo-play' },
+      // face to face: a copy of the banner and status for the player at the top, turned to face them
+      const far = sitFace ? { banner: TD.turnBanner(), status: h('div', { class: 'mo-status' }) } : null;
+      root.appendChild(h('div', { class: 'mo-play' + (far ? ' face' : '') },
+        far ? h('div', { class: 'mo-far' }, far.banner, far.status) : null,
         h('div', { class: 'mo-players' }, pcards.map((c) => c.card)), banner, status, svg, controls, overBox));
+      const mirror = () => {
+        if (!far) return;
+        far.banner.textContent = banner.textContent; far.banner.style.cssText = banner.style.cssText;
+        far.status.textContent = status.textContent;
+      };
 
       const el = (tag, attrs, parent) => {
         const e = document.createElementNS(NS, tag);
@@ -387,6 +441,7 @@
 
       function paint() {
         const t = S.turn;
+        showMoves = aidOn(t);
         pcards.forEach((c, p) => {
           c.card.classList.toggle('on', !S.over && p === t);
           TD.clear(c.pcs);
@@ -395,7 +450,7 @@
         });
         drawMarks();
         drawControls();
-        if (S.over) return;
+        if (S.over) { mirror(); return; }
         const p = players[t], o = players[1 - t];
         let msg, st = hint;
         if (S.removing) {
@@ -426,6 +481,7 @@
         if (!placing(0) && !placing(1) && S.noMill >= DRAW_AFTER - 15 && !hint) st += ' No mill for ' + S.noMill + ' moves: at ' + DRAW_AFTER + ' it is a draw.';
         banner.set(p, msg);
         status.textContent = st;
+        mirror();
       }
 
       function drawControls() {
@@ -434,19 +490,20 @@
         if (confirming) {
           controls.appendChild(h('div', { class: 'mo-confirm' },
             h('span', null, 'Take back the last move?'),
-            h('button', { class: 'btn primary', onclick: doUndo }, 'Yes, undo'),
+            h('button', { class: 'btn primary', onclick: doUndo }, 'Yes, take it back'),
             h('button', { class: 'btn ghost', onclick: () => { confirming = false; paint(); } }, 'No')));
           return;
         }
-        controls.appendChild(h('button', { class: 'btn ghost', disabled: undo.length === 0, onclick: () => { confirming = true; paint(); } }, '↩ Undo'));
+        controls.appendChild(h('button', { class: 'btn ghost', disabled: undo.length === 0, onclick: () => { confirming = true; paint(); } }, '↶ Take back'));
         if (showMoves && !S.removing && sel < 0 && (millSpots(S.turn).length || millSpots(1 - S.turn).length)) controls.appendChild(h('button', {
           class: 'btn ' + (reveal ? 'ghost' : 'sun'), disabled: reveal,
           onclick: () => { reveal = true; TD.beep('tick'); paint(); },
         }, '🔎 Show me'));
+        // Show moves for everyone, for one player, or for nobody
         controls.appendChild(h('button', {
-          class: 'btn ' + (showMoves ? 'sun' : 'ghost'),
-          onclick: () => { showMoves = !showMoves; TD.store.set('morris:show', showMoves); reveal = false; paint(); },
-        }, showMoves ? '💡 Show moves: on' : '💡 Show moves: off'));
+          class: 'btn ' + (aidFor !== 'none' ? 'sun' : 'ghost'),
+          onclick: () => { aidFor = aidOpts[(aidOpts.indexOf(aidFor) + 1) % aidOpts.length]; TD.store.set('morris:aid', aidFor); reveal = false; paint(); },
+        }, '💡 Show moves: ' + (aidFor === 'all' ? 'everyone' : aidFor === 'none' ? 'nobody' : aidFor)));
       }
 
       function doUndo() {
@@ -539,24 +596,42 @@
         TD.store.del(SAVE);
         paint();
         controls.classList.add('hidden');
+        // why, then the piece count for each player
+        const tally = S.mode === 'three' ? '' : ' Pieces left: ' + players.map((p, k) => p.name + ' ' + (count(k) + S.hand[k])).join(', ') + '.';
         if (w < 0) {
           banner.set(null, "It's a draw");
           status.textContent = why;
-          TD.gameOver({ title: "It's a draw", sub: why, color: '#b9860f' });
+          TD.gameOver({ title: "It's a draw", sub: why + tally, color: '#b9860f' });
         } else {
           banner.set(players[w], players[w].name + ' wins!');
           status.textContent = why;
-          TD.gameOver({ title: players[w].name + ' wins!', sub: why, color: players[w].color });
+          TD.gameOver({ title: players[w].name + ' wins!', sub: why + tally, color: players[w].color });
         }
+        mirror();
         overBox.classList.remove('hidden');
+      }
+
+      // The guided turn: each player places one piece, with the mill rule in between.
+      function guideSteps() {
+        const nine = S.mode === 'nine', a = players[S.turn], b = players[1 - S.turn];
+        const [p1, p2] = nine ? [9, 13] : [1, 7];
+        const hit = (i) => () => hitLayer.querySelector('[data-i="' + i + '"]');
+        return [
+          { target: hit(p1), text: a.name + ': tap an empty point to place a piece.' },
+          { target: () => svg, next: true, text: nine ? "Three of your pieces in a row on one line make a mill. Then you take one of the other player's pieces." : 'Three of your pieces in a row on one line win the game.' },
+          { target: hit(p2), text: 'Now ' + b.name + "'s go. Tap this empty point." },
+          { target: () => svg, next: true, text: 'When all ' + B.pieces + ' are placed, slide them along a line to the next empty point. Your go, ' + a.name + '.' },
+        ];
       }
 
       rebuildPieces();
       if (S.over) { S.over = null; }
       startTurn();
+      if (!saved) offerGuide(guideSteps);
     }
 
     setup();
+    return () => endGuide();
   },
 });
 })();

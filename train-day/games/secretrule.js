@@ -257,6 +257,39 @@
     _challenge: challenge,
 
     mount(root) {
+      // Round 4: a guided first turn, offered once. "👀 Show me how" on the setup screen plays it again.
+      // tour.start(steps, next) on the first play screen; tour.part(key, steps, next) on a later screen continues it.
+      const tour = (function (id) {
+        let card = null, more = null, want = false, offered = false;
+        const away = (e) => { if (card && !card.contains(e.target)) drop(); };
+        function drop() { if (card) card.remove(); card = null; document.removeEventListener('pointerdown', away, true); }
+        function go(steps, next) {
+          drop(); more = next || null;
+          TD.guide(steps, { id }).then((ok) => { if (!ok) more = null; });
+        }
+        return {
+          start(steps, next) {
+            if (want) { want = false; offered = true; setTimeout(() => go(steps, next), 350); return; }
+            if (offered || TD.guideSeen(id)) return;
+            offered = true;
+            card = TD.offerGuide(id, () => go(steps, next)) || null;
+            if (card) setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+          },
+          part(key, steps, next) {
+            if (more !== key) return;
+            more = null;
+            // Start only if the screen is still showing the first target (a quick tap may have moved on).
+            setTimeout(() => { const t = steps[0].target; if (typeof t === 'function' ? t() : document.querySelector(t)) go(steps, next); }, 600);
+          },
+          button(onStart) {
+            return TD.h('div', { class: 'row center mt' }, TD.h('button', { class: 'btn ghost', onclick: () => {
+              want = true;
+              if (onStart) onStart(); else { const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); }
+            } }, '👀 Show me how'));
+          },
+          stop() { drop(); more = null; want = false; const s = document.querySelector('.td-guide-skip'); if (s) s.click(); },
+        };
+      })('secretrule');
       const { h } = TD;
       if (!document.getElementById('css-secretrule')) {
         document.head.appendChild(h('style', { id: 'css-secretrule' }, `
@@ -390,6 +423,7 @@
         stopTimer();
         TD.clear(root);
         TD.playerSetup(root, { id: 'secretrule', min: 2, max: 3, extra }, (ps) => (mode === 'ipad' ? startIpad(ps) : startPerson(ps)));
+        root.appendChild(tour.button());
       }
 
       const tiles = (t, cls) => h('div', { class: 'sr-tiles' + (cls ? ' ' + cls : '') }, t.map((n) => h('div', { class: 'sr-tile' }, String(n))));
@@ -453,6 +487,20 @@
             right.appendChild(h('p', { class: 'small muted center' }, 'Know the rule? Say it out loud, then tap Show the rule.'));
           }
           root.appendChild(h('div', { class: 'sr-layout' }, left, right));
+          if (!R.revealed && !R.check) {
+            // The guided turn types a first test for her, so the predict buttons work straight away.
+            let typed = false;
+            tour.start([
+              { target: () => root.querySelector('.sr-clue'), text: 'This set fits the secret rule. What could the rule be? Say an idea out loud.', next: true },
+              { target: () => {
+                if (!typed && G.R.entry.some((v) => v === '')) { typed = true; G.R.entry = G.R.example.join() === '1,2,3' ? ['10', '20', '30'] : ['1', '2', '3']; G.R.slot = 0; redrawEntry(); }
+                typed = true;
+                return root.querySelector('.sr-predict');
+              }, text: 'To test an idea, tap three numbers. Here is one: ' + (G.R.example.join() === '1,2,3' ? '10, 20, 30' : '1, 2, 3') + '. Will it fit? Tap what you think.' },
+              { target: () => root.querySelector('.sr-result') || root.querySelector('.sr-log'), text: 'The iPad says if it fits. A surprise means your idea needs to change.', next: true },
+              { target: () => root.querySelector('.sr-actions'), text: 'Think you know the rule? Say it out loud. Then check your idea, or show the rule. Your go.', next: true },
+            ]);
+          }
         }
 
         const TIPS = [
@@ -645,13 +693,13 @@
             const win = players.filter((_, i) => G.scores[i] === best);
             const msg = best === 0 ? 'Nobody cracked a rule this time' : win.length > 1 ? 'A tie: ' + andList(win.map((p) => p.name)) : win[0].name + ' wins!';
             card.appendChild(h('h2', null, msg));
-            TD.gameOver({ title: msg, sub: best > 0 ? best + (best === 1 ? ' rule cracked' : ' rules cracked') : 'Next time, test sets you think will get ❌.', color: best > 0 && win.length === 1 ? win[0].color : null });
+            TD.gameOver({ title: msg, sub: best > 0 ? 'Rules cracked: ' + players.map((p, i) => ({ p, s: G.scores[i] })).sort((x, y) => y.s - x.s).map((x) => x.p.name + ' ' + x.s + ' 🔓').join(' · ') + '.' : 'Next time, test sets you think will get ❌.', color: best > 0 && win.length === 1 ? win[0].color : null });
           } else {
             const msg = 'You cracked ' + cracked.length + ' of ' + rounds + ' rules';
             card.appendChild(h('h2', null, msg));
             const total = G.results.reduce((s, x) => s + x.tests, 0);
             card.appendChild(h('p', { class: 'muted' }, 'Total tests: ' + total + '.'));
-            TD.gameOver({ title: cracked.length ? msg + '!' : msg, sub: cracked.length ? 'Total tests: ' + total : 'Hidden rules are hard. Next time, test sets you think will get ❌.' });
+            TD.gameOver({ title: cracked.length ? msg + '!' : msg, sub: cracked.length ? 'Total tests: ' + total + ' 🧪' : 'Hidden rules are hard. Next time, test sets you think will get ❌.' });
           }
           card.appendChild(list);
           card.appendChild(overButtons(players, startIpad));
@@ -688,6 +736,9 @@
             h('h2', null, 'Round ' + (G.turnNo + 1) + ' of ' + G.total),
             h('p', null, 'Pass the iPad to ' + maker.name + '. Everyone else, look away.'),
             h('button', { class: 'btn primary big', onclick: () => TD.passTo(maker, 'Only you look. Pick a secret rule.').then(() => pick(maker)) }, 'Pass to ' + maker.name)));
+          tour.start([
+            { target: () => root.querySelector('.card.center.stack .btn.primary'), text: 'Everyone else looks away. Tap here and give the iPad to ' + maker.name + '.', wait: 0 },
+          ], 'sr-pick');
         }
 
         function pick(maker) {
@@ -704,6 +755,9 @@
             h('div', { class: 'row center' }, h('button', { class: 'btn ghost', onclick: () => pick(maker) }, '🔄 Show me three others')),
             h('div', { class: 'card stack' }, h('h3', null, 'Or make up your own'), own,
               h('button', { class: 'btn', onclick: () => confirm(maker, { type: 'own', text: own.value.trim() || 'My own rule (I will say it at the end).', yes: '', no: '' }) }, 'Use my rule'))));
+          tour.part('sr-pick', [
+            { target: () => root.querySelector('.sr-ideas'), text: 'Pick a secret rule. Tap a card. Only you see it.', wait: 300 },
+          ], 'sr-hide');
         }
 
         function ideaCard(c, onclick) {
@@ -725,6 +779,9 @@
             h('div', { class: 'row center' },
               h('button', { class: 'btn primary big', onclick: () => play(maker, rule) }, 'Hide it and start'),
               h('button', { class: 'btn ghost', onclick: () => pick(maker) }, 'Choose again'))));
+          tour.part('sr-hide', [
+            { target: () => root.querySelector('.sr-rulecard'), text: 'Remember your rule. Then tap Hide it and start, and put the iPad in the middle.', next: true },
+          ], 'sr-play');
         }
 
         function play(maker, rule, marks) {
@@ -754,7 +811,7 @@
                 h('button', { class: 'btn yes', onclick: () => mark(true) }, h('b', null, fitsN), '✅ Fits'),
                 h('button', { class: 'btn no', onclick: () => mark(false) }, h('b', null, noN), "❌ Doesn't fit")),
               strip, status,
-              h('div', { class: 'row center' }, h('button', { class: 'btn ghost', onclick: () => { R.marks.pop(); paint(); } }, '↩︎ Undo last'))),
+              h('div', { class: 'row center' }, h('button', { class: 'btn ghost', onclick: () => { R.marks.pop(); paint(); } }, '↶ Take back'))),
             h('div', { class: 'stack' },
               timer,
               h('div', { class: 'sr-tip' }, h('span', { class: 'i' }, '💡'), h('span', null, 'Try something you think will NOT fit. That tells you more.')),
@@ -763,6 +820,10 @@
                 h('button', { class: 'btn ghost', onclick: () => reveal(maker, rule, R, -1) }, '🔓 Show the rule')),
               h('button', { class: 'btn ghost wide', onclick: () => peek(maker, rule) }, '👀 Rule Maker: peek at the rule'))));
           paint();
+          tour.part('sr-play', [
+            { target: () => root.querySelector('.sr-clue'), text: 'The others take turns: say a number or a word, or draw something.', next: true },
+            { target: () => root.querySelector('.sr-tally'), text: maker.name + ' says "fits" or "doesn\'t fit" and taps it here. Your go.', next: true },
+          ]);
         }
 
         function peek(maker, rule) {
@@ -780,7 +841,7 @@
           const cov = h('div', { class: 'pass-cover', style: '--pc:#1f4e5f' },
             h('div', { class: 'pass-in' }, h('div', { class: 'pass-emoji' }, '🙋'), h('h2', null, 'Who guessed it?'),
               h('p', null, maker.name + ', did they say your rule (or the same idea in other words)?'),
-              h('div', { class: 'row center' }, others.map((p) => h('button', { class: 'btn big', onclick: () => { cov.remove(); reveal(maker, rule, R, players.indexOf(p)); } }, p.name))),
+              h('div', { class: 'row center' }, others.map((p) => h('button', { class: 'btn big', style: 'background:' + p.color + ';color:#fff;border-color:#fff', onclick: () => { cov.remove(); reveal(maker, rule, R, players.indexOf(p)); } }, p.name))),
               h('button', { class: 'btn', onclick: () => cov.remove() }, 'Not yet, keep going')));
           document.body.appendChild(cov);
         }
@@ -809,7 +870,7 @@
           const best = Math.max(...G.scores);
           const win = players.filter((_, i) => G.scores[i] === best);
           const msg = best === 0 ? 'No rules cracked this time' : win.length > 1 ? 'A tie: ' + andList(win.map((p) => p.name)) : win[0].name + ' wins!';
-          TD.gameOver({ title: msg, sub: best > 0 ? best + ' points' : 'Try a rule that is easier to judge next time.', color: best > 0 && win.length === 1 ? win[0].color : null });
+          TD.gameOver({ title: msg, sub: best > 0 ? 'Points: ' + players.map((p, i) => ({ p, s: G.scores[i] })).sort((a, b) => b.s - a.s).map((x) => x.p.name + ' ' + x.s).join(' · ') + '. Cracking a rule scores 2, and its maker gets 1.' : 'Try a rule that is easier to judge next time.', color: best > 0 && win.length === 1 ? win[0].color : null });
           root.appendChild(h('div', { class: 'card game-over' }, h('h2', null, msg),
             h('p', { class: 'muted' }, 'Which rule was the hardest to crack? Which was the most fun?'),
             overButtons(players, startPerson)));
@@ -832,7 +893,7 @@
       } else {
         setup();
       }
-      return stopTimer;
+      return () => { stopTimer(); tour.stop(); };
     },
   });
 })();

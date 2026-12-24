@@ -84,7 +84,7 @@
     <h3>Goal</h3>
     <p class="goal">Make words from the seven letters. Every word uses the middle letter.</p>
     <h3>Setting up</h3>
-    <p>2 or 3 players share this iPad. Pick <b>Take turns</b> or <b>Team</b>. Words have 4 letters or more.</p>
+    <p>2 or 3 players share this iPad. Pick <b>Take turns</b> or <b>Team</b>. Words have 4 letters or more. New to it? Tap <b>🧭 Show me how</b> for a guided first turn.</p>
     <h3>On your turn</h3>
     <ol>
       <li>Say your word out loud.</li>
@@ -118,8 +118,8 @@
     </ul>
     <h3>Where it comes from</h3>
     <p>Making words from a set of letters is an old parlour game. Newspapers print puzzles like this one. Some use a star or a wheel of letters.</p>
-    <h3>Undo and saving</h3>
-    <p>Tap Undo twice to take back the last word. If you close the app, tap Continue next time.</p>`,
+    <h3>Take back and saving</h3>
+    <p>Tap <b>↶ Take back</b> twice to take back the last word. If you close the app, tap Continue next time.</p>`,
 
     mount(root) {
       const { h } = TD;
@@ -137,6 +137,36 @@
       const isPangram = (w) => pop(maskOf(w)) === 7;
       const ptsOf = (w) => w.length + (isPangram(w) ? 7 : 0);
       const GOALS = { s: 0.35, m: 0.55, b: 0.75 };
+
+      // ---------- guided first turn (TD.guide) ----------
+      // A step with `until: 'name'` waits for guideEvent('name') from the game; its Next button stays hidden.
+      let gWait = null, wantGuide = false, guideTried = false;
+      const setWait = (w) => { gWait = w; document.body.classList.toggle('wb-gwait', !!w); };
+      function runGuide(steps) {
+        const st = steps.map((x) => Object.assign({}, x, { next: x.next || !!x.until,
+          target: () => { setWait(x.until || null); return typeof x.target === 'function' ? x.target() : root.querySelector(x.target); } }));
+        return TD.guide(st, { id: 'wordbuilder' }).then(() => setWait(null));
+      }
+      function guideEvent(name) {
+        if (gWait !== name) return;
+        setWait(null);
+        const b = document.querySelector('.td-guide-bubble .btn.primary');
+        if (b) b.click();
+      }
+      function maybeGuide() {
+        if (S.found.length || S.hist.length || (guideTried && !wantGuide)) return;
+        guideTried = true;
+        const steps = () => {
+          const me = P(S.turn).name, nx = P((S.turn + 1) % S.players.length).name;
+          return [
+            { target: '.wb-main', text: me + ': spell a word of ' + S.minLen + ' letters or more with the gold middle letter ' + U(centre()) + '. Then tap ✓ Enter.', until: 'found' },
+            { target: () => root.querySelector('.wb-found'), text: S.mode === 'team' ? 'Your word is on the list in your colour. Find ' + S.target + ' words together.' : 'Your word is on the list in your colour. 1 point for each letter.', next: true },
+            { target: () => root.querySelector('.wb-tools'), text: 'Stuck? Tap 🔀 Shuffle, 💡 Hint or ⏭ Pass. Your go, ' + nx + '.', next: true },
+          ];
+        };
+        if (wantGuide) { wantGuide = false; runGuide(steps()); }
+        else TD.offerGuide('wordbuilder', () => runGuide(steps()));
+      }
 
       function setup() {
         alive = true;
@@ -168,6 +198,9 @@
           }
           extra.appendChild(h('h3', { class: 'mt' }, 'Shortest word'));
           extra.appendChild(seg([[4, '4 letters'], [3, '3 letters (easier)']], 'minLen'));
+          extra.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: () => {
+            wantGuide = true; const go = root.querySelector('.setup .btn.primary.big'); if (go) go.click();
+          } }, '🧭 Show me how (a guided first turn)')));
         };
         drawOpts();
         TD.playerSetup(root, { id: 'wordbuilder', min: 2, max: 3, title: "Who's building words?", extra }, startNew);
@@ -222,9 +255,12 @@
         const pg = isPangram(w);
         entry = ''; hintStep = 0; hintWord = null; undoArmed = false; finArmed = false;
         TD.beep(pg ? 'win' : 'good');
+        guideEvent('found');
         if (S.mode === 'team' && S.found.length >= S.target) { finish(); return; }
         nextTurn();
-        msg = (pg ? '🌟 ' + U(w) + ' uses all seven letters: ' : '✅ ' + U(w) + ': ') + pts + ' points for ' + P(who).name + '. ';
+        msg = S.mode === 'team'
+          ? (pg ? '🌟 ' + U(w) + ' uses all seven letters. ' : '✅ ' + U(w) + '. ') + (S.target - S.found.length) + ' more word' + (S.target - S.found.length === 1 ? '' : 's') + ' to go. '
+          : (pg ? '🌟 ' + U(w) + ' uses all seven letters: ' : '✅ ' + U(w) + ': ') + pts + ' points for ' + P(who).name + '. ';
         msgCls = 'ok';
         save(); renderPlay();
       }
@@ -323,7 +359,7 @@
         const tools = h('div', { class: 'wb-tools' },
           h('button', { class: 'btn ghost', onclick: pass }, '⏭ Pass'),
           h('button', { class: 'btn ghost', onclick: () => { hintStep = 1; renderPlay(); } }, '💡 Hint'),
-          S.hist.length ? h('button', { class: 'btn ghost', onclick: () => { if (!undoArmed) { undoArmed = true; renderPlay(); return; } undo(); } }, undoArmed ? 'Tap again' : '↩ Undo') : null,
+          S.hist.length ? h('button', { class: 'btn ghost', onclick: () => { if (!undoArmed) { undoArmed = true; renderPlay(); return; } undo(); } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null,
           h('button', { class: 'btn ghost', onclick: () => { if (!finArmed) { finArmed = true; renderPlay(); return; } finish(); } }, finArmed ? 'Tap again to finish' : '🏁 Finish'));
         root.appendChild(h('div', { class: 'wb-play' },
           h('div', { class: 'wb-head' }, banner, top),
@@ -334,6 +370,7 @@
         const ov = hintOverlay();
         if (ov) root.appendChild(ov);
         flash = null;
+        maybeGuide();
       }
 
       // ---------- end ----------
@@ -357,8 +394,9 @@
         }
         const best = Math.max(...S.scores);
         const win = S.players.filter((_, i) => S.scores[i] === best);
+        const each = S.players.map((pl, i) => { const n = S.found.filter((f) => f.p === i).length; return pl.name + ' ' + S.scores[i] + ' points (' + n + ' word' + (n === 1 ? '' : 's') + ')'; }).join(' · ');
         TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((x) => x.name).join(' and ') : win[0].name + ' wins!',
-          sub: best + ' points. ' + S.found.length + ' words found in all.', color: win.length > 1 ? '#1f4e5f' : win[0].color });
+          sub: (win.length > 1 ? 'Most points: ' : win[0].name + "'s words scored the most points. ") + each + '.', color: win.length > 1 ? '#1f4e5f' : win[0].color });
       }
       function renderOver() {
         if (!alive) return;
@@ -449,9 +487,12 @@
   .game-wordbuilder .wb-ctrl .btn { min-height: 48px; padding: 6px 12px; font-size: .95rem; }
   .game-wordbuilder .wb-tools { flex-wrap: nowrap; gap: 5px; }
   .game-wordbuilder .wb-tools .btn { font-size: .82rem; padding: 4px 8px; white-space: nowrap; }
-  .game-wordbuilder .wb-side .wb-found { max-height: none; }
+  .game-wordbuilder .wb-side .wb-found { max-height: max(84px, calc(100dvh - 760px)); overflow-y: auto; }
   .game-wordbuilder .wb-status { min-height: 2.6em; font-size: .95rem; }
+  .game-wordbuilder .wb-ring { width: min(86vw, 36dvh, 380px); }
+  .game-wordbuilder .wb-play, .game-wordbuilder .wb-main { gap: 6px; }
 }
+body.wb-gwait .td-guide-bubble .btn.primary { display: none; }
 @media (min-width: 760px) and (min-height: 1000px) {
   .game-wordbuilder .wb-ring { width: min(80vw, 36dvh, 420px); }
 }
@@ -469,7 +510,11 @@
       }
 
       setup();
-      return () => { alive = false; };
+      return () => {
+        alive = false; setWait(null);
+        if (TD.guideCancel) TD.guideCancel(); // a guide or a "Show me how" card never follows the family out of the game
+        else document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+      };
     },
   });
 })();

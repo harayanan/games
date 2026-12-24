@@ -128,6 +128,23 @@
   .game-reversi .rv-status { text-align: left; }
 }
 .game-reversi .pscore { min-width: 0; }
+/* Face to face: the top line is turned to face the player across the table. Fixed height so the board stays put. */
+.game-reversi .rv-layout.face { grid-template-areas: "far" "score" "turn" "board" "status" "ctrl" "over"; }
+.game-reversi .rv-layout.face .rv-board svg { width: min(100%, calc(100vh - 430px), 740px); width: min(100%, calc(100dvh - 430px), 740px); }
+.game-reversi .rv-far { grid-area: far; transform: rotate(180deg); height: 72px; overflow: hidden; border-radius: 14px; padding: 6px 12px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;
+  background: #e9eef0; color: #3d4a52; line-height: 1.2; }
+.game-reversi .rv-far b { font-size: 1.05rem; }
+.game-reversi .rv-far span { font-size: .9rem; font-weight: 600; }
+.game-reversi .rv-far.on { background: color-mix(in srgb, var(--pc) 80%, black); color: #fff; }
+.game-reversi .rv-first { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 10px; font-weight: 700; }
+@media (orientation: landscape) and (min-width: 640px) {
+  .game-reversi .rv-layout.face { grid-template-rows: auto auto auto auto auto 1fr;
+    grid-template-areas: "board far" "board score" "board turn" "board status" "board ctrl" "board over"; }
+  .game-reversi .rv-layout.face .rv-board svg { width: min(calc(100vh - 110px), 700px); width: min(calc(100dvh - 110px), 700px); }
+  .game-reversi .rv-far { height: auto; min-height: 66px; overflow: visible; }
+}
+@media (max-width: 520px) { .game-reversi .rv-far span { font-size: .8rem; } }
 @media (max-width: 520px) { .game-reversi .pscore b small { display: none; } .game-reversi .pscore { padding: 6px 8px; } .game-reversi .rv-board { margin: 0 -10px; } .game-reversi .rv-board svg { width: min(100%, calc(100vh - 330px)); width: min(100%, calc(100dvh - 330px)); } }
 `;
 
@@ -144,7 +161,7 @@
     blurb: 'Trap the other colour between yours to flip it. Most discs at the end wins.',
     rules: `
     <h3>Goal</h3>
-    <p>Have the most discs in your colour when the board fills up.</p>
+    <p class="goal">Have the most discs in your colour when the board fills up.</p>
     <h3>Setup</h3>
     <p>The app puts two black and two white discs in the middle. The first name plays black and goes first.</p>
     <h3>On your turn</h3>
@@ -155,7 +172,7 @@
       <li>Pass the iPad across the table.</li>
     </ol>
     <h3>How to win</h3>
-    <p>When nobody can move, the most discs wins. The same number is a tie.</p>
+    <p class="win">When nobody can move, the most discs wins. The same number is a tie.</p>
     <div class="rd-reversi-row">
       ${dia(['....', 'BWWx', '....'], 'Black plays on the X. Two white discs are trapped.')}
       ${dia(['....', 'BBBB', '....'], 'Both white discs flip to black.', { flip: [[1, 1], [1, 2]] })}
@@ -175,7 +192,10 @@
     <ul>
       <li><b>Show moves</b>: the dots. Turn it off for a harder game.</li>
       <li><b>Count flips</b>: each dot shows how many discs it would flip. Is the biggest flip always best?</li>
-      <li><b>Undo</b>: takes back the last move.</li>
+      <li>Each player sets their own dots and counts. The buttons name the player whose turn it is.</li>
+      <li><b>↶ Take back</b>: takes back the last move.</li>
+      <li><b>Face to face</b> (a setup choice): lay the iPad flat between you. The line at the top is turned to face the second player.</li>
+      <li><b>👀 Show me how</b> on the setup screen plays a guided first turn.</li>
     </ul>
     <h3>Head start</h3>
     <p>Put the newer player's name first. Then pick 1 to 4 corners under <b>Head start</b>. Black starts with those corners already filled. For a beginner, start with 4. Take one away after each win. Add one back after each loss.</p>
@@ -207,8 +227,19 @@
       const { h } = TD;
       if (!document.getElementById('css-' + ID)) document.head.appendChild(h('style', { id: 'css-' + ID }, CSS));
 
-      const opt = Object.assign({ corners: 0, goal: 'most', dots: true, counts: false }, TD.store.get('reversi:opts', {}));
+      const opt = Object.assign({ corners: 0, goal: 'most', dots: true, counts: false, face: true }, TD.store.get('reversi:opts', {}));
       const saveOpt = () => TD.store.set('reversi:opts', opt);
+      // Move dots and flip counts are set for each player by name. A name not seen yet uses the older shared setting.
+      const aids = TD.store.get('reversi:aids', {}) || {};
+      const aidOf = (name) => Object.assign({ dots: opt.dots, counts: opt.counts }, aids[name] || {});
+      const setAid = (name, k, v) => { aids[name] = Object.assign(aidOf(name), { [k]: v }); TD.store.set('reversi:aids', aids); };
+      let guideNext = false; // "Show me how" on the setup screen: start the game with the guided first turn
+      // Remove a guide card or a running guide left from an earlier screen.
+      const clearGuide = () => {
+        if (TD.guideCancel) { TD.guideCancel(); return; }
+        document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
 
       function segRow(items, cur, onPick) {
         const seg = h('div', { class: 'seg' });
@@ -222,6 +253,8 @@
         setTimeout(() => root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); draw(); })));
         const draw = () => {
           TD.clear(box);
+          box.appendChild(h('div', { class: 'rv-first' }, h('span', null, 'New to Reversi?'),
+            h('button', { class: 'btn ghost', onclick: () => { guideNext = true; const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); } }, '👀 Show me how')));
           box.appendChild(h('h3', null, 'Who wins'));
           box.appendChild(segRow([['most', 'Most discs'], ['fewest', 'Fewest discs']], opt.goal, (v) => { opt.goal = v; saveOpt(); draw(); }));
           box.appendChild(h('p', { class: 'small muted' }, opt.goal === 'fewest' ? 'The fewest discs at the end wins. A twist for later games.' : 'The most discs at the end wins. The usual game.'));
@@ -231,6 +264,11 @@
           box.appendChild(h('p', { class: 'small muted' }, opt.corners
             ? nm(0) + ' starts with ' + (opt.corners > 1 ? opt.corners + ' corners' : 'a corner') + ' already black and goes first. Put the stronger player second.'
             : 'The first name plays black and goes first.'));
+          box.appendChild(h('h3', null, 'How are you sitting?'));
+          box.appendChild(segRow([[true, 'Face to face'], [false, 'Side by side']], opt.face, (v) => { opt.face = v; saveOpt(); draw(); }));
+          box.appendChild(h('p', { class: 'small muted' }, opt.face
+            ? 'Lay the iPad flat between you. ' + nm(1) + ' sits at the top. The top line is turned to face them.'
+            : 'Sit side by side, or pass the iPad across.'));
         };
         draw();
         return box;
@@ -247,7 +285,7 @@
               h('h2', null, 'Game in progress'),
               h('p', null, s0.players[0].name + ' (black) ' + count(st.b, BLACK) + ', ' + s0.players[1].name + ' (white) ' + count(st.b, WHITE) + ', move ' + st.moveNo + '.'),
               h('div', { class: 'row center mt' },
-                h('button', { class: 'btn primary big', onclick: () => start(s0.players, s0.cfg, s0.moves) }, 'Continue'),
+                h('button', { class: 'btn primary big', onclick: () => start(s0.players, s0.cfg, s0.moves, { face: s0.face, far: s0.far }) }, 'Continue'),
                 h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); newSetup(); } }, 'New game'))));
             return;
           }
@@ -256,17 +294,24 @@
       }
       function newSetup() {
         TD.clear(root);
-        TD.playerSetup(root, { id: ID, min: 2, max: 2, extra: buildExtra() }, (ps) => start(ps, { corners: opt.corners, goal: opt.goal }, []));
+        TD.playerSetup(root, { id: ID, min: 2, max: 2, extra: buildExtra() }, (ps) => start(ps, { corners: opt.corners, goal: opt.goal }, [], { face: opt.face, far: ps[1].name }));
       }
 
       let G = null;
-      function start(players, cfg, moves) { G = { players, cfg, moves: moves.slice() }; playScreen(); }
+      // seat: { face, far } — face to face, and the name of the player at the top (kept when Play again swaps colours).
+      function start(players, cfg, moves, seat) {
+        seat = seat || {};
+        G = { players, cfg, moves: moves.slice(), face: !!seat.face, far: seat.far || players[1].name };
+        playScreen();
+      }
       const persist = () => TD.store.set(SAVE, G);
 
       function playScreen() {
         TD.clear(root);
+        clearGuide();
         window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         const { players, cfg } = G;
+        const face = G.face, farName = G.far;
         const S = 100, M = 34, W = N * S + 2 * M;
         const pOf = (c) => players[c - 1];
         const cxy = (p) => [M + (p % N) * S + S / 2, M + ((p / N) | 0) * S + S / 2];
@@ -279,6 +324,8 @@
         const status = h('div', { class: 'rv-status' });
         const ctrl = h('div', { class: 'rv-ctrl' });
         const over = h('div', { class: 'game-over hidden' });
+        const farEl = face ? h('div', { class: 'rv-far', 'aria-hidden': 'true' }) : null;
+        const A = () => aidOf(pOf(st.turn).name); // the aids of the player to move
 
         const svg = sv('svg', { viewBox: `0 0 ${W} ${W}`, role: 'img', 'aria-label': 'Reversi board' });
         const defs = sv('defs', {});
@@ -300,16 +347,42 @@
         svg.appendChild(layer);
         const hit = sv('rect', { x: M, y: M, width: N * S, height: N * S, fill: 'transparent', style: 'cursor:pointer' });
         svg.appendChild(hit);
-        hit.addEventListener('click', (e) => {
+        // The listener sits on the whole board, so the guide's see-through spots on top pass their taps on.
+        svg.addEventListener('click', (e) => {
           const r = svg.getBoundingClientRect();
           const x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * W / r.height;
           const c = Math.floor((x - M) / S), rr = Math.floor((y - M) / S);
           if (c < 0 || rr < 0 || c >= N || rr >= N) return;
           tap(rr * N + c);
         });
+        // A see-through square over one board square, for the guide to ring. Made once per guide step.
+        const spot = (key, getP) => {
+          let e = svg.querySelector('.rv-spot');
+          if (e && e.dataset.k === key) return e;
+          if (e) e.remove();
+          const p = getP();
+          if (p == null || p < 0) return null;
+          const [x, y] = cxy(p);
+          e = sv('rect', { class: 'rv-spot', 'data-k': key, x: x - S / 2, y: y - S / 2, width: S, height: S, fill: 'transparent' });
+          svg.appendChild(e);
+          return e;
+        };
+        const firstLegal = () => { const m = legalMoves(st.b, st.turn); return m.size ? m.keys().next().value : -1; };
+        function runGuide() {
+          if (st.phase !== 'play' || G.moves.length) return;
+          const b = pOf(BLACK), w = pOf(WHITE), dots = A().dots || A().counts;
+          TD.guide([
+            { target: () => spot('b', firstLegal), text: b.name + ' plays black and goes first. Tap the glowing square. It traps a white disc.', wait: 700 },
+            { target: () => status, next: true, text: 'The trapped white disc flipped to black. Every move must trap at least one disc.' },
+            { target: () => spot('w', firstLegal), text: 'Now ' + w.name + ' plays white. Tap the glowing square.', wait: 700 },
+            { text: 'Your go. ' + (dots ? 'The dots show every square you may play. ' : 'Play where you trap a line. ') + 'Most discs at the end wins.' },
+          ], { id: ID }).then(() => svg.querySelectorAll('.rv-spot').forEach((n) => n.remove()));
+        }
+        // The first move answers the "guided turn?" card: they chose to play.
+        const dropOffer = () => { const c = document.querySelector('.td-guide-offer'); if (c) { c.remove(); TD.store.set('guide:' + ID, true); } };
 
         // What the player to move should do now, in one short sentence.
-        const nextStep = () => pOf(st.turn).name + (opt.dots || opt.counts ? ', tap a dot.' : ', tap a square that traps a line.');
+        const nextStep = () => pOf(st.turn).name + (A().dots || A().counts ? ', tap a dot.' : ', tap a square that traps a line.');
         function tap(p) {
           if (asking || st.phase !== 'play') return;
           const s = play(st, p);
@@ -319,7 +392,7 @@
             msgWarn = true; render(); return;
           }
           const who = pOf(st.turn);
-          st = s; G.moves.push(p); animate = true;
+          st = s; G.moves.push(p); animate = true; dropOffer();
           TD.beep(s.flipped.length >= 4 ? 'good' : 'tick');
           msg = who.name + ' flipped ' + s.flipped.length + (s.flipped.length === 1 ? ' disc. ' : ' discs. ') + nextStep();
           msgWarn = false;
@@ -343,10 +416,12 @@
 
         function result() {
           const nb = count(st.b, BLACK), nw = count(st.b, WHITE);
-          const line = 'Black ' + nb + ', white ' + nw + '.' + (cfg.goal === 'fewest' ? ' Fewest discs wins.' : '');
+          const why = st.b.includes(EMPTY) ? 'Neither player can move.' : 'The board is full.';
+          const line = why + ' ' + pOf(BLACK).name + ' (black) has ' + nb + ' discs, ' + pOf(WHITE).name + ' (white) has ' + nw + '.' +
+            (cfg.goal === 'fewest' ? ' Fewest discs wins.' : '');
           if (!st.winner) return { title: 'A tie', sub: line };
           const w = pOf(st.winner);
-          return { title: w.name + ' wins!', sub: w.name + ' (' + CNAME[st.winner] + ') wins. ' + line, p: w };
+          return { title: w.name + ' wins!', sub: line, p: w };
         }
 
         function disc(p, color, cls, delay) {
@@ -382,11 +457,12 @@
             const [x, y] = cxy(st.last);
             layer.appendChild(sv('circle', { cx: x, cy: y, r: 11, fill: '#e4572e', stroke: '#fff', 'stroke-width': 3 }));
           }
-          if (st.phase === 'play' && (opt.dots || opt.counts)) {
+          const aid = A();
+          if (st.phase === 'play' && (aid.dots || aid.counts)) {
             legalMoves(st.b, st.turn).forEach((f, p) => {
               const [x, y] = cxy(p);
-              layer.appendChild(sv('circle', { cx: x, cy: y, r: opt.counts ? 24 : 14, fill: st.turn === BLACK ? 'rgba(0,0,0,.38)' : 'rgba(255,255,255,.6)' }));
-              if (opt.counts) {
+              layer.appendChild(sv('circle', { cx: x, cy: y, r: aid.counts ? 24 : 14, fill: st.turn === BLACK ? 'rgba(0,0,0,.38)' : 'rgba(255,255,255,.6)' }));
+              if (aid.counts) {
                 const t = sv('text', { x, y: y + 11, 'text-anchor': 'middle', 'font-size': 32, 'font-weight': 800,
                   fill: st.turn === BLACK ? '#fff' : '#1c1c1c', 'font-family': 'system-ui, sans-serif', 'pointer-events': 'none' });
                 t.textContent = f.length;
@@ -408,18 +484,30 @@
           drawBoard();
           // status
           let t = msg, warn = msgWarn;
-          if (st.phase === 'over') { t = (st.b.includes(EMPTY) ? 'Neither player can move. ' : 'The board is full. ') + result().sub; warn = false; }
-          else if (!t && st.moveNo === 0) t = pOf(BLACK).name + ' (black) goes first. ' + (opt.dots || opt.counts ? 'Tap a dot.' : 'Tap a square that traps a line.');
+          if (st.phase === 'over') { t = result().sub; warn = false; }
+          else if (!t && st.moveNo === 0) t = pOf(BLACK).name + ' (black) goes first. ' + (A().dots || A().counts ? 'Tap a dot.' : 'Tap a square that traps a line.');
+          else if (!t) t = nextStep();
           status.textContent = t; status.classList.toggle('warn', !!warn);
           msg = '';
+          if (farEl) { // the same words, turned to face the player at the top; their colour when it is their turn
+            const tp = st.phase === 'play' ? pOf(st.turn) : result().p;
+            TD.clear(farEl);
+            farEl.append(h('b', null, banner.textContent), h('span', null, t));
+            farEl.classList.toggle('on', !!tp && tp.name === farName);
+            farEl.style.setProperty('--pc', tp ? tp.color : '#888');
+          }
           // controls
           if (!asking) {
             TD.clear(ctrl);
             const btn = (label, cls, fn) => ctrl.appendChild(h('button', { class: 'btn ' + cls, onclick: fn }, label));
             if (st.phase === 'play') {
-              btn('Undo', 'ghost', () => G.moves.length && ask('Take back the last move?', 'Yes, undo', undo));
-              btn((opt.dots ? '✓ ' : '') + 'Show moves', opt.dots ? 'ghost on' : 'ghost', () => { opt.dots = !opt.dots; saveOpt(); render(); });
-              btn((opt.counts ? '✓ ' : '') + 'Count flips', opt.counts ? 'ghost on' : 'ghost', () => { opt.counts = !opt.counts; saveOpt(); render(); });
+              const a = A(), nm = pOf(st.turn).name;
+              btn('↶ Take back', 'ghost', () => {
+                if (G.moves.length) ask('Take back the last move?', 'Yes, take it back', undo);
+                else { msg = 'Nothing to take back yet. ' + nextStep(); render(); }
+              });
+              btn((a.dots ? '✓ ' : '') + 'Dots for ' + nm, a.dots ? 'ghost on' : 'ghost', () => { setAid(nm, 'dots', !a.dots); render(); });
+              btn((a.counts ? '✓ ' : '') + 'Count flips for ' + nm, a.counts ? 'ghost on' : 'ghost', () => { setAid(nm, 'counts', !a.counts); render(); });
               btn('Menu', 'ghost', () => ask('Leave this game? It stays saved.', 'Yes, leave', setupScreen));
             }
           }
@@ -427,21 +515,26 @@
             ended = true;
             TD.store.del(SAVE);
             const r = result();
-            setTimeout(() => { if (root.isConnected) TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f' }); }, 700);
+            setTimeout(() => { if (root.isConnected) TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f', winner: r.p || null, players }); }, 700);
             TD.clear(over);
             over.appendChild(h('div', { class: 'row center' },
-              h('button', { class: 'btn primary big', onclick: () => start(cfg.corners ? players : players.slice(1).concat(players[0]), cfg, []) }, 'Play again'),
+              h('button', { class: 'btn primary big', onclick: () => start(cfg.corners ? players : players.slice(1).concat(players[0]), cfg, [], { face, far: farName }) }, 'Play again'),
               h('button', { class: 'btn ghost', onclick: newSetup }, 'Change players')));
             over.classList.remove('hidden');
           }
         }
 
-        root.appendChild(h('div', { class: 'rv-layout' }, bar, banner, h('div', { class: 'rv-board' }, svg), status, ctrl, over));
+        root.appendChild(h('div', { class: 'rv-layout' + (face ? ' face' : '') }, farEl, bar, banner, h('div', { class: 'rv-board' }, svg), status, ctrl, over));
         persist();
         render();
+        if (st.phase === 'play' && !G.moves.length) {
+          if (guideNext) { guideNext = false; setTimeout(() => { if (svg.isConnected) runGuide(); }, 300); }
+          else TD.offerGuide(ID, runGuide);
+        }
       }
 
       setupScreen();
+      return clearGuide;
     },
   });
 })();

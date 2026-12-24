@@ -50,7 +50,7 @@ TD.register({
     <h3>Goal</h3>
     <p class="goal">Find the secret word in six guesses or fewer.</p>
     <h3>Setting up</h3>
-    <p>2 or 3 players share the iPad. For a first game pick <b>Team</b> and <b>5 letters</b>.</p>
+    <p>2 or 3 players share the iPad. For a first game pick <b>Team</b> and <b>5 letters</b>. New to it? Tap <b>🧭 Show me how</b> for a guided first turn.</p>
     <h3>On your turn</h3>
     <ol>
       <li>Talk together and agree on a real word with the right number of letters.</li>
@@ -99,6 +99,35 @@ TD.register({
     let S = null, alive = true;
     const opts = Object.assign({ mode: 'team', len: 5 }, TD.store.get(OKEY, {}));
     injectCss();
+
+    // ---------- guided first turn (TD.guide) ----------
+    // A step with `until: 'name'` waits for guideEvent('name') from the game; its Next button stays hidden.
+    let gWait = null, wantGuide = false, guideTried = false;
+    const setWait = (w) => { gWait = w; document.body.classList.toggle('fl-gwait', !!w); };
+    function runGuide(steps) {
+      const st = steps.map((s) => Object.assign({}, s, { next: s.next || !!s.until,
+        target: () => { setWait(s.until || null); return typeof s.target === 'function' ? s.target() : root.querySelector(s.target); } }));
+      return TD.guide(st, { id: 'fiveletters' }).then(() => setWait(null));
+    }
+    function guideEvent(name) {
+      if (gWait !== name) return;
+      setWait(null);
+      const b = document.querySelector('.td-guide-bubble .btn.primary');
+      if (b) b.click();
+    }
+    function maybeGuide() {
+      if (S.guesses.length || (guideTried && !wantGuide)) return;
+      guideTried = true;
+      const n = S.len;
+      const steps = () => [
+        { target: '.fl-kb', text: 'Tap ' + n + ' letters to make a real word. ⌫ fixes a mistake.', until: 'typed' },
+        { target: '.fl-k.go', text: 'Tap Enter.', wait: 700 },
+        { target: () => root.querySelector('.fl-board .fl-row'), text: '🎯 Gold: right letter, right place. 🔄 Blue: in the word, wrong place. Grey: not in the word.', next: true },
+        { target: '.fl-kb', text: 'The keyboard keeps the same colours. Your go: talk, agree on a word, and type it.', next: true },
+      ];
+      if (wantGuide) { wantGuide = false; runGuide(steps()); }
+      else TD.offerGuide('fiveletters', () => runGuide(steps()));
+    }
     const save = () => { if (S) TD.store.set(KEY, S); };
     const P = (i) => S.players[i];
     const up = (w) => w.toUpperCase();
@@ -147,6 +176,9 @@ TD.register({
         }[opts.mode]));
         extra.appendChild(h('h3', { class: 'mt' }, 'Word length'));
         extra.appendChild(seg([[4, '4 (easier)'], [5, '5 letters'], [6, '6 (harder)']], 'len'));
+        extra.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: () => {
+          wantGuide = true; const go = root.querySelector('.setup .btn.primary.big'); if (go) go.click();
+        } }, '🧭 Show me how (a guided first turn)')));
       };
       drawOpts();
       TD.playerSetup(root, { id: 'fiveletters', min: 2, max: 3, title: "Who's playing detective?", extra }, startNew);
@@ -283,8 +315,8 @@ TD.register({
 
         const board = h('div', { class: 'fl-board', style: '--len:' + S.len + ';--rows:' + S.rows });
         const anim = S.guesses.length > animated; animated = S.guesses.length;
-        S.guesses.forEach((q, i) => board.appendChild(tileRow(q.w, q.m, S.len, (i === S.guesses.length - 1 && anim ? 'flip' : '') + (S.mode !== 'team' ? ' who' : ''), S.mode !== 'team' ? P(q.p) : null)));
-        if (S.guesses.length < S.rows) board.appendChild(tileRow(entry, null, S.len, 'cur' + (shake ? ' shake' : '') + (S.mode !== 'team' ? ' who' : ''), S.mode !== 'team' ? p : null));
+        S.guesses.forEach((q, i) => board.appendChild(tileRow(q.w, q.m, S.len, (i === S.guesses.length - 1 && anim ? 'flip' : '') + ' who', P(q.p))));
+        if (S.guesses.length < S.rows) board.appendChild(tileRow(entry, null, S.len, 'cur who' + (shake ? ' shake' : ''), p));
         for (let i = S.guesses.length + 1; i < S.rows; i++) board.appendChild(tileRow('', null, S.len, 'empty'));
         shake = false;
 
@@ -316,7 +348,7 @@ TD.register({
             if (!undoArmed) { undoArmed = true; paint(); return; }
             S.guesses.pop(); S.turn = last.p; undoArmed = false; msg = 'Took back ' + up(last.w) + '. ' + P(last.p).name + ': type a guess.';
             save(); paint();
-          } }, undoArmed ? 'Tap again to undo' : '↩ Undo') : null,
+          } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null,
           h('button', { class: 'btn ghost', onclick: () => {
             if (!giveArmed) { giveArmed = true; paint(); return; }
             S.phase = 'gaveup'; save(); TD.beep('bad'); endRound();
@@ -324,6 +356,8 @@ TD.register({
         side.appendChild(board);
         play.appendChild(side); play.appendChild(right);
         root.appendChild(play);
+        if (full && W.isWord(entry) && W.isKidSafe(entry)) guideEvent('typed');
+        maybeGuide();
       }
 
       function fitAnswer(cand) {
@@ -359,7 +393,7 @@ TD.register({
 
     // ---------- end ----------
     function endRound() {
-      const n = S.guesses.length, solved = S.phase === 'solved';
+      const n = S.guesses.length, solved = S.phase === 'solved', gave = S.phase === 'gaveup';
       const last = S.guesses[n - 1];
       S.found = solved;
       if (S.mode === 'duel') {
@@ -370,14 +404,15 @@ TD.register({
         if (S.phase === 'over') {
           const best = Math.max(...S.scores), win = S.players.filter((_, i) => S.scores[i] === best);
           TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' wins!',
-            sub: 'The hardest word scored ' + best + ' points. Last word: ' + up(S.secret) + '.', color: win[0].color });
+            sub: (win.length > 1 ? 'Their words' : win[0].name + "'s word") + ' took the most guesses to find: ' + best + ' points. ' +
+              S.players.map((p, i) => p.name + ' ' + S.scores[i]).join(' · '), color: win.length > 1 ? '#1f4e5f' : win[0].color });
         } else TD.celebrate(solved ? 'Found in ' + n : 'The word was ' + up(S.secret), P(S.setter).name + ' scores ' + pts + '.', solved ? P(last.p).color : P(S.setter).color);
         return;
       }
       S.phase = 'over'; save(); renderEnd();
-      if (!solved) TD.gameOver({ title: 'The word was ' + up(S.secret), sub: 'After ' + n + ' guesses. Which clue was hardest to use?', color: '#1f4e5f' });
-      else if (S.mode === 'race') TD.gameOver({ title: P(last.p).name + ' found it!', sub: up(S.secret) + ' on guess ' + n + ' of the shared board.', color: P(last.p).color });
-      else TD.gameOver({ title: 'Found in ' + n + ' guess' + (n === 1 ? '' : 'es'), sub: 'The word was ' + up(S.secret) + '. ' + P(last.p).name + ' typed the last guess.', color: '#2a9d8f' });
+      if (!solved) TD.gameOver({ title: 'The word was ' + up(S.secret), sub: gave ? 'You stopped after ' + n + ' guesses.' : 'All ' + S.rows + ' rows were used. Which clue was hardest to use?', color: '#1f4e5f' });
+      else if (S.mode === 'race') TD.gameOver({ title: P(last.p).name + ' found it!', sub: P(last.p).name + ' typed ' + up(S.secret) + ' first, on guess ' + n + ' of the shared board.', color: P(last.p).color });
+      else TD.gameOver({ title: 'Found in ' + n + ' guess' + (n === 1 ? '' : 'es'), sub: 'The word was ' + up(S.secret) + '. ' + P(last.p).name + ' typed the last guess. ' + (S.rows - n) + ' rows to spare.', color: '#2a9d8f' });
     }
 
     function renderEnd() {
@@ -392,7 +427,7 @@ TD.register({
       const side = h('div', { class: 'fl-side' }, banner);
       if (S.mode === 'duel') { const sb = TD.scorebar(S.players); sb.update(S.scores, -1); side.appendChild(sb); }
       const board = h('div', { class: 'fl-board', style: '--len:' + S.len + ';--rows:' + (S.guesses.length + 1) });
-      S.guesses.forEach((q) => board.appendChild(tileRow(q.w, q.m, S.len, S.mode !== 'team' ? 'who' : '', S.mode !== 'team' ? P(q.p) : null)));
+      S.guesses.forEach((q) => board.appendChild(tileRow(q.w, q.m, S.len, 'who', P(q.p))));
       if (!S.found) board.appendChild(tileRow(S.secret, Array(S.len).fill(2), S.len, 'answer'));
       side.appendChild(board);
       const right = h('div', { class: 'fl-right' });
@@ -476,7 +511,7 @@ TD.register({
 .game-fiveletters .fl-k i { position: absolute; top: 1px; right: 2px; font-style: normal; font-size: .55rem; }
 .game-fiveletters .fl-tools { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
 .game-fiveletters .fl-tools .btn { min-height: 44px; padding: 6px 12px; font-size: .9rem; }
-.game-fiveletters .fl-enter { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.game-fiveletters .fl-enter { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 .game-fiveletters .fl-enter .fl-board { --t: 60px; }
 @media (max-width: 520px) {
   .game-fiveletters .fl-board { --t: min(calc((100vw - 64px) / var(--len, 5) - 6px), calc((100dvh - 520px) / var(--rows, 6) - 6px), 56px); padding: 8px; gap: 5px; }
@@ -504,11 +539,16 @@ TD.register({
 .game-fiveletters .fl-tips-ov { position: fixed; inset: 0; z-index: 60; background: rgba(20,30,38,.5); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .game-fiveletters .fl-tips { max-width: 520px; width: 100%; }
 .game-fiveletters .fl-tips ul { padding-left: 20px; margin: 6px 0 14px; }
-.game-fiveletters .fl-tips li + li { margin-top: 6px; }`;
+.game-fiveletters .fl-tips li + li { margin-top: 6px; }
+body.fl-gwait .td-guide-bubble .btn.primary { display: none; }`;
       document.head.appendChild(h('style', { id: 'css-fiveletters' }, css));
     }
 
     setup();
-    return () => { alive = false; };
+    return () => {
+      alive = false; setWait(null);
+      if (TD.guideCancel) TD.guideCancel(); // a guide or a "Show me how" card never follows the family out of the game
+      else document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+    };
   },
 });

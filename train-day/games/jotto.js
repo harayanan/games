@@ -46,7 +46,7 @@ TD.register({
     <h3>Goal</h3>
     <p class="goal">Find the other player's secret word before they find yours.</p>
     <h3>Setting up</h3>
-    <p>Each player chooses a secret word in private. It must have 5 different letters, like PLANT (not HELLO). Have paper and a pencil ready for notes.</p>
+    <p>Each player chooses a secret word in private. It must have 5 different letters, like PLANT (not HELLO). Have paper and a pencil ready for notes. New to it? Tap <b>🧭 Show me how</b> for a guided first turn.</p>
     <h3>On your turn</h3>
     <ol>
       <li>Type a real word with 5 different letters. Tap <b>Guess</b>.</li>
@@ -97,6 +97,39 @@ TD.register({
     const pool = () => (poolCache = poolCache || W.answers(5).filter(unique));
     const others = (p) => S.players.map((_, i) => i).filter((i) => i !== p);
 
+    // ---------- guided first turn (TD.guide) ----------
+    // A step with `until: 'name'` waits for guideEvent('name') from the game; its Next button stays hidden.
+    let gWait = null, wantGuide = false, guideTried = false;
+    const setWait = (w) => { gWait = w; document.body.classList.toggle('jt-gwait', !!w); };
+    function runGuide(steps) {
+      const st = steps.map((s) => Object.assign({}, s, { next: s.next || !!s.until,
+        target: () => { setWait(s.until || null); return typeof s.target === 'function' ? s.target() : root.querySelector(s.target); } }));
+      return TD.guide(st, { id: 'jotto' }).then(() => setWait(null));
+    }
+    function guideEvent(name) {
+      if (gWait !== name) return;
+      setWait(null);
+      const b = document.querySelector('.td-guide-bubble .btn.primary');
+      if (b) b.click();
+    }
+    function maybeGuide() {
+      if (S.guesses.length || (guideTried && !wantGuide)) return;
+      guideTried = true;
+      const steps = () => {
+        const nx = P((S.turn + 1) % S.players.length).name;
+        const st = [];
+        if (S.players.length === 3) st.push({ target: '.jt-targets', text: 'Tap whose word you will guess.' });
+        st.push(
+          { target: '.jt-kb', text: 'Type a real word with 5 different letters. ⌫ fixes a mistake.', until: 'typed' },
+          { target: '.jt-k.go', text: 'Tap Guess.', wait: 600 },
+          { target: '.jt-status', text: 'This number is how many letters the guess shares with the secret word. It never says which ones.', next: true },
+          { target: () => root.querySelector('.jt-notes') || root.querySelector('.jt-right'), text: 'Notes board: tap a letter once for ✕ (not in it), twice for ✓ (sure). Your go, ' + nx + '.', next: true });
+        return st;
+      };
+      if (wantGuide) { wantGuide = false; runGuide(steps()); }
+      else TD.offerGuide('jotto', () => runGuide(steps()));
+    }
+
     function setup() {
       alive = true;
       TD.clear(root);
@@ -119,6 +152,9 @@ TD.register({
           onclick: () => { opts.head = v; TD.store.set(OKEY, opts); drawOpts(); },
         }, label))));
         extra.appendChild(h('p', { class: 'muted small' }, opts.head ? opts.head + ' goes first and sees one letter of each other word.' : 'Everyone starts equal.'));
+        extra.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: () => {
+          wantGuide = true; const go = root.querySelector('.setup .btn.primary.big'); if (go) go.click();
+        } }, '🧭 Show me how (a guided first turn)')));
       };
       drawOpts();
       TD.playerSetup(root, { id: 'jotto', min: 2, max: 3, title: "Who's playing Jotto?", extra }, startNew);
@@ -278,8 +314,10 @@ TD.register({
             if (!undoArmed) { undoArmed = true; paint(); return; }
             S.guesses.pop(); S.turn = last.p; S.target = last.t; undoArmed = false; entry = '';
             msg = 'Took back ' + up(last.w) + '.'; save(); paint();
-          } }, undoArmed ? 'Tap again to undo' : '↩ Undo') : null));
+          } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null));
         root.appendChild(h('div', { class: 'jt-play' }, left, right));
+        if (ready && entry.length === 5 && !bad) guideEvent('typed');
+        maybeGuide();
       }
 
       function fitAnswer(cand, t) {
@@ -345,8 +383,13 @@ TD.register({
     function finish() {
       renderEnd();
       const win = S.found.map((i) => P(i));
+      const how = S.found.map((i) => {
+        const g = S.guesses.find((x) => x.p === i && x.hit);
+        const n = S.guesses.filter((x) => x.p === i && x.t === g.t).length;
+        return P(i).name + ' found ' + P(g.t).name + "'s word " + up(g.w) + ' in ' + n + ' guess' + (n === 1 ? '' : 'es') + '.';
+      }).join(' ');
       TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' wins!',
-        sub: S.players.map((p, i) => p.name + ': ' + up(S.secrets[i])).join(' · '), color: win[0].color });
+        sub: how + ' Secret words: ' + S.players.map((p, i) => p.name + ' ' + up(S.secrets[i])).join(' · ') + '.', color: win.length > 1 ? '#1f4e5f' : win[0].color });
     }
     function renderEnd() {
       TD.clear(root);
@@ -358,7 +401,8 @@ TD.register({
         const n = S.guesses.filter((g) => g.t === i).length;
         wrap.appendChild(h('div', { class: 'card jt-endcard', style: '--pc:' + pl.color },
           h('h3', null, pl.name + "'s word"), tiles(S.secrets[i]),
-          h('p', { class: 'muted small' }, n + ' guess' + (n === 1 ? '' : 'es') + ' at it.')));
+          h('p', { class: 'muted small' }, n + ' guess' + (n === 1 ? '' : 'es') + ' at it.' +
+            S.guesses.filter((g) => g.t === i && g.hit).map((g) => ' ' + P(g.p).name + ' found it. 🎯').join(''))));
       });
       const players = S.players;
       wrap.appendChild(h('div', { class: 'game-over row center mt' },
@@ -421,16 +465,17 @@ TD.register({
 .game-jotto .jt-kb { display: flex; flex-direction: column; gap: 6px; }
 .game-jotto .jt-kr { display: flex; gap: 5px; justify-content: center; }
 .game-jotto .jt-k {
-  position: relative; flex: 1 1 0; max-width: 60px; min-width: 0; min-height: 50px; border: 0; border-radius: 10px; padding: 0;
-  font-weight: 900; font-size: 1.2rem; color: var(--ink); background: linear-gradient(180deg, #fff, #f1ebdf); box-shadow: 0 3px 0 #cfc4b0;
+  position: relative; flex: 1 1 0; max-width: 60px; min-width: 0; min-height: 52px; border: 0; border-radius: 10px; padding: 0;
+  font-weight: 900; font-size: 1.25rem; color: var(--ink); background: linear-gradient(180deg, #fff, #f1ebdf); box-shadow: 0 3px 0 #cfc4b0;
 }
-.game-jotto .jt-k:active { transform: translateY(2px); }
+.game-jotto .jt-k:active { transform: translateY(2px); box-shadow: 0 1px 0 #cfc4b0; }
+.game-jotto .jt-kb { gap: 6px; }
 .game-jotto .jt-k.wide { flex: 1.6 1 0; max-width: 96px; font-size: 1rem; }
 .game-jotto .jt-k.go { background: linear-gradient(180deg, #3bb3a4, #2a9d8f); color: #fff; box-shadow: 0 3px 0 #1d6f65; }
 .game-jotto .jt-k:disabled { opacity: .4; }
 .game-jotto .jt-tools { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
 .game-jotto .jt-tools .btn { min-height: 44px; padding: 6px 12px; font-size: .9rem; }
-.game-jotto .jt-enter { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.game-jotto .jt-enter { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 .game-jotto .jt-end { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
 .game-jotto .jt-endcard { border-left: 8px solid var(--pc); text-align: center; }
 .game-jotto .jt-endcard + .jt-endcard { margin-top: 0; }
@@ -442,8 +487,9 @@ TD.register({
   .game-jotto .jt-t { width: 46px; height: 48px; font-size: 1.6rem; }
   .game-jotto .jt-abc { gap: 3px; }
   .game-jotto .jt-n { min-height: 40px; font-size: .95rem; border-radius: 8px; }
-  .game-jotto .jt-k { min-height: 44px; font-size: 1.05rem; }
+  .game-jotto .jt-k { min-height: 46px; font-size: 1.05rem; border-radius: 8px; }
   .game-jotto .jt-kr { gap: 4px; }
+  .game-jotto .jt-kb { gap: 5px; }
   .game-jotto .jt-play, .game-jotto .jt-left, .game-jotto .jt-right { gap: 6px; }
   .game-jotto .jt-log-list { max-height: 130px; }
   .game-jotto .jt-status { font-size: .92rem; min-height: 2.6em; }
@@ -452,7 +498,8 @@ TD.register({
   .game-jotto .jt-g i { width: 24px; height: 28px; }
 }
 @media (min-width: 760px) and (min-height: 1000px) {
-  .game-jotto .jt-k { min-height: 64px; font-size: 1.45rem; max-width: 72px; }
+  .game-jotto .jt-k { min-height: 70px; font-size: 1.6rem; max-width: 74px; }
+  .game-jotto .jt-k.wide { max-width: 110px; font-size: 1.1rem; }
   .game-jotto .jt-n { min-height: 52px; font-size: 1.2rem; }
   .game-jotto .jt-log-list { max-height: 300px; }
   .game-jotto .jt-t { width: 64px; height: 70px; font-size: 2.3rem; }
@@ -460,12 +507,16 @@ TD.register({
 @media (min-width: 900px) and (max-height: 900px) {
   .game-jotto .jt-play { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
   .game-jotto .jt-log-list { max-height: calc(100dvh - 420px); }
-  .game-jotto .jt-k { min-height: 58px; font-size: 1.35rem; }
+  .game-jotto .jt-k { min-height: 60px; font-size: 1.4rem; max-width: 64px; }
 }`;
-      document.head.appendChild(h('style', { id: 'css-jotto' }, css));
+      document.head.appendChild(h('style', { id: 'css-jotto' }, css + '\nbody.jt-gwait .td-guide-bubble .btn.primary { display: none; }'));
     }
 
     setup();
-    return () => { alive = false; clearTimeout(peekTimer); };
+    return () => {
+      alive = false; clearTimeout(peekTimer); setWait(null);
+      if (TD.guideCancel) TD.guideCancel(); // a guide or a "Show me how" card never follows the family out of the game
+      else document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+    };
   },
 });

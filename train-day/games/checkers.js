@@ -8,6 +8,7 @@
   const ID = 'checkers';
   const SAVE = 'checkers:game';
   const OPTS = 'checkers:opts';
+  const AIDS = 'checkers:aids'; // { [player name]: true/false } for the move rings and dots
 
   // ======================= engine =======================
   // Board: 64 squares, row 0 at the top. Seat 0 ('a', king 'A') starts at the bottom and moves up.
@@ -210,7 +211,7 @@
 
   const RULES = `
 <h3>Goal</h3>
-<p>Take all the other player's pieces, or leave them stuck.</p>
+<p class="goal">Take all the other player's pieces, or leave them stuck.</p>
 <h3>Setup</h3>
 <p>The app sets up 12 pieces each on the dark squares. Player 1 starts at the bottom and goes first.</p>
 <p>The setup screen asks how you are sitting:</p>
@@ -225,7 +226,7 @@ ${VIEWS.map((v) => `<li><b>${v[1]}</b>: ${v[2].charAt(0).toLowerCase() + v[2].sl
 <li>Now it is the other player's turn. Their name lights up.</li>
 </ol>
 <h3>How to win</h3>
-<p>Take every enemy piece, or block them so they cannot move.</p>
+<p class="win">Take every enemy piece, or block them so they cannot move.</p>
 ${diagram(START_PIECES, { cap: 'The start. Orange moves up the board. Green moves down.' })}
 <h3>How pieces move</h3>
 <ul>
@@ -255,10 +256,10 @@ ${diagram({ e5: 'a', d4: 'b', d6: 'b', f6: 'b' }, { cols: [1, 7], rows: [0, 6], 
 </ul>
 <h3>Buttons on the screen</h3>
 <ul>
-<li><b>Show moves</b>: yellow rings and dots show what can move. Turn it off for a harder game.</li>
-<li><b>Undo</b>: takes back the whole last turn, all jumps together. The other player says yes first.</li>
+<li><b>Dots</b>: yellow rings and dots show what can move. Each player turns their own on or off. Off makes it harder.</li>
+<li><b>↶ Take back</b>: undoes the whole last turn, all jumps together. The other player says yes first.</li>
 <li><b>Draw</b>: nobody wins, if you both agree. <b>Resign</b>: you give up.</li>
-<li>Face to face: each player has their own Undo, Draw and Resign buttons.</li>
+<li>Face to face: each player has their own Take back, Draw and Resign buttons.</li>
 <li>40 moves each with no jump and no new king? Then it is a draw.</li>
 </ul>
 <h3>Setup choices</h3>
@@ -312,6 +313,8 @@ ${diagram({ e5: 'a', d4: 'b', d6: 'b', f6: 'b' }, { cols: [1, 7], rows: [0, 6], 
 .game-checkers .game-over { grid-area: over; }
 .game-checkers .ck-resume { max-width: 520px; margin: 0 auto 14px; }
 .game-checkers .ck-setopt { display: flex; flex-direction: column; gap: 6px; }
+.game-checkers .ck-first { margin: 0 0 6px; font-weight: 700; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.game-checkers .ck-first .btn { min-height: 44px; }
 .game-checkers .ck-views { margin: 2px 0 0; padding-left: 1.2em; font-size: .9rem; color: var(--muted); line-height: 1.35; }
 .game-checkers .ck-views li.on { color: var(--ink); }
 /* Face to face: each player has a panel on their own edge. The far one is turned to face its player. Panels
@@ -390,6 +393,11 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
       let viewPick = TD.store.get('checkers:view', 'face');
       if (!VIEW_IDS.includes(viewPick)) viewPick = 'face';
       let bottomPick = TD.store.get('checkers:bottom', 0) === 1 ? 1 : 0;
+      let guideNow = false; // "Show me how" on the setup screen: run the guided first turn as soon as the game opens
+      const dropGuide = () => {
+        document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
 
       function setup() {
         unbind();
@@ -443,6 +451,8 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
         };
         draw();
         const extra = h('div', { class: 'ck-setopt' },
+          h('p', { class: 'ck-first' }, 'First time? ', h('button', { class: 'btn ghost', onclick: () => {
+            guideNow = true; const go = root.querySelector('.setup .btn.primary.big'); if (go) go.click(); } }, '👀 Show me how')),
           h('p', { class: 'small muted' }, 'Player 1 starts at the bottom and goes first. "Play again" swaps who goes first.'),
           h('h3', null, 'How are you sitting?'), viewSeg, viewList, bottomSeg,
           h('h3', { class: 'mt' }, 'How to win'), goalSeg, goalNote,
@@ -466,6 +476,8 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
       // (fixed, with seat `bottom` at the bottom of the screen).
       function play(players, first, forced, hc, startLog, give, vw) {
         unbind();
+        dropGuide();
+        const wantGuide = guideNow; guideNow = false;
         TD.clear(root);
         window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         const hcSeat = !hc ? -1 : players[0].index === hc.slot ? 0 : players[1].index === hc.slot ? 1 : -1;
@@ -478,6 +490,10 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
         const face = view === 'face';
         const save = () => TD.store.set(SAVE, { players, first, forced, hc: hc || null, log, give: !!give, view, bottom });
         const slot = (seat) => players[seat].index;
+        // Move rings and dots are set per player, by name. A name with no setting uses the old shared option.
+        const aids = TD.store.get(AIDS, {});
+        const aidOf = (seat) => (typeof aids[players[seat].name] === 'boolean' ? aids[players[seat].name] : opts.show !== false);
+        const setAid = (seat, v) => { aids[players[seat].name] = v; TD.store.set(AIDS, aids); };
 
         // Board angle on screen: 0 puts seat 0's home row at the bottom, 180 puts seat 1's there.
         // rot is where the board is (or is turning to); shown is the angle drawn right now.
@@ -648,7 +664,7 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
             }));
           }
           let M = '';
-          if (!isOver() && opts.show) {
+          if (!isOver() && aidOf(st.turn)) {
             const movable = new Set(res.opts.map((o) => o.f));
             for (const q of movable) {
               if (q === sel) continue;
@@ -661,6 +677,13 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
               M += `<circle cx="${x + 50}" cy="${y + 50}" r="16" fill="#f2b632" stroke="#5a3a00" stroke-width="3"/>`;
             }
           }
+          // No move left: red dashed rings on the stuck player's pieces show why the game ended.
+          if (!ended && res.over && res.reason === 'blocked') for (let i = 0; i < 64; i++) {
+            const p = st.b[i];
+            if (!p || seatOf(p) !== st.turn) continue;
+            const [x, y] = xy(i);
+            M += `<circle cx="${x + 50}" cy="${y + 50}" r="45" fill="none" stroke="#c0392b" stroke-width="7" stroke-dasharray="14 9"/>`;
+          }
           mk.innerHTML = M;
         }
 
@@ -669,9 +692,9 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           const p = players[st.turn];
           let msg = note, cls = note ? 'info' : '';
           if (!msg && res.chain) { msg = forced ? 'Your piece can jump again. Tap the next dot.' : 'Your piece can jump again. Tap a dot, or tap End my turn.'; cls = 'alert'; }
-          if (!msg && res.mustCapture) { msg = opts.show ? 'You must jump. Tap a ringed piece, then a dot.' : 'You must jump this turn. Find a piece that can.'; cls = 'alert'; }
+          if (!msg && res.mustCapture) { msg = aidOf(st.turn) ? 'You must jump. Tap a ringed piece, then a dot.' : 'You must jump this turn. Find a piece that can.'; cls = 'alert'; }
           if (!msg && st.quiet >= 60) { msg = 'No jump and no new king for ' + Math.floor(st.quiet / 2) + ' moves each. At 40 each, it is a draw.'; cls = 'info'; }
-          if (!msg) msg = (log.length ? '' : p.name + ' goes first. ') + (opts.show ? 'Tap a ringed piece, then tap a dot.' : 'Tap a piece, then tap where it should go.');
+          if (!msg) msg = (log.length ? '' : p.name + ' goes first. ') + (aidOf(st.turn) ? 'Tap a ringed piece, then tap a dot.' : 'Tap a piece, then tap where it should go.');
           return { msg, cls };
         }
         function overInfo() {
@@ -680,9 +703,12 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           const win = ended ? ended.winner : give && res.winner != null ? 1 - res.winner : res.winner;
           if (win != null && win >= 0) {
             const w = players[win], l = players[1 - win];
+            const nw = left(win), nl = left(1 - win), pcs = (n) => n + (n === 1 ? ' piece' : ' pieces');
             return { win: w, title: w.name + ' wins!', color: w.color, sub: give
-              ? { none: w.name + ' has no pieces left. In Give-away that wins.', blocked: w.name + ' has no move left. In Give-away that wins.', resign: l.name + ' resigned.' }[r]
-              : { none: w.name + ' took every piece.', blocked: l.name + ' has no move left.', resign: l.name + ' resigned.' }[r] };
+              ? { none: w.name + ' has no pieces left. In Give-away that wins. ' + l.name + ' still had ' + pcs(nl) + '.',
+                blocked: w.name + ' has ' + pcs(nw) + ' left, but none can move. In Give-away that wins.', resign: l.name + ' resigned.' }[r]
+              : { none: w.name + ' took every piece. ' + w.name + ' still has ' + pcs(nw) + '.',
+                blocked: l.name + ' has ' + pcs(nl) + ' left, but none can move. The red rings show them.', resign: l.name + ' resigned.' }[r] };
           }
           return { win: null, title: "It's a draw", color: '#7a8791', sub: r === 'quiet' ? '40 moves each with no jump and no new king.' : 'Both players agreed.' };
         }
@@ -722,8 +748,12 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           paintControls();
         }
 
-        const showToggle = () => h('button', { class: 'btn ghost tog' + (opts.show ? ' on' : ''), 'aria-pressed': String(opts.show),
-          onclick: () => { opts.show = !opts.show; saveOpts(); paint(); } }, 'Show moves: ' + (opts.show ? 'on' : 'off'));
+        // The dots button belongs to the player to move and names them.
+        const showToggle = () => {
+          const s = st.turn, on = aidOf(s);
+          return h('button', { class: 'btn ghost tog' + (on ? ' on' : ''), 'aria-pressed': String(on),
+            onclick: () => { setAid(s, !on); paint(); } }, 'Dots for ' + players[s].name + ': ' + (on ? 'on' : 'off'));
+        };
         const chips = () => [
           give ? h('span', { class: 'chip' }, 'Give-away: lose all your pieces to win') : null,
           h('span', { class: 'chip' }, forced ? 'Jumps are a must' : 'Jumps are optional'),
@@ -763,7 +793,7 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
             if (log.length && undoSeat() === seat) row.append(h('button', { class: 'btn ghost', onclick: () => {
               ask = { side: 1 - seat, text: me.name + ' wants to take back the last move. Is that OK?', yesLabel: 'Yes, take it back', yes: undo };
               paint();
-            } }, '↩ Undo'));
+            } }, '↶ Take back'));
             if (st.turn === seat && res.chain && !forced) row.append(endTurnBtn());
             row.append(h('button', { class: 'btn ghost', onclick: () => {
               ask = { side: 1 - seat, text: me.name + ' offers a draw. Do you agree?', yesLabel: 'Yes, draw', noLabel: 'No, play on',
@@ -790,7 +820,7 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           controls.appendChild(h('button', { class: 'btn ghost', disabled: !log.length, onclick: () => {
             ask = { text: 'Take back ' + players[undoSeat()].name + "'s last move?", yesLabel: 'Yes, take it back', yes: undo };
             paintControls();
-          } }, '↩ Undo'));
+          } }, '↶ Take back'));
           if (res.chain && !forced) controls.appendChild(endTurnBtn());
           controls.appendChild(showToggle());
           extraEl.appendChild(h('button', { class: 'btn ghost', onclick: () => {
@@ -831,9 +861,14 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           }
           if (sel >= 0) { note = 'It cannot go there. Tap your piece again, then a dot.'; TD.beep('bad'); sel = -1; paint(); return; }
           if (p) { note = 'That is ' + players[seatOf(p)].name + "'s piece. Tap one of yours."; TD.beep('bad'); paint(); }
+          else if ((sq >> 3) % 2 === (sq & 7) % 2) { note = 'Pieces only use the dark squares. Tap one of your pieces.'; TD.beep('bad'); paint(); }
+          else { note = 'That square is empty. Tap one of your pieces first.'; TD.beep('bad'); paint(); }
         }
 
         function step(m) {
+          // Playing a move answers the "First time?" card: they know how.
+          const oc = document.querySelector('.td-guide-offer');
+          if (oc) { oc.remove(); TD.store.set('guide:' + ID, true); }
           const before = st;
           st = ENGINE.apply(st, m);
           log.push(m.stop ? { stop: 1 } : { f: m.f, t: m.t });
@@ -880,6 +915,46 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           if (view === 'turn') turnBoard(0);
         }
 
+        // Guided first turn: one safe step for each side, then the jump rule. Each target is a see-through square
+        // on top of the turning board group, so it turns with the board and the tap reaches the board's handler.
+        function runGuide() {
+          if (!svg.isConnected || log.length || isOver()) return;
+          const spot = (sq) => {
+            let e = rotG.querySelector('.ck-spot[data-sq="' + sq + '"]');
+            if (!e) {
+              rotG.querySelectorAll('.ck-spot').forEach((x) => x.remove());
+              e = document.createElementNS(NS, 'rect');
+              const at = { class: 'ck-spot', 'data-sq': sq, x: (sq & 7) * SQ, y: (sq >> 3) * SQ, width: SQ, height: SQ, fill: 'transparent' };
+              for (const k in at) e.setAttribute(k, at[k]);
+              rotG.appendChild(e);
+            }
+            return e;
+          };
+          // A quiet step near the middle: the other player cannot jump it, and it does not threaten a jump either.
+          const safe = () => {
+            const ms = res.opts.filter((o) => o.cap == null);
+            const jumps = (s) => ENGINE.options(s, forced).some((x) => x.cap != null);
+            const score = (o) => { const n = ENGINE.apply(st, o);
+              return (jumps(n) ? 10 : 0) + (jumps(Object.assign({}, n, { turn: 1 - n.turn })) ? 5 : 0) + Math.abs((o.t & 7) - 3.5); };
+            return ms.slice().sort((a, b) => score(a) - score(b))[0] || res.opts[0];
+          };
+          const A = players[first], B = players[1 - first];
+          let ma = null, mb = null;
+          const mA = () => ma || (ma = safe()), mB = () => mb || (mb = safe());
+          const spin = view === 'turn' ? 1100 : 450;
+          const steps = [
+            { target: () => spot(mA().f), text: A.name + ' goes first. Tap the glowing piece.' },
+            { target: () => spot(mA().t), text: 'A piece steps forward on the slant. Tap the glowing square.', wait: spin },
+            { target: () => spot(mB().f), text: 'Now ' + B.name + '. Tap the glowing piece.' },
+            { target: () => spot(mB().t), text: 'Tap the glowing square.', wait: spin },
+            { next: true, text: give ? 'Give-away: you win by losing all your pieces. If you can jump, you must.'
+              : forced ? 'Jump over an enemy piece to take it. If you can jump, you must.'
+              : 'Jump over an enemy piece to take it. In this game, jumping is your choice.' },
+            { next: true, text: 'Your go, ' + A.name + '. ' + (aidOf(first) ? 'Tap a ringed piece, then a dot.' : 'Tap a piece, then where it goes.') },
+          ];
+          TD.guide(steps, { id: ID }).then(() => { rotG.querySelectorAll('.ck-spot').forEach((x) => x.remove()); });
+        }
+
         onResize = layout;
         window.addEventListener('resize', onResize);
         if (st.chain >= 0) sel = st.chain;
@@ -887,10 +962,14 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
         if (isOver()) celebrated = true;
         layout();
         requestAnimationFrame(layout);
+        if (!log.length && !isOver()) {
+          if (wantGuide) setTimeout(runGuide, 300);
+          else TD.offerGuide(ID, runGuide);
+        }
       }
 
       setup();
-      return () => unbind();
+      return () => { unbind(); dropGuide(); };
     },
   });
 })();

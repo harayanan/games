@@ -83,7 +83,7 @@ TD.register({
     <h3>Goal</h3>
     <p class="goal">Find the hidden word before the snowman melts.</p>
     <h3>Setting up</h3>
-    <p>2 or 3 players share the iPad. Pick <b>iPad picks</b>, a topic and <b>Easy</b> for a first game.</p>
+    <p>2 or 3 players share the iPad. Pick <b>iPad picks</b>, a topic and <b>Easy</b> for a first game. New to it? Tap <b>🧭 Show me how</b> for a guided first turn.</p>
     <h3>On your turn</h3>
     <ol>
       <li>Look at the blanks. Each blank is one letter.</li>
@@ -141,6 +141,24 @@ TD.register({
     const topics = W.topics;
     const topicNames = Object.keys(topics);
 
+    // ---------- guided first turn (TD.guide) ----------
+    let wantGuide = false, guideTried = false;
+    function maybeGuide() {
+      if (S.log.length || S.round || (guideTried && !wantGuide)) return;
+      guideTried = true;
+      const steps = () => {
+        const nx = P(nextTurn(S.turn)).name;
+        return [
+          { target: () => root.querySelector('.hm-kb'), text: 'Tap one letter. A vowel (A, E, I, O, U) is a good start.', wait: 600 },
+          { target: () => root.querySelector('.hm-right .hm-word'), text: 'A right letter shows in every place it belongs. A wrong letter melts the snowman a little.', next: true },
+          { target: () => root.querySelector('.hm-tools .btn.sun'), text: 'Know the word? Tap Solve it on your turn. Your go, ' + nx + '.', next: true },
+        ];
+      };
+      const run = () => TD.guide(steps(), { id: 'hangman' });
+      if (wantGuide) { wantGuide = false; run(); }
+      else TD.offerGuide('hangman', run);
+    }
+
     // ---------- choosing puzzles ----------
     const hardness = (e) => {
       const u = new Set(e.replace(/ /g, ''));
@@ -189,6 +207,9 @@ TD.register({
         extra.appendChild(h('h3', { class: 'mt' }, 'Level'));
         extra.appendChild(seg([['easy', 'Easy · 8'], ['medium', 'Medium · 7'], ['hard', 'Hard · 6']], 'level'));
         extra.appendChild(h('p', { class: 'muted small' }, 'The number is how many wrong letters the snowman can take.'));
+        extra.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: () => {
+          wantGuide = true; const go = root.querySelector('.setup .btn.primary.big'); if (go) go.click();
+        } }, '🧭 Show me how (a guided first turn)')));
       };
       drawOpts();
       TD.playerSetup(root, { id: 'hangman', min: 2, max: 3, title: "Who's guessing?", extra }, startNew);
@@ -221,9 +242,10 @@ TD.register({
     const blanksLeft = () => [...letters()].filter((ch) => !S.guessed.includes(ch)).length;
 
     // ---------- keyboards ----------
+    // The same QWERTY layout and key size as the other word games (Five-Letter Detective, Jotto, Ghost, Word Ladder).
     function abcKeys(onKey, stateOf) {
       const kb = h('div', { class: 'hm-kb' });
-      ['abcdefghi', 'jklmnopqr', 'stuvwxyz'].forEach((r) => {
+      ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].forEach((r) => {
         kb.appendChild(h('div', { class: 'hm-kr' }, [...r].map((ch) => {
           const st = stateOf ? stateOf(ch) : '';
           return h('button', { class: 'hm-k' + (VOWELS.includes(ch) ? ' vow' : '') + (st ? ' ' + st : ''), 'data-k': ch, disabled: !!st,
@@ -238,10 +260,10 @@ TD.register({
         const row = h('div', { class: 'hm-kr' });
         if (ri === 2) row.appendChild(h('button', { class: 'hm-k wide', 'aria-label': 'Delete', onclick: onBack }, '⌫'));
         for (const ch of r) row.appendChild(h('button', { class: 'hm-k', 'data-k': ch, onclick: () => onKey(ch) }, up(ch)));
-        if (ri === 2 && onSpace) row.appendChild(h('button', { class: 'hm-k wide', 'aria-label': 'Space', onclick: onSpace }, 'space'));
+        if (ri === 2) row.appendChild(h('button', { class: 'hm-k wide go', disabled: !goOk, onclick: onGo }, goLabel));
         kb.appendChild(row);
       });
-      kb.appendChild(h('button', { class: 'btn primary wide hm-go', disabled: !goOk, onclick: onGo }, goLabel));
+      if (onSpace) kb.appendChild(h('div', { class: 'hm-kr' }, h('button', { class: 'hm-k space', 'aria-label': 'Space', onclick: onSpace }, 'space')));
       return kb;
     }
     function wordTiles(text, show, extraCls) {
@@ -281,7 +303,7 @@ TD.register({
             : odd.length ? up(odd[0]) + ' is not in the word list. Check the spelling. Then tap Next.' : 'Good. Tap Next to choose a hint.'));
           wrap.appendChild(typeKeys((ch) => { if (entry.length < 24) { entry += ch; TD.beep('tick'); paint(); } },
             () => { entry = entry.slice(0, -1); paint(); }, () => { if (entry && !entry.endsWith(' ') && entry.length < 23) { entry += ' '; paint(); } },
-            () => { step = 'hint'; paint(); }, 'Next: choose a hint', c.replace(/ /g, '').length >= 3 && !rude));
+            () => { step = 'hint'; paint(); }, 'Next', c.replace(/ /g, '').length >= 3 && !rude));
         } else {
           wrap.appendChild(h('div', { class: 'hm-entry' }, wordTiles(c, () => true, 'small')));
           wrap.appendChild(h('p', { class: 'hm-status' }, 'Which topic is it from? Tap one, or No hint.'));
@@ -392,7 +414,7 @@ TD.register({
           const need = fill.filter((x) => x !== null).length;
           right.appendChild(h('div', { class: 'hm-status' }, sol.length < need ? pl.name + ': type the missing letters, in order.' : pl.name + ': tap Check.'));
           right.appendChild(typeKeys((ch) => { if (sol.length < need) { sol.push(ch); TD.beep('tick'); paint(); } }, () => { sol.pop(); paint(); }, null,
-            trySolve, 'Check my answer', sol.length === need));
+            trySolve, 'Check', sol.length === need));
           right.appendChild(h('div', { class: 'hm-tools' }, h('button', { class: 'btn ghost', onclick: () => { solving = false; sol = []; paint(); } }, 'Cancel')));
         } else {
           right.appendChild(wordTiles(S.answer, (ch) => S.guessed.includes(ch)));
@@ -411,9 +433,10 @@ TD.register({
           right.appendChild(h('div', { class: 'hm-tools' },
             h('button', { class: 'btn sun', onclick: () => { solving = true; sol = []; paint(); } }, '✍️ Solve it'),
             h('button', { class: 'btn ghost', onclick: () => { hintStep = hintStep ? 0 : 1; paint(); } }, '💡 Hint'),
-            S.log.length ? h('button', { class: 'btn ghost', onclick: () => { if (!undoArmed) { undoArmed = true; paint(); return; } undoArmed = false; undo(); } }, undoArmed ? 'Tap again to undo' : '↩ Undo') : null));
+            S.log.length ? h('button', { class: 'btn ghost', onclick: () => { if (!undoArmed) { undoArmed = true; paint(); return; } undoArmed = false; undo(); } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null));
         }
-        root.appendChild(h('div', { class: 'hm-play' }, left, right));
+        root.appendChild(h('div', { class: 'hm-play' + (hintStep ? ' hinting' : '') }, left, right));
+        if (!solving) maybeGuide();
       }
       paint();
     }
@@ -429,9 +452,12 @@ TD.register({
       if (S.phase === 'over') {
         const best = Math.max(...S.scores), win = S.players.filter((_, i) => S.scores[i] === best);
         TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' wins!',
-          sub: (how === 'solved' ? 'Last word: ' + ans + '. ' : 'The snowman melted. It was ' + ans + '. ') + 'Top score: ' + best + '.', color: win[0].color });
+          sub: (win.length > 1 ? 'They scored' : win[0].name + ' scored') + ' the most points' + (S.mode === 'set' ? '.' : ' for letters found and solves.') + ' ' +
+            S.players.map((p, i) => p.name + ' ' + S.scores[i]).join(' · ') + '. ' +
+            (how === 'solved' ? 'Last word: ' + ans + '.' : 'The snowman melted. It was ' + ans + '.'), color: win.length > 1 ? '#1f4e5f' : win[0].color });
       } else {
-        if (how === 'solved') TD.celebrate(ans, 'Found with ' + (S.lives - S.wrong) + ' wrong letters to spare.', '#2a9d8f');
+        const lastBy = S.log.length ? P(S.log[S.log.length - 1].p) : null;
+        if (how === 'solved') TD.celebrate(ans, (lastBy ? lastBy.name + ' found the last letter. ' : '') + (S.lives - S.wrong) + ' ⛄ wrong letters to spare.', lastBy ? lastBy.color : '#2a9d8f');
         else { TD.beep('bad'); }
       }
     }
@@ -450,7 +476,7 @@ TD.register({
       right.appendChild(h('div', { class: 'hm-info' }, (S.hint ? 'Topic: ' + S.hint : 'The answer')));
       right.appendChild(wordTiles(S.answer, () => true, S.result === 'solved' ? 'done' : 'lost'));
       const first = S.log.find((x) => !x.solve);
-      right.appendChild(h('p', { class: 'hm-status' }, (S.result === 'solved' ? 'Found with ' + (S.lives - S.wrong) + ' wrong letters to spare. ' : 'The snowman melted. ') +
+      right.appendChild(h('p', { class: 'hm-status' }, (S.result === 'solved' ? 'Found with ' + (S.lives - S.wrong) + ' ⛄ wrong letters to spare. ' : 'The snowman melted. ') +
         (first ? 'The first letter tried was ' + up(first.l) + '.' : '')));
       const btns = h('div', { class: 'row center' });
       if (!over) {
@@ -506,49 +532,59 @@ TD.register({
 .game-hangman .hm-kb { display: flex; flex-direction: column; gap: 6px; }
 .game-hangman .hm-kr { display: flex; gap: 5px; justify-content: center; }
 .game-hangman .hm-k {
-  position: relative; flex: 1 1 0; max-width: 64px; min-width: 0; min-height: 52px; border: 0; border-radius: 12px; padding: 0;
-  font-weight: 900; font-size: 1.3rem; color: var(--ink); background: linear-gradient(180deg, #fff, #f1ebdf); box-shadow: 0 3px 0 #cfc4b0;
+  position: relative; flex: 1 1 0; max-width: 60px; min-width: 0; min-height: 52px; border: 0; border-radius: 10px; padding: 0;
+  font-weight: 900; font-size: 1.25rem; color: var(--ink); background: linear-gradient(180deg, #fff, #f1ebdf); box-shadow: 0 3px 0 #cfc4b0;
 }
 .game-hangman .hm-k.vow { background: linear-gradient(180deg, #fffaf0, #fbeccd); box-shadow: 0 3px 0 #e0c78f; }
-.game-hangman .hm-k:active { transform: translateY(2px); }
-.game-hangman .hm-k.wide { flex: 1.5 1 0; max-width: 96px; font-size: .95rem; }
+.game-hangman .hm-k:active { transform: translateY(2px); box-shadow: 0 1px 0 #cfc4b0; }
+.game-hangman .hm-k.wide { flex: 1.6 1 0; max-width: 96px; font-size: 1rem; }
+.game-hangman .hm-k.go { background: linear-gradient(180deg, #3bb3a4, #2a9d8f); color: #fff; box-shadow: 0 3px 0 #1d6f65; }
+.game-hangman .hm-k.go:disabled { opacity: .4; }
+.game-hangman .hm-kb:not(.typing) .hm-k { flex: 0 1 calc((100% - 45px) / 10); }
+.game-hangman .hm-k.space { flex: 0 1 300px; max-width: 300px; font-size: 1rem; color: var(--muted); }
 .game-hangman .hm-k.hit { background: #2a9d8f; color: #fff; box-shadow: 0 3px 0 #1d6f65; opacity: 1; }
 .game-hangman .hm-k.miss { background: #ddd6ca; color: #8f887d; box-shadow: none; opacity: 1; }
 .game-hangman .hm-k.miss::after { content: ''; position: absolute; left: 22%; right: 22%; top: 50%; height: 3px; background: #c0392b; transform: rotate(-35deg); border-radius: 2px; }
-.game-hangman .hm-kb.typing .hm-k { max-width: 58px; font-size: 1.15rem; }
-.game-hangman .hm-go { margin-top: 4px; }
 .game-hangman .hm-tools { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
 .game-hangman .hm-tools .btn { min-height: 44px; padding: 6px 12px; font-size: .92rem; }
-.game-hangman .hm-enter { max-width: 600px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.game-hangman .hm-enter { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 .game-hangman .hm-entry { min-height: 60px; display: flex; align-items: center; justify-content: center; background: #fffdf8; border: 2px solid var(--line); border-radius: 14px; padding: 8px; }
 @media (max-width: 520px) {
   .game-hangman .hm-pic { width: min(100%, 170px, calc(100dvh - 700px)); min-width: 96px; }
+  .game-hangman .hm-play.hinting .hm-pic { width: 92px; min-width: 0; }
   .game-hangman .hm-hint { padding: 4px 8px; font-size: .85rem; line-height: 1.25; }
   .game-hangman .hm-hint .btn { min-height: 40px; }
   .game-hangman .hm-t { width: 30px; height: 38px; font-size: 1.25rem; }
   .game-hangman .hm-word { gap: 4px 12px; }
   .game-hangman .hm-wd { gap: 3px; }
-  .game-hangman .hm-k { min-height: 46px; font-size: 1.1rem; border-radius: 9px; }
+  .game-hangman .hm-k { min-height: 46px; font-size: 1.05rem; border-radius: 8px; }
   .game-hangman .hm-kr { gap: 4px; }
+  .game-hangman .hm-kb { gap: 5px; }
   .game-hangman .hm-play, .game-hangman .hm-left, .game-hangman .hm-right { gap: 6px; }
   .game-hangman .hm-status { font-size: .92rem; min-height: 2.6em; }
   .game-hangman .hm-tools .btn { font-size: .85rem; padding: 4px 10px; }
   .game-hangman .hm-info, .game-hangman .hm-spare { font-size: .85rem; }
 }
 @media (min-width: 760px) and (min-height: 1000px) {
-  .game-hangman .hm-k { min-height: 70px; font-size: 1.6rem; max-width: 76px; }
+  .game-hangman .hm-k { min-height: 70px; font-size: 1.6rem; max-width: 74px; }
+  .game-hangman .hm-k.wide { max-width: 110px; font-size: 1.1rem; }
+  .game-hangman .hm-k.space { max-width: 340px; font-size: 1.1rem; }
   .game-hangman .hm-t { width: 50px; height: 60px; font-size: 2rem; }
   .game-hangman .hm-pic { width: min(100%, 320px, calc(100dvh - 760px)); }
 }
 @media (min-width: 900px) and (max-height: 900px) {
   .game-hangman .hm-play { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 18px; align-items: start; }
   .game-hangman .hm-pic { width: min(100%, 330px, calc(100dvh - 300px)); }
-  .game-hangman .hm-k { min-height: 62px; font-size: 1.5rem; }
+  .game-hangman .hm-k { min-height: 60px; font-size: 1.4rem; max-width: 64px; }
 }`;
       document.head.appendChild(h('style', { id: 'css-hangman' }, css));
     }
 
     setup();
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+      if (TD.guideCancel) TD.guideCancel(); // a guide or a "Show me how" card never follows the family out of the game
+      else document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+    };
   },
 });

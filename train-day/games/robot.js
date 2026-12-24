@@ -102,6 +102,39 @@ TD.register({
     <p>People called faults in machines “bugs” long before computers.</p>`,
 
   mount(root) {
+    // Round 4: a guided first turn, offered once. "👀 Show me how" on the setup screen plays it again.
+    // tour.start(steps, next) on the first play screen; tour.part(key, steps, next) on a later screen continues it.
+    const tour = (function (id) {
+      let card = null, more = null, want = false, offered = false;
+      const away = (e) => { if (card && !card.contains(e.target)) drop(); };
+      function drop() { if (card) card.remove(); card = null; document.removeEventListener('pointerdown', away, true); }
+      function go(steps, next) {
+        drop(); more = next || null;
+        TD.guide(steps, { id }).then((ok) => { if (!ok) more = null; });
+      }
+      return {
+        start(steps, next) {
+          if (want) { want = false; offered = true; setTimeout(() => go(steps, next), 350); return; }
+          if (offered || TD.guideSeen(id)) return;
+          offered = true;
+          card = TD.offerGuide(id, () => go(steps, next)) || null;
+          if (card) setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+        },
+        part(key, steps, next) {
+          if (more !== key) return;
+          more = null;
+          // Start only if the screen is still showing the first target (a quick tap may have moved on).
+          setTimeout(() => { const t = steps[0].target; if (typeof t === 'function' ? t() : document.querySelector(t)) go(steps, next); }, 600);
+        },
+        button(onStart) {
+          return TD.h('div', { class: 'row center mt' }, TD.h('button', { class: 'btn ghost', onclick: () => {
+            want = true;
+            if (onStart) onStart(); else { const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); }
+          } }, '👀 Show me how'));
+        },
+        stop() { drop(); more = null; want = false; const s = document.querySelector('.td-guide-skip'); if (s) s.click(); },
+      };
+    })('robot');
     const { h } = TD;
     if (!document.getElementById('css-robot')) {
       document.head.appendChild(h('style', { id: 'css-robot' }, `
@@ -423,6 +456,7 @@ TD.register({
         save();
         roles();
       });
+      root.appendChild(tour.button());
       root.appendChild(refCard(false));
     }
 
@@ -448,6 +482,10 @@ TD.register({
         G.rounds.length ? h('button', { class: 'btn ghost', onclick: scoreCard }, 'Score card') : null,
         h('button', { class: 'btn ghost', onclick: () => { G = null; TD.store.del('robot:game'); setup(); } }, 'Setup')));
       root.appendChild(refCard(false));
+      tour.start([
+        { target: () => root.querySelector('.rb-roles'), text: coder.name + ' is the Coder. The others are Robots. Robots, get a pencil and paper.', next: true },
+        { target: () => root.querySelector('.prompt + .row .btn.primary'), text: 'Robots, look away. ' + coder.name + ', tap here to see the secret target.', wait: 0 },
+      ], 'rb-secret');
     }
 
     function targetView(ch) {
@@ -489,6 +527,11 @@ TD.register({
       root.appendChild(h('div', { class: 'row center mt' },
         h('button', { class: 'btn primary big', onclick: () => run(cur, { runs: 1, firstBugs: null }) }, 'My program is ready')));
       root.appendChild(refCard(true));
+      tour.part('rb-secret', [
+        { target: () => root.querySelector('.rb-target'), text: 'This is the target. Only you see it. The Robots must draw or do this.', next: true },
+        { target: () => root.querySelector('.timer .btn.primary'), text: 'Tap Start. Then write your program on paper, one command on each line.' },
+        { target: () => root.querySelector('.timer').parentNode.nextSibling.querySelector('.btn.primary'), text: 'When it is written, tap here. The Robots follow it exactly. Your go.', next: true },
+      ]);
     }
 
     function run(ch, st) {
@@ -561,7 +604,7 @@ TD.register({
         again.textContent = total() ? 'Run the fixed program' : 'Name a bug first';
         undo.disabled = !total();
       };
-      const undo = h('button', { class: 'btn ghost', onclick: () => { const k = log.pop(); if (k) { found[k]--; paint(); } } }, 'Undo last bug');
+      const undo = h('button', { class: 'btn ghost', onclick: () => { const k = log.pop(); if (k) { found[k]--; paint(); } } }, '↶ Take back');
       // The target stays in view: the Coder compares each line against it.
       root.appendChild(h('div', { class: 'rb-hunt' },
         h('div', { class: 'rb-hunt-target' }, targetView(ch)),
@@ -635,11 +678,12 @@ TD.register({
           G = { players, coder: 1 % players.length, rounds: [] };
           save();
           roles();
-          TD.gameOver({ title: msg + '!', sub: best + ' stars. A new score card starts with the next Coder.', color: leaders[0].color });
+          const why = players.map((p, i) => ({ p, t: totals[i] })).sort((a, b) => b.t - a.t).map((x) => x.p.name + ' ' + x.t + ' ⭐').join(' · ');
+          TD.gameOver({ title: msg + '!', sub: why + '. A new score card starts with the next Coder.', color: leaders[0].color });
         } }, 'Finish')));
     }
 
     setup();
-    return stopTimers;
+    return () => { stopTimers(); tour.stop(); };
   },
 });

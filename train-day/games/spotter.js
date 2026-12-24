@@ -369,6 +369,39 @@
       <p>Your cards are saved all day. Play other games and come back.</p>`,
 
     mount(root) {
+      // Round 4: a guided first turn, offered once. "👀 Show me how" on the setup screen plays it again.
+      // tour.start(steps, next) on the first play screen; tour.part(key, steps, next) on a later screen continues it.
+      const tour = (function (id) {
+        let card = null, more = null, want = false, offered = false;
+        const away = (e) => { if (card && !card.contains(e.target)) drop(); };
+        function drop() { if (card) card.remove(); card = null; document.removeEventListener('pointerdown', away, true); }
+        function go(steps, next) {
+          drop(); more = next || null;
+          TD.guide(steps, { id }).then((ok) => { if (!ok) more = null; });
+        }
+        return {
+          start(steps, next) {
+            if (want) { want = false; offered = true; setTimeout(() => go(steps, next), 350); return; }
+            if (offered || TD.guideSeen(id)) return;
+            offered = true;
+            card = TD.offerGuide(id, () => go(steps, next)) || null;
+            if (card) setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+          },
+          part(key, steps, next) {
+            if (more !== key) return;
+            more = null;
+            // Start only if the screen is still showing the first target (a quick tap may have moved on).
+            setTimeout(() => { const t = steps[0].target; if (typeof t === 'function' ? t() : document.querySelector(t)) go(steps, next); }, 600);
+          },
+          button(onStart) {
+            return TD.h('div', { class: 'row center mt' }, TD.h('button', { class: 'btn ghost', onclick: () => {
+              want = true;
+              if (onStart) onStart(); else { const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); }
+            } }, '👀 Show me how'));
+          },
+          stop() { drop(); more = null; want = false; const s = document.querySelector('.td-guide-skip'); if (s) s.click(); },
+        };
+      })('spotter');
       const { h } = TD;
       if (!document.getElementById('css-spotter')) document.head.appendChild(h('style', { id: 'css-spotter' }, CSS));
       let st = TD.store.get(KEY, null);
@@ -411,6 +444,7 @@
           save();
           play();
         });
+        root.appendChild(tour.button());
       }
 
       function sheet(...kids) {
@@ -508,7 +542,7 @@
         const side = h('div', { class: 'sp-side' });
         root.appendChild(h('div', { class: 'sp-play' }, h('div', { class: 'sp-ticket', style: '--pc:' + color },
           h('div', { class: 'sp-head' }, h('span', null, '🔭 ' + (owner ? owner.name + "'s card" : 'Team card')),
-            h('span', null, got + ' of ' + total)),
+            h('span', null, '✓ ' + got + ' of ' + total)),
           grid), side));
 
         let status;
@@ -523,7 +557,8 @@
         }
         if (!multi) {
           const counts = st.players.map((p) => card.marks.filter((m) => m === p.index).length);
-          side.appendChild(h('p', { class: 'center muted small' }, st.players.map((p, i) => p.name + ' spotted ' + counts[i]).join(' · ')));
+          side.appendChild(h('p', { class: 'center small' }, st.players.map((p, i) => [i ? ' · ' : null,
+            h('b', { style: 'color:' + p.color }, p.name), ' spotted ' + counts[i] + ' ✓'])));
         }
         if (st.ch) side.appendChild(challengePanel());
         const w = wildLeft();
@@ -533,6 +568,13 @@
           st.ch ? null : h('button', { class: 'btn primary', onclick: newChallenge }, '🎯 Challenge'),
           h('button', { class: w ? 'btn ghost' : 'btn sun', onclick: finishDay }, 'Finish for today'),
           h('button', { class: 'btn ghost', onclick: askNew }, 'New cards')));
+        tour.start([
+          multi ? { target: () => root.querySelector('.sp-tabs'), text: 'Everyone has a card. Tap a name to show that card.', next: true } : null,
+          { target: () => root.querySelector('.sp-ticket'), text: 'Look out of the window for the things on this card.', next: true },
+          { target: () => root.querySelector('.sp-cell:not(.marked):not(.free)'), text: 'See one? Point and say it. Someone else must see it too. Then tap it.', next: true },
+          { target: () => root.querySelector('.sp-status'), text: 'Fill a row, a column or a diagonal to make a line.', next: true },
+          { target: () => root.querySelector('.sp-btns'), text: 'Challenge is a counting game. Finish for today ends the game. Your cards stay saved. Your go.', next: true },
+        ].filter(Boolean));
       }
 
       // ---------- spotter challenges: guess, then count out of the window; good guessing earns a wild stamp
@@ -678,7 +720,9 @@
           sub = st.players.map((p, i) => p.name + ': ' + score[i].n + ' of ' + total + (score[i].l ? ', ' + score[i].l + ' line' + (score[i].l > 1 ? 's' : '') : '')).join(' · ') + '. Most lines wins, then most squares.';
         } else {
           title = 'Window Spotter done for today';
-          sub = 'Your team spotted ' + spotted(st.cards[0]) + ' of ' + total + ' squares.';
+          const c0 = st.cards[0];
+          sub = 'Your team spotted ' + spotted(c0) + ' of ' + total + ' squares' + (c0.lines.length ? ' and made ' + c0.lines.length + ' line' + (c0.lines.length > 1 ? 's' : '') : '') + '. '
+            + 'Spotted: ' + st.players.map((p) => p.name + ' ' + c0.marks.filter((m) => m === p.index).length).join(' · ') + '.';
         }
         const s = sheet(h('div', { class: 'big-e' }, '🔭'), h('h2', null, 'Finish for today?'),
           h('p', { class: 'muted' }, 'You will see the result and two questions to talk about. Your cards stay saved.'),
@@ -696,7 +740,7 @@
       }
 
       if (st && st.cards && st.players) play(); else setup();
-      return () => { if (chIv) clearInterval(chIv); timeouts.forEach(clearTimeout); extras.forEach((x) => x.remove()); };
+      return () => { if (chIv) clearInterval(chIv); timeouts.forEach(clearTimeout); extras.forEach((x) => x.remove()); tour.stop(); };
     },
   });
 })();

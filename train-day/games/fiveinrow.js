@@ -132,6 +132,23 @@
   .game-fiveinrow .fr-status { text-align: left; }
 }
 .game-fiveinrow .pscore { min-width: 0; }
+/* Face to face: the top line is turned to face the player across the table. Fixed height so the board stays put. */
+.game-fiveinrow .fr-layout.face { grid-template-areas: "far" "score" "turn" "board" "status" "ctrl" "over"; }
+.game-fiveinrow .fr-layout.face .fr-board svg { width: min(100%, calc(100vh - 430px), 780px); width: min(100%, calc(100dvh - 430px), 780px); }
+.game-fiveinrow .fr-far { grid-area: far; transform: rotate(180deg); height: 72px; overflow: hidden; border-radius: 14px; padding: 6px 12px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;
+  background: #e9eef0; color: #3d4a52; line-height: 1.2; }
+.game-fiveinrow .fr-far b { font-size: 1.05rem; }
+.game-fiveinrow .fr-far span { font-size: .9rem; font-weight: 600; }
+.game-fiveinrow .fr-far.on { background: color-mix(in srgb, var(--pc) 80%, black); color: #fff; }
+.game-fiveinrow .fr-first { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 10px; font-weight: 700; }
+@media (orientation: landscape) and (min-width: 640px) {
+  .game-fiveinrow .fr-layout.face { grid-template-rows: auto auto auto auto auto 1fr;
+    grid-template-areas: "board far" "board score" "board turn" "board status" "board ctrl" "board over"; }
+  .game-fiveinrow .fr-layout.face .fr-board svg { width: min(calc(100vh - 110px), 720px); width: min(calc(100dvh - 110px), 720px); }
+  .game-fiveinrow .fr-far { height: auto; min-height: 66px; overflow: visible; }
+}
+@media (max-width: 520px) { .game-fiveinrow .fr-far span { font-size: .8rem; } }
 @media (max-width: 520px) { .game-fiveinrow .pscore b small { display: none; } .game-fiveinrow .pscore { padding: 6px 8px; } .game-fiveinrow .fr-board { margin: 0 -10px; } .game-fiveinrow .fr-board svg { width: min(100%, calc(100vh - 330px)); width: min(100%, calc(100dvh - 330px)); } }
 `;
 
@@ -148,7 +165,7 @@
     blurb: 'Take turns placing stones. First to make a straight line of five wins.',
     rules: `
     <h3>Goal</h3>
-    <p>Be the first to make a straight line of five of your stones.</p>
+    <p class="goal">Be the first to make a straight line of five of your stones.</p>
     <h3>Setup</h3>
     <p>The board starts empty. Pick five in a row for 2 players, four for 3 players. The first name goes first, unless someone has a head start.</p>
     <h3>On your turn</h3>
@@ -159,7 +176,7 @@
       <li>Stones never move and are never taken. Pass the iPad.</li>
     </ol>
     <h3>How to win</h3>
-    <p>Make a line across, up and down, or on a slant. A full board with no line is a draw.</p>
+    <p class="win">Make a line across, up and down, or on a slant. A full board with no line is a draw.</p>
     <div class="rd-fiveinrow-row">
       ${dia(['......', '.O....', '..O.G.', '...O..', '....O.', '.G..GO'], 'Orange has five on a slant and wins.', { line: [[1, 1], [5, 5]] })}
       ${dia(['......', '......', '.OOO..', '......', '..G...', '......'], 'An open three: both ends are empty. Green must block one end now. If not, orange makes an open four, and green can only block one end.', { x: [2, 4] })}
@@ -173,8 +190,10 @@
     </ul>
     <h3>Buttons and choices</h3>
     <ul>
-      <li><b>Threat check</b>: when someone can win next move, the iPad asks you to find where. Tap <b>Show me</b> only if you are stuck.</li>
-      <li><b>Undo</b> takes back the last stone, if everyone agrees.</li>
+      <li><b>Threat check</b>: when someone can win next move, the iPad asks you to find where. Tap <b>Show me</b> only if you are stuck. Each player turns their own check on or off.</li>
+      <li><b>↶ Take back</b> takes back the last stone, if everyone agrees.</li>
+      <li><b>Face to face</b> (a setup choice for 2 players): lay the iPad flat between you. The line at the top is turned to face the second player.</li>
+      <li><b>👀 Show me how</b> on the setup screen plays a guided first turn.</li>
       <li><b>Four in a row</b> is best for 3 players. Three people block a lot, so five is very hard.</li>
       <li><b>Or more</b>: a line of six also wins. <b>Exactly</b>: only a line of exactly five (or four) wins.</li>
       <li><b>Board</b>: 13×13 is quicker. 15×15 is the classic board, for the iPad.</li>
@@ -213,6 +232,18 @@
       const opt = Object.assign({ N: 13, target: 5, targetSet: false, exact: false, head: false, threats: true },
         TD.store.get('fiveinrow:opts', {}));
       const saveOpt = () => TD.store.set('fiveinrow:opts', opt);
+      if (opt.face == null) opt.face = true;
+      // Threat check is set for each player by name. A name not seen yet uses the older shared setting.
+      const aids = TD.store.get('fiveinrow:aids', {}) || {};
+      const aidOf = (name) => (name in aids ? !!aids[name] : !!opt.threats);
+      const setAid = (name, v) => { aids[name] = v; TD.store.set('fiveinrow:aids', aids); };
+      let guideNext = false; // "Show me how" on the setup screen: start the game with the guided first turn
+      // Remove a guide card or a running guide left from an earlier screen.
+      const clearGuide = () => {
+        if (TD.guideCancel) { TD.guideCancel(); return; }
+        document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
       // Head start goes to a person (colour slot), like Hex, Drop Four and Cube. Older saves only had head: true,
       // which meant the first name.
       if (typeof opt.hsSlot !== 'number') opt.hsSlot = opt.head ? 0 : -1;
@@ -230,6 +261,8 @@
         drawExtra = () => {
           TD.clear(box);
           if (!opt.targetSet) opt.target = setupCount === 3 ? 4 : 5;
+          box.appendChild(h('div', { class: 'fr-first' }, h('span', null, 'New to Five in a Row?'),
+            h('button', { class: 'btn ghost', onclick: () => { guideNext = true; const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); } }, '👀 Show me how')));
           box.appendChild(h('h3', null, 'Line to win'));
           box.appendChild(segRow([[4, 'Four in a row'], [5, 'Five in a row']], opt.target, (v) => { opt.target = v; opt.targetSet = true; saveOpt(); drawExtra(); }));
           box.appendChild(h('p', { class: 'small muted' }, setupCount === 3
@@ -247,6 +280,13 @@
           opt.hsSlot, (v) => { opt.hsSlot = v; saveOpt(); drawExtra(); }));
           box.appendChild(h('p', { class: 'small muted' }, opt.hsSlot < 0 ? 'Nobody has a head start. Tap a name to give that player 2 stones first.'
             : (liveNames[opt.hsSlot] || 'Player ' + (opt.hsSlot + 1)) + ' goes first in every game and places 2 stones on the first turn.'));
+          if (setupCount === 2) {
+            box.appendChild(h('h3', null, 'How are you sitting?'));
+            box.appendChild(segRow([[true, 'Face to face'], [false, 'Side by side']], opt.face, (v) => { opt.face = v; saveOpt(); drawExtra(); }));
+            box.appendChild(h('p', { class: 'small muted' }, opt.face
+              ? 'Lay the iPad flat between you. ' + (liveNames[1] || 'Player 2') + ' sits at the top. The top line is turned to face them.'
+              : 'Sit side by side, or pass the iPad across.'));
+          }
         };
         drawExtra();
         return box;
@@ -263,7 +303,7 @@
               h('h2', null, 'Game in progress'),
               h('p', null, s0.players.map((p) => p.name).join(', ') + '. ' + s0.cfg.target + ' in a row, move ' + st.moveNo + '.'),
               h('div', { class: 'row center mt' },
-                h('button', { class: 'btn primary big', onclick: () => start(s0.players, s0.cfg, s0.moves) }, 'Continue'),
+                h('button', { class: 'btn primary big', onclick: () => start(s0.players, s0.cfg, s0.moves, { face: s0.face, far: s0.far }) }, 'Continue'),
                 h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); newSetup(); } }, 'New game'))));
             return;
           }
@@ -279,7 +319,10 @@
           // The head-start player moves to the first seat; the others keep their order after them.
           const k = opt.hsSlot >= 0 ? ps.findIndex((p) => p.index === opt.hsSlot) : -1;
           if (k > 0) ps = ps.slice(k).concat(ps.slice(0, k));
-          start(ps, { N: opt.N, k: ps.length, target: opt.target, exact: opt.exact, head: k >= 0 }, []);
+          // The far seat goes to the second name typed, even when the head start moved someone to the first seat.
+          const second = TD.names()[1];
+          const far = ps.some((p) => p.name === second) ? second : ps[1].name;
+          start(ps, { N: opt.N, k: ps.length, target: opt.target, exact: opt.exact, head: k >= 0 }, [], { face: opt.face && ps.length === 2, far });
         });
         // playerSetup redraws itself when the player count changes; follow it so the recommended line length updates.
         const sync = () => {
@@ -293,13 +336,20 @@
       }
 
       let G = null;
-      function start(players, cfg, moves) { G = { players, cfg, moves: moves.slice() }; playScreen(); }
+      // seat: { face, far } — face to face (2 players), and the name of the player at the top (kept by Play again).
+      function start(players, cfg, moves, seat) {
+        seat = seat || {};
+        G = { players, cfg, moves: moves.slice(), face: !!seat.face && players.length === 2, far: seat.far || players[1].name };
+        playScreen();
+      }
       const persist = () => TD.store.set(SAVE, G);
 
       function playScreen() {
         TD.clear(root);
+        clearGuide();
         window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         const { players, cfg } = G;
+        const face = G.face, farName = G.far;
         const N = cfg.N, SP = 100, M = 60, W = (N - 1) * SP + 2 * M;
         const xy = (p) => [M + (p % N) * SP, M + ((p / N) | 0) * SP];
         let st = replay(cfg, G.moves);
@@ -311,6 +361,8 @@
         const status = h('div', { class: 'fr-status' });
         const ctrl = h('div', { class: 'fr-ctrl' });
         const over = h('div', { class: 'game-over hidden' });
+        const farEl = face ? h('div', { class: 'fr-far', 'aria-hidden': 'true' }) : null;
+        const threatsOn = () => aidOf(players[st.turn].name); // the Threat check of the player to move
 
         const svg = sv('svg', { viewBox: `0 0 ${W} ${W}`, role: 'img', 'aria-label': 'Five in a Row board' });
         const defs = sv('defs', {});
@@ -338,20 +390,60 @@
         svg.appendChild(layer);
         const hit = sv('rect', { x: 0, y: 0, width: W, height: W, fill: 'transparent', style: 'cursor:pointer' });
         svg.appendChild(hit);
-        hit.addEventListener('click', (e) => {
+        // The listener sits on the whole board, so the guide's see-through spots on top pass their taps on.
+        svg.addEventListener('click', (e) => {
           const r = svg.getBoundingClientRect();
           const x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * W / r.height;
           const c = Math.round((x - M) / SP), rr = Math.round((y - M) / SP);
           if (c < 0 || rr < 0 || c >= N || rr >= N) return;
           tap(rr * N + c, r.width / N);
         });
+        // A see-through square over one point, for the guide to ring. Made once per guide step.
+        const spot = (key, getP) => {
+          let e = svg.querySelector('.fr-spot');
+          if (e && e.dataset.k === key) return e;
+          if (e) e.remove();
+          const p = getP();
+          if (p == null || p < 0) return null;
+          const [x, y] = xy(p);
+          e = sv('rect', { class: 'fr-spot', 'data-k': key, x: x - SP / 2, y: y - SP / 2, width: SP, height: SP, fill: 'transparent' });
+          svg.appendChild(e);
+          return e;
+        };
+        // The empty point nearest the middle (a little to the left first): a natural first stone.
+        const nearMiddle = () => {
+          const c = (N - 1) / 2;
+          let best = -1, bd = 1e9;
+          for (let p = 0; p < N * N; p++) {
+            if (st.b[p] !== -1) continue;
+            const d = Math.abs((p % N) - c) + Math.abs(((p / N) | 0) - c) + ((p % N) < c ? 0 : 0.1);
+            if (d < bd) { bd = d; best = p; }
+          }
+          return best;
+        };
+        function runGuide() {
+          if (st.phase !== 'play' || G.moves.length) return;
+          const a = players[st.turn], b = players[(st.turn + 1) % players.length];
+          const two = svg.getBoundingClientRect().width / N < 40; // small screens place a stone with two taps
+          const put = (key, text) => [{ target: () => spot(key, nearMiddle), text }].concat(two
+            ? [{ target: () => spot(key, nearMiddle), text: 'The see-through stone shows where it goes. Tap the same point again to place it.' }] : []);
+          TD.guide([
+            ...put('a', a.name + ' goes first. Tap the glowing point. Stones go where the lines cross.'),
+            ...(cfg.head ? put('a2', 'Head start: ' + a.name + ' places a second stone. Tap the glowing point.') : []),
+            { target: () => status, next: true, text: 'The first to make ' + goal + ' wins: across, down or on a slant.' },
+            ...put('b', 'Now ' + b.name + '. Tap the glowing point.'),
+            { text: 'Your go. Grow your own line, and block a line of ' + (cfg.target - 1) + ' before it grows.' },
+          ], { id: ID }).then(() => svg.querySelectorAll('.fr-spot').forEach((n) => n.remove()));
+        }
+        // The first move answers the "guided turn?" card: they chose to play.
+        const dropOffer = () => { const c = document.querySelector('.td-guide-offer'); if (c) { c.remove(); TD.store.set('guide:' + ID, true); } };
 
         function tap(p, cellPx) {
           if (asking || st.phase !== 'play') return;
-          if (st.b[p] !== -1) { pending = -1; render(); return; }
+          if (st.b[p] !== -1) { pending = -1; TD.beep('bad'); msg = 'That point already has a stone. Tap an empty point.'; msgWarn = true; render(); return; }
           if (cellPx < 40 && pending !== p) { pending = p; msg = 'Tap the same point again to place your stone.'; msgWarn = false; TD.beep('tick'); render(); return; }
           pending = -1;
-          st = play(st, p, cfg); G.moves.push(p); fresh = true; reveal = false;
+          st = play(st, p, cfg); G.moves.push(p); fresh = true; reveal = false; dropOffer();
           TD.beep('tick');
           persist(); render();
         }
@@ -371,7 +463,7 @@
         function result() {
           if (st.winner < 0) return { title: 'A draw', sub: 'The board is full and nobody made ' + goal + '.' };
           const w = players[st.winner];
-          return { title: w.name + ' wins!', sub: w.name + ' made ' + (st.line.length > cfg.target ? st.line.length : cfg.target) + ' in a row.', p: w };
+          return { title: w.name + ' wins!', sub: w.name + ' made ' + (st.line.length > cfg.target ? st.line.length : cfg.target) + ' in a row. The gold line shows it.', p: w };
         }
 
         function stone(p, who, cls, extra) {
@@ -384,7 +476,7 @@
         }
 
         function threatInfo() {
-          if (st.phase !== 'play' || !opt.threats) return null;
+          if (st.phase !== 'play' || !threatsOn()) return null;
           const me = st.turn, mine = threats(st, cfg, me);
           const theirs = [];
           players.forEach((p, i) => { if (i !== me) threats(st, cfg, i).forEach((x) => theirs.push([x, i])); });
@@ -433,14 +525,25 @@
           else if (!t) t = 'Tap an empty point to place your stone.';
           status.textContent = t; status.classList.toggle('warn', !!warn);
           msg = '';
+          if (farEl) { // the same words, turned to face the player at the top; their colour when it is their turn
+            const tp = st.phase === 'play' ? players[st.turn] : result().p;
+            TD.clear(farEl);
+            farEl.append(h('b', null, banner.textContent), h('span', null, t));
+            farEl.classList.toggle('on', !!tp && tp.name === farName);
+            farEl.style.setProperty('--pc', tp ? tp.color : '#888');
+          }
 
           if (!asking) {
             TD.clear(ctrl);
             const btn = (label, cls, fn) => ctrl.appendChild(h('button', { class: 'btn ' + cls, onclick: fn }, label));
             if (st.phase === 'play') {
               if (showBtn) btn('Show me', 'sun', () => { reveal = true; render(); });
-              btn('Undo', 'ghost', () => G.moves.length && ask('Take back the last move?', 'Yes, undo', undo));
-              btn((opt.threats ? '✓ ' : '') + 'Threat check', opt.threats ? 'ghost on' : 'ghost', () => { opt.threats = !opt.threats; saveOpt(); render(); });
+              const on = threatsOn(), nm = players[st.turn].name;
+              btn('↶ Take back', 'ghost', () => {
+                if (G.moves.length) ask('Take back the last move?', 'Yes, take it back', undo);
+                else { msg = 'Nothing to take back yet. Tap a point to play.'; msgWarn = false; render(); }
+              });
+              btn((on ? '✓ ' : '') + 'Threat check for ' + nm, on ? 'ghost on' : 'ghost', () => { setAid(nm, !on); render(); });
               btn('Menu', 'ghost', () => ask('Leave this game? It stays saved.', 'Yes, leave', setupScreen));
             }
           }
@@ -448,21 +551,26 @@
             ended = true;
             TD.store.del(SAVE);
             const r = result();
-            setTimeout(() => { if (root.isConnected) TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f' }); }, 900);
+            setTimeout(() => { if (root.isConnected) TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f', winner: r.p || null, players }); }, 900);
             TD.clear(over);
             over.appendChild(h('div', { class: 'row center' },
-              h('button', { class: 'btn primary big', onclick: () => start(cfg.head ? players : players.slice(1).concat(players[0]), cfg, []) }, 'Play again'),
+              h('button', { class: 'btn primary big', onclick: () => start(cfg.head ? players : players.slice(1).concat(players[0]), cfg, [], { face, far: farName }) }, 'Play again'),
               h('button', { class: 'btn ghost', onclick: newSetup }, 'Change players')));
             over.classList.remove('hidden');
           }
         }
 
-        root.appendChild(h('div', { class: 'fr-layout' }, bar, banner, h('div', { class: 'fr-board' }, svg), status, ctrl, over));
+        root.appendChild(h('div', { class: 'fr-layout' + (face ? ' face' : '') }, farEl, bar, banner, h('div', { class: 'fr-board' }, svg), status, ctrl, over));
         persist();
         render();
+        if (st.phase === 'play' && !G.moves.length) {
+          if (guideNext) { guideNext = false; setTimeout(() => { if (svg.isConnected) runGuide(); }, 300); }
+          else TD.offerGuide(ID, runGuide);
+        }
       }
 
       setupScreen();
+      return clearGuide;
     },
   });
 })();

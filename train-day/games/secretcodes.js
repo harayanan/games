@@ -164,7 +164,7 @@
       <li><b>1. Shift code.</b> Every letter moves the same number of steps. Turn the wheel to the key. Find the code letter on the inner ring. The real letter is just outside it.</li>
       <li><b>2. Symbol code.</b> Each letter is a little shape. Find the shape in the key. A dot is part of the shape.</li>
       <li><b>3. Crack it.</b> A shift code, but nobody tells you the key. Look for short words and the letter that comes most often.</li>
-      <li><b>4. Your own alphabet.</b> The code-maker draws 26 symbols on paper and writes a message. The others get three letters as clues.</li>
+      <li><b>4. Your own alphabet.</b> The code-maker draws 26 symbols on paper and writes a message. The others get 3 to 5 letters as clues. Stuck? Tap <b>💡 One more letter</b>.</li>
     </ul>
     <h3>Code-breaking tricks</h3>
     <ul>
@@ -199,7 +199,7 @@
         { icon: '🎡', title: 'Shift code', what: 'Turn the wheel to the key. Every letter moves the same number of steps.' },
         { icon: '✳️', title: 'Symbol code', what: 'Each letter is a shape. Use the key to read it.' },
         { icon: '🔍', title: 'Crack it', what: 'A shift code with no key. Use short words and letter counts.' },
-        { icon: '✏️', title: 'Your own alphabet', what: 'Draw 26 symbols on paper. The others crack them with 3 clues.' },
+        { icon: '✏️', title: 'Your own alphabet', what: 'Draw 26 symbols on paper. The others crack them with clue letters.' },
       ];
 
       root.addEventListener('click', (e) => {
@@ -213,12 +213,14 @@
       // ---------- home ----------
       function home() {
         G = null;
+        // A quick one left half-way (the family went back) is not a game to carry on.
+        if (S.cur && S.cur.quick) { S.cur = null; S.lv = S.quickFrom || S.lv; save(); }
         TD.clear(root); top();
         const ps = players();
         root.appendChild(h('div', { class: 'card center sc-home' },
           h('div', { class: 'sc-hero', html: wheelSvg(3, 150) }),
           h('p', { class: 'sc-goal' }, 'Make secret messages and crack each other’s codes.'),
-          h('button', { class: 'btn sun big sc-quick', onclick: quickOne }, '▶ Try a quick one'),
+          h('button', { class: 'btn primary big sc-quick', onclick: quickOne }, '▶ Try a quick one'),
           h('p', { class: 'muted small mt' }, 'One minute. The iPad shows you each tap.')));
         if (S.cur && S.cur.phase && S.cur.phase !== 'intro') {
           root.appendChild(h('div', { class: 'card sc-resume row between' },
@@ -238,18 +240,22 @@
             h('div', null, h('b', null, 'Players: '), ps.map((p) => h('span', { class: 'sc-pchip', style: '--pc:' + p.color }, p.name))),
             h('button', { class: 'btn ghost', onclick: changePlayers }, 'Change'))));
         root.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost big', onclick: finish }, '🏁 We\'re done')));
+        TD.offerGuide(ID, () => quickOne());
       }
+      const dropOffer = () => document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
       function changePlayers() {
-        TD.clear(root);
+        dropOffer(); TD.clear(root);
         TD.playerSetup(root, { id: ID, min: 2, max: 3, title: 'Who is playing spies?', startLabel: 'Save' }, (ps) => { S.players = ps; save(); home(); });
       }
       function finish() {
+        dropOffer();
         TD.gameOver({ title: S.cracked ? 'Codes cracked' : 'See you next time',
-          sub: 'Messages cracked: ' + S.cracked + '. Messages made: ' + S.made + '.', color: '#1f4e5f' });
+          sub: '🔓 ' + S.cracked + ' message' + (S.cracked === 1 ? '' : 's') + ' cracked. ✉️ ' + S.made + ' made by you.', color: '#1f4e5f' });
       }
 
       // ---------- rounds: the iPad's message, then each player makes one ----------
       function startLevel(lv) {
+        dropOffer();
         S.lv = lv; S.round = 0; S.cur = { phase: 'intro' }; save();
         intro();
       }
@@ -448,14 +454,15 @@
           return;
         }
         if (c.step === 'clues') {
+          const nc = c.clues.length;
           const letters = [...new Set([...c.msg].filter((ch) => ABC.includes(ch)))].sort();
-          root.appendChild(h('p', { class: 'sc-do' }, 'Pick 3 clue letters. Under the code on the paper, write each clue symbol and its letter.'));
+          root.appendChild(h('p', { class: 'sc-do' }, 'Pick 3 clue letters, or 4 or 5 to make it easier. Under the code on the paper, write each clue symbol and its letter.'));
           root.appendChild(h('div', { class: 'sc-clues' }, letters.map((ch) => h('button', { class: 'sc-cl' + (c.clues.includes(ch) ? ' on' : ''), onclick: () => {
-            if (c.clues.includes(ch)) c.clues = c.clues.filter((x) => x !== ch); else if (c.clues.length < 3) c.clues.push(ch);
+            if (c.clues.includes(ch)) c.clues = c.clues.filter((x) => x !== ch); else if (c.clues.length < 5) c.clues.push(ch);
             save(); paperSteps();
           } }, ch))));
-          root.appendChild(h('p', { class: 'small muted center' }, 'Letters that come up a lot make it easier. Rare letters make it harder.'));
-          root.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big', disabled: c.clues.length !== 3, onclick: async () => {
+          root.appendChild(h('p', { class: 'small muted center' }, '🔑 ' + nc + ' picked (3 to 5). Letters that come up a lot make it easier. Rare letters make it harder.'));
+          root.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big', disabled: nc < 3, onclick: async () => {
             const maker = c.maker;
             S.cur = { phase: 'break', msg: c.msg, key: 0, paper: true, maker, typed: blankTyped(c.msg), tries: 0, clues: c.clues.slice() };
             S.made++; save();
@@ -472,7 +479,8 @@
       function breakView() {
         const c = S.cur, ps = players(), lv = S.lv;
         TD.clear(root); top();
-        if (G) root.appendChild(h('div', { class: 'sc-guide' }));
+        // A hidden .td-guide marker tells app.js a guided round is running, so it skips its goal card.
+        if (G) { root.appendChild(h('div', { class: 'sc-guide' })); root.appendChild(h('i', { class: 'td-guide', hidden: true, 'aria-hidden': 'true' })); }
         const maker = c.maker >= 0 ? ps[c.maker] : null;
         const breakers = maker ? ps.filter((_, i) => i !== c.maker) : ps;
         const banner = TD.turnBanner();
@@ -524,7 +532,8 @@
         // tools + keyboard
         const tools = h('div', { class: 'sc-tools' });
         if (!c.paper && !c.sym && !c.ipad4) tools.appendChild(wheelTool());
-        if (c.sym || (c.ipad4 && c.showKey)) tools.appendChild(h('div', { class: 'sc-keywrap', html: keySvg(360) }));
+        // Level 4 says "no key": the shape key only comes back as the last help.
+        if ((c.sym && !c.ipad4) || (c.ipad4 && c.showKey)) tools.appendChild(h('div', { class: 'sc-keywrap', html: keySvg(360) }));
         const right = h('div', { class: 'sc-right' });
         right.appendChild(keyboard((ch) => typeLetter(ch)));
         const acts = h('div', { class: 'row sc-acts' });
@@ -538,6 +547,8 @@
             acts.appendChild(h('button', { class: 'btn sun', onclick: () => tryKey(k) }, 'If ' + codeCh(sel) + ' is ' + t + ', the key is ' + k + '. Fill it all in?'));
           }
         }
+        if ((c.ipad4 || c.paper) && !c.quick) acts.appendChild(h('button', { class: 'btn sun', onclick: helpMe }, '💡 One more letter' + (c.helps ? ' (' + c.helps + ' used)' : '')));
+        if (c.ipad4 && (c.helps || 0) >= 2 && !c.showKey) acts.appendChild(h('button', { class: 'btn ghost', onclick: () => { c.showKey = true; c.msgText = 'These are the shapes from level 2. Find each one in the key.'; save(); breakView(); } }, '✳️ Show the shape key'));
         if (c.wrong && !c.showWrong) acts.appendChild(h('button', { class: 'btn sun', onclick: () => { c.showWrong = true; save(); breakView(); } }, '👀 Show me'));
         acts.appendChild(h('button', { class: 'btn ghost', onclick: (e) => {
           const b = e.currentTarget;
@@ -594,6 +605,27 @@
         c.msgText = 'Key ' + k + ' is filled in. Does it make real words? If not, try another letter.';
         save(); breakView();
       }
+      // Level 4 is the hardest. Help comes as a question first, then one clue letter per tap.
+      function helpMe() {
+        const c = S.cur, ps = players();
+        if (!c.helpAsked) {
+          c.helpAsked = true;
+          c.msgText = 'First: find the shortest word. Which letters could it be? Say them out loud. Tap 💡 again for a letter.';
+        } else if (c.ipad4) {
+          const cnt = {};
+          [...c.msg].forEach((ch) => { if (ABC.includes(ch) && !c.clues.includes(ch)) cnt[ch] = (cnt[ch] || 0) + 1; });
+          const next = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
+          if (!next) return;
+          c.clues.push(next); c.helps = (c.helps || 0) + 1; c.wrong = null; c.showWrong = false;
+          c.msgText = 'One more clue: ' + next + '. It is filled in everywhere.';
+          c.sel = firstEmpty();
+        } else {
+          c.helps = (c.helps || 0) + 1;
+          const maker = c.maker >= 0 ? ps[c.maker] : null;
+          c.msgText = (maker ? maker.name : 'Code-maker') + ': write one more symbol and its letter on the paper.';
+        }
+        TD.beep('tick'); save(); breakView();
+      }
       function countTool() {
         const c = S.cur;
         if (!c.countAsked) { c.countAsked = true; c.msgText = 'Guess first: which code letter shows up most? Point to it. Then tap Count letters again.'; save(); breakView(); return; }
@@ -640,6 +672,7 @@
 
       // ---------- guided first round ----------
       function quickOne() {
+        dropOffer(); TD.store.set('guide:' + ID, true);
         S.cur = { phase: 'break', msg: 'HI', key: 1, sym: false, maker: -1, typed: ['', ''], wheel: 0, tries: 0, quick: true, sel: 0 };
         const prevLv = S.lv;
         S.lv = 1;
@@ -666,19 +699,22 @@
         if (!bar) return;
         TD.clear(bar);
         if (G.step) {
-          bar.appendChild(h('span', { class: 'sc-guide-n' }, (G.i + 1) + '/' + G.steps.length));
+          bar.appendChild(h('span', { class: 'sc-guide-n' }, (G.i + 1) + ' of ' + G.steps.length));
           bar.appendChild(h('span', { class: 'sc-guide-t' }, G.step.text));
           bar.appendChild(h('button', { class: 'btn ghost', onclick: () => { G = null; S.cur = null; save(); home(); } }, 'Skip'));
           const t = G.step.target && G.step.target();
-          if (t) t.classList.add('sc-glow');
+          if (t) { t.classList.add('sc-glow'); if (t.scrollIntoView) t.scrollIntoView({ block: 'nearest' }); }
         } else {
-          bar.appendChild(h('span', { class: 'sc-guide-t' }, '✓ You cracked your first code: HI. Now try a longer one.'));
+          bar.appendChild(h('span', { class: 'sc-guide-t' }, '✓ You cracked your first code: 2 letters, HI. Your go: a longer one.'));
           bar.appendChild(h('button', { class: 'btn primary', onclick: quickDone }, 'Level 1 ›'));
         }
       }
 
       home();
-      return () => { alive = false; };
+      return () => {
+        alive = false; dropOffer();
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
     },
   });
 
@@ -688,8 +724,6 @@
 .game-secretcodes .sc-home, .game-secretcodes .sc-intro { max-width: 640px; margin: 0 auto 14px; }
 .game-secretcodes .sc-hero svg { display: block; margin: 0 auto 6px; }
 .game-secretcodes .sc-goal { font-size: 1.2rem; font-weight: 800; margin: 4px 0 12px; }
-.game-secretcodes .sc-quick { animation: sc-pulse 1.8s ease-in-out infinite; }
-@keyframes sc-pulse { 0%,100% { box-shadow: 0 3px 0 #b9860f, 0 0 0 0 rgba(242,182,50,.55); } 50% { box-shadow: 0 3px 0 #b9860f, 0 0 0 10px rgba(242,182,50,0); } }
 .game-secretcodes .sc-resume { max-width: 640px; margin: 0 auto 14px; }
 .game-secretcodes .sc-levels { display: grid; gap: 10px; max-width: 640px; margin: 0 auto; }
 .game-secretcodes .sc-level { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; min-height: 72px; border-radius: 16px; border: 2px solid var(--line); background: #fff; box-shadow: 0 3px 0 var(--line); color: var(--ink); }
@@ -770,7 +804,18 @@
   .game-secretcodes .sc-msg { gap: 8px 12px; padding: 8px; }
   .game-secretcodes .sc-key { min-height: 46px; font-size: 1.05rem; border-radius: 10px; }
   .game-secretcodes .sc-kb-row { gap: 4px; }
-  .game-secretcodes .sc-wheel { width: 180px; height: 180px; }
+  .game-secretcodes .sc-wheel { width: 150px; height: 150px; }
+  .game-secretcodes .sc-turn { min-width: 46px; min-height: 46px; }
+  .game-secretcodes .sc-clue { font-size: .95rem; margin-bottom: 6px; }
+  .game-secretcodes .sc-status { min-height: 2.4em; font-size: .95rem; padding: 4px 10px; margin-bottom: 8px; }
+  .game-secretcodes .sc-tools { gap: 8px; }
+  .game-secretcodes .sc-wheelbox p { margin: 2px 0 0; }
+  .game-secretcodes .sc-guide { font-size: .95rem; min-height: 0; padding: 6px 8px 6px 10px; gap: 8px; }
+  .game-secretcodes .sc-acts .btn.big { min-height: 48px; padding: 6px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-secretcodes .sc-glow { animation: none !important; box-shadow: 0 0 0 5px #f2b632, 0 0 16px 6px rgba(242,182,50,.7); }
+  .game-secretcodes .sc-wheel .sc-inner { transition: none; }
 }`;
     document.head.appendChild(TD.h('style', { id: 'css-' + ID }, css));
   }
