@@ -126,10 +126,14 @@
 .game-reversi .pscore { min-width: 0; }
 /* Face to face: the top line is turned to face the player across the table. Fixed height so the board stays put. */
 .game-reversi .rv-layout.face { grid-template-areas: "far" "score" "turn" "board" "status" "ctrl" "over"; }
-.game-reversi .rv-layout.face .rv-board svg { width: min(100%, calc(100vh - 430px), 740px); width: min(100%, calc(100dvh - 430px), 740px); }
-.game-reversi .rv-far { grid-area: far; transform: rotate(180deg); height: 72px; overflow: hidden; border-radius: 14px; padding: 6px 10px;
-  display: flex; align-items: center; gap: 10px; background: #e9eef0; color: #3d4a52; line-height: 1.2; }
-.game-reversi .rv-far .rv-fart { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; }
+.game-reversi .rv-layout.face .rv-board svg { width: min(100%, calc(100vh - 470px), 740px); width: min(100%, calc(100dvh - 470px), 740px); }
+/* The far player's own line: their turn and message on top; their Take back, aids and disc count below. */
+.game-reversi .rv-far { grid-area: far; transform: rotate(180deg); height: 112px; overflow: hidden; border-radius: 14px; padding: 6px 10px;
+  display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; background: #e9eef0; color: #3d4a52; line-height: 1.2; }
+.game-reversi .rv-far .rv-farrow { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: nowrap; }
+.game-reversi .rv-far .rv-farn { font-weight: 800; white-space: nowrap; display: inline-flex; align-items: center; }
+.game-reversi .rv-far .btn.on { background: #e3f1ee; border-color: var(--leaf); color: #145c52; }
+.game-reversi .rv-far .rv-fart { flex: none; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; }
 .game-reversi .rv-far .btn { flex: none; min-height: 46px; padding: 6px 12px; font-size: .92rem; }
 .game-reversi .rv-far .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; box-shadow: 0 3px 0 #a73a18; }
 .game-reversi .rv-far b { font-size: 1.05rem; }
@@ -142,7 +146,8 @@
   .game-reversi .rv-layout.face .rv-board svg { width: min(calc(100vh - 110px), 700px); width: min(calc(100dvh - 110px), 700px); }
   .game-reversi .rv-far { height: auto; min-height: 66px; overflow: visible; }
 }
-@media (max-width: 520px) { .game-reversi .rv-far span { font-size: .8rem; } .game-reversi .rv-far .btn { padding: 6px 8px; font-size: .82rem; } }
+@media (max-width: 520px) { .game-reversi .rv-far span { font-size: .8rem; } .game-reversi .rv-far .btn { padding: 6px 8px; font-size: .82rem; }
+  .game-reversi .rv-far .rv-farrow { gap: 5px; } }
 @media (max-width: 520px) { .game-reversi .pscore b small { display: none; } .game-reversi .pscore { padding: 6px 8px; } .game-reversi .rv-board { margin: 0 -10px; } .game-reversi .rv-board svg { width: min(100%, calc(100vh - 330px)); width: min(100%, calc(100dvh - 330px)); } }
 `;
 
@@ -152,7 +157,7 @@
   TD.register({
     id: ID,
     title: 'Reversi',
-    icon: '⚪',
+    icon: '⚫',
     kind: 'board',
     players: '2',
     time: '15 min',
@@ -192,11 +197,12 @@
       <li><b>Count flips</b>: each dot shows how many discs it would flip. Is the biggest flip always best?</li>
       <li>Each player sets their own dots and counts. The buttons name the player whose turn it is.</li>
       <li><b>↶ Take back</b>: takes back the last move.</li>
-      <li><b>Face to face</b> (a setup choice): lay the iPad flat between you. The line at the top is turned to face the second player.</li>
+      <li><b>Face to face</b> (a setup choice): lay the iPad flat between you. The line at the top is turned to face the second player. It holds their own Take back, Dots, Count flips and disc count.</li>
+      <li><b>New game</b>: ends this game and goes back to the setup.</li>
       <li><b>👀 Show me how</b> on the setup screen plays a guided first turn.</li>
     </ul>
     <h3>Head start</h3>
-    <p>Put the newer player's name first. Then pick 1 to 4 corners under <b>Head start</b>. Black starts with those corners already filled. For a beginner, start with 4. Take one away after each win. Add one back after each loss.</p>
+    <p>Under <b>Head start for</b>, tap the newer player's name. Then pick 1 to 4 corners. That player plays black, goes first and starts with those corners already filled. For a beginner, start with 4. Take one away after each win. Add one back after each loss.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>Play <b>Fewest discs</b> (a setup choice). Now the fewest discs wins. Does your plan change?</li>
@@ -227,6 +233,10 @@
 
       const opt = Object.assign({ corners: 0, goal: 'most', dots: true, counts: false, face: true }, TD.store.get('reversi:opts', {}));
       const saveOpt = () => TD.store.set('reversi:opts', opt);
+      // Head start for a person (colour slot): that player plays black and starts with corners. Older settings had
+      // only a corner count, which went to the first name.
+      if (typeof opt.hsSlot !== 'number') opt.hsSlot = opt.corners ? 0 : -1;
+      if (opt.hsSlot >= 0 && !opt.corners) opt.corners = 2;
       // Move dots and flip counts are set for each player by name. A name not seen yet uses the older shared setting.
       const aids = TD.store.get('reversi:aids', {}) || {};
       const aidOf = (name) => Object.assign({ dots: opt.dots, counts: opt.counts }, aids[name] || {});
@@ -257,10 +267,11 @@
           box.appendChild(segRow([['most', 'Most discs'], ['fewest', 'Fewest discs']], opt.goal, (v) => { opt.goal = v; saveOpt(); draw(); }));
           box.appendChild(h('p', { class: 'small muted' }, opt.goal === 'fewest' ? 'The fewest discs at the end wins. A twist for later games.' : 'The most discs at the end wins. The usual game.'));
           const nm = (i) => liveNames[i] || ['Player 1', 'Player 2'][i];
-          box.appendChild(h('h3', null, 'Head start for ' + nm(0) + ' (black)'));
-          box.appendChild(segRow([[0, 'None'], [1, '1'], [2, '2'], [3, '3'], [4, '4 corners']], opt.corners, (v) => { opt.corners = v; saveOpt(); draw(); }));
-          box.appendChild(h('p', { class: 'small muted' }, opt.corners
-            ? nm(0) + ' starts with ' + (opt.corners > 1 ? opt.corners + ' corners' : 'a corner') + ' already black and goes first. Put the stronger player second.'
+          box.appendChild(h('h3', null, 'Head start for'));
+          box.appendChild(segRow([[-1, 'Nobody'], [0, nm(0)], [1, nm(1)]], opt.hsSlot, (v) => { opt.hsSlot = v; if (v >= 0 && !opt.corners) opt.corners = 2; saveOpt(); draw(); }));
+          if (opt.hsSlot >= 0) box.appendChild(segRow([[1, '1 corner'], [2, '2'], [3, '3'], [4, '4 corners']], opt.corners, (v) => { opt.corners = v; saveOpt(); draw(); }));
+          box.appendChild(h('p', { class: 'small muted' }, opt.hsSlot >= 0
+            ? nm(opt.hsSlot) + ' plays black, goes first and starts with ' + (opt.corners > 1 ? opt.corners + ' corners' : 'a corner') + ' already black.'
             : 'The first name plays black and goes first.'));
           box.appendChild(h('h3', null, 'How are you sitting?'));
           box.appendChild(segRow([[true, 'Face to face'], [false, 'Side by side']], opt.face, (v) => { opt.face = v; saveOpt(); draw(); }));
@@ -280,7 +291,7 @@
           try { st = replay(s0.cfg, s0.moves); } catch (e) { st = null; }
           if (st && st.phase === 'play') {
             root.appendChild(h('div', { class: 'card rv-resume center' },
-              h('h2', null, 'Game in progress'),
+              h('h2', null, 'A game is still going'),
               h('p', null, s0.players[0].name + ' (black) ' + count(st.b, BLACK) + ', ' + s0.players[1].name + ' (white) ' + count(st.b, WHITE) + ', move ' + st.moveNo + '.'),
               h('div', { class: 'row center mt' },
                 h('button', { class: 'btn primary big', onclick: () => start(s0.players, s0.cfg, s0.moves, { face: s0.face, far: s0.far }) }, 'Continue'),
@@ -292,7 +303,11 @@
       }
       function newSetup() {
         TD.clear(root);
-        TD.playerSetup(root, { id: ID, min: 2, max: 2, extra: buildExtra() }, (ps) => start(ps, { corners: opt.corners, goal: opt.goal }, [], { face: opt.face, far: ps[1].name }));
+        TD.playerSetup(root, { id: ID, min: 2, max: 2, extra: buildExtra() }, (ps) => {
+          // The far seat stays with the second name typed; the head-start player plays black (first).
+          const far = ps[1].name, order = opt.hsSlot === 1 ? [ps[1], ps[0]] : ps;
+          start(order, { corners: opt.hsSlot >= 0 ? opt.corners : 0, goal: opt.goal }, [], { face: opt.face, far });
+        });
       }
 
       let G = null;
@@ -310,12 +325,16 @@
         window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         const { players, cfg } = G;
         const face = G.face, farName = G.far;
+        // The start-of-game goal card follows the setup choice.
+        if (TD.setGoal) TD.setGoal(cfg.goal === 'fewest' ? 'Have the fewest discs in your colour when the board fills up.' : 'Have the most discs in your colour when the board fills up.');
         const S = 100, M = 34, W = N * S + 2 * M;
         const pOf = (c) => players[c - 1];
         const cxy = (p) => [M + (p % N) * S + S / 2, M + ((p / N) | 0) * S + S / 2];
         let st = replay(cfg, G.moves);
         let animate = false, msg = '', msgWarn = false, asking = false, ended = false;
         let wave = null, gen = 0, farArmed = false, farT = 0; // wave: the running flip timeline
+        let flipping = false; // a placed disc is landing or discs are turning over (a refusal shake does not count)
+        let corner = -1; // a corner just taken: its disc gets a short gold glint
         let shown = [count(st.b, BLACK), count(st.b, WHITE)]; // disc counts on the score bar, for rolling them on
 
         const bar = TD.scorebar(players);
@@ -326,6 +345,8 @@
         const over = h('div', { class: 'game-over hidden' });
         const farEl = face ? h('div', { class: 'rv-far' }) : null;
         const A = () => aidOf(pOf(st.turn).name); // the aids of the player to move
+        // The name of the player who made the last move (passes mean turns do not simply alternate), or ''.
+        const lastMover = () => (G.moves.length ? pOf(replay(cfg, G.moves.slice(0, -1)).turn).name : '');
 
         const svg = sv('svg', { viewBox: `0 0 ${W} ${W}`, role: 'img', 'aria-label': 'Reversi board' });
         const defs = sv('defs', {});
@@ -342,7 +363,7 @@
           svg.appendChild(sv('line', { x1: M + i * S, y1: M, x2: M + i * S, y2: M + N * S, stroke: '#17573a', 'stroke-width': 3 }));
           svg.appendChild(sv('line', { x1: M, y1: M + i * S, x2: M + N * S, y2: M + i * S, stroke: '#17573a', 'stroke-width': 3 }));
         }
-        [[2, 2], [2, 6], [6, 2], [6, 6]].forEach(([r, c]) => svg.appendChild(sv('circle', { cx: M + c * S, cy: M + r * S, r: 8, fill: '#17573a' })));
+        // No star points: on this board the only dots are the moves you may make.
         const layer = sv('g', {});
         svg.appendChild(layer);
         const hit = sv('rect', { x: M, y: M, width: N * S, height: N * S, fill: 'transparent', style: 'cursor:pointer' });
@@ -384,8 +405,10 @@
         // What the player to move should do now, in one short sentence.
         const nextStep = () => pOf(st.turn).name + (A().dots || A().counts ? ', tap a dot.' : ', tap a square that traps a line.');
         function tap(p) {
-          // A tap while discs are still turning finishes the turning, and does nothing else.
-          if (TD.fx.busy()) { TD.fx.skip(); return; }
+          // A tap while discs are still turning finishes the turning, and does nothing else. Any other effect (the
+          // shake after a wrong tap) just finishes, and the tap goes on: a quick correction is never swallowed.
+          if (flipping) { TD.fx.skip(); return; }
+          if (TD.fx.busy()) TD.fx.skip();
           if (asking || st.phase !== 'play') return;
           const s = play(st, p);
           if (!s) {
@@ -401,7 +424,10 @@
           }
           const who = pOf(st.turn);
           st = s; G.moves.push(p); animate = true; dropOffer();
-          msg = who.name + ' flipped ' + s.flipped.length + (s.flipped.length === 1 ? ' disc. ' : ' discs. ') + nextStep();
+          const isCorner = (p === 0 || p === N - 1 || p === N * (N - 1) || p === N * N - 1);
+          corner = isCorner ? p : -1;
+          msg = who.name + ' flipped ' + s.flipped.length + (s.flipped.length === 1 ? ' disc. ' : ' discs. ') +
+            (isCorner ? 'Corner! A corner disc can never be flipped. ' : '') + nextStep();
           msgWarn = false;
           if (s.passed && s.phase === 'play') {
             msg = pOf(s.passed).name + ' has no move, so the turn passes. ' + nextStep();
@@ -445,6 +471,7 @@
 
         function drawBoard() {
           if (wave) { wave.progress(1); wave.kill(); wave = null; }
+          flipping = false;
           TD.clear(layer);
           const turning = [];
           let placed = null;
@@ -482,8 +509,15 @@
         // The placed disc lands, then the trapped discs turn over one after another, outward from it (about 60 ms
         // apart). Each one narrows to a line, changes colour, and widens again. Under 0.9 s for the longest line.
         function flipWave(placed, turning) {
-          if (placed) TD.fx.land(placed, { sound: 'place' });
-          if (!turning.length) return;
+          const my = gen;
+          const glint = () => { // a corner just taken: a short gold glint on its disc
+            const c = corner; corner = -1;
+            if (c < 0 || my !== gen) return;
+            const el = layer.querySelector('[data-p="' + c + '"]');
+            if (el) TD.fx.glowLine([el], '#f2b632').then(() => setTimeout(() => { if (my === gen) TD.fx.unglow(layer); }, TD.fx.still() ? 900 : 400));
+          };
+          if (placed) { flipping = true; TD.fx.land(placed, { sound: 'place' }).then(() => { if (!wave) flipping = false; glint(); }); }
+          if (!turning.length) { if (!placed) glint(); return; }
           const g = window.gsap;
           const r0 = (st.last / N) | 0, c0 = st.last % N;
           const far = (q) => Math.max(Math.abs(((q / N) | 0) - r0), Math.abs((q % N) - c0));
@@ -495,9 +529,9 @@
             tl.set(t.el, { attr: look(t.to) }, t0 + half);
             tl.to(t.el, { scaleX: 1, duration: half, ease: 'sine.out' }, t0 + half);
           });
-          wave = tl;
+          wave = tl; flipping = true;
           // A TD.fx pause as long as the wave, so TD.fx.busy() and TD.fx.skip() cover it.
-          TD.fx.wait(tl.duration() * 1000).then(() => { if (wave === tl) { tl.progress(1); wave = null; } });
+          TD.fx.wait(tl.duration() * 1000).then(() => { if (wave === tl) { tl.progress(1); wave = null; } flipping = false; });
         }
 
         function render() {
@@ -526,16 +560,24 @@
           if (farEl) { // the same words, turned to face the player at the top; their colour when it is their turn
             const tp = st.phase === 'play' ? pOf(st.turn) : result().p;
             TD.clear(farEl);
-            // Their own Take back, turned with the line: tap twice, so nobody does it by accident.
-            if (st.phase === 'play') farEl.append(h('button', {
-              class: 'btn ghost' + (farArmed ? ' armed' : ''), disabled: !G.moves.length,
+            farEl.append(h('div', { class: 'rv-fart', 'aria-hidden': 'true' }, h('b', null, banner.textContent), h('span', null, t)));
+            // Their own things, turned with the line: Take back (only for their own last move; tap twice, so nobody
+            // does it by accident), their dots and flip counts, and their disc count.
+            const row = h('div', { class: 'rv-farrow' });
+            if (st.phase === 'play' && lastMover() === farName) row.append(h('button', {
+              class: 'btn ghost' + (farArmed ? ' armed' : ''),
               onclick: () => {
                 clearTimeout(farT);
                 if (farArmed) { farArmed = false; asking = false; undo(); return; }
                 farArmed = true; farT = setTimeout(() => { farArmed = false; if (root.isConnected) render(); }, 3500); render();
               },
             }, farArmed ? 'Tap again' : '↶ Take back'));
-            farEl.append(h('div', { class: 'rv-fart', 'aria-hidden': 'true' }, h('b', null, banner.textContent), h('span', null, t)));
+            const fp = players.find((x) => x.name === farName) || players[1], fc = players.indexOf(fp) + 1, fa = aidOf(farName);
+            if (st.phase === 'play') row.append(
+              h('button', { class: 'btn ghost' + (fa.dots ? ' on' : ''), 'aria-pressed': String(!!fa.dots), onclick: () => { setAid(farName, 'dots', !fa.dots); render(); } }, (fa.dots ? '✓ ' : '') + 'Dots'),
+              h('button', { class: 'btn ghost' + (fa.counts ? ' on' : ''), 'aria-pressed': String(!!fa.counts), onclick: () => { setAid(farName, 'counts', !fa.counts); render(); } }, (fa.counts ? '✓ ' : '') + 'Count flips'));
+            row.append(h('span', { class: 'rv-farn' }, h('i', { class: 'rv-st ' + (fc === BLACK ? 'b' : 'w') }), count(st.b, fc) + ' discs'));
+            farEl.append(row);
             farEl.classList.toggle('on', !!tp && tp.name === farName);
             farEl.style.setProperty('--pc', tp ? tp.color : '#888');
           }
@@ -544,14 +586,15 @@
             TD.clear(ctrl);
             const btn = (label, cls, fn) => ctrl.appendChild(h('button', { class: 'btn ' + cls, onclick: fn }, label));
             if (st.phase === 'play') {
-              const a = A(), nm = pOf(st.turn).name;
-              btn('↶ Take back', 'ghost', () => {
+              // Face to face, these buttons belong to the near player (the far player has their own in their line).
+              const nm = face ? (players.find((x) => x.name !== farName) || players[0]).name : pOf(st.turn).name, a = aidOf(nm);
+              if (!face || lastMover() === nm) btn('↶ Take back', 'ghost', () => {
                 if (G.moves.length) ask('Take back the last move?', 'Yes, take it back', undo);
                 else { msg = 'Nothing to take back yet. ' + nextStep(); render(); }
               });
               btn((a.dots ? '✓ ' : '') + 'Dots for ' + nm, a.dots ? 'ghost on' : 'ghost', () => { setAid(nm, 'dots', !a.dots); render(); });
               btn((a.counts ? '✓ ' : '') + 'Count flips for ' + nm, a.counts ? 'ghost on' : 'ghost', () => { setAid(nm, 'counts', !a.counts); render(); });
-              btn('Menu', 'ghost', () => ask('Leave this game? It stays saved.', 'Yes, leave', setupScreen));
+              btn('New game', 'ghost', () => ask('End this game and set up a new one?', 'Yes, new game', () => { TD.store.del(SAVE); newSetup(); }));
             }
           }
           if (st.phase === 'over' && !ended) {

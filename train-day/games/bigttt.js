@@ -95,7 +95,7 @@
 .game-bigttt .turn { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .game-bigttt .bt-resume { max-width: 520px; margin: 0 auto 14px; }
 .game-bigttt .bt-starter p { margin-bottom: 8px; }
-@media (max-width: 520px) { .game-bigttt .bt-wrap { margin: 0 -12px; } .game-bigttt .bt-big { gap: 5px; padding: 5px; } .game-bigttt .bt-small { padding: 2px; } }
+@media (max-width: 520px) { .game-bigttt .bt-wrap { margin: 0 -12px; } .game-bigttt .bt-big { gap: 4px; padding: 4px; } .game-bigttt .bt-small { padding: 2px; gap: 2px; } }
 .rd-bigttt { margin: 12px 0 16px; text-align: center; }
 .rd-bigttt svg { width: 100%; max-width: 380px; height: auto; display: block; margin: 0 auto; }
 .rd-bigttt figcaption { font-size: .92rem; color: var(--muted); margin-top: 6px; line-height: 1.4; text-align: left; }
@@ -277,10 +277,10 @@
       </ul>
       <h3>Head start</h3>
       <ul>
-        <li>On the setup screen, turn on <b>Starter mode</b> and pick the child's name.</li>
+        <li>On the setup screen, under <b>Head start for</b>, tap the child's name.</li>
         <li>She may play in any open board, every turn. The adult must follow the sending rule.</li>
         <li>The adult can say where each move sends her: "Top-left, so you go to the top-left board."</li>
-        <li>When she starts winning, turn Starter mode off.</li>
+        <li>When she starts winning, set Head start back to Nobody.</li>
       </ul>
       <h3>Make it yours</h3>
       <p>Try one of these for a game. Then decide together if it made the game better.</p>
@@ -324,13 +324,13 @@
         h('h3', null, 'How are you sitting?'), faceSeg,
         h('p', { class: 'small muted' }, 'Face to face: lay the iPad flat between you. The second name sits at the top. Their turn line is turned to face them.'),
         h('div', { class: 'bt-starter' },
-          h('h3', null, 'Starter mode'),
-          h('p', { class: 'small muted' }, 'A head start: the player you pick may always play in any open board.'),
+          h('h3', null, 'Head start for'),
+          h('p', { class: 'small muted' }, 'The player you pick may play in any open board, every turn. The other player follows the sending rule.'),
           seg));
       let liveNames = TD.names();
       const drawSeg = () => {
         TD.clear(seg);
-        [[-1, 'Off'], [0, liveNames[0] || 'Player 1'], [1, liveNames[1] || 'Player 2']].forEach(([v, label]) =>
+        [[-1, 'Nobody'], [0, liveNames[0] || 'Player 1'], [1, liveNames[1] || 'Player 2']].forEach(([v, label]) =>
           seg.appendChild(h('button', {
             class: 'seg-btn' + (v === starter ? ' on' : ''),
             onclick: () => { starter = v; TD.store.set('bigttt:starter', v); drawSeg(); },
@@ -346,8 +346,9 @@
             h('h3', null, 'A game is still going'),
             h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(' and ') + ', ' + saved.moves.length + ' moves played.'),
             h('div', { class: 'row center mt' },
-              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.starter, saved.moves, saved.face == null ? face : saved.face, saved.far) }, 'Keep playing'),
-              h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Throw it away'))));
+              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.starter, saved.moves, saved.face == null ? face : saved.face, saved.far) }, 'Continue'),
+              h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
+          return; // while a game is saved, only its card shows: Continue, or New game for the setup
         }
         liveNames = TD.names();
         drawSeg(); drawFace();
@@ -538,10 +539,19 @@
                 : 'This sends ' + q.name + ' to the ' + PLACE[pick.c] + ' board (dashed). Tap the same square again to play.';
           } else if (!t) {
             const last = moves[moves.length - 1];
+            // The move just made won (or tied) a small board: say so first, with the boards-won count.
+            const before = last ? compute(moves.slice(0, -1)) : null;
+            const justWon = last && before.small[last.b] === -1 && st.small[last.b] !== -1 ? st.small[last.b] : -1;
+            const won = [0, 1].map((s) => st.small.filter((v) => v === s).length);
+            const score = won[0] === won[1] ? won[0] + (won[0] === 1 ? ' board each' : ' boards each')
+              : players[won[0] > won[1] ? 0 : 1].name + ' leads ' + Math.max(...won) + '-' + Math.min(...won);
+            const lead = justWon === 0 || justWon === 1 ? players[justWon].name + ' won the ' + PLACE[last.b] + ' board: ' + score + '. '
+              : justWon === 2 ? 'The ' + PLACE[last.b] + ' board is a tie. ' : '';
             if (!last) t = p.name + ' starts. Tap a square in any small board.';
-            else if (isStarter(st.turn)) t = 'Starter mode: tap a square in any open board.';
+            else if (isStarter(st.turn)) t = 'Head start: tap a square in any open board.';
             else if (st.forced === -1) t = 'The ' + PLACE[last.c] + ' board is closed. Tap a square in any glowing board.';
             else t = q.name + ' played a ' + PLACE[last.c] + ' square. Tap a square in the ' + PLACE[last.c] + ' board.';
+            t = lead + t;
           }
           status.textContent = t;
           status.classList.toggle('warn', warn);
@@ -566,15 +576,20 @@
           controls.appendChild(h('button', {
             class: 'btn ghost tog' + (on ? ' on' : ''), 'aria-pressed': String(on),
             onclick: () => { aids[me] = !on; TD.store.set('bigttt:aids', aids); pick = null; paint(false); },
-          }, 'Look first for ' + me + ': ' + (on ? 'on' : 'off')));
+          }, (on ? '✓ ' : '') + 'Look first for ' + me));
           if (starterSlot >= 0) {
             const sp = players.find((q) => q.index === starterSlot);
-            if (sp) controls.appendChild(h('span', { class: 'chip' }, 'Starter mode: ' + sp.name + ' can play anywhere'));
+            if (sp) controls.appendChild(h('span', { class: 'chip' }, 'Head start for ' + sp.name + ': plays anywhere'));
           }
         }
 
+        let onlySq = null; // set by the guide's "dashed board" step: other squares wait until it moves on
         function tap(b, c) {
           if (st.over) return;
+          if (onlySq && (onlySq.b !== b || onlySq.c !== c)) {
+            if (document.querySelector('.td-guide:not([hidden])')) { TD.sound('nope'); FX.shake(cellEls[onlySq.b][onlySq.c], { px: 4 }); return; }
+            onlySq = null;
+          }
           FX.skip(); // a quick tap finishes the last mark's landing first; the board is already up to date
           if (!allowed(b)) {
             TD.sound('nope');
@@ -585,6 +600,7 @@
           // Look first: the first tap shows where the move sends the other player; the second tap plays it.
           if (aidOn(players[st.turn].name) && !(pick && pick.b === b && pick.c === c)) { pick = { b, c }; confirming = false; TD.beep('tick'); paint(false); return; }
           pick = null;
+          onlySq = null;
           moves.push({ b, c });
           // The first move answers the "First time?" card.
           const oc = document.querySelector('.td-guide-offer');
@@ -614,16 +630,20 @@
         function runGuide() {
           const p0 = players[0].name, p1 = players[1].name;
           const cell = (b, c) => () => cellEls[b][c];
-          const look = (nm, b, c) => ({ target: cell(b, c), text: 'The dashed board shows where this sends ' + nm + '. Tap the same square again to play.' });
+          // The dashed board it talks about stays lit with the square (also), so the dim layer does not grey it out.
+          // The lit area then spans other squares too, so while this step shows only the named square plays (onlySq).
+          const look = (nm, b, c, k) => ({ target: () => { if (moves.length === k) onlySq = { b, c }; return cellEls[b][c]; }, also: () => smallEls[c], text: 'The dashed board shows where this sends ' + nm + '. Tap the same square again to play.' });
           const steps = [{ target: cell(4, 2), text: p0 + ': tap the glowing square. It is in the middle board.' }];
-          if (aidOn(p0)) steps.push(look(p1, 4, 2));
+          if (aidOn(p0)) steps.push(look(p1, 4, 2, 0));
           steps.push({ next: true, target: () => smallEls[2], text: isStarter(1)
-            ? 'You played a top-right square. That would send ' + p1 + ' to the top-right board, but Starter mode lets ' + p1 + ' play anywhere.'
+            ? 'You played a top-right square. That would send ' + p1 + ' to the top-right board, but the head start lets ' + p1 + ' play anywhere.'
             : 'You played a top-right square. So ' + p1 + ' must play in the top-right board. It glows.' });
           steps.push({ target: cell(2, 4), text: p1 + ': tap the glowing square in the top-right board.' });
-          if (aidOn(p1)) steps.push(look(p0, 2, 4));
+          if (aidOn(p1)) steps.push(look(p0, 2, 4, 1));
           steps.push({ next: true, text: 'Your go, ' + p0 + '. That middle square sends you to the middle board. Three in a row wins a small board. Three boards in a row wins the game.' });
-          TD.guide(steps, { id: ID });
+          const done = () => { onlySq = null; };
+          const run = TD.guide(steps, { id: ID });
+          if (run && run.then) run.then(done, done);
         }
 
         paint(false);

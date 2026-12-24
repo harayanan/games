@@ -219,7 +219,7 @@
 .game-go .pscore { min-width: 0; }
 /* Face to face: the top line is turned to face the player across the table. Fixed height so the board stays put. */
 .game-go .go-layout.face { grid-template-areas: "far" "score" "turn" "board" "status" "ctrl" "over"; }
-.game-go .go-layout.face .go-board svg { width: min(100%, calc(100vh - 430px), 780px); width: min(100%, calc(100dvh - 430px), 780px); }
+.game-go .go-layout.face .go-board svg { width: min(100%, calc(100vh - 446px), 780px); width: min(100%, calc(100dvh - 446px), 780px); }
 .game-go .go-far { grid-area: far; transform: rotate(180deg); height: 72px; overflow: hidden; border-radius: 14px; padding: 6px 8px 6px 12px;
   display: flex; align-items: center; gap: 8px; background: #e9eef0; color: #3d4a52; line-height: 1.2; }
 .game-go .go-far-t { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; }
@@ -242,6 +242,13 @@
   const NS = 'http://www.w3.org/2000/svg';
   const sv = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
 
+  // Talk-about-it questions for Capture Go (the general ones talk about space and ko).
+  const CAPTURE_DEBRIEF = [
+    'Which stone was in atari first? Did anyone notice in time?',
+    'Could the captured stones have run away a move earlier? Where?',
+    'Where were you trying to trap stones: corners, sides or the middle?',
+    'Did anyone save a group by adding a liberty? How?',
+  ];
   TD.register({
     id: ID,
     title: 'Go',
@@ -291,10 +298,11 @@
     </ul>
     <h3>Buttons on the screen</h3>
     <ul>
-      <li><b>Atari check</b>: the app asks if you can see a group in atari. Tap <b>Show me</b> if you are stuck. It gets a red ring. Each player turns their own check on or off.</li>
-      <li><b>Pass</b>: skip your turn. Use it when nothing useful is left.</li>
+      <li><b>One-liberty check</b> (an atari check): the app asks if you can see a group with one liberty left. Tap <b>Show me</b> if you are stuck. It gets a red ring. After each stone, its group's liberties show as small dots for a moment. Each player turns their own check on or off.</li>
+      <li><b>Pass</b>: skip your turn. Use it when nothing useful is left. In Capture Go it sits at the end of the row: passing never helps there.</li>
+      <li><b>New game</b>: ends this game and goes back to the setup.</li>
       <li><b>↶ Take back</b>: takes back the last move.</li>
-      <li><b>Face to face</b> (a setup choice): lay the iPad flat between you. The line at the top is turned to face the second player. It has its own <b>↶ Take back</b>: tap it twice.</li>
+      <li><b>Face to face</b> (a setup choice): lay the iPad flat between you. The line at the top is turned to face the second player. It has its own <b>↶ Take back</b> (tap it twice) and, in the full game, its own <b>Pass</b> and <b>Done marking</b>.</li>
       <li>Captured stones fly to the capturer's box at the top, where the count of captured stones goes up.</li>
       <li><b>👀 Show me how</b> on the setup screen plays a guided first turn.</li>
     </ul>
@@ -308,7 +316,7 @@
     <h3>Ending and counting the full game</h3>
     <ul>
       <li>When both players pass in a row, the game stops.</li>
-      <li>Tap any <b>dead</b> groups. Dead means stuck in enemy space with no way to live. Then tap <b>Done counting</b>.</li>
+      <li>Tap any <b>dead</b> groups. Dead means stuck in enemy space with no way to live. Then tap <b>Done counting</b>. Face to face, each player taps their own <b>Done marking</b>.</li>
       <li>You score 1 point for each of your stones. You also score 1 for each empty point only your stones surround.</li>
       <li><b>Komi</b>: extra points for white, because black went first. The half point stops ties. With komi 0, a tie can happen.</li>
     </ul>
@@ -439,7 +447,7 @@
           try { st = replay(sv0.cfg, sv0.moves); } catch (e) { st = null; }
           if (st && st.phase !== 'over') {
             root.appendChild(h('div', { class: 'card go-resume center' },
-              h('h2', null, 'Game in progress'),
+              h('h2', null, 'A game is still going'),
               h('p', null, sv0.players[0].name + ' (black) vs ' + sv0.players[1].name + ' (white), ' +
                 sv0.cfg.N + '×' + sv0.cfg.N + ', ' + (sv0.cfg.mode === 'capture' ? 'Capture Go' : 'full game') + ', move ' + st.moveNo + '.'),
               h('div', { class: 'row center mt' },
@@ -476,6 +484,10 @@
         window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         const { players, cfg } = G;
         const face = G.face, farName = G.far;
+        // The start-of-game goal card names this game's goal, not both.
+        if (TD.setGoal) TD.setGoal(cfg.mode === 'capture'
+          ? 'Capture Go: be the first to capture' + (cfg.target > 1 ? ' ' + cfg.target + ' stones' : ' a stone') + '. Surround a stone on every side to take it.'
+          : 'Surround the most space. Empty points you fence in, plus stones you capture, count for you.');
         const N = cfg.N, SP = 100, M = 62, W = (N - 1) * SP + 2 * M;
         const pOf = (color) => players[color - 1];
         const xy = (p) => [M + (p % N) * SP, M + ((p / N) | 0) * SP];
@@ -493,6 +505,9 @@
         const farEl = face ? h('div', { class: 'go-far' }) : null;
         const FX = TD.fx;
         let farArmed = false, farT = 0; // the far player's own Take back: tap twice
+        // Face to face, counting ends when both players have tapped Done marking (names). Any change clears it.
+        let agreed = new Set();
+        const nearName = () => (players.find((x) => x.name !== farName) || players[0]).name;
         let gen = 0; // goes up on every move and take back, so an ending still playing out can tell it is stale
         let shownCaps = null; // the capture counts on screen, so a new capture can count up when its stones arrive
         const atariOn = () => aidOf(pOf(st.turn).name); // the Atari check of the player to move
@@ -611,7 +626,7 @@
           pending = -1; prevBoard = null;
           const who = pOf(st.turn);
           FX.skip(); gen++; farArmed = false;
-          st = pass(st); G.moves.push('pass'); G.dead = []; reveal = false;
+          st = pass(st); G.moves.push('pass'); G.dead = []; reveal = false; agreed = new Set();
           TD.beep('tick');
           if (st.phase === 'play') setMsg(who.name + ' passed. ' + pOf(st.turn).name + ', tap a point. If you pass too, the game ends.');
           else if (st.phase === 'mark') setMsg('');
@@ -625,14 +640,14 @@
           const dead = new Set(G.dead);
           const isDead = dead.has(p);
           g.stones.forEach((s) => (isDead ? dead.delete(s) : dead.add(s)));
-          G.dead = [...dead];
+          G.dead = [...dead]; agreed = new Set();
           TD.beep('tick'); persist(); render();
         }
 
         function undo() {
           if (!G.moves.length) return;
           FX.skip(); gen++; farArmed = false;
-          G.moves.pop(); G.dead = []; pending = -1; prevBoard = null; reveal = false;
+          G.moves.pop(); G.dead = []; pending = -1; prevBoard = null; reveal = false; agreed = new Set();
           st = replay(cfg, G.moves);
           setMsg('Move taken back.');
           persist(); render();
@@ -645,6 +660,14 @@
           ctrl.appendChild(h('button', { class: 'btn ghost', onclick: () => { asking = false; render(); } }, 'No'));
         }
 
+        // Face to face: one player says the marking is right. When both have, the game is counted.
+        function agree(name) {
+          if (st.phase !== 'mark') return;
+          if (agreed.has(name)) agreed.delete(name); else agreed.add(name);
+          TD.beep('tick');
+          if (players.every((x) => agreed.has(x.name))) { agreed = new Set(); finish(); return; }
+          render();
+        }
         function finish() {
           const sc = score(st, G.dead, cfg.komi);
           st = Object.assign({}, st, { phase: 'over', winner: sc.winner });
@@ -658,8 +681,8 @@
             const w = pOf(st.winner);
             const need = st.winner === BLACK ? st.target : st.targetW;
             const n = st.lastCaptured.length, lost = CNAME[other(st.winner)];
-            const last = n ? ' The last capture: ' + plural(n, lost + ' stone') + ' with no liberties left (' + (n > 1 ? 'red rings' : 'red ring') + ').' : '';
-            return { title: w.name + ' wins!', sub: w.name + ' (' + CNAME[st.winner] + ') ' + (need > 1 ? 'captured ' + st.caps[st.winner] + ' stones first.' : 'made the first capture.') + last, p: w };
+            const last = n ? ' (' + (n > 1 ? 'red rings' : 'red ring') + ')' : '';
+            return { title: w.name + ' wins!', sub: w.name + ' (' + CNAME[st.winner] + ') ' + (need > 1 ? 'captured ' + st.caps[st.winner] + ' stones first' : 'made the first capture') + last + '.', p: w };
           }
           const sc = score(st, G.dead, cfg.komi);
           const line = 'Black ' + sc.black + ', white ' + (sc.white - cfg.komi) + (cfg.komi ? ' + ' + cfg.komi + ' komi = ' + sc.white : '') + '.';
@@ -703,6 +726,14 @@
                 .then(() => FX.count(pot.querySelector('.go-n'), fromCaps ? fromCaps[who] : st.caps[who + 1], st.caps[who + 1]))
                 .catch(() => {});
             } else FX.land(newSt, { sound: 'place' });
+            // With the one-liberty check on, the new stone's group shows its liberties as small dots for a moment:
+            // the guide's lesson ("empty points next to a stone are its liberties"), seen again in play.
+            const mover = st.b[st.last];
+            if (mover && st.phase === 'play' && aidOf(pOf(mover).name)) {
+              const dots = [...groupAt(st.b, N, st.last).libs].map((q) => { const [x, y] = xy(q);
+                return layer.appendChild(sv('circle', { class: 'go-lib', cx: x, cy: y, r: 13, fill: '#2a9d8f', stroke: '#fff', 'stroke-width': 3, 'pointer-events': 'none' })); });
+              setTimeout(() => dots.forEach((d) => d.remove()), 1100);
+            }
           }
           if (st.phase === 'over' && !celebrated) {
             celebrated = true;
@@ -712,7 +743,8 @@
             const rings = Array.from(layer.querySelectorAll('.go-lostring'));
             const lit = effects.then(() => (rings.length && r.p ? Promise.all([FX.glowLine(rings, r.p.color, { sound: 'chime', gap: 0.01 }), FX.burst(rings[0], r.p.color)]) : null)).catch(() => {});
             Promise.all([lit, new Promise((ok) => setTimeout(ok, FX.still() || !moved ? 0 : 900))]).then(() => {
-              if (g0 === gen && svg.isConnected) TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f', winner: r.p || null, players });
+              if (g0 === gen && svg.isConnected) TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f', winner: r.p || null, players,
+                questions: cfg.mode === 'capture' ? TD.shuffle(CAPTURE_DEBRIEF).slice(0, 2) : undefined });
             });
             TD.clear(over);
             over.appendChild(h('div', { class: 'row center' },
@@ -822,7 +854,10 @@
           }
           if (st.phase === 'mark') {
             const sc = score(st, G.dead, cfg.komi);
-            t = 'Both passed. Tap any dead groups, then tap Done counting. Black ' + sc.black + ', white ' + sc.white + (cfg.komi ? ' (with ' + cfg.komi + ' komi)' : '') + '.';
+            const waitFor = players.filter((x) => !agreed.has(x.name)).map((x) => x.name);
+            t = face
+              ? 'Both passed. Tap any dead groups. Then each player taps Done marking' + (agreed.size ? ' (waiting for ' + waitFor.join(' and ') + ')' : '') + '. Black ' + sc.black + ', white ' + sc.white + (cfg.komi ? ' (with ' + cfg.komi + ' komi)' : '') + '.'
+              : 'Both passed. Tap any dead groups, then tap Done counting. Black ' + sc.black + ', white ' + sc.white + (cfg.komi ? ' (with ' + cfg.komi + ' komi)' : '') + '.';
             warn = false;
           }
           if (st.phase === 'over') { t = resultText().sub; warn = false; }
@@ -833,7 +868,12 @@
             const tp = st.phase === 'play' ? pOf(st.turn) : st.phase === 'over' ? resultText().p : null;
             TD.clear(farEl);
             farEl.append(h('div', { class: 'go-far-t', 'aria-hidden': 'true' }, h('b', null, banner.textContent), h('span', null, t)));
-            if (st.phase !== 'over' && G.moves.length && !asking) {
+            // The far player's own Pass (full game, their turn) and Done marking (counting), facing them.
+            if (st.phase === 'play' && cfg.mode === 'full' && pOf(st.turn).name === farName && !asking)
+              farEl.append(h('button', { class: 'btn ghost', onclick: doPass }, 'Pass'));
+            if (st.phase === 'mark') farEl.append(h('button', { class: 'btn ' + (agreed.has(farName) ? 'ghost on' : 'primary'), onclick: () => agree(farName) },
+              agreed.has(farName) ? '✓ Done marking' : 'Done marking'));
+            if (st.phase === 'play' && G.moves.length && !asking) {
               farEl.append(h('button', { class: 'btn ghost' + (farArmed ? ' armed' : ''), onclick: () => {
                 clearTimeout(farT);
                 if (farArmed) { farArmed = false; undo(); return; }
@@ -854,16 +894,24 @@
             const atari = atariOn(), nm = pOf(st.turn).name;
             const anyAtari = atari && !reveal && allGroups(st.b, N).some((g) => g.libs.size === 1);
             if (anyAtari) btn('Show me', 'sun', () => { reveal = true; TD.beep('tick'); render(); });
-            btn('Pass', anyAtari ? 'ghost' : 'sun', doPass);
+            // Full game: Pass is a real choice, so it sits up front (face to face, only on the near player's turn; the
+            // far player has their own). Capture Go: passing never helps, so it is a quiet button at the end.
+            const nearTurn = !face || pOf(st.turn).name === nearName();
+            if (cfg.mode === 'full' && nearTurn) btn('Pass', anyAtari ? 'ghost' : 'sun', doPass);
             btn('↶ Take back', 'ghost', () => {
               if (G.moves.length) ask('Take back the last move?', 'Yes, take it back', undo);
               else { setMsg('Nothing to take back yet. ' + nm + ', tap a point.'); render(); }
             });
-            btn((atari ? '✓ ' : '') + 'Atari check for ' + nm, atari ? 'ghost on' : 'ghost', () => { setAid(nm, !atari); render(); });
-            btn('Menu', 'ghost', () => ask('Leave this game? It stays saved.', 'Yes, leave', setupScreen));
-          } else if (st.phase === 'mark') {
-            btn('Done counting', 'primary', () => ask('Is everyone happy with the dead stones?', 'Yes, finish', finish));
-            btn('Keep playing', 'ghost', () => { st = resume(st); G.moves.push('resume'); G.dead = []; setMsg('Play goes on. ' + pOf(st.turn).name + ', tap a point.'); persist(); render(); });
+            btn((atari ? '✓ ' : '') + 'One-liberty check for ' + nm, atari ? 'ghost on' : 'ghost', () => { setAid(nm, !atari); render(); });
+            if (cfg.mode === 'capture') btn('Pass', 'ghost', doPass);
+            btn('New game', 'ghost', () => ask('End this game and set up a new one?', 'Yes, new game', () => { TD.store.del(SAVE); newSetup(); }));
+          } else if (st.phase === 'mark' && face) {
+            const me = nearName(), ok = agreed.has(me);
+            btn(ok ? '✓ Done marking' : 'Done marking', ok ? 'ghost on' : 'primary', () => agree(me));
+          }
+          if (st.phase === 'mark' && !face) btn('Done counting', 'primary', () => ask('Is everyone happy with the dead stones?', 'Yes, finish', finish));
+          if (st.phase === 'mark') {
+            btn('Keep playing', 'ghost', () => { st = resume(st); G.moves.push('resume'); G.dead = []; agreed = new Set(); setMsg('Play goes on. ' + pOf(st.turn).name + ', tap a point.'); persist(); render(); });
             btn('↶ Take back the pass', 'ghost', () => ask('Take back the last pass?', 'Yes, take it back', undo));
           }
           if (st.phase !== 'over') over.classList.add('hidden');

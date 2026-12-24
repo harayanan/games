@@ -67,7 +67,25 @@
     }
     return best;
   }
-  const engine = { init, play, replay, threats, longest, winLine, turnOf };
+  // Best line each player has: the most of their stones in any `target` points in a row with no other stone in the
+  // way. A split four (2 + gap + 2) counts 4, which matches the threat check saying "can win next turn".
+  function bestLine(st, cfg) {
+    const N = cfg.N, L = cfg.target, best = Array(cfg.k).fill(0);
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) for (const [dr, dc] of DIRS) {
+      const er = r + dr * (L - 1), ec = c + dc * (L - 1);
+      if (er < 0 || er >= N || ec < 0 || ec >= N) continue;
+      let who = -1, n = 0, ok = true;
+      for (let k = 0; k < L && ok; k++) {
+        const v = st.b[(r + dr * k) * N + c + dc * k];
+        if (v < 0) continue;
+        if (who < 0) who = v; else if (v !== who) ok = false;
+        n++;
+      }
+      if (ok && who >= 0 && n > best[who]) best[who] = n;
+    }
+    return best;
+  }
+  const engine = { init, play, replay, threats, longest, bestLine, winLine, turnOf };
 
   // ---------- rules diagrams ----------
   const DCOL = { O: '#e4572e', G: '#2a9d8f', P: '#7b5ea7' };
@@ -161,7 +179,7 @@
     kind: 'board',
     players: '2–3',
     time: '10 min',
-    blurb: 'Take turns placing stones. First to make a straight line of five wins.',
+    blurb: 'Take turns placing stones. Make a straight line of four or five first, as you choose.',
     rules: `
     <h3>Goal</h3>
     <p class="goal">Be the first to make a straight line of five of your stones.</p>
@@ -189,7 +207,9 @@
     </ul>
     <h3>Buttons and choices</h3>
     <ul>
-      <li><b>Threat check</b>: when someone can win next move, the iPad asks you to find where. Tap <b>Show me</b> only if you are stuck. Each player turns their own check on or off.</li>
+      <li><b>Threat check</b>: when someone can win next move, the iPad asks you to find where. Tap <b>Show me</b> only if you are stuck. When one stone makes two threats at once, it says <b>Two threats!</b> Each player turns their own check on or off.</li>
+      <li><b>Best line</b> (on the score strip): the most of your stones in any five points in a row (four, in a game of four) with no other stone in the way. Gaps count.</li>
+      <li><b>New game</b>: ends this game and goes back to the setup.</li>
       <li><b>↶ Take back</b> takes back the last stone, if everyone agrees.</li>
       <li><b>Face to face</b> (a setup choice for 2 players): lay the iPad flat between you. The line at the top is turned to face the second player. It has its own <b>↶ Take back</b>: tap it twice.</li>
       <li><b>👀 Show me how</b> on the setup screen plays a guided first turn.</li>
@@ -198,7 +218,7 @@
       <li><b>Board</b>: 13×13 is quicker. 15×15 is the classic board, for the iPad.</li>
     </ul>
     <h3>Head start</h3>
-    <p>On the setup screen, tap the newer player's name under <b>Head start</b>. That player goes first in every game. On the first turn they place two stones. If it is still hard, the newer player may use Undo once a game.</p>
+    <p>On the setup screen, tap the newer player's name under <b>Head start for</b>. That player goes first in every game. On the first turn they place two stones. If it is still hard, the newer player may use Undo once a game.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>Try "Exactly five": a line of six does not count. Does it change how you play?</li>
@@ -273,7 +293,7 @@
           box.appendChild(segRow([[13, '13×13'], [15, '15×15 (iPad)']], opt.N, (v) => { opt.N = v; saveOpt(); drawExtra(); }));
           box.appendChild(h('p', { class: 'small muted' }, opt.N === 13 ? 'A smaller board and a quicker game.' : 'The classic board. Best on an iPad.'));
           if (opt.hsSlot >= setupCount) opt.hsSlot = -1;
-          box.appendChild(h('h3', null, 'Head start'));
+          box.appendChild(h('h3', null, 'Head start for'));
           box.appendChild(segRow([[-1, 'Nobody']].concat([0, 1, 2].slice(0, setupCount).map((i) => [i,
             h('span', null, h('span', { class: 'dot', style: 'width:14px;height:14px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[i] }), liveNames[i] || 'Player ' + (i + 1))])),
           opt.hsSlot, (v) => { opt.hsSlot = v; saveOpt(); drawExtra(); }));
@@ -299,7 +319,7 @@
           try { st = replay(s0.cfg, s0.moves); } catch (e) { st = null; }
           if (st && st.phase === 'play') {
             root.appendChild(h('div', { class: 'card fr-resume center' },
-              h('h2', null, 'Game in progress'),
+              h('h2', null, 'A game is still going'),
               h('p', null, s0.players.map((p) => p.name).join(', ') + '. ' + s0.cfg.target + ' in a row, move ' + st.moveNo + '.'),
               h('div', { class: 'row center mt' },
                 h('button', { class: 'btn primary big', onclick: () => start(s0.players, s0.cfg, s0.moves, { face: s0.face, far: s0.far }) }, 'Continue'),
@@ -353,6 +373,7 @@
         const xy = (p) => [M + (p % N) * SP, M + ((p / N) | 0) * SP];
         let st = replay(cfg, G.moves);
         let pending = -1, msg = '', msgWarn = false, asking = false, ended = false, fresh = false, reveal = false;
+        let fork = -1; // a point where the last stone made two threats at once (shown once, then cleared)
 
         const bar = TD.scorebar(players);
         Array.from(bar.children).forEach((c, i) => c.querySelector('span').prepend(h('i', { class: 'fr-st', style: 'background:' + players[i].color })));
@@ -424,7 +445,9 @@
         };
         function runGuide() {
           if (st.phase !== 'play' || G.moves.length) return;
-          const a = players[st.turn], b = players[(st.turn + 1) % players.length];
+          // Built from the live player list: every player places one stone (two for a head start), then the first
+          // player is to move again.
+          const order = players.map((_, k) => players[(st.turn + k) % players.length]), a = order[0];
           const two = svg.getBoundingClientRect().width / N < 40; // small screens place a stone with two taps
           const put = (key, text) => [{ target: () => spot(key, nearMiddle), text }].concat(two
             ? [{ target: () => spot(key, nearMiddle), text: 'The see-through stone shows where it goes. Tap the same point again to place it.' }] : []);
@@ -432,8 +455,8 @@
             ...put('a', a.name + ' goes first. Tap the glowing point. Stones go where the lines cross.'),
             ...(cfg.head ? put('a2', 'Head start: ' + a.name + ' places a second stone. Tap the glowing point.') : []),
             { target: () => status, next: true, text: 'The first to make ' + goal + ' wins: across, down or on a slant.' },
-            ...put('b', 'Now ' + b.name + '. Tap the glowing point.'),
-            { text: 'Your go. Grow your own line, and block a line of ' + (cfg.target - 1) + ' before it grows.' },
+            ...order.slice(1).flatMap((q, k) => put('p' + k, 'Now ' + q.name + '. Tap the glowing point.')),
+            { text: 'Your go, ' + a.name + '. Grow your own line, and block a line of ' + (cfg.target - 1) + ' before it grows.' },
           ], { id: ID }).then(() => svg.querySelectorAll('.fr-spot').forEach((n) => n.remove()));
         }
         // The first move answers the "guided turn?" card: they chose to play.
@@ -449,7 +472,11 @@
           }
           if (cellPx < 40 && pending !== p) { pending = p; msg = 'Tap the same point again to place your stone.'; msgWarn = false; TD.beep('tick'); render(); return; }
           pending = -1;
+          const mover = st.turn;
           st = play(st, p, cfg); G.moves.push(p); fresh = true; reveal = false; dropOffer();
+          // One stone that makes two winning points at once: a fork. Said out loud when the next player's threat
+          // check is on (the check would point at both anyway).
+          fork = st.phase === 'play' && threatsOn() && threats(st, cfg, mover).length >= 2 ? p : -1;
           persist(); render();
         }
         function undo() {
@@ -491,8 +518,8 @@
         }
 
         function render() {
-          bar.update(longest(st, cfg), st.phase === 'play' ? st.turn : -1);
-          bar.querySelectorAll('b').forEach((b) => b.prepend(h('small', null, 'longest')));
+          bar.update(bestLine(st, cfg), st.phase === 'play' ? st.turn : -1);
+          bar.querySelectorAll('b').forEach((b) => b.prepend(h('small', null, 'best line')));
           if (st.phase === 'play') {
             const p = players[st.turn];
             banner.set(p, p.name + "'s turn" + (cfg.head && st.moveNo === 0 ? ' (stone 1 of 2)' : cfg.head && st.moveNo === 1 ? ' (stone 2 of 2)' : ''));
@@ -518,6 +545,17 @@
             ti.theirs.forEach(([p, i]) => { const [x, y] = xy(p); layer.appendChild(sv('circle', { cx: x, cy: y, r: 26, fill: 'none', stroke: players[i].color, 'stroke-width': 9, 'stroke-dasharray': '12 8' })); });
           }
           if (pending >= 0) stone(pending, st.turn, '', { opacity: 0.55 }).firstChild.setAttribute('opacity', 0);
+          if (fork >= 0) {
+            const [x, y] = xy(fork), up = y > SP * 2 ? -1 : 1;
+            const tag = sv('g', { class: 'fr-fork', 'pointer-events': 'none' });
+            tag.appendChild(sv('rect', { x: x - 150, y: y + up * 90 - 34, width: 300, height: 68, rx: 34, fill: '#1f4e5f' }));
+            const tx = sv('text', { x, y: y + up * 90 + 13, 'text-anchor': 'middle', 'font-size': 38, 'font-weight': 800, fill: '#fff', 'font-family': 'system-ui, sans-serif' });
+            tx.textContent = 'Two threats!';
+            tag.appendChild(tx); layer.appendChild(tag);
+            const f = fork; fork = -1;
+            FX.pop(tag);
+            setTimeout(() => { if (tag.isConnected && f === st.last) tag.remove(); }, 1800);
+          }
 
           // status
           let t = msg, warn = msgWarn, showBtn = false;
@@ -554,14 +592,15 @@
             TD.clear(ctrl);
             const btn = (label, cls, fn) => ctrl.appendChild(h('button', { class: 'btn ' + cls, onclick: fn }, label));
             if (st.phase === 'play') {
-              if (showBtn) btn('Show me', 'sun', () => { reveal = true; render(); });
               const on = threatsOn(), nm = players[st.turn].name;
               btn('↶ Take back', 'ghost', () => {
                 if (G.moves.length) ask('Take back the last move?', 'Yes, take it back', undo);
                 else { msg = 'Nothing to take back yet. Tap a point to play.'; msgWarn = false; render(); }
               });
               btn((on ? '✓ ' : '') + 'Threat check for ' + nm, on ? 'ghost on' : 'ghost', () => { setAid(nm, !on); render(); });
-              btn('Menu', 'ghost', () => ask('Leave this game? It stays saved.', 'Yes, leave', setupScreen));
+              btn('New game', 'ghost', () => ask('End this game and set up a new one?', 'Yes, new game', () => { TD.store.del(SAVE); newSetup(); }));
+              // The answer comes last and quiet, after the question has had its moment.
+              if (showBtn) btn('Show me', 'ghost', () => { reveal = true; render(); });
             }
           }
           if (st.phase === 'over' && !ended) {

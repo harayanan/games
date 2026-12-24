@@ -122,6 +122,8 @@
     return { st, log: ok };
   }
   const ENGINE = { startState, options, apply, status, replay, jumpsFrom, MAX_QUIET };
+  // Moves (turns) in a log of steps: each hop of a multi-jump, and its "end my turn", belong to one move.
+  const movesIn = (log) => (log || []).filter((m, i) => !m.stop && !(i > 0 && !log[i - 1].stop && log[i - 1].t === m.f)).length;
 
   // ======================= drawing =======================
   // Board area 0..800 with seat 0's home row at the bottom, frame around it. The frame is the same from both
@@ -270,7 +272,7 @@ ${diagram({ e5: 'a', d4: 'b', d6: 'b', f6: 'b' }, { cols: [1, 7], rows: [0, 6], 
 <li><b>Captures optional</b>: jumping is your choice. Good for first games.</li>
 </ul>
 <h3>Head start</h3>
-<p>Pick the stronger player under <b>Head start</b>. Then pick 1 to 4 fewer. They start with that many fewer pieces, from their back row. For a beginner, start with 3 fewer. Take one off after each win.</p>
+<p>Under <b>Head start for</b>, tap the newer player's name. Then pick 1 to 4 fewer. The other player starts with that many fewer pieces, from their back row. For a beginner, start with 3 fewer. Make it one smaller after each win.</p>
 <h3>Make it yours</h3>
 <ul>
 <li>Play one game with jumps a must and one with jumps optional. Which do you like better? Why?</li>
@@ -352,7 +354,7 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
   TD.register({
     id: ID,
     title: 'Checkers',
-    icon: '⛀',
+    icon: '🔴',
     kind: 'board',
     players: '2',
     time: '20 min',
@@ -409,12 +411,17 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           const resumeView = () => ({ view: VIEW_IDS.includes(saved.view) ? saved.view : viewPick, bottom: saved.bottom === 1 ? 1 : 0 });
           root.appendChild(h('div', { class: 'card ck-resume center' },
             h('h3', null, 'A game is still going'),
-            h('p', { class: 'muted' }, (saved.give ? 'Give-away. ' : '') + saved.players[0].name + ' and ' + saved.players[1].name + ', ' + saved.log.length + ' steps played.'),
+            h('p', { class: 'muted' }, (saved.give ? 'Give-away. ' : '') + saved.players[0].name + ' and ' + saved.players[1].name + ', ' + movesIn(saved.log) + ' moves played.'),
             h('div', { class: 'row center mt' },
               h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.first, saved.forced, saved.hc, saved.log, !!saved.give, resumeView()) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
+          return; // while a game is saved, only its card shows: Continue, or New game for the setup
         }
+        // Head start for a player (by colour slot): the OTHER player starts with fewer pieces. Stored as forSlot;
+        // older settings stored slot = the player with fewer pieces.
         let hc = Object.assign({ slot: -1, count: 1 }, TD.store.get('checkers:hc', {}));
+        if (hc.forSlot == null) hc.forSlot = hc.slot >= 0 ? 1 - hc.slot : -1;
+        delete hc.slot;
         let liveNames = TD.names();
         const capSeg = h('div', { class: 'seg' }), whoSeg = h('div', { class: 'seg' }), cntSeg = h('div', { class: 'seg' });
         const goalSeg = h('div', { class: 'seg' }), goalNote = h('p', { class: 'small muted' }), capNote = h('p', { class: 'small muted' }), hcNote = h('p', { class: 'small muted' }), hcBox = h('div', { class: 'ck-setopt' }), capBox = h('div', { class: 'ck-setopt' });
@@ -441,14 +448,15 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           [[true, 'Must capture'], [false, 'Captures optional']].forEach(([v, label]) => capSeg.appendChild(h('button', {
             class: 'seg-btn' + (opts.forced === v ? ' on' : ''), onclick: () => { opts.forced = v; saveOpts(); draw(); } }, label)));
           [[-1, 'Nobody'], [0, liveNames[0] || 'Player 1'], [1, liveNames[1] || 'Player 2']].forEach(([v, label]) => whoSeg.appendChild(h('button', {
-            class: 'seg-btn' + (hc.slot === v ? ' on' : ''), onclick: () => { hc.slot = v; TD.store.set('checkers:hc', hc); draw(); },
+            class: 'seg-btn' + (hc.forSlot === v ? ' on' : ''), onclick: () => { hc.forSlot = v; TD.store.set('checkers:hc', hc); draw(); },
           }, v >= 0 ? h('span', { class: 'dot', style: 'width:14px;height:14px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[v] }) : null, label)));
           [[1, '1 fewer'], [2, '2 fewer'], [3, '3 fewer'], [4, '4 fewer']].forEach(([v, label]) => cntSeg.appendChild(h('button', {
             class: 'seg-btn' + (hc.count === v ? ' on' : ''), onclick: () => { hc.count = v; TD.store.set('checkers:hc', hc); draw(); } }, label)));
-          cntSeg.classList.toggle('hidden', hc.slot < 0);
+          cntSeg.classList.toggle('hidden', hc.forSlot < 0);
           capNote.textContent = opts.forced ? 'Real rules: if you can jump, you must.' : 'Jumping is your choice. Easier for first games.';
-          hcNote.textContent = hc.slot < 0 ? 'The stronger player can start with fewer pieces.'
-            : (liveNames[hc.slot] || 'Player ' + (hc.slot + 1)) + ' starts with ' + hc.count + ' fewer, from the back row.';
+          const giver = 1 - hc.forSlot;
+          hcNote.textContent = hc.forSlot < 0 ? 'Tap the newer player. The other player then starts with fewer pieces.'
+            : (liveNames[giver] || 'Player ' + (giver + 1)) + ' starts with ' + hc.count + ' fewer, from the back row.';
         };
         draw();
         const extra = h('div', { class: 'ck-setopt' },
@@ -460,11 +468,12 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           capBox, hcBox);
         capBox.append(h('h3', { class: 'mt' }, 'Jumping'),
           capSeg, capNote);
-        hcBox.append(h('h3', { class: 'mt' }, 'Head start'),
+        hcBox.append(h('h3', { class: 'mt' }, 'Head start for'),
           whoSeg, cntSeg, hcNote);
         TD.playerSetup(root, { id: ID, min: 2, max: 2, extra, startLabel: 'Start' }, (ps) => {
           TD.store.del(SAVE);
-          play(ps, 0, opts.give || opts.forced, !opts.give && hc.slot >= 0 ? { slot: hc.slot, count: hc.count } : null, [], opts.give,
+          // Saved games keep the old meaning: slot = the colour slot of the player with fewer pieces.
+          play(ps, 0, opts.give || opts.forced, !opts.give && hc.forSlot >= 0 ? { slot: 1 - hc.forSlot, count: hc.count } : null, [], opts.give,
             { view: viewPick, bottom: viewPick === 'one' ? bottomPick : 0 });
         });
         root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); draw(); }));
@@ -564,7 +573,8 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
               availH = window.innerHeight - top - 18;
               availW = game.clientWidth - 2 * 200 - 2 * 16;
             } else {
-              availH = window.innerHeight - top - panelTop.offsetHeight - panelBot.offsetHeight - 2 * 8 - 18;
+              // 30: the page's own bottom padding as well, so a flat iPad never scrolls under a palm.
+              availH = window.innerHeight - top - panelTop.offsetHeight - panelBot.offsetHeight - 2 * 8 - 30;
               availW = root.clientWidth;
             }
           } else {
@@ -674,6 +684,16 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
               const [x, y] = xy(o.t);
               M += `<circle cx="${x + 50}" cy="${y + 50}" r="16" fill="#f2b632" stroke="#5a3a00" stroke-width="3"/>`;
             }
+            // "You must jump": a faint arrow from each ringed piece over the piece it can take, so the rule shows.
+            if (res.mustCapture && sel < 0) for (const o of res.opts) {
+              if (o.cap == null) continue;
+              const [x1, y1] = xy(o.f), [x2, y2] = xy(o.t), dx = Math.sign(x2 - x1), dy = Math.sign(y2 - y1);
+              const ax = x2 + 50 - dx * 22, ay = y2 + 50 - dy * 22;
+              M += `<g opacity=".7" stroke-linecap="round" stroke-linejoin="round" fill="none" pointer-events="none">` +
+                `<path d="M${x1 + 50 + dx * 30} ${y1 + 50 + dy * 30} L${ax} ${ay}" stroke="#fff1c4" stroke-width="12"/>` +
+                `<path d="M${x1 + 50 + dx * 30} ${y1 + 50 + dy * 30} L${ax} ${ay}" stroke="#b5651d" stroke-width="6" stroke-dasharray="2 12"/>` +
+                `<path d="M${ax - dx * 18} ${ay} L${ax} ${ay} L${ax} ${ay - dy * 18}" stroke="#b5651d" stroke-width="7"/></g>`;
+            }
           }
           // No move left: red dashed rings on the stuck player's pieces show why the game ended.
           if (!ended && res.over && res.reason === 'blocked') for (let i = 0; i < 64; i++) {
@@ -753,14 +773,14 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
         // The dots button belongs to the player to move and names them. Face to face, each player has their own
         // in their own panel, so it just says "Dots".
         const showToggle = (seat) => {
-          const s = seat == null ? st.turn : seat, on = aidOf(s), lab = 'Dots for ' + players[s].name + ': ' + (on ? 'on' : 'off');
+          const s = seat == null ? st.turn : seat, on = aidOf(s), lab = 'Dots for ' + players[s].name;
           return h('button', { class: 'btn ghost tog' + (on ? ' on' : ''), 'aria-pressed': String(on), 'aria-label': lab,
-            onclick: () => { setAid(s, !on); paint(); } }, seat == null ? lab : 'Dots: ' + (on ? 'on' : 'off'));
+            onclick: () => { setAid(s, !on); paint(); } }, (on ? '✓ ' : '') + (seat == null ? lab : 'Dots'));
         };
         const chips = () => [
           give ? h('span', { class: 'chip' }, 'Give-away: lose all your pieces to win') : null,
           h('span', { class: 'chip' }, forced ? 'Jumps are a must' : 'Jumps are optional'),
-          hcInfo ? h('span', { class: 'chip' }, 'Head start: ' + players[hcInfo.seat].name + ' has ' + hcInfo.count + ' fewer') : null].filter(Boolean);
+          hcInfo ? h('span', { class: 'chip' }, 'Head start for ' + players[1 - hcInfo.seat].name + ': ' + players[hcInfo.seat].name + ' has ' + hcInfo.count + ' fewer') : null].filter(Boolean);
         const askButtons = () => [
           h('button', { class: 'btn primary', onclick: () => { const a = ask; ask = null; a.yes(); } }, ask.yesLabel),
           h('button', { class: 'btn ghost', onclick: () => { ask = null; paint(); } }, ask.noLabel || 'No')];
@@ -777,7 +797,8 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           if (over) {
             line.textContent = over.title + ' ' + over.sub;
             line.classList.add('info');
-            if (el === panelBot) row.append(h('button', { class: 'btn primary', onclick: again }, 'Play again'),
+            // Both players can start the next game from their own side.
+            row.append(h('button', { class: 'btn primary', onclick: again }, 'Play again'),
               h('button', { class: 'btn ghost', onclick: change }, 'Change players'));
           } else if (mine) {
             line.textContent = ask.text;
@@ -1070,10 +1091,11 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           const mA = () => ma || (ma = safe()), mB = () => mb || (mb = safe());
           const spin = view === 'turn' ? 1100 : 450;
           const steps = [
-            { target: () => spot(mA().f), text: A.name + ' goes first. Tap the glowing piece.' },
-            { target: () => spot(mA().t), text: 'A piece steps forward on the slant. Tap the glowing square.', wait: spin },
-            { target: () => spot(mB().f), text: 'Now ' + B.name + '. Tap the glowing piece.' },
-            { target: () => spot(mB().t), text: 'Tap the glowing square.', wait: spin },
+            // Each step moves on only when the game has acted on the tap (the piece is picked up, the move is made).
+            { target: () => spot(mA().f), text: A.name + ' goes first. Tap the glowing piece.', until: () => sel === mA().f },
+            { target: () => spot(mA().t), text: 'A piece steps forward on the slant. Tap the glowing square.', wait: spin, until: () => log.length >= 1 && !animating && performance.now() >= busyUntil },
+            { target: () => spot(mB().f), text: 'Now ' + B.name + '. Tap the glowing piece.', until: () => sel === mB().f },
+            { target: () => spot(mB().t), text: 'Tap the glowing square.', wait: spin, until: () => log.length >= 2 && !animating && performance.now() >= busyUntil },
             { next: true, text: give ? 'Give-away: you win by losing all your pieces. If you can jump, you must.'
               : forced ? 'Jump over an enemy piece to take it. If you can jump, you must.'
               : 'Jump over an enemy piece to take it. In this game, jumping is your choice.' },

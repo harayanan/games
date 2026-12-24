@@ -73,7 +73,7 @@
       <li>The iPad may turn the board on its side so the cells are bigger. The painted sides always show who owns what.</li>
     </ul>
     <h3>Head start</h3>
-    <p>On the setup screen, tap the newer player's name under <b>Head start</b>. That player goes first in every game. On the first turn they place 1, 2 or 3 extra stones. The swap rule is off in a head-start game. Start with 2 extra stones on a 9×9 board. Take one away each time the newer player wins.</p>
+    <p>On the setup screen, tap the newer player's name under <b>Head start for</b>. That player goes first in every game. On the first turn they place 1, 2 or 3 extra stones. The swap rule is off in a head-start game. Start with 2 extra stones on a 9×9 board. Take one away each time the newer player wins.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>Upside-down Hex: the first player to join their sides <b>loses</b>. When the iPad says someone wins, they have really lost. Is it harder to play well?</li>
@@ -85,7 +85,7 @@
   TD.register({
   id: 'hex',
   title: 'Hex',
-  icon: '⬡',
+  icon: '🔷',
   kind: 'board',
   players: '2',
   time: '10–20 min',
@@ -161,11 +161,12 @@
       const saved = TD.store.get(SAVE, null);
       if (saved && saved.players && saved.hist) {
         root.appendChild(h('div', { class: 'card hx-resume' },
-          h('h2', null, 'Finish your last game?'),
+          h('h2', null, 'A game is still going'),
           h('p', null, saved.players[0].name + ' and ' + saved.players[1].name + ', ' + saved.size + '×' + saved.size + ' board, ' + saved.hist.length + ' moves so far.'),
           h('div', { class: 'row' },
             h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.starter, saved, saved.extra || 0, { face: saved.face, far: saved.far }) }, 'Continue'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
+        return; // while a game is saved, only its card shows: Continue, or New game for the setup
       }
       const sizeSeg = h('div', { class: 'seg' });
       const swapSeg = h('div', { class: 'seg' }), faceSeg = h('div', { class: 'seg' }), faceNote = h('p', { class: 'muted small mt' });
@@ -206,7 +207,7 @@
           h('button', { class: 'btn ghost', onclick: () => { guideNext = true; const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); } }, '👀 Show me how')),
         h('div', null, h('h3', null, 'Board size'), sizeSeg,
           smallScreen() ? h('p', { class: 'muted small mt' }, '7×7 is quick. 9×9 is a good first board. 11×11 is on the iPad only.') : h('p', { class: 'muted small mt' }, '7×7 is quick. 9×9 is a good first board. 11×11 is the classic board.')),
-        h('div', null, h('h3', null, 'Head start'), whoSeg, hsNote, extraSeg),
+        h('div', null, h('h3', null, 'Head start for'), whoSeg, hsNote, extraSeg),
         swapBox,
         h('div', null, h('h3', null, 'How are you sitting?'), faceSeg, faceNote));
       swapBox.append(h('h3', null, 'Swap rule'), swapSeg,
@@ -255,6 +256,41 @@
 
       const NB = [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0]];
       // BFS for player p from its first edge to its second. Returns path of [r,c] or null.
+      // The fewest more stones player p needs to join their sides, and one such path (cells in order). Own stones
+      // cost 0, empty cells 1, the other player's stones block.
+      function nearPath(p) {
+        const INF = 1e9, dist = new Array(N * N).fill(INF), prev = new Array(N * N).fill(-1), done = new Array(N * N).fill(false);
+        const cost = (r, c) => (board[r][c] === p ? 0 : board[r][c] < 0 ? 1 : INF);
+        for (let k = 0; k < N; k++) { const [r, c] = p === 0 ? [0, k] : [k, 0]; dist[r * N + c] = cost(r, c); }
+        for (;;) {
+          let u = -1;
+          for (let i = 0; i < N * N; i++) if (!done[i] && dist[i] < INF && (u < 0 || dist[i] < dist[u])) u = i;
+          if (u < 0) return null;
+          done[u] = true;
+          const r = Math.floor(u / N), c = u % N;
+          if ((p === 0 && r === N - 1) || (p === 1 && c === N - 1)) {
+            const path = []; for (let k = u; k !== -1; k = prev[k]) path.push([Math.floor(k / N), k % N]);
+            return { need: dist[u], path };
+          }
+          for (const [dr, dc] of NB) {
+            const nr = r + dr, nc = c + dc;
+            if (nr < 0 || nc < 0 || nr >= N || nc >= N) continue;
+            const v = nr * N + nc, d = dist[u] + cost(nr, nc);
+            if (d < dist[v]) { dist[v] = d; prev[v] = u; }
+          }
+        }
+      }
+      // The loser's closest try. Once a chain joins, the other player has no path at all (Hex has no draws), so this
+      // looks at the board just before the winning stone: the path then had to go through the cell the winner took.
+      function loserTry(lose) {
+        const lastMv = hist[hist.length - 1];
+        if (!Array.isArray(lastMv)) return null;
+        const [r, c] = lastMv, keep = board[r][c];
+        board[r][c] = -1;
+        const near = nearPath(lose);
+        board[r][c] = keep;
+        return near && near.need > 0 ? near : null;
+      }
       function findWin(p) {
         const prev = new Map();
         const q = [];
@@ -354,7 +390,9 @@
         const bw = bx1 - bx0, bh = by1 - by0;
         // pick the orientation that gives bigger cells
         const availW = Math.max(240, root.clientWidth || window.innerWidth - 32);
-        const availH = Math.max(240, window.innerHeight - 290 - (farEl ? 92 : 0));
+        // Height left under the board's top edge, less the controls: lets the tall (portrait) board use the width.
+        const topY = svg.isConnected ? svg.getBoundingClientRect().top + window.scrollY : 0;
+        const availH = Math.max(240, topY > 0 ? window.innerHeight - topY - Math.max(controls.offsetHeight, 56) - 34 : window.innerHeight - 290 - (farEl ? 92 : 0));
         const fitStd = Math.min(availW / bw, availH / bh);
         const fitTall = Math.min(availW / bh, availH / bw);
         const tall = fitTall > fitStd;
@@ -427,6 +465,13 @@
         if (winPath) {
           const pts = winPath.map(([r, c]) => at(r, c).map((n) => n.toFixed(1)).join(',')).join(' ');
           el('polyline', { points: pts, fill: 'none', stroke: '#fff', 'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.9, 'pointer-events': 'none' }, svg);
+          // The other player's closest try: a dashed line in their colour, with rings on the empty cells it still needed.
+          const lose = 1 - board[winPath[0][0]][winPath[0][1]], near = loserTry(lose);
+          if (near) {
+            const lp = near.path.map(([r, c]) => at(r, c).map((n) => n.toFixed(1)).join(',')).join(' ');
+            el('polyline', { points: lp, fill: 'none', stroke: shade(players[lose].color, -0.2), 'stroke-width': 4, 'stroke-dasharray': '8 7', 'stroke-linecap': 'round', opacity: 0.85, 'pointer-events': 'none' }, svg);
+            near.path.forEach(([r, c]) => { if (board[r][c] !== lose) { const [X, Y] = at(r, c); el('circle', { cx: X, cy: Y, r: s * 0.5, fill: 'none', stroke: players[lose].color, 'stroke-width': 3, 'stroke-dasharray': '4 4', 'pointer-events': 'none' }, svg); } });
+          }
         } else if (last) {
           const [X, Y] = at(last[0], last[1]);
           el('circle', { cx: X, cy: Y, r: s * 0.26, fill: '#fff', stroke: 'rgba(0,0,0,.35)', 'stroke-width': 2, 'pointer-events': 'none' }, svg);
@@ -462,7 +507,7 @@
         const mySides = (t === 0) !== tall ? 'top and bottom' : 'left and right';
         banner.set(players[t], canSwap()
           ? players[t].name + ': place a stone, or swap'
-          : players[t].name + "'s turn: join the " + mySides);
+          : players[t].name + "'s turn: join the " + mySides + (mySides === 'top and bottom' ? ' ⇅' : ' ⇄'));
         let msg = note;
         if (!msg && pend) msg = 'Tap the same cell again to place your stone.';
         if (!msg && extra && hist.length <= extra) msg = 'Head start: tap an empty cell. Stone ' + (hist.length + 1) + ' of ' + (extra + 1) + '. Your sides are ' + TD.COLOR_NAMES[players[t].index] + '.';
@@ -528,7 +573,9 @@
         paint();
         controls.classList.add('hidden');
         banner.set(players[t], players[t].name + ' wins!');
-        TD.clear(statusEl); statusEl.appendChild(h('span', null, 'The white line shows the winning chain.'));
+        const near = loserTry(1 - t);
+        TD.clear(statusEl); statusEl.appendChild(h('span', null, 'The white line shows the winning chain.' +
+          (near ? ' Before the last stone, ' + players[1 - t].name + ' was ' + near.need + (near.need > 1 ? ' stones' : ' stone') + ' from joining (dashed line).' : '')));
         paintFar(players[t]);
         overBox.classList.remove('hidden');
         const card = () => { if (svg.isConnected) TD.gameOver({ title: players[t].name + ' wins!', sub: 'A chain of ' + path.length + ' stones joins the two ' + TD.COLOR_NAMES[players[t].index] + ' sides.', color: players[t].color, winner: players[t], players }); };
@@ -567,7 +614,7 @@
         if (hist.length || winPath) return;
         const a = players[turnOf()], b = players[1 - turnOf()];
         const two = cellPx() < 40; // small screens place a stone with two taps
-        const put = (key, text) => [{ target: () => cellFor(key), text }].concat(two
+        const put = (key, text) => [{ target: () => cellFor(key), text: two ? text.replace('Tap the glowing cell.', 'Tap the glowing cell twice: once to aim, once to place.') : text }].concat(two
           ? [{ target: () => cellFor(key), text: 'The see-through stone shows where it goes. Tap the same cell again to place it.' }] : []);
         const steps = put('a', a.name + ' goes first. Your sides are painted ' + TD.COLOR_NAMES[a.index] + '. Tap the glowing cell.');
         steps.push({ target: () => statusEl, next: true, text: 'Each cell touches six others. Build a chain of your colour from one of your painted sides to the other.' });

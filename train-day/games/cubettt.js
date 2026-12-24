@@ -107,8 +107,14 @@
 .game-cubettt .ct-cell:active { transform: scale(.94); }
 .game-cubettt .ct-cell svg { position: absolute; left: 7%; top: 7%; width: 86%; height: 86%; pointer-events: none; }
 .game-cubettt .ct-cell.last { box-shadow: inset 0 0 0 3px rgba(35,48,58,.6), inset 0 3px 5px rgba(90,55,20,.28); }
-.game-cubettt .ct-cell.inline { outline: 3px dashed var(--hc); outline-offset: -3px; }
-.game-cubettt .ct-cell.strong:empty::before { content: ''; width: 14%; height: 14%; border-radius: 50%; background: rgba(150,110,60,.28); }
+.game-cubettt .ct-cell.inline.inline { outline: 3px dashed var(--hc); outline-offset: -3px; }
+.game-cubettt .ct-cell.strong:empty::before { content: ''; width: 16%; height: 16%; border-radius: 50%; border: 2px solid rgba(150,110,60,.5); box-sizing: border-box; }
+/* Column guide: the same position in the other layers (the last mark's, or a cell held down). */
+.game-cubettt .ct-cell.col { outline: 3px dashed rgba(31,78,95,.55); outline-offset: -4px; }
+.game-cubettt .ct-legend { text-align: center; font-size: .85rem; color: var(--muted); margin: 6px 0 0; display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+.game-cubettt .ct-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(150,110,60,.6); vertical-align: -1px; margin-right: 4px; }
+.game-cubettt .ct-legend s { display: inline-block; width: 14px; height: 14px; border: 2px dashed rgba(31,78,95,.7); border-radius: 3px; vertical-align: -2px; margin-right: 4px; text-decoration: none; }
+.game-cubettt .ct-winpic { display: block; width: 130px; height: auto; flex: none; }
 .game-cubettt .ct-cell.hint { box-shadow: inset 0 0 0 4px var(--hc), inset 0 3px 5px rgba(90,55,20,.28); }
 .game-cubettt .ct-cell.hint::after { content: attr(data-h); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-weight: 900; color: var(--hc); font-size: calc(var(--L) * .11); }
@@ -181,6 +187,20 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
     for (let k = 0; k + 1 < centres.length; k++) {
       s += `<line x1="${centres[k][0]}" y1="${centres[k][1]}" x2="${centres[k + 1][0]}" y2="${centres[k + 1][1]}" stroke="${color}" stroke-width="2" stroke-dasharray="4 4" opacity=".55"/>`;
     }
+    return s + '</svg>';
+  }
+  // The cube in 3D with a line of four cells drawn through it (the winning line at the end of a game).
+  function cubeLine(cells, color) {
+    const W = 330, H = 232, pt = (x, y, z) => [96 + x * 34 + y * 22, 14 + y * 12 + z * 46];
+    let s = `<svg class="ct-winpic" viewBox="0 0 ${W} ${H}" xmlns="${NS}" role="img" aria-label="The winning line in the cube">`;
+    for (let z = 0; z < 4; z++) {
+      const a = pt(0, 0, z), b = pt(4, 0, z), c = pt(4, 4, z), d = pt(0, 4, z);
+      s += `<path d="M${a} L${b} L${c} L${d} Z" fill="${z % 2 ? '#e2bf88' : '#d6ad6f'}" stroke="#9c6b35" stroke-width="2" opacity=".95"/>`;
+      s += `<text x="4" y="${pt(0, 2, z)[1] + 6}" font-size="20" font-weight="800" fill="#163a47">${z + 1}</text>`;
+    }
+    const pts = cells.slice().sort((a, b) => a - b).map((i) => pt((i % 4) + 0.5, ((i % 16) >> 2) + 0.5, i >> 4));
+    s += `<polyline points="${pts.map((q) => q.join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round"/>`;
+    pts.forEach((q) => { s += `<ellipse cx="${q[0]}" cy="${q[1]}" rx="12" ry="7" fill="${color}" stroke="#fff" stroke-width="2.5"/>`; });
     return s + '</svg>';
   }
   const cubeDiagram = (() => {
@@ -262,19 +282,21 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
         <li>Stuck? Tap <b>Show me</b>. A star shows where you can win. A ! shows where you must block. Dashed rings show the other three marks of that line.</li>
         <li>The last mark played has a dark frame.</li>
         <li><b>↶ Take back</b>: tap it twice, so nobody does it by mistake.</li>
+        <li><b>Hold a cell</b>: the same spot lights up with a dashed outline in all four layers. Nothing is placed. The last mark's spot is outlined the same way.</li>
+        <li><b>New game</b>: go back with the arrow at the top, then tap New game on the card.</li>
         <li><b>Face to face</b> (setup): lay the iPad flat between you. The far player gets their own turn line at the top, turned to face them, with their own <b>↶ Take back</b> (tap it twice). Each layer's name is also written under it, turned for them.</li>
         <li><b>Show me how</b> (setup): a guided first turn.</li>
         <li>Close the app and the game waits. Tap Continue next time.</li>
       </ul>
       <h3>Tips</h3>
       <ul>
-        <li>Small dots mark the 16 strongest cells. They are the 8 corners and the 8 middle cells. Each is on 7 lines. Other cells are on only 4.</li>
+        <li>Small rings mark the 16 strongest cells. They are the 8 corners and the 8 middle cells. Each is on 7 lines. Other cells are on only 4.</li>
         <li>Before every move, check the other player's lines. Lines straight down are easy to miss.</li>
         <li>Make two lines that each need one more cell. The other player can block only one.</li>
       </ul>
       <h3>Head start</h3>
       <ul>
-        <li>Going first helps. On the setup screen, tap <b>Head start</b> and pick the child.</li>
+        <li>Going first helps. On the setup screen, under <b>Head start for</b>, tap the child's name.</li>
         <li><b>Goes first</b>: she starts every game.</li>
         <li><b>Goes first + 1 extra mark</b>: she places two marks on her first turn. Try two dotted cells on one line.</li>
         <li>Everyone keeps their mark. Without a head start, Play again lets the other player start.</li>
@@ -324,6 +346,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
             h('div', { class: 'row center mt' },
               h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.moves, saved.hs || null, saved.face == null ? face : saved.face, saved.far) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
+          return; // while a game is saved, only its card shows: Continue, or New game for the setup
         }
         // Head start: hs.slot = colour slot of the player who gets it (-1 nobody). That player always goes first;
         // with hs.extra = 1 they also place two marks on their first turn.
@@ -357,7 +380,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
             h('button', { class: 'btn ghost', onclick: () => { guideNext = true; const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); } }, '👀 Show me how')),
           h('h3', null, 'How are you sitting?'), faceSeg,
           h('p', { class: 'small muted' }, 'Face to face: lay the iPad flat between you. The second name sits at the top. Their turn line is turned to face them.'),
-          h('h3', null, 'Head start'), whoSeg, hsNote, howSeg);
+          h('h3', null, 'Head start for'), whoSeg, hsNote, howSeg);
         TD.playerSetup(root, { id: ID, min: 2, max: 2, extra }, (ps) => {
           TD.store.del(SAVE);
           play(ps, [], hs.slot >= 0 ? { slot: hs.slot, extra: hs.extra } : null, face, ps[1].name);
@@ -400,7 +423,12 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
           const grid = h('div', { class: 'ct-grid' });
           for (let k = 0; k < 16; k++) {
             const i = z * 16 + k;
-            const cell = h('button', { class: 'ct-cell' + (strongCount[i] === 7 ? ' strong' : ''), 'data-i': i, 'aria-label': 'Layer ' + (z + 1) + ' cell ' + (k + 1), onclick: () => tap(i) });
+            const cell = h('button', { class: 'ct-cell' + (strongCount[i] === 7 ? ' strong' : ''), 'data-i': i, 'aria-label': 'Layer ' + (z + 1) + ' cell ' + (k + 1),
+              onclick: () => { if (held === i) { held = -1; return; } tap(i); } });
+            // Press and hold a cell: the same spot lights up in the other three layers, and nothing is placed.
+            cell.addEventListener('pointerdown', () => { clearTimeout(holdT); held = -1; holdT = setTimeout(() => { held = i; showColumn(i, true); }, 420); });
+            const letGo = () => { clearTimeout(holdT); if (held === i) setTimeout(() => showColumn(moves[moves.length - 1], false), 1200); };
+            cell.addEventListener('pointerup', letGo); cell.addEventListener('pointercancel', letGo); cell.addEventListener('pointerleave', () => clearTimeout(holdT));
             cellEls[i] = cell;
             grid.appendChild(cell);
           }
@@ -409,7 +437,9 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
             h('div', { class: 'ct-label', html: name }), grid,
             faceOn ? h('div', { class: 'ct-label far', 'aria-hidden': 'true', html: name }) : null));
         }
-        const wrap = h('div', { class: 'ct-layers-wrap' }, layersEl);
+        const wrap = h('div', { class: 'ct-layers-wrap' }, layersEl,
+          h('p', { class: 'ct-legend' }, h('span', null, h('i'), 'cells on the most lines'),
+            h('span', null, h('s'), 'same spot in every layer (hold a cell to see)')));
         const ctrl = h('div', { class: 'ct-ctrl' });
         const over = h('div', { class: 'game-over hidden mt' },
           h('div', { class: 'row center' },
@@ -426,11 +456,23 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
           sidePanel.classList.toggle('hidden', !wide);
         };
 
+        let held = -1, holdT = 0; // a cell held down for the column guide
+        // Outline position i (its row and column) in every layer except its own. strong: a held cell (also its own).
+        function showColumn(i, strong) {
+          cellEls.forEach((c) => c.classList.remove('col'));
+          if (i == null || i < 0) return;
+          const k = i % 16;
+          for (let z = 0; z < 4; z++) { const j = z * 16 + k; if (j !== i || strong) cellEls[j].classList.add('col'); }
+        }
         let armed = null, armT = 0;
         const disarm = () => { armed = null; clearTimeout(armT); paintCtrl(); };
         const arm = (k) => { armed = k; clearTimeout(armT); armT = setTimeout(disarm, 3500); paintCtrl(); };
         function paintCtrl() {
           TD.clear(ctrl);
+          // After the win the row holds nothing: Play again sits right under the board. New game is not in the play
+          // row either (two armed buttons side by side were easy to mix up); the header's back button and the
+          // "A game is still going" card offer it.
+          if (st.over) return;
           ctrl.appendChild(h('button', {
             class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: !moves.length,
             onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
@@ -440,23 +482,23 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
             ctrl.appendChild(h('button', {
               class: 'btn ghost tgl' + (on ? ' on' : ''), 'aria-pressed': String(on),
               onclick: () => { aids[me] = !on; TD.store.set(ID + ':aids', aids); paint(false); },
-            }, 'Line helper for ' + me + ': ' + (on ? 'on' : 'off')));
+            }, (on ? '✓ ' : '') + 'Line helper for ' + me));
           }
-          if (!st.over) ctrl.appendChild(h('button', {
-            class: 'btn ghost' + (armed === 'new' ? ' armed' : ''),
-            onclick: () => (armed === 'new' ? (disarm(), TD.store.del(SAVE), setup()) : arm('new')),
-          }, armed === 'new' ? 'Tap again: new game' : 'New game'));
         }
 
         function layout() {
           if (!layersEl.isConnected) return;
-          const wide = window.innerWidth >= 900 && window.innerWidth > window.innerHeight * 1.15;
+          // Landscape: four layers in one row, so "down through the layers" is a straight path left to right. The side
+          // panel (layers two by two) only when a row would make the layers small.
+          const rowGuess = Math.min((window.innerWidth - 68) / 4, window.innerHeight - 330 - (faceOn ? 56 : 24));
+          const wide = window.innerWidth >= 900 && window.innerWidth > window.innerHeight * 1.15 && rowGuess < 200;
           if (wide !== game.classList.contains('side') || !banner.parentNode) { game.classList.toggle('side', wide); place(wide); }
           const narrow = window.innerWidth <= 520;
           const gap = narrow ? 6 : 12;
           const availW = wrap.clientWidth;
           const top = layersEl.getBoundingClientRect().top + window.scrollY;
-          const availH = window.innerHeight - top - (wide ? 20 : ctrl.offsetHeight + 30);
+          const legendH = (wrap.querySelector('.ct-legend') || { offsetHeight: 0 }).offsetHeight + 6;
+          const availH = window.innerHeight - top - legendH - (wide ? 20 : Math.max(ctrl.offsetHeight, over.offsetHeight) + 30);
           const label = faceOn ? 56 : 24, shadow = 10; // face to face: a second, turned name under each layer
           // Four layers in a row, or two by two: whichever gives bigger cells on this screen.
           const Lrow = Math.min((availW - 3 * gap) / 4, availH - label - shadow);
@@ -543,12 +585,14 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
           }
           note = '';
           status.textContent = text;
+          if (st.over && st.winner >= 0 && st.win) status.insertAdjacentHTML('afterbegin', cubeLine(st.win, players[st.winner].color));
+          showColumn(st.over ? -1 : moves[moves.length - 1], false);
           if (farEl) {
             TD.clear(farEl);
             farEl.classList.toggle('on', st.over ? st.winner === farSeat : st.turn === farSeat);
             farEl.style.setProperty('--pc', players[farSeat].color);
             farEl.append(h('div', { class: 'ct-far-t', 'aria-hidden': 'true' }, h('b', null, banner.textContent), h('span', null, text)));
-            if (moves.length) {
+            if (moves.length && !st.over) {
               farEl.append(h('button', { class: 'btn ghost' + (farArmed ? ' armed' : ''), onclick: () => {
                 clearTimeout(farT);
                 if (farArmed) { farArmed = false; undo(); return; }
@@ -609,7 +653,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
             (extra ? ' It blocks the line from corner to corner.' : '') });
           // The whole cube when there is room for the bubble under it; on a phone only layer 1, so Next stays on screen.
           steps.push({ next: true, target: () => (layersEl.getBoundingClientRect().bottom + 230 < innerHeight ? layersEl : layersEl.querySelector('.ct-layer')), text: 'Lines can stay in one layer. They can also go down through all four layers: straight down, or on a slope. Check every layer.' });
-          steps.push({ next: true, text: 'Your go, ' + p0 + '. Four in a line wins. Cells with a small dot are on the most lines.' });
+          steps.push({ next: true, text: 'Your go, ' + p0 + '. Four in a line wins. Cells with a small ring are on the most lines. Hold a cell to see the same spot in every layer.' });
           TD.guide(steps, { id: ID });
         }
 

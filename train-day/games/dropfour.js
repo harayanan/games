@@ -66,6 +66,10 @@
 .game-dropfour .btn.tgl.on { background: #dcecf0; }
 .game-dropfour .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; box-shadow: 0 3px 0 #a73a18; }
 .game-dropfour .df-resume { max-width: 520px; margin: 0 auto 14px; }
+.game-dropfour .df-order { display: flex; justify-content: center; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .9rem; color: var(--muted); margin: -4px 0 8px; }
+.game-dropfour .df-order span { display: inline-flex; align-items: center; gap: 4px; }
+.game-dropfour .df-order span.now { color: var(--ink); font-weight: 800; }
+.game-dropfour .df-order i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
 .game-dropfour .df-note { font-size: .92rem; color: var(--muted); }
 .game-dropfour .df-first { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
 .game-dropfour .df-first .btn { min-height: 44px; }
@@ -171,7 +175,9 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
       <ul>
         <li><b>Show moves</b>: a dashed ring shows where a disc would land in each column. Each player turns it on or off for their own turns.</li>
         <li>If someone could make four next drop, a question appears first. Look for it yourself. Stuck? Tap <b>Show me</b>.</li>
+        <li>With Show moves on, three of your discs in a line with room for a fourth give a short pulse.</li>
         <li><b>↶ Take back</b> takes back the last disc. Tap it twice, so nobody does it by accident.</li>
+        <li><b>New game</b>: go back with the arrow at the top, then tap New game on the card.</li>
         <li><b>Show me how</b> on the setup screen plays a guided first turn.</li>
         <li>A full column takes no more discs. Pick another one.</li>
         <li><b>3 players</b>: the board is 9 wide and 7 tall. With 2 players it is 7 wide and 6 tall.</li>
@@ -180,7 +186,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
       ${diagram2}
       <p class="rdc-dropfour">Orange to play, after tapping Show me. Gold star: orange wins by dropping there. Red !: green could make four there.</p>
       <h3>Head start</h3>
-      <p>Going first helps. On the setup screen, tap the newer player's name under <b>Head start</b>. That player goes first in every game. <b>Goes first + 1 extra disc</b> means two discs on the first turn. Two discs side by side on the bottom row are a threat. Can you find out why?</p>
+      <p>Going first helps. On the setup screen, tap the newer player's name under <b>Head start for</b>. That player goes first in every game. <b>Goes first + 1 extra disc</b> means two discs on the first turn. Two discs side by side on the bottom row are a threat. Can you find out why?</p>
       <h3>Make it yours</h3>
       <ul>
         <li>No-middle rule: nobody may drop into the middle column for the first 6 discs. Does the game feel different?</li>
@@ -244,6 +250,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
             h('div', { class: 'row center mt' },
               h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.moves, saved.hs || null) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
+          return; // while a game is saved, only its card shows: Continue, or New game for the setup
         }
         // Head start: hs.slot = colour slot of the player who gets it (-1 nobody). That player always goes first;
         // with hs.extra = 1 they also drop two discs on their first turn.
@@ -269,7 +276,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
           h('p', { class: 'df-note' }, '2 players: board 7 wide and 6 tall. 3 players: board 9 wide and 7 tall.'),
           h('div', { class: 'df-first' }, h('span', { class: 'df-note' }, 'First time?'),
             h('button', { class: 'btn ghost', onclick: () => { guideNext = true; const b = root.querySelector('.setup .btn.primary.big'); if (b) b.click(); } }, '👀 Show me how')),
-          h('h3', null, 'Head start'), whoSeg, hsNote, howSeg);
+          h('h3', null, 'Head start for'), whoSeg, hsNote, howSeg);
         const wrap = TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => {
           TD.store.del(SAVE);
           play(ps, [], hs.slot >= 0 && ps.some((p) => p.index === hs.slot) ? { slot: hs.slot, extra: hs.extra } : null);
@@ -307,7 +314,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
         // `after` (a Promise) also has to finish first, so the card never covers an effect still playing.
         const later = (ms, fn, after) => { const g0 = gen; Promise.all([after, new Promise((r) => setTimeout(r, FX.still() ? 0 : ms))]).then(() => { if (g0 === gen && svg.isConnected) fn(); }); };
         const { C, R } = st;
-        const S = 100, PAD = 18, TOP = 70;
+        const S = 100, PAD = 18, TOP = 54; // TOP: the band above the board for the column arrows
         const W = C * S + PAD * 2, BH = R * S + PAD * 2, H = TOP + BH + 10;
         const cx = (c) => PAD + c * S + S / 2, cy = (r) => TOP + PAD + r * S + S / 2;
         const save = () => TD.store.set(SAVE, { players, moves, hs, extra });
@@ -387,6 +394,9 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
             h('button', { class: 'btn primary big', onclick: () => play(hs ? players : players.slice(1).concat(players[0]), [], hs) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
         root.appendChild(bannerEl);
+        // Three players: who goes after whom, with the player to move in bold.
+        const orderEl = h('div', { class: 'df-order' });
+        if (n === 3) root.appendChild(orderEl);
         root.appendChild(status);
         root.appendChild(wrap);
         root.appendChild(ctrl);
@@ -398,6 +408,9 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
         const arm = (k) => { armed = k; clearTimeout(armT); armT = setTimeout(disarm, 3500); paintCtrl(); };
         function paintCtrl() {
           TD.clear(ctrl);
+          // After the game, only Play again (below) shows. New game is not in the play row (two armed buttons side by
+          // side were easy to mix up): the header's back button and the "A game is still going" card offer it.
+          if (st.over) return;
           ctrl.appendChild(h('button', {
             class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: !moves.length || busy,
             onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
@@ -407,12 +420,8 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
             ctrl.appendChild(h('button', {
               class: 'btn ghost tgl' + (on ? ' on' : ''), 'aria-pressed': String(on),
               onclick: () => { aids[me] = !on; TD.store.set(ID + ':aids', aids); paint(); },
-            }, 'Show moves for ' + me + ': ' + (on ? 'on' : 'off')));
+            }, (on ? '✓ ' : '') + 'Show moves for ' + me));
           }
-          if (!st.over) ctrl.appendChild(h('button', {
-            class: 'btn ghost' + (armed === 'new' ? ' armed' : ''),
-            onclick: () => (armed === 'new' ? (disarm(), TD.store.del(SAVE), setup()) : arm('new')),
-          }, armed === 'new' ? 'Tap again: new game' : 'New game'));
         }
 
         function layout() {
@@ -509,6 +518,13 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
             }
           }
           status.textContent = statusText;
+          if (n === 3) {
+            TD.clear(orderEl);
+            players.forEach((q, k) => {
+              if (k) orderEl.appendChild(h('b', { 'aria-hidden': 'true' }, '→'));
+              orderEl.appendChild(h('span', { class: !st.over && k === st.turn ? 'now' : '' }, h('i', { style: 'background:' + q.color }), q.name));
+            });
+          }
           requestAnimationFrame(layout);
           if (showBtn) status.appendChild(h('button', { class: 'df-show', onclick: () => { if (busy) return; reveal = true; TD.beep('tick'); paint(); } }, 'Show me'));
           paintCtrl();
@@ -549,7 +565,26 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
             if (g0 !== gen || !svg.isConnected) return;
             busy = false;
             paint();
+            nearMiss(r, c);
           });
+        }
+
+        // Three in a row with an empty fourth cell at one end: the three give a short pulse in the player's colour.
+        // Only for a player with Show moves on, so the harder setting stays quiet.
+        function nearMiss(r, c) {
+          if (st.over) return;
+          const who = st.g[r][c];
+          if (who < 0 || !aidOn(players[who].name)) return;
+          const at = (rr, cc) => (rr >= 0 && rr < R && cc >= 0 && cc < C ? st.g[rr][cc] : -2);
+          for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+            const line = [[r, c]];
+            let a = 1; while (at(r + dr * a, c + dc * a) === who) { line.push([r + dr * a, c + dc * a]); a++; }
+            let b = 1; while (at(r - dr * b, c - dc * b) === who) { line.push([r - dr * b, c - dc * b]); b++; }
+            if (line.length !== 3) continue;
+            if (at(r + dr * a, c + dc * a) !== -1 && at(r - dr * b, c - dc * b) !== -1) continue;
+            line.forEach(([rr, cc]) => { const d = discEls[rr + ',' + cc]; if (d) FX.pop(d, { scale: 1.12 }); });
+            return;
+          }
         }
 
         // The whole game is over: TD.gameOver once per game, a plain celebration if it ends again after an undo.
