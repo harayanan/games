@@ -36,3 +36,26 @@ Testing
 - Test rules through saved positions loaded with Continue (localStorage plus `button:has-text("Continue")`), not `text=Continue`.
 - Hidden-information games: at each pass cover assert `main` holds no secret elements. Also reload on the final screen.
 - Always-animating elements need `click({ force: true })`. Never `pkill -f <pattern>` from a shell whose command line contains the pattern.
+
+## Round 2 (game designer)
+Handicaps
+- Build handicaps into setup and tie them to a person (first name typed), not a seat or side. "Play again" rotates seats and swaps sides; flip side-based handicaps and show the new value on the end screen.
+- Test a handicap by asking "can the weaker side now win by force?" A rule that stops the stronger player blocking is a forced win (Drop Four's old middle-column rule). Good handicaps add pieces or tempo, or change the adult's problem (harder target), not their score.
+- Head-start pattern (Hex, Drop Four, Cube, Five in a Row): "Head start: Nobody / name / name" plus extra first-turn stones; that player always goes first while it is on.
+
+Depth and discovery
+- Give each classic a short first-game mode that reaches the key idea in minutes (Pawn battle, crossed-stones Capture Go, Give-away, 7×7 Tablut, 6-peg Halma). A smaller start position is the cheapest length fix; read geometry from saved state so old saves load.
+- For games with a known best strategy, show each player's own data at the end next to a question; keep the explanation in a "For grown-ups (spoiler)" fold and live verdicts behind "decide first, then check".
+- A number always on screen that says who is ahead gives the aha away (Amazons space count). Ask first, show on a second tap; name turning points without advice.
+- A one-tap prediction before each test or effect (Secret Rule ✅/❌, Pop Chain "call your pops") makes players commit and makes surprise visible.
+
+Together
+- Find where people wait or look away. Keep only the true secret behind a deliberate "Peek"; make the rest public (Sea Battle).
+- Give waiting players something to win (Showdown level-limited second chances) or a job (Inventor testers' folded wishes).
+- Give the climax back to the table: "tell the story first" before the game's explanation; folded hunches opened at the end.
+- An iPad can answer free yes/no questions if players define the question by marking which candidates get Yes.
+- To turn a spectacle into planning: spoken prediction before, short factual result after, slower effect, one sound per event.
+
+Engineering
+- `TD.timer` doesn't expose time left: store an end time or read `.timer-digits` into the save; rebuild with `seconds: left` on resume. Test resume on a fresh load (a resume call early in mount can hit a later `const`).
+- Self-play bots check that rules work, not balance. Write balance advice as "usually" with a fair match format and flag what is open.

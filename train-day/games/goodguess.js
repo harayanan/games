@@ -608,7 +608,7 @@
         <li>Say your thinking out loud after the answer. Everyone learns a new way to guess.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
-      <p>Grown-ups often know some of the answers. They can explain their thinking before writing, or the child can get 1 bonus point for any guess within 25%.</p>
+      <p>Grown-ups often know some of the answers. Before you start, choose the child under <b>Wider target</b>. She gets the extra point for any guess within 25% (one quarter) of the answer, while everyone else needs 10%. For a question about a year, her window is twice as wide. Grown-ups also say their thinking out loud after each answer.</p>
       <h3>Make it yours</h3>
       <ul>
         <li>Write your own question for the others. You must know the answer, or be able to check it from your seat.</li>
@@ -626,6 +626,7 @@
       const KEY = 'goodguess:game';
       let numQ = TD.store.get('goodguess:n', 10);
       let topics = TD.store.get('goodguess:topics', TOPICS.map((t) => t[0]));
+      let wide = TD.store.get('goodguess:wide', -1); // seat (player.index) with the wider 25% target, or -1
       let game = null;
       const save = () => game && TD.store.set(KEY, game);
       const stopTimers = () => { timers.forEach((t) => { try { t(); } catch (e) { /* ignore */ } }); timers.clear(); };
@@ -654,9 +655,20 @@
           }, label)));
         };
         drawChips();
+        const wSeg = h('div', { class: 'seg' });
+        const drawW = () => {
+          TD.clear(wSeg);
+          [[-1, 'Nobody']].concat(TD.names().map((n, i) => [i, n])).forEach(([v, label]) => wSeg.appendChild(h('button', {
+            class: 'seg-btn' + (v === wide ? ' on' : ''),
+            onclick: () => { wide = v; TD.store.set('goodguess:wide', v); drawW(); },
+          }, label)));
+        };
+        drawW();
         return h('div', { class: 'stack' },
           h('h3', null, 'How many questions?'), nSeg,
-          h('h3', null, 'Topics'), h('p', { class: 'muted small' }, 'Tap to switch a topic on or off.'), chips);
+          h('h3', null, 'Topics'), h('p', { class: 'muted small' }, 'Tap to switch a topic on or off.'), chips,
+          h('h3', null, 'Wider target (a handicap)'),
+          h('p', { class: 'muted small' }, 'One player gets the extra point for a guess within 25% instead of 10%. Good for a younger player.'), wSeg);
       }
 
       function setup() {
@@ -666,7 +678,7 @@
       }
 
       function start(players) {
-        game = { players, n: numQ, topics: topics.slice(), scores: players.map(() => 0), asked: 0, cur: null, done: false };
+        game = { players, n: numQ, topics: topics.slice(), scores: players.map(() => 0), asked: 0, cur: null, done: false, wide };
         nextQuestion();
       }
 
@@ -818,9 +830,12 @@
       function reveal(item, guesses, answer) {
         stopTimers();
         const tol = item.tol != null ? item.tol : Math.abs(answer) * 0.1;
+        // The handicap player's window: 25% instead of 10%, or twice as many years.
+        const isWide = (i) => game.wide != null && game.wide >= 0 && game.players[i].index === game.wide;
+        const tolOf = (i) => (isWide(i) ? (item.tol != null ? item.tol * 2 : Math.abs(answer) * 0.25) : tol);
         const diffs = guesses.map((g) => Math.abs(g - answer));
         const best = Math.min(...diffs);
-        const pts = diffs.map((d) => (d === best ? 2 : 0) + (d <= tol + 1e-9 ? 1 : 0));
+        const pts = diffs.map((d, i) => (d === best ? 2 : 0) + (d <= tolOf(i) + 1e-9 ? 1 : 0));
         pts.forEach((p, i) => { game.scores[i] += p; });
         game.asked++;
         game.cur = null;
@@ -842,7 +857,7 @@
         root.appendChild(h('div', { class: 'gg-res' }, game.players.map((p, i) => {
           const why = [];
           if (diffs[i] === best) why.push('closest');
-          if (diffs[i] <= tol + 1e-9) why.push(item.year ? 'within ' + item.tol + ' years' : 'within 10%');
+          if (diffs[i] <= tolOf(i) + 1e-9) why.push(item.year ? 'within ' + tolOf(i) + ' years' : isWide(i) ? 'within 25%' : 'within 10%');
           return h('div', { class: pts[i] ? 'win' : '', style: '--pc:' + p.color },
             h('div', { class: 'row between' }, h('span', { class: 'nm' }, p.name), h('span', { class: 'pts' }, '+' + pts[i])),
             h('div', { class: 'gs' }, fmt(guesses[i], item.year)),

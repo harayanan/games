@@ -110,11 +110,13 @@
     return { num: 1000 * (item.v.n - L.lo * item.v.d), den: item.v.d * (L.hi - L.lo) };
   }
   const TOL = 10; // within 1% of the line counts as spot on
-  function scoreMarks(item, ks) {
+  const WIDE = 30; // the handicap zone for player 1: within 3% of the line
+  // tols (optional): each player's spot-on zone in thousandths of the line; default TOL for everyone.
+  function scoreMarks(item, ks, tols) {
     const T = truePos(item);
     const off = ks.map((k) => Math.abs(k * T.den - T.num)); // distance in units, times den (exact integers)
     const min = Math.min(...off);
-    const pts = off.map((o) => (o <= TOL * T.den ? 3 : o === min ? 2 : 0));
+    const pts = off.map((o, i) => (o <= ((tols && tols[i]) || TOL) * T.den ? 3 : o === min ? 2 : 0));
     return { off, den: T.den, pts };
   }
 
@@ -370,7 +372,7 @@
       <h3>The maths inside</h3>
       <p>A number line shows how big numbers are compared to each other. Fractions, decimals and percentages are three ways to write the same amount. After each round the iPad shows the number written several ways.</p>
       <h3>Playing an adult vs a child</h3>
-      <p>An open handicap: the adult only scores when spot on, never for just being closest. Or the adult may not use the ◀ ▶ fine-tune buttons.</p>
+      <p>On the setup screen, pick <b>Spot-on zone: Wider for player 1</b> and type the child's name first. She is spot on within 3% of the line (a dashed zone in her colour); everyone else needs 1%. Another open handicap: the adult may not use the ◀ ▶ fine-tune buttons.</p>
       <h3>Did you know?</h3>
       <p>Researchers who study how children learn maths have found that children who place numbers well on a line also tend to do well in other parts of maths. Picturing where a number sits helps with everything else.</p>
       <h3>Make it yours</h3>
@@ -378,7 +380,7 @@
         <li>Before revealing, everyone says out loud how they found their spot. The others vote for the best reason.</li>
         <li>Invent a new line, like 0 to 24 for the hours in a day, and call out times for each other on paper.</li>
       </ul>`,
-    _test: { R, makeItem, truePos, scoreMarks, ways, scale, LINES, LEVEL_LINES, TOL },
+    _test: { R, makeItem, truePos, scoreMarks, ways, scale, LINES, LEVEL_LINES, TOL, WIDE },
 
     mount(root) {
       const { h } = TD;
@@ -386,6 +388,7 @@
       const SAVE = 'numberline:game';
       let level = TD.store.get('numberline:level', 'medium');
       let rounds = TD.store.get('numberline:rounds', 6);
+      let wide = TD.store.get('numberline:wide', false);
       let alive = true;
       const self = TD.get('numberline');
 
@@ -411,10 +414,13 @@
           h('div', null, h('h3', null, 'Level'),
             seg([['medium', 'Medium'], ['advanced', 'Advanced']], () => level, (v) => { level = v; TD.store.set('numberline:level', v); })),
           h('div', null, h('h3', null, 'Rounds'),
-            seg([[4, '4'], [6, '6'], [8, '8']], () => rounds, (v) => { rounds = v; TD.store.set('numberline:rounds', v); })));
+            seg([[4, '4'], [6, '6'], [8, '8']], () => rounds, (v) => { rounds = v; TD.store.set('numberline:rounds', v); })),
+          h('div', null, h('h3', null, 'Spot-on zone'),
+            seg([[false, 'Same for all'], [true, 'Wider for player 1']], () => wide, (v) => { wide = v; TD.store.set('numberline:wide', v); }),
+            h('p', { class: 'muted small mt' }, 'A handicap: the first name (the child) is spot on within 3% of the line. Everyone else needs 1%.')));
         TD.playerSetup(root, { id: 'numberline', min: 2, max: 3, extra }, (players) => {
           const types = TD.shuffle(LEVEL_LINES[level]);
-          round({ players, level, rounds, round: 1, scores: players.map(() => 0), starter: 0, types });
+          round({ players, level, rounds, wide, round: 1, scores: players.map(() => 0), starter: 0, types });
         });
       }
 
@@ -494,10 +500,11 @@
 
         function reveal() {
           TD.clear(root);
-          const { off, den, pts } = scoreMarks(g.item, g.players.map((_, i) => marks[i]));
+          const tols = g.players.map((_, i) => (g.wide && i === 0 ? WIDE : TOL));
+          const { off, den, pts } = scoreMarks(g.item, g.players.map((_, i) => marks[i]), tols);
           pts.forEach((x, i) => { g.scores[i] += x; });
           const last = g.round >= g.rounds;
-          if (!last) TD.store.set(SAVE, { players: g.players, level: g.level, rounds: g.rounds, round: g.round + 1, scores: g.scores, starter: g.starter, types: g.types });
+          if (!last) TD.store.set(SAVE, { players: g.players, level: g.level, rounds: g.rounds, wide: g.wide, round: g.round + 1, scores: g.scores, starter: g.starter, types: g.types });
           else TD.store.del(SAVE);
           root.appendChild(header(g, -1));
           root.appendChild(tag(g.item));
@@ -506,6 +513,10 @@
           const T = truePos(g.item), tk = T.num / T.den;
           // spot-on zone, gaps, pins, star
           const zone = svgEl('rect', { x: kx(Math.max(0, tk - TOL)), y: 112, width: kx(Math.min(1000, tk + TOL)) - kx(Math.max(0, tk - TOL)), height: 104, fill: '#f2b632', 'fill-opacity': '.28', class: 'nl-fade' });
+          if (g.wide) {
+            r.layer.appendChild(svgEl('rect', { x: kx(Math.max(0, tk - WIDE)), y: 112, width: kx(Math.min(1000, tk + WIDE)) - kx(Math.max(0, tk - WIDE)), height: 104,
+              fill: g.players[0].color, 'fill-opacity': '.14', stroke: g.players[0].color, 'stroke-opacity': '.5', 'stroke-dasharray': '6 5', class: 'nl-fade' }));
+          }
           r.layer.appendChild(zone);
           const L = LINES[g.item.type], span = L.hi - L.lo;
           const dp = span <= 2 ? 2 : span <= 20 ? 1 : 0;
@@ -561,7 +572,7 @@
           h('h2', null, title),
           h('ul', { class: 'stack mt', style: 'list-style:none' }, ranked.map(([p, s]) => h('li', { style: 'font-weight:800;color:' + p.color }, p.name + ': ' + s + ' points'))),
           h('div', { class: 'row center mt' },
-            h('button', { class: 'btn primary big', onclick: () => round({ players: g.players, level: g.level, rounds: g.rounds, round: 1, scores: g.players.map(() => 0), starter: (g.starter + 1) % g.players.length, types: TD.shuffle(LEVEL_LINES[g.level]) }) }, 'Play again'),
+            h('button', { class: 'btn primary big', onclick: () => round({ players: g.players, level: g.level, rounds: g.rounds, wide: g.wide, round: 1, scores: g.players.map(() => 0), starter: (g.starter + 1) % g.players.length, types: TD.shuffle(LEVEL_LINES[g.level]) }) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players'))));
         TD.gameOver({ title, sub: best + ' points after ' + g.rounds + ' rounds', color: winners[0].color });
       }

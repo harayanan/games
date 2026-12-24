@@ -29,8 +29,10 @@
     g[r][c] = -1;
     return w;
   }
+  // Who drops disc number k (0-based). With a head start (extra > 0) seat 0 drops 1 + extra discs on the first turn.
+  const whoAt = (k, n, extra) => (k <= (extra || 0) ? 0 : (k - (extra || 0)) % n);
   // Replay a move list (column numbers) into a full state. Throws on an illegal list.
-  function compute(moves, n) {
+  function compute(moves, n, extra) {
     const { C, R } = dims(n);
     const g = Array.from({ length: R }, () => Array(C).fill(-1));
     const pos = [];
@@ -40,14 +42,14 @@
       if (winner >= 0 || !(c >= 0 && c < C)) throw new Error('bad move');
       const r = landRow(g, c);
       if (r < 0) throw new Error('full column');
-      const p = k % n;
+      const p = whoAt(k, n, extra);
       g[r][c] = p;
       pos.push([r, c]);
       const line = lineAt(g, r, c, p);
       if (line) { win = line; winner = p; }
     }
     const full = moves.length === R * C;
-    return { g, C, R, n, pos, win, winner, draw: winner < 0 && full, over: winner >= 0 || full, turn: moves.length % n };
+    return { g, C, R, n, pos, win, winner, draw: winner < 0 && full, over: winner >= 0 || full, turn: whoAt(moves.length, n, extra) };
   }
   const legal = (st) => (st.over ? [] : [...Array(st.C).keys()].filter((c) => st.g[0][c] < 0));
 
@@ -178,7 +180,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
         <li>Try to make two ways to win at once. The other player can only block one of them.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
-      <p>Let the child go first in every game, because going first is an advantage. Play again lets the next player start, so tap Change players and keep her name first instead. For a bigger head start, the adult may not drop into the middle column.</p>
+      <p>Going first is an advantage. Use <b>Head start</b> on the setup screen and pick the child: she goes first in every game. For a bigger head start, choose <b>Goes first + 1 extra disc</b>: she drops two discs on her first turn. Two discs side by side on the bottom row make a threat the adult must answer straight away. Can she find out why?</p>
       <h3>Fun fact</h3>
       <p>People have played drop-the-disc games in standing frames for about 50 years. In 1988 two computer scientists, working separately, showed that on the 7 by 6 board the first player can always win with perfect play, starting in the middle column. Nobody can remember all those moves, so the game is still fun.</p>
       <h3>Make it yours</h3>
@@ -205,7 +207,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
       'Did anyone set up two threats at once? How?',
       'Did a disc you dropped give someone else a space to win above it?',
     ],
-    engine: { compute, legal, dims },
+    engine: { compute, legal, dims, whoAt },
 
     mount(root) {
       const { h } = TD;
@@ -221,7 +223,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
       const loadSaved = () => {
         const s = TD.store.get(SAVE, null);
         if (!s || !Array.isArray(s.players) || !Array.isArray(s.moves) || s.players.length < 2 || s.players.length > 3) return null;
-        try { if (compute(s.moves, s.players.length).over) return null; } catch (e) { return null; }
+        try { if (compute(s.moves, s.players.length, s.extra || 0).over) return null; } catch (e) { return null; }
         return s;
       };
 
@@ -234,24 +236,65 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
             h('h3', null, 'A game is still going'),
             h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(', ') + ': ' + saved.moves.length + ' discs dropped.'),
             h('div', { class: 'row center mt' },
-              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.moves) }, 'Continue'),
+              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.moves, saved.hs || null) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
         }
-        const extra = h('p', { class: 'df-note' }, '2 players: board 7 wide and 6 tall. 3 players: board 9 wide and 7 tall.');
-        TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => { TD.store.del(SAVE); play(ps, []); });
+        // Head start: hs.slot = colour slot of the player who gets it (-1 nobody). That player always goes first;
+        // with hs.extra = 1 they also drop two discs on their first turn.
+        const hs = Object.assign({ slot: -1, extra: 0 }, TD.store.get(ID + ':hs', {}));
+        const liveNames = TD.names();
+        const whoSeg = h('div', { class: 'seg' }), howSeg = h('div', { class: 'seg' }), hsNote = h('p', { class: 'df-note' });
+        let count = 3;
+        const drawHs = () => {
+          TD.clear(whoSeg); TD.clear(howSeg);
+          if (hs.slot >= count) hs.slot = -1;
+          [[-1, 'Nobody']].concat([0, 1, 2].slice(0, count).map((i) => [i, liveNames[i] || 'Player ' + (i + 1)])).forEach(([v, label]) => whoSeg.appendChild(h('button', {
+            class: 'seg-btn' + (hs.slot === v ? ' on' : ''), onclick: () => { hs.slot = v; TD.store.set(ID + ':hs', hs); drawHs(); },
+          }, v >= 0 ? h('span', { class: 'dot', style: 'width:14px;height:14px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[v] }) : null, label)));
+          [[0, 'Goes first'], [1, 'Goes first + 1 extra disc']].forEach(([v, label]) => howSeg.appendChild(h('button', {
+            class: 'seg-btn' + (hs.extra === v ? ' on' : ''), onclick: () => { hs.extra = v; TD.store.set(ID + ':hs', hs); drawHs(); },
+          }, label)));
+          howSeg.classList.toggle('hidden', hs.slot < 0);
+          const nm = liveNames[hs.slot] || 'Player ' + (hs.slot + 1);
+          hsNote.textContent = hs.slot < 0 ? 'Going first is an advantage. Give it to the newer player in every game.'
+            : nm + ' goes first in every game' + (hs.extra ? ' and drops 2 discs on the first turn.' : '.');
+        };
+        const extra = h('div', null,
+          h('p', { class: 'df-note' }, '2 players: board 7 wide and 6 tall. 3 players: board 9 wide and 7 tall.'),
+          h('h3', null, 'Head start'), whoSeg, hsNote, howSeg);
+        const wrap = TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => {
+          TD.store.del(SAVE);
+          play(ps, [], hs.slot >= 0 && ps.some((p) => p.index === hs.slot) ? { slot: hs.slot, extra: hs.extra } : null);
+        });
+        // playerSetup redraws itself when the player count changes; follow it.
+        const sync = () => {
+          const ins = wrap.querySelectorAll('.name-input');
+          ins.forEach((inp, i) => { if (!inp.dataset.hs) { inp.dataset.hs = '1'; inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); drawHs(); }); } });
+          if (ins.length && ins.length !== count) { count = ins.length; drawHs(); }
+        };
+        wrap.addEventListener('click', () => setTimeout(sync, 0));
+        count = wrap.querySelectorAll('.name-input').length || 3;
+        drawHs(); sync();
       }
 
-      function play(players, startMoves) {
+      // hs: { slot, extra } head start or null. The head-start player sits in seat 0 (goes first).
+      function play(players, startMoves, hs) {
         unbind();
         TD.clear(root);
+        if (hs) {
+          const k = players.findIndex((p) => p.index === hs.slot);
+          if (k > 0) players = players.slice(k).concat(players.slice(0, k));
+          else if (k < 0) hs = null;
+        }
+        const extra = hs ? hs.extra || 0 : 0;
         const n = players.length;
         const moves = startMoves.slice();
-        let st = compute(moves, n), busy = false, celebrated = st.over, ended = false, reveal = false;
+        let st = compute(moves, n, extra), busy = false, celebrated = st.over, ended = false, reveal = false;
         const { C, R } = st;
         const S = 100, PAD = 18, TOP = 70;
         const W = C * S + PAD * 2, BH = R * S + PAD * 2, H = TOP + BH + 10;
         const cx = (c) => PAD + c * S + S / 2, cy = (r) => TOP + PAD + r * S + S / 2;
-        const save = () => TD.store.set(SAVE, { players, moves });
+        const save = () => TD.store.set(SAVE, { players, moves, hs, extra });
 
         const el = (tag, attrs, parent) => {
           const e = document.createElementNS(NS, tag);
@@ -320,7 +363,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
         const ctrl = h('div', { class: 'df-ctrl' });
         const over = h('div', { class: 'game-over hidden mt' },
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => play(players.slice(1).concat(players[0]), []) }, 'Play again'),
+            h('button', { class: 'btn primary big', onclick: () => play(hs ? players : players.slice(1).concat(players[0]), [], hs) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
         root.appendChild(bannerEl);
         root.appendChild(status);
@@ -364,7 +407,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
           TD.clear(discs);
           st.pos.forEach(([r, c], k) => {
             if (skipLast && k === st.pos.length - 1) return;
-            drawDisc(discs, k % n, cx(c), cy(r));
+            drawDisc(discs, whoAt(k, n, extra), cx(c), cy(r));
           });
         }
 
@@ -406,7 +449,9 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
               const x = cx(c);
               el('path', { d: `M ${x - 16} ${TOP - 40} L ${x + 16} ${TOP - 40} L ${x} ${TOP - 16} Z`, fill: p.color, stroke: shade(p.color, -0.3), 'stroke-width': 3, 'stroke-linejoin': 'round', opacity: '.9' }, arrows);
             });
-            statusText = 'Tap a column to drop your disc.';
+            statusText = extra && moves.length <= extra
+              ? 'Head start: ' + p.name + ' drops 2 discs. This is disc ' + (moves.length + 1) + ' of 2.'
+              : 'Tap a column to drop your disc.';
             if (showMoves) {
               const wins = [], blocks = [];
               open.forEach((c) => {
@@ -445,13 +490,13 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
           disarm();
           reveal = false;
           moves.push(c);
-          st = compute(moves, n);
+          st = compute(moves, n, extra);
           if (st.over) TD.store.del(SAVE); else save();
           busy = true;
           paintDiscs(true);
           TD.clear(marks); TD.clear(arrows);
           const [r] = st.pos[st.pos.length - 1];
-          const g = drawDisc(discs, (moves.length - 1) % n, cx(c), TOP - 30);
+          const g = drawDisc(discs, whoAt(moves.length - 1, n, extra), cx(c), TOP - 30);
           const from = TOP - 30, to = cy(r), dist = to - from;
           const dur = 160 + Math.sqrt(dist) * 16, t0 = performance.now();
           const step = (t) => {
@@ -477,7 +522,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
           if (busy || !moves.length) return;
           moves.pop();
           reveal = false;
-          st = compute(moves, n);
+          st = compute(moves, n, extra);
           save();
           TD.beep('tick');
           paintDiscs(false);

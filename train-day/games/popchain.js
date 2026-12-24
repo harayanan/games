@@ -9,7 +9,8 @@
     small: { rows: 7, cols: 5, label: 'Small 5×7' },
     large: { rows: 9, cols: 6, label: 'Large 6×9' },
   };
-  const WAVE_MS = 150;      // time per wave of pops
+  // Pacing: the first waves of a chain are slow enough to follow with a finger; long chains speed up a little.
+  const waveMs = (w) => Math.max(200, 460 - 45 * (w - 1));
   const MAX_WAVES = 3000;   // hard safety stop
 
   // Hole positions (percent of the square) for 2, 3 and 4 holes.
@@ -39,7 +40,7 @@
 .game-popchain .pc-cell.own::before { opacity: .32; }
 .game-popchain .pc-cell.ready::before { opacity: .6; }
 .game-popchain .pc-cell.ready { box-shadow: inset 0 0 0 3px rgba(255,255,255,.55), 0 3px 0 #18222a, 0 0 14px var(--oc);
-  animation: pc-wobble 1s ease-in-out infinite; }
+  animation: pc-wobble 2.4s ease-in-out infinite; }
 .game-popchain .pc-cell.full::before { opacity: .9; }
 .game-popchain .pc-slot { position: absolute; width: 27%; height: 27%; border-radius: 50%; transform: translate(-50%, -50%);
   background: radial-gradient(circle at 50% 38%, rgba(0,0,0,.5), rgba(0,0,0,.22) 70%);
@@ -59,10 +60,14 @@
 .game-popchain .pc-ctrl { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
 .game-popchain .pc-ctrl .btn { min-height: 46px; padding: 8px 16px; }
 .game-popchain .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; box-shadow: 0 3px 0 #a73a18; }
-.game-popchain .pc-msg { text-align: center; margin-top: 12px; font-weight: 800; min-height: 1.5em; color: var(--muted); }
+.game-popchain .pc-msg { text-align: center; margin-top: 10px; font-weight: 800; min-height: 2.7em; line-height: 1.35; color: var(--muted);
+  display: flex; align-items: center; justify-content: center; }
+.game-popchain .pc-msg.ask { color: var(--ink); }
+.game-popchain .pc-cell.call { animation: none; box-shadow: 0 0 0 4px #fff, 0 0 0 8px var(--oc), 0 0 22px var(--oc); z-index: 2; }
+.game-popchain .pc-cell.took { outline: 3px solid rgba(255,255,255,.85); outline-offset: -6px; }
 .game-popchain .pc-resume { max-width: 520px; margin: 0 auto 14px; }
 .game-popchain .pscore.out { opacity: .35; text-decoration: line-through; }
-@keyframes pc-wobble { 0%,100% { transform: rotate(0) scale(1); } 25% { transform: rotate(-5deg) scale(1.04); } 75% { transform: rotate(5deg) scale(1.04); } }
+@keyframes pc-wobble { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-2.5deg); } 75% { transform: rotate(2.5deg); } }
 @keyframes pc-burst { 0% { transform: scale(.7); opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
 @keyframes pc-shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 @keyframes pc-got { 0% { transform: scale(1.14); } 100% { transform: scale(1); } }
@@ -155,12 +160,14 @@
       "Is one of your squares next to someone else's wobbling square? Who should pop first?",
       'Where could the next player start a chain that takes your squares?',
       'Corner, edge or middle: which is the best place to add an orb right now? Why?',
+      'Your square is next to theirs. Which one has fewer holes left? That one pops first.',
       'Count the orbs. Who is ahead, and could one chain change that?',
     ],
     debrief: [
       'Which chain changed the game the most? Who started it?',
       'Did anyone fill a square next to a wobbling square and lose it? What happened?',
       'Which squares would you start in next time: corners, edges or the middle?',
+      'Which call was hardest to get right? What made it hard to see?',
       'Was the player who was ahead halfway through the winner at the end? Why or why not?',
     ],
     rules: `
@@ -180,6 +187,7 @@
       <ol>
         <li>Pick 2 or 3 players and type the names. Each player gets a colour.</li>
         <li>Pick a board. Small is quicker. Large takes longer and has bigger chains.</li>
+        <li>Pick <b>Call your pops</b> (the usual game) or <b>Just tap</b>.</li>
         <li>Tap Start. The first name on the list goes first.</li>
       </ol>
       <h3>On your turn</h3>
@@ -188,7 +196,8 @@
         <li>Tap an empty square or one of your own squares. One orb drops into a hole.</li>
         <li>You can't tap a square that has another player's colour.</li>
         <li>If you filled the last hole, the square pops (see below).</li>
-        <li>When the pops stop, pass the iPad to the next player.</li>
+        <li><b>Call your pops:</b> if your tap will make a square pop, the iPad waits and the square gets a bright ring. Point to the squares you think will turn your colour and say it out loud. Then tap the square again and watch. Changed your mind? Tap a different square.</li>
+        <li>When the pops stop, the iPad says how many squares you took. Was your call right? Then pass the iPad to the next player.</li>
       </ol>
       <h3>What a pop does</h3>
       <ol>
@@ -205,6 +214,7 @@
       <h3>Tips</h3>
       <ul>
         <li>Look for wobbling squares. One more orb makes them pop.</li>
+        <li>When your square is next to someone else's, count the holes left in each. Whoever can pop first takes the other square. Who is that, and is it your turn?</li>
         <li>If your wobbling square is next to someone else's wobbling square, pop yours first. Theirs fills up and pops for you, and the chain carries on in your colour.</li>
         <li>Be careful about filling a square next to an opponent's wobbling square. They can pop and take it.</li>
         <li>Corners only need 2 orbs. They are good places to start.</li>
@@ -222,7 +232,7 @@
       <p>Try one of these house rules, play a game, then decide together if it made the game better.</p>
       <ul>
         <li><b>Corner start:</b> everyone's first orb must go in a corner.</li>
-        <li><b>Call the chain:</b> before you tap a wobbling square, say which squares will turn your colour. Keep a tally on paper of who calls it right.</li>
+        <li><b>Bonus call:</b> keep a tally on paper. Each time someone calls a pop exactly right, they get a point. At the end, does the best caller also win the game?</li>
       </ul>`,
 
     mount(root) {
@@ -249,7 +259,20 @@
         }, s.label)));
       };
       drawSizes();
-      const extra = h('div', null, h('h3', null, 'Board size'), sizes);
+      // "Call your pops": a square that will pop needs two taps, and the player says what will happen in between.
+      let callOn = TD.store.get('popchain:call', true) !== false;
+      const calls = h('div', { class: 'seg' });
+      const drawCalls = () => {
+        TD.clear(calls);
+        [[true, 'Call your pops'], [false, 'Just tap']].forEach(([v, label]) => calls.appendChild(h('button', {
+          class: 'seg-btn' + (v === callOn ? ' on' : ''),
+          onclick: () => { callOn = v; TD.store.set('popchain:call', v); drawCalls(); },
+        }, label)));
+      };
+      drawCalls();
+      const extra = h('div', null, h('h3', null, 'Board size'), sizes,
+        h('h3', { class: 'mt' }, 'Before a pop'), calls,
+        h('p', { class: 'muted small' }, 'Call your pops: when your tap will make a square pop, the iPad waits. Say which squares will turn your colour, then tap again and watch.'));
 
       function setup() {
         unbindResize();
@@ -281,6 +304,9 @@
           nb.push(list); limit.push(list.length);
         }
         const P = players.length;
+        const call = saved ? saved.call !== false : callOn;
+        let called = -1; // square waiting for its second tap in "Call your pops"
+        let took = [];   // squares the last chain took from other players (outlined until the next tap)
         let owner = saved ? saved.owner.slice() : Array(N).fill(-1);
         let n = saved ? saved.n.slice() : Array(N).fill(0);
         let turn = saved ? saved.turn : 0;
@@ -291,7 +317,7 @@
         let hist = saved && Array.isArray(saved.hist) ? saved.hist.slice() : [];
         let lastTap = saved && saved.last != null ? saved.last : -1;
         const snap = () => ({ owner: owner.slice(), n: n.slice(), turn, moved: moved.slice(), alive: alive.slice(), last: lastTap });
-        const persist = () => TD.store.set(SAVE, { size, players, owner, n, turn, moved, alive, hist, last: lastTap });
+        const persist = () => TD.store.set(SAVE, { size, players, owner, n, turn, moved, alive, hist, last: lastTap, call });
 
         const bar = TD.scorebar(players);
         const banner = TD.turnBanner();
@@ -309,7 +335,7 @@
 
         const over_ = h('div', { class: 'game-over hidden mt' },
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => { sizeKey = size; play(players.slice(1).concat(players[0]), null); } }, 'Play again'),
+            h('button', { class: 'btn primary big', onclick: () => { sizeKey = size; callOn = call; play(players.slice(1).concat(players[0]), null); } }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players')));
 
         root.appendChild(bar);
@@ -337,6 +363,7 @@
           if (busy || !hist.length) return;
           const b = hist.pop();
           owner = b.owner; n = b.n; turn = b.turn; moved = b.moved; alive = b.alive; lastTap = b.last;
+          called = -1; took = [];
           if (over) { over = false; over_.classList.add('hidden'); delete grid.dataset.winner; }
           TD.beep('tick');
           say('Took back the last turn.');
@@ -358,7 +385,7 @@
           }
           const gap = 5, pad = 14 + 6; // frame padding + border, plus a little room for the glow
           const top = frame.getBoundingClientRect().top + window.scrollY;
-          const availH = window.innerHeight - top - 2 * pad - 34 - (ctrl.offsetHeight || 54) - 8;
+          const availH = window.innerHeight - top - 2 * pad - 52 - (ctrl.offsetHeight || 54) - 8;
           const availW = root.clientWidth - 2 * pad;
           cs = Math.floor(Math.min((availW - gap * (dc - 1)) / dc, (availH - gap * (dr - 1)) / dr, 104));
           cs = Math.max(cs, 40);
@@ -370,6 +397,7 @@
         window.addEventListener('resize', onResize);
 
         const colorOf = (o) => (o >= 0 ? players[o].color : 'transparent');
+        const colourWord = (t) => players[t].name + "'s colour";
         function paintCell(i) {
           const el = cellEls[i], o = owner[i], k = n[i], L = limit[i];
           el.style.setProperty('--oc', colorOf(o));
@@ -377,6 +405,8 @@
           el.classList.toggle('ready', o >= 0 && k === L - 1);
           el.classList.toggle('full', k >= L);
           el.classList.toggle('last', i === lastTap);
+          el.classList.toggle('call', i === called);
+          el.classList.toggle('took', took.includes(i));
           el.dataset.owner = String(o);
           const slots = el.children;
           for (let j = 0; j < slots.length; j++) slots[j].classList.toggle('on', j < k);
@@ -406,7 +436,7 @@
           const t = setTimeout(() => { timers.delete(t); el.classList.remove(cls); }, ms);
           timers.add(t);
         }
-        function fly(from, to, color) {
+        function fly(from, to, color, dur) {
           const a = cellEls[from], b = cellEls[to];
           if (!a.animate) return;
           const d = cs * 0.27;
@@ -415,7 +445,7 @@
           const dot = h('i', { class: 'pc-fly', style: `left:${x0}px;top:${y0}px;width:${d}px;height:${d}px;--oc:${color}` });
           grid.appendChild(dot);
           const anim = dot.animate([{ transform: 'translate(0,0)' }, { transform: `translate(${dx}px,${dy}px)` }],
-            { duration: WAVE_MS - 20, easing: 'ease-out' });
+            { duration: dur, easing: 'ease-out' });
           anim.onfinish = () => dot.remove();
           anim.oncancel = () => dot.remove();
         }
@@ -426,12 +456,16 @@
         };
 
         let msgTimer = null;
-        function say(text) {
+        // say(text) fades after a few seconds; mode 'stay' keeps it until the next message, 'ask' also makes it dark.
+        function say(text, mode) {
           msg.textContent = text;
-          if (msgTimer) { clearTimeout(msgTimer); timers.delete(msgTimer); }
-          msgTimer = setTimeout(() => { timers.delete(msgTimer); msg.textContent = ''; }, 2500);
+          msg.classList.toggle('ask', mode === 'ask');
+          if (msgTimer) { clearTimeout(msgTimer); timers.delete(msgTimer); msgTimer = null; }
+          if (mode) return;
+          msgTimer = setTimeout(() => { timers.delete(msgTimer); msg.textContent = ''; }, 4500);
           timers.add(msgTimer);
         }
+        const unCall = () => { const c = called; called = -1; if (c >= 0) paintCell(c); };
 
         async function tap(i) {
           if (busy || over || dead) return;
@@ -442,6 +476,20 @@
             return;
           }
           if (armed) disarm();
+          const willPop = n[i] + 1 >= limit[i];
+          if (call && willPop && called !== i) {
+            unCall();
+            called = i;
+            paintCell(i);
+            TD.beep('tick');
+            say('This square will pop. Say which squares will turn ' + colourWord(turn) + ', then tap it again.', 'ask');
+            return;
+          }
+          unCall();
+          say('', 'stay');
+          const before = owner.slice();
+          const oldTook = took; took = [];
+          oldTook.forEach(paintCell);
           hist.push(snap());
           if (hist.length > 40) hist.shift();
           const prevLast = lastTap;
@@ -455,30 +503,41 @@
           TD.beep('tick');
           paintStatus();
 
-          let waves = 0;
+          let waves = 0, popCount = 0;
           while (!dead) {
             const pops = [];
             for (let k = 0; k < N; k++) if (n[k] >= limit[k]) pops.push(k);
             if (!pops.length) break;
             if (allMine()) break;            // one player owns everything: stop the chain
             if (++waves > MAX_WAVES) break;  // safety stop
-            await sleep(waves === 1 ? 170 : 15);
+            const ms = waveMs(waves);
+            await sleep(waves === 1 ? 260 : 40);
             if (dead) return;
             const got = new Set();
+            popCount += pops.length;
             for (const p of pops) {
               n[p] -= limit[p];
               if (n[p] === 0) owner[p] = -1;
-              for (const q of nb[p]) { n[q]++; owner[q] = turn; got.add(q); fly(p, q, players[turn].color); }
+              for (const q of nb[p]) { n[q]++; owner[q] = turn; got.add(q); fly(p, q, players[turn].color, ms - 40); }
             }
             pops.forEach((p) => { paintCell(p); flash(cellEls[p], 'pop', 300); });
-            TD.beep(waves === 1 ? 'good' : 'tick');
-            await sleep(WAVE_MS - 15);
+            if (waves === 1) TD.beep('good'); // one soft sound per chain, not one per wave
+            await sleep(ms - 40);
             if (dead) return;
             got.forEach((q) => { paintCell(q); flash(cellEls[q], 'got', 200); });
             paintStatus();
           }
           if (dead) return;
+          // Outline the squares this turn took from other players, and say what happened, so the table can check the call.
+          const fromWho = Array(P).fill(0);
+          for (let k = 0; k < N; k++) if (owner[k] === turn && before[k] >= 0 && before[k] !== turn) { took.push(k); fromWho[before[k]]++; }
           paintAll();
+          if (popCount) {
+            const parts = fromWho.map((x, j) => (x ? x + ' from ' + players[j].name : '')).filter(Boolean);
+            say(players[turn].name + ': ' + popCount + (popCount === 1 ? ' pop' : ' pops') + ', ' +
+              (took.length ? took.length + (took.length === 1 ? ' square' : ' squares') + ' taken (' + parts.join(', ') + ').' : 'no squares taken from anyone.') +
+              (call ? ' Was the call right?' : ''), 'stay');
+          }
           endTurn();
         }
 
@@ -488,7 +547,7 @@
           if (moved.every((m, i) => m || !alive[i])) {
             for (let i = 0; i < P; i++) if (alive[i] && c[i] === 0) { alive[i] = false; out.push(players[i].name); }
           }
-          if (out.length) { TD.beep('bad'); say(out.join(' and ') + (out.length > 1 ? ' are' : ' is') + ' out.'); }
+          if (out.length) { TD.beep('bad'); say((msg.textContent ? msg.textContent + ' ' : '') + out.join(' and ') + (out.length > 1 ? ' are' : ' is') + ' out.', 'stay'); }
           const left = alive.map((a, i) => (a ? i : -1)).filter((i) => i >= 0);
           busy = false; grid.classList.remove('busy'); grid.dataset.busy = '0';
           if (left.length === 1) { finish(left[0]); paintCtrl(); return; }

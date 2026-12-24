@@ -94,10 +94,10 @@ TD.register({
     ${SB_RULES.placing}
     <h3>On your turn</h3>
     <ol>
-      <li>Take the iPad when it shows your name. Tap <b>I'm …, show me</b>.</li>
-      <li>The small sea is yours. It shows your boats and where others have fired at you.</li>
+      <li>Everyone can watch your turn. The screen only shows shots and sunk boats, never anyone's hidden boats.</li>
+      <li>Your own sea stays covered. To check your boats, say "look away", tap <b>🙈 Peek at my boats</b>, then <b>Hide my boats</b>.</li>
       <li>The big sea is the one you are firing at. With 3 players, tap a name at the top to choose whose sea.</li>
-      <li>Tap one square to fire. You get one shot each turn.</li>
+      <li>Say the square out loud, like "C4", then tap it to fire. You get one shot each turn.</li>
       <li>Read the result out loud: <b>Splash</b> means empty water, <b>Hit</b> means you hit a boat, and <b>You sank…</b> means you hit its last square.</li>
       <li>Tap <b>Done, pass on</b>. If you tapped the wrong square by mistake, tap <b>Undo</b> first.</li>
     </ol>
@@ -423,10 +423,9 @@ TD.register({
     }
 
     // ---------- turns ----------
-    async function goTurn() {
-      const p = P(S.turn);
-      waiting('Waiting for ' + p.name + '.');
-      await TD.passTo(p, 'Your turn to fire. Everyone else, look away.');
+    // Firing turns are public: the screen shows only shots and sunk boats, so everyone can watch, call out
+    // squares and groan at a splash together. Your own boats stay hidden behind "Peek at my boats".
+    function goTurn() {
       if (!alive) return;
       renderTurn();
     }
@@ -434,7 +433,8 @@ TD.register({
     function logLine(e) {
       const by = P(e.by).name, me = S.turn;
       const sea = e.t === me ? 'you' : P(e.t).name;
-      const res = e.res === 'miss' ? 'Splash' : e.res === 'hit' ? (e.t === me ? 'Hit your ' + e.ship : 'Hit') : 'Sank the ' + e.ship;
+      // A hit doesn't name the boat here: the screen is public, and the shooter only learns the boat when it sinks.
+      const res = e.res === 'miss' ? 'Splash' : e.res === 'hit' ? 'Hit' : 'Sank the ' + e.ship;
       return h('div', { class: 'sb-logline' + (e.t === me && e.res !== 'miss' ? ' me' : '') },
         h('span', { class: 'dot', style: 'background:' + P(e.by).color }),
         h('span', null, by + ' → ' + sea + ', ' + e.at + ': ', h('b', null, res)));
@@ -459,6 +459,7 @@ TD.register({
         recent.unshift(S.log[k]);
       }
       const lastAtMe = recent.filter((e) => e.t === me).pop();
+      let peek = false;
 
       function paint() {
         TD.clear(play);
@@ -472,16 +473,22 @@ TD.register({
         }
         info.appendChild(h('div', { class: 'sb-target-head' },
           h('b', null, P(target).name + "'s boats"), fleetChips(target)));
-        info.appendChild(h('p', { class: 'muted small sb-howto' }, 'Tap a square on the big sea to fire.'));
+        info.appendChild(h('p', { class: 'muted small sb-howto' }, 'Say the square out loud, like "C4", then tap it to fire.'));
         if (recent.length) info.appendChild(h('div', { class: 'sb-log' }, h('div', { class: 'sb-label' }, 'Since your last turn'), recent.map(logLine)));
         info.appendChild(h('button', {
           class: 'btn ghost sb-helper' + (helper() ? ' on' : ''),
           onclick: () => { setHelper(p, !helper()); TD.beep('tick'); paint(); },
         }, '🔍 Helper dots: ' + (helper() ? 'on' : 'off')));
 
-        const own = h('div', { class: 'sb-own' },
+        const own = h('div', { class: 'sb-own' + (peek ? ' peek' : '') },
           h('div', { class: 'sb-label' }, 'Your sea (' + afloat(me) + ' afloat)'),
-          grid(me, 'own', { cls: 'sb-small', last: lastAtMe ? lastAtMe.rc : null }));
+          peek ? grid(me, 'own', { cls: 'sb-small', last: lastAtMe ? lastAtMe.rc : null })
+            : h('div', { class: 'sb-hidden-sea' }, h('span', null, '🙈'), h('span', { class: 'small' }, 'Hidden')),
+          h('button', {
+            class: 'btn ghost sb-peek' + (peek ? ' on' : ''),
+            onclick: () => { peek = !peek; TD.beep('tick'); paint(); },
+          }, peek ? 'Hide my boats' : '🙈 Peek at my boats'),
+          peek ? h('div', { class: 'muted small sb-peeknote' }, 'Everyone else, look away.') : null);
 
         const big = h('div', { class: 'sb-bigwrap' },
           grid(target, 'target', { cls: 'sb-big', helper: helper(), onTap: (r, c) => fire(target, r, c) }));
@@ -666,6 +673,14 @@ TD.register({
 .game-seabattle .sb-logline + .sb-logline { margin-top: 4px; }
 .game-seabattle .sb-logline .dot { width: 12px; height: 12px; flex: none; }
 .game-seabattle .sb-logline.me b { color: #b3261e; }
+.game-seabattle .sb-own { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.game-seabattle .sb-hidden-sea { width: min(38vw, 240px); aspect-ratio: 1; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: repeating-linear-gradient(135deg, #2f7c99 0 10px, #2a7390 10px 20px); color: #d8eef5; font-weight: 800; font-size: 2.2rem;
+  box-shadow: 0 5px 0 #163a47, inset 0 2px 0 rgba(255,255,255,.18); }
+.game-seabattle .sb-hidden-sea .small { font-size: .85rem; }
+.game-seabattle .sb-peek { min-height: 44px; padding: 6px 12px; font-size: .9rem; }
+.game-seabattle .sb-peek.on { background: #23303a; color: #fff; border-color: #23303a; }
+.game-seabattle .sb-peeknote { font-weight: 700; }
 .game-seabattle .sb-helper { min-height: 44px; padding: 6px 12px; font-size: .9rem; align-self: flex-start; }
 .game-seabattle .sb-helper.on { background: #fff4c9; border-color: #d9b14a; box-shadow: 0 3px 0 #d9b14a; }
 
@@ -705,7 +720,8 @@ TD.register({
 @media (min-aspect-ratio: 5/4) {
   .game-seabattle .sb-play { grid-template-columns: auto minmax(220px, 340px); grid-template-rows: auto auto 1fr; grid-template-areas: "big tabs" "big info" "big own"; justify-content: center; }
   .game-seabattle .sb-big { width: min(calc(100vh - 175px), calc(100vw - 400px), 660px); width: min(calc(100dvh - 175px), calc(100vw - 400px), 660px); }
-  .game-seabattle .sb-small { width: min(220px, 100%); }
+  .game-seabattle .sb-small, .game-seabattle .sb-hidden-sea { width: min(220px, 100%); }
+  .game-seabattle .sb-hidden-sea { aspect-ratio: auto; height: 120px; }
   .game-seabattle .sb-place { grid-template-columns: auto minmax(260px, 380px); justify-content: center; align-items: start; }
   .game-seabattle .sb-place .sb-big { width: min(calc(100vh - 150px), calc(100vw - 440px), 640px); width: min(calc(100dvh - 150px), calc(100vw - 440px), 640px); }
 }

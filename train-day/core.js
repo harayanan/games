@@ -340,7 +340,9 @@
   // Call once when a whole game is over (not for a round or a line). Shows a short celebration,
   // then two Talk-about-it questions, then (after 3 games of the same thing in a row) a nudge to switch.
   // opts: { title, sub, color }
-  let streakId = null, streakN = 0;
+  // streakN counts games of the same game in a row; boardRun counts pass-the-iPad games in a row of any kind.
+  // Both live only in memory: nothing about play history is stored.
+  let streakId = null, streakN = 0, boardRun = 0;
   TD.gameOver = function (opts) {
     opts = opts || {};
     const g = TD.current || {};
@@ -348,7 +350,10 @@
     // doesn't count as another game in a row.
     const prev = document.querySelector('.celebrate.td-over');
     if (prev) prev.remove();
-    else if (g.id === streakId) streakN++; else { streakId = g.id; streakN = 1; }
+    else {
+      if (g.id === streakId) streakN++; else { streakId = g.id; streakN = 1; }
+      boardRun = g.kind === 'board' ? boardRun + 1 : 0;
+    }
     TD.beep('win');
     const own = TD.shuffle(g.debrief || []);
     // The game's own questions first; general ones only fill gaps. opts.questions overrides both.
@@ -364,11 +369,12 @@
           TD.h('h3', null, '💬 Talk about it'),
           TD.h('p', { class: 'small' }, g.coop ? 'Everyone answers.' : 'Everyone answers, winner and loser.'),
           TD.h('ol', null, qs.map((x) => TD.h('li', null, x)))),
-        streakN >= 3 ? TD.h('div', { class: 'talk-card switch' },
-          TD.h('b', null, 'That was ' + streakN + ' games of ' + (g.title || 'this') + ' in a row. '),
+        streakN >= 3 || boardRun >= 4 ? TD.h('div', { class: 'talk-card switch' },
+          TD.h('b', null, streakN >= 3 ? 'That was ' + streakN + ' games of ' + (g.title || 'this') + ' in a row. '
+            : 'That was ' + boardRun + ' board games in a row. '),
           'Time to switch: ',
           sugg ? TD.h('a', { href: '#/g/' + sugg.id, onclick: () => ov.remove() }, sugg.icon + ' ' + sugg.title) : 'a Play-together game',
-          ', or put the iPad away for a bit.') : null,
+          ', or put the iPad away and look out of the window for a while.') : null,
         TD.h('button', { class: 'btn big', onclick: () => ov.remove() }, 'Done')));
     document.body.appendChild(ov);
   };

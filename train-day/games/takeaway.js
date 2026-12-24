@@ -312,6 +312,11 @@
 @keyframes ta-pop { from { transform: scale(.6); } 70% { transform: scale(1.12); } to { transform: scale(1); } }
 .game-takeaway .ta-cell .tr { position: absolute; top: -14px; right: -8px; font-size: 1.7rem; line-height: 1; filter: drop-shadow(0 2px 0 rgba(0,0,0,.25)); pointer-events: none; }
 .game-takeaway .ta-grid.many .ta-cell .tr { font-size: 1.15rem; top: -10px; right: -7px; }
+/* trail of numbers at the end */
+.game-takeaway .ta-trail { text-align: left; margin-top: 12px; background: #fffdf8; border: 2px solid var(--line); border-radius: 16px; padding: 10px 14px; }
+.game-takeaway .ta-trail h4 { font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 4px; }
+.game-takeaway .ta-trow { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-variant-numeric: tabular-nums; line-height: 1.5; }
+.game-takeaway .ta-trow .dot { width: 12px; height: 12px; flex: none; align-self: center; }
 /* clues */
 .game-takeaway .ta-over { text-align: center; }
 .game-takeaway .ta-over .ta-msg { font-weight: 800; font-size: 1.2rem; margin-bottom: 4px; }
@@ -722,6 +727,19 @@
           justMoved = false;
         }
 
+        // The numbers each player said (Race) or left behind (sticks), in order. This is the raw data for
+        // spotting the key numbers; it does not say which ones they are.
+        function trailBox() {
+          const rows = P.map(() => []);
+          let q = clone(G.start);
+          G.hist.forEach((m, k) => { q = E.apply(q, m); rows[turnOf(k)].push(Array.isArray(q) ? q.join(' ') : String(q)); });
+          return h('div', { class: 'ta-trail' },
+            h('h4', null, G.mode === 'race' ? 'Totals each player said' : G.mode === 'nim' ? 'Rows each player left (A B C…)' : 'Sticks each player left'),
+            P.map((p, i) => h('div', { class: 'ta-trow' }, h('span', { class: 'dot', style: 'background:' + p.color }),
+              h('b', null, (p.bot ? 'iPad' : p.name) + ':'), h('span', null, rows[i].join(G.mode === 'nim' ? '  →  ' : ', ') || 'no moves'))),
+            h('p', { class: 'small muted' }, 'Look at the winner’s numbers. Do you see a pattern? Write them down and test your idea next game.'));
+        }
+
         function finish() {
           if (ended) return;
           ended = true;
@@ -735,6 +753,7 @@
           overBox.appendChild(h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => play(newGame(null, G)) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change game')));
+          overBox.appendChild(trailBox());
           overBox.appendChild(clueBox(G));
           const col = ws.length === 1 ? P[ws[0]].color : '#b9860f';
           const title = botWon ? 'The iPad wins' : ws.map((i) => P[i].name).join(' and ') + (ws.length > 1 ? ' win' : ' wins');

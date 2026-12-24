@@ -50,12 +50,20 @@
     return order.slice(0, n).map(([r, c]) => r * N + c);
   }
 
-  // cfg: { N, mode: 'capture'|'full', komi, handicap }
+  // cfg: { N, mode: 'capture'|'full', komi, handicap, target, wExtra, start: 'empty'|'cross' }
+  // Capture Go: black needs `target` captures to win, white needs target + wExtra (a head start for black).
+  // start 'cross': two black and two white stones crossed in the middle, so the fighting starts at once.
   function init(cfg) {
     const N = cfg.N, b = Array(N * N).fill(EMPTY);
+    if (cfg.start === 'cross') {
+      const m = (N - 1) / 2;
+      b[(m - 1) * N + m - 1] = BLACK; b[m * N + m] = BLACK;
+      b[(m - 1) * N + m] = WHITE; b[m * N + m - 1] = WHITE;
+    }
     const hs = cfg.handicap >= 2 ? handicapPoints(N, cfg.handicap) : [];
     hs.forEach((p) => { b[p] = BLACK; });
-    return { N, mode: cfg.mode, target: cfg.target || 1, b, turn: hs.length ? WHITE : BLACK, ko: -1, caps: [0, 0, 0],
+    const target = cfg.target || 1;
+    return { N, mode: cfg.mode, target, targetW: target + (cfg.wExtra || 0), b, turn: hs.length ? WHITE : BLACK, ko: -1, caps: [0, 0, 0],
       passes: 0, phase: 'play', winner: 0, last: -1, lastPass: 0, moveNo: 0, lastCaptured: [] };
   }
   const clone = (st) => Object.assign({}, st, { b: st.b.slice(), caps: st.caps.slice(), lastCaptured: [] });
@@ -80,7 +88,7 @@
     s.ko = (captured.length === 1 && mine.stones.length === 1 && mine.libs.size === 1) ? captured[0] : -1;
     s.last = p; s.lastPass = 0; s.passes = 0; s.moveNo++;
     s.turn = opp;
-    if (st.mode === 'capture' && s.caps[me] >= st.target) { s.phase = 'over'; s.winner = me; }
+    if (st.mode === 'capture' && s.caps[me] >= (me === BLACK ? st.target : st.targetW)) { s.phase = 'over'; s.winner = me; }
     return { ok: true, st: s };
   }
   function pass(st) {
@@ -235,6 +243,8 @@
     <ul>
       <li>Pick <b>Capture Go</b> for your first games, or the <b>Full game</b>.</li>
       <li>Pick the board: 9×9 is quick, 13×13 is bigger.</li>
+      <li><b>Crossed stones</b> (Capture Go only): the game starts with two black and two white stones crossed in the middle. Every stone is already next to the other colour, so the fight starts on the first move.
+        ${dia(['.....', '.BW..', '.WB..', '.....', '.....'], 'Crossed stones at the start.')}</li>
       <li>The first name on the list plays black. Black goes first.</li>
     </ul>
     <h3>Special words</h3>
@@ -279,7 +289,12 @@
       <li>A group with two separate empty holes inside it (two <b>eyes</b>) can never be captured. Why not?</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
-    <p>The child plays black and takes 2 to 4 head-start stones on the star points (the dots on the board). With a head start, white moves first and komi is usually 0. Take away one head-start stone each time the child wins.</p>
+    <p>The child plays black (put her name first). Pick one head start on the setup screen:</p>
+    <ul>
+      <li><b>Capture Go:</b> set <b>White must capture</b> to 2 more or 4 more. For example, she wins with 1 capture and the adult needs 3.</li>
+      <li><b>Head-start stones:</b> black starts with 2 to 5 stones on the star points (the dots on the board), and white moves first. In the full game, komi is usually 0 with a head start.</li>
+    </ul>
+    <p>Make the head start one step smaller each time the child wins, and one step bigger when she loses two in a row.</p>
     <h3>Where it comes from</h3>
     <p>Go began in China more than 2,500 years ago. In China it is called weiqi and in Korea baduk. The normal board is 19×19; 9×9 and 13×13 are used for learning and quick games.</p>
     <h3>Make it yours</h3>
@@ -313,7 +328,7 @@
       const later = (fn, ms) => { timers.push(setTimeout(fn, ms)); };
 
       // options
-      const opt = Object.assign({ mode: 'capture', target: 1, N: 9, komi9: 3.5, komi13: 6.5, handicap: 0, atari: true },
+      const opt = Object.assign({ mode: 'capture', target: 1, N: 9, komi9: 3.5, komi13: 6.5, handicap: 0, atari: true, wExtra: 0, start: 'empty' },
         TD.store.get('go:opts', {}));
       const saveOpt = () => TD.store.set('go:opts', opt);
 
@@ -336,6 +351,11 @@
           if (opt.mode === 'capture') {
             box.appendChild(h('h3', null, 'Captures to win'));
             box.appendChild(segRow([[1, '1 stone'], [3, '3 stones'], [5, '5 stones']], opt.target, (v) => { opt.target = v; saveOpt(); draw(); }));
+            box.appendChild(h('h3', null, 'Start'));
+            box.appendChild(segRow([['empty', 'Empty board'], ['cross', 'Crossed stones']], opt.start, (v) => { opt.start = v; saveOpt(); draw(); }));
+            box.appendChild(h('p', { class: 'small muted' }, opt.start === 'cross'
+              ? 'Two black and two white stones start crossed in the middle. Every stone is in danger from the first move.'
+              : 'The board starts empty.'));
           }
           box.appendChild(h('h3', null, 'Board'));
           box.appendChild(segRow([[9, '9×9'], [13, '13×13']], opt.N, (v) => { opt.N = v; saveOpt(); draw(); }));
@@ -347,6 +367,13 @@
           box.appendChild(h('h3', null, 'Head-start stones for black'));
           box.appendChild(segRow([[0, 'None'], [2, '2'], [3, '3'], [4, '4'], [5, '5']], opt.handicap, (v) => { opt.handicap = v; saveOpt(); draw(); }));
           if (opt.handicap) box.appendChild(h('p', { class: 'small muted' }, 'Black starts with stones on the star points and white moves first.' + (opt.mode === 'full' ? ' Komi 0 is usual with a head start.' : '')));
+          if (opt.mode === 'capture') {
+            box.appendChild(h('h3', null, 'White must capture'));
+            box.appendChild(segRow([[0, 'The same'], [2, '2 more'], [4, '4 more']], opt.wExtra, (v) => { opt.wExtra = v; saveOpt(); draw(); }));
+            box.appendChild(h('p', { class: 'small muted' }, opt.wExtra
+              ? 'Black wins with ' + opt.target + (opt.target > 1 ? ' captures' : ' capture') + ', white needs ' + (opt.target + opt.wExtra) + '. Give the stronger player white.'
+              : 'Both players need the same number of captures.'));
+          }
           box.appendChild(h('p', { class: 'small muted' }, 'The first name plays black.'));
         };
         draw();
@@ -376,7 +403,8 @@
         TD.clear(root);
         TD.playerSetup(root, { id: ID, min: 2, max: 2, extra: buildExtra() }, (ps) => {
           const cfg = { N: opt.N, mode: opt.mode, komi: opt.mode === 'full' ? opt[opt.N === 9 ? 'komi9' : 'komi13'] : 0,
-            handicap: opt.handicap, target: opt.mode === 'capture' ? opt.target : 1 };
+            handicap: opt.handicap, target: opt.mode === 'capture' ? opt.target : 1,
+            wExtra: opt.mode === 'capture' ? opt.wExtra : 0, start: opt.mode === 'capture' ? opt.start : 'empty' };
           start(ps, cfg, [], []);
         });
       }
@@ -518,7 +546,8 @@
           if (cfg.mode === 'capture') {
             if (!st.winner) return { title: 'A draw', sub: 'Both players passed and nobody captured a stone.' };
             const w = pOf(st.winner);
-            return { title: w.name + ' wins!', sub: w.name + ' (' + CNAME[st.winner] + ') ' + (st.target > 1 ? 'captured ' + st.caps[st.winner] + ' stones first.' : 'made the first capture.'), p: w };
+            const need = st.winner === BLACK ? st.target : st.targetW;
+            return { title: w.name + ' wins!', sub: w.name + ' (' + CNAME[st.winner] + ') ' + (need > 1 ? 'captured ' + st.caps[st.winner] + ' stones first.' : 'made the first capture.'), p: w };
           }
           const sc = score(st, G.dead, cfg.komi);
           const line = 'Black ' + sc.black + ', white ' + (sc.white - cfg.komi) + (cfg.komi ? ' + ' + cfg.komi + ' komi = ' + sc.white : '') + '.';
@@ -553,7 +582,7 @@
             TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f' });
             TD.clear(over);
             over.appendChild(h('div', { class: 'row center' },
-              h('button', { class: 'btn primary big', onclick: () => start(cfg.handicap ? players : players.slice(1).concat(players[0]), cfg, [], []) }, 'Play again'),
+              h('button', { class: 'btn primary big', onclick: () => start(cfg.handicap || cfg.wExtra ? players : players.slice(1).concat(players[0]), cfg, [], []) }, 'Play again'),
               h('button', { class: 'btn ghost', onclick: newSetup }, 'Change players')));
             over.classList.remove('hidden');
           }
@@ -639,7 +668,10 @@
             else if (opt.atari && theirsA) t = 'Red ring: that ' + CNAME[other(me)] + ' group has one liberty left.';
             else if (st.ko >= 0) t = 'Ko: the marked point cannot be played this turn.';
             else if (st.lastPass) t = pOf(st.lastPass).name + ' passed.';
-            else if (st.moveNo === 0) t = cfg.mode === 'capture' ? (st.target > 1 ? 'Capture Go: the first to capture ' + st.target + ' stones wins.' : 'Capture Go: the first capture wins.') : (cfg.handicap ? 'White moves first in a handicap game.' : 'Black moves first.');
+            else if (st.moveNo === 0) t = cfg.mode === 'capture'
+              ? (st.targetW !== st.target ? 'Capture Go: black wins with ' + st.target + (st.target > 1 ? ' captures' : ' capture') + ', white needs ' + st.targetW + '.'
+                : st.target > 1 ? 'Capture Go: the first to capture ' + st.target + ' stones wins.' : 'Capture Go: the first capture wins.')
+              : (cfg.handicap ? 'White moves first in a handicap game.' : 'Black moves first.');
           }
           if (st.phase === 'mark') {
             const sc = score(st, G.dead, cfg.komi);

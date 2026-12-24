@@ -13,13 +13,13 @@ TD.register({
     'Where does the Robot start, and which way is it facing?',
     'Read your program out loud. Pretend you are the Robot. Does it work?',
     'Which part repeats? Could a REPEAT make the program shorter?',
-    'Did you say how long each line is?',
     'After this turn, which way is the Robot facing now?',
     'Is there any word a Robot could understand in two ways?',
+    'In the bug hunt: which line did the Robot first go wrong on? Is the bug there, or one line before?',
   ],
   debrief: [
     'Which bug was the funniest? What caused it?',
-    'Which command was the hardest to get right?',
+    'Which kind of bug came up most? What would catch it before the Robots run?',
     'Was it harder to be the Coder or the Robot? Why?',
     'How could a REPEAT have made one of the programs shorter?',
     'Where do real computers follow instructions like this?',
@@ -33,7 +33,7 @@ TD.register({
     <ul>
       <li>Type in the names. The first player is the first Coder. Everyone else is a Robot.</li>
       <li>Pick a level: Draw, Loops, Build, Fold, Seated moves, or Mixed.</li>
-      <li>Beginners: choose <b>Plain English allowed</b>. For a harder game: <b>Commands only</b>.</li>
+      <li>Beginners: choose <b>Plain English allowed</b>. For a harder game: <b>Commands only</b>. <b>Mixed</b> gives the first player plain English and everyone else commands only.</li>
     </ul>
     <h3>On your turn</h3>
     <ol>
@@ -41,8 +41,9 @@ TD.register({
       <li>The Coder writes the program on paper, one instruction on each line.</li>
       <li>The Coder hands the paper to the Robots and stays silent. No pointing, no faces.</li>
       <li>The Robots read each line out loud and do exactly what it says. Nothing more.</li>
-      <li>Reveal the target and compare. Count the <b>bugs</b>. A bug is a line that made the Robot go wrong, or a line that is missing.</li>
-      <li>The Coder can fix the bugs and the Robots run it again.</li>
+      <li>Reveal the target and compare. Does it match? If not, there are <b>bugs</b>. A bug is a line that made the Robot go wrong, or a line that is missing.</li>
+      <li><b>Bug hunt.</b> The Robots run the program again, slowly, one line at a time. The Coder watches and says "Stop!" at the first line where things go wrong. Circle that line, fix it, and hunt for the next one.</li>
+      <li>The Robots run the fixed program on a clean space.</li>
       <li>Swap: the next player becomes the Coder.</li>
     </ol>
     <h3>How to win</h3>
@@ -76,6 +77,7 @@ TD.register({
       <li>Do exactly what is written, one line at a time, in order.</li>
       <li>Do nothing that is not written. No guessing what the Coder meant.</li>
       <li>If a line makes no sense, say "Does not compute" and skip it.</li>
+      <li>If a line leaves something out, like how long or which way, the Robot chooses. Robots may choose something silly.</li>
       <li>Start with the pencil on a dot in the middle of the page, pointing to the top of the page.</li>
     </ul>
     <h3>Tips</h3>
@@ -84,6 +86,10 @@ TD.register({
       <li>Say how long each line is, and which way to turn.</li>
       <li>Swap often. Being the Robot shows you which instructions are clear.</li>
     </ul>
+    <h3>Kinds of bug</h3>
+    <p>In the bug hunt, name each bug you find: a <b>wrong number</b>, a <b>wrong turn</b>, a <b>missing line</b>, lines in the <b>wrong order</b>, or a line a Robot could <b>read two ways</b>. The score card counts them. After a few rounds, look: which kind of bug do you make most?</p>
+    <h3>Playing an adult vs a child</h3>
+    <p>Choose <b>Mixed</b> commands: the first player may write plain English, the grown-ups use commands only. Grown-ups can also take the 2-minute writing time while the child takes 6: say it out loud and watch the clock by eye.</p>
     <h3>Fun fact</h3>
     <p>Real computers work like your Robots: they follow each instruction exactly, even when it is wrong. The word "bug" for a mistake in a program is older than computers. Engineers used it for faults in machines long before.</p>
     <h3>Make it yours</h3>
@@ -130,6 +136,11 @@ TD.register({
 .game-robot .rb-table th { font-size: .85rem; color: var(--muted); border-top: 0; }
 .game-robot .rb-silent { font-size: 2.4rem; }
 .game-robot .rb-lvl { font-size: .8rem; }
+.game-robot .rb-bugs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 8px; }
+.game-robot .rb-bug { min-height: 56px; text-align: left; padding: 8px 12px; border-radius: 12px; border: 2px solid var(--line); background: #fff; box-shadow: 0 3px 0 var(--line); color: var(--ink); }
+.game-robot .rb-bug b { display: block; }
+.game-robot .rb-bug small { color: var(--muted); font-weight: 600; }
+.game-robot .rb-bug.on { border-color: var(--coral); background: #fff0ea; box-shadow: 0 3px 0 #f0b9a5; }
 @media (max-width: 520px) { .game-robot .rb-target h2 { font-size: 1.3rem; } .game-robot .rb-moves { font-size: 1.1rem; } }
 `));
     }
@@ -243,7 +254,17 @@ TD.register({
     const deckFor = (lvl) => decks[lvl] || (decks[lvl] = TD.deck('robot:' + lvl, lvl === 'mixed' ? CHALLENGES : CHALLENGES.filter((c) => c.lvl === lvl)));
 
     let level = TD.store.get('robot:level', 'draw');
-    let beginner = TD.store.get('robot:beginner', true);
+    // Commands: 'plain' (everyone may write plain English), 'cmds' (commands only), 'mixed' (first player plain, others commands).
+    let cmd = TD.store.get('robot:cmd', TD.store.get('robot:beginner', true) ? 'plain' : 'cmds');
+    const plainFor = (i) => cmd === 'plain' || (cmd === 'mixed' && i === 0);
+    const plainNow = () => (G ? plainFor(G.coder) : cmd !== 'cmds');
+    const BUGS = [
+      ['num', '🔢 Wrong number', 'too long, too short, too many'],
+      ['turn', '↩️ Wrong turn', 'left or right, or how far'],
+      ['miss', '🕳️ Missing line', 'a step left out'],
+      ['order', '🔀 Wrong order', 'right lines, wrong place'],
+      ['two', '🤷 Two ways to read it', 'the Robot chose something else'],
+    ];
     let writeMin = TD.store.get('robot:write', 4);
     let timers = [];
     const stopTimers = () => { timers.forEach((t) => t.stop()); timers = []; };
@@ -265,10 +286,11 @@ TD.register({
       h('li', null, 'Do exactly what is written, one line at a time, in order.'),
       h('li', null, 'Do nothing that is not written. No guessing what the Coder meant.'),
       h('li', null, 'If a line makes no sense, say "Does not compute" and skip it.'),
+      h('li', null, 'If a line leaves something out, like how long or which way, the Robot chooses. Robots may choose something silly.'),
       h('li', null, 'Start with the pencil on a dot in the middle of the page, pointing to the top of the page.'));
 
     const vocab = () => h('div', null,
-      h('p', { class: 'small' }, beginner
+      h('p', { class: 'small' }, plainNow()
         ? 'Plain English is allowed. The Robots still do exactly what the words say.'
         : 'Use only these commands. Anything else is "Does not compute".'),
       h('div', { class: 'rb-vocab' },
@@ -294,11 +316,13 @@ TD.register({
             h('button', { class: 'btn sun', onclick: () => { G = saved; roles(); } }, 'Carry on'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del('robot:game'); setup(); } }, 'Start fresh'))));
       }
+      const mixNote = h('p', { class: 'small muted' + (cmd === 'mixed' ? '' : ' hidden') }, 'Mixed: the first player may write plain English. Everyone else uses commands only. A fair handicap for a child playing grown-ups.');
       const extra = h('div', { class: 'stack' },
         h('h3', null, 'Level'),
         seg(LEVELS, () => level, (v) => { level = v; TD.store.set('robot:level', v); }),
         h('h3', null, 'Commands'),
-        seg([[true, '🗣️ Plain English allowed'], [false, '💻 Commands only']], () => beginner, (v) => { beginner = v; TD.store.set('robot:beginner', v); }),
+        seg([['plain', '🗣️ Plain English allowed'], ['cmds', '💻 Commands only'], ['mixed', '⚖️ Mixed']], () => cmd, (v) => { cmd = v; TD.store.set('robot:cmd', v); mixNote.classList.toggle('hidden', v !== 'mixed'); }),
+        mixNote,
         h('h3', null, 'Time to write the program'),
         seg([[2, '2 min'], [4, '4 min'], [6, '6 min']], () => writeMin, (v) => { writeMin = v; TD.store.set('robot:write', v); }));
       root.appendChild(h('p', { class: 'center muted mb' }, 'The first player is the first Coder.'));
@@ -324,7 +348,7 @@ TD.register({
         h('div', { html: BOT(coder.color) }),
         h('div', { class: 'tag' }, lvlName(level)),
         h('div', null, coder.name + ' is the Coder'),
-        h('div', { class: 'sub' }, 'Robots, get a pencil and a clean page. Then look away while ' + coder.name + ' sees the target.')));
+        h('div', { class: 'sub' }, (plainFor(G.coder) ? 'Plain English allowed. ' : 'Commands only. ') + 'Robots, get a pencil and a clean page. Then look away while ' + coder.name + ' sees the target.')));
       root.appendChild(h('div', { class: 'row center mt' },
         h('button', { class: 'btn primary big', onclick: () => secret(deckFor(level).next()) }, 'Show the Coder the target')));
       root.appendChild(h('div', { class: 'row center mt' },
@@ -395,46 +419,68 @@ TD.register({
     function reveal(ch, st) {
       stopTimers();
       TD.clear(root);
-      let bugs = 0;
-      const num = h('b', null, '0');
-      const paint = () => { num.textContent = bugs; };
       root.appendChild(h('div', { class: 'rb-step' }, 'Run ' + st.runs + ' · Compare'));
       root.appendChild(targetView(ch));
       root.appendChild(h('div', { class: 'card mt center' },
-        h('h3', null, 'How many bugs?'),
-        h('p', { class: 'small muted' }, 'A bug is a line that sent the Robot the wrong way, or a missing line.'),
-        h('div', { class: 'rb-count' },
-          h('button', { class: 'btn ghost', 'aria-label': 'One fewer bug', onclick: () => { if (bugs > 0) bugs--; paint(); TD.beep('tick'); } }, '−'),
-          num,
-          h('button', { class: 'btn ghost', 'aria-label': 'One more bug', onclick: () => { bugs++; paint(); TD.beep('tick'); } }, '+')),
-        h('div', { class: 'row center' },
-          h('button', { class: 'btn sun big', onclick: () => {
-            if (st.firstBugs == null) st.firstBugs = bugs;
-            if (bugs === 0) return done(ch, st, true);
-            fix(ch, st, bugs);
-          } }, 'Next'))));
+        h('h3', null, 'Does it match the target?'),
+        h('p', { class: 'small muted' }, 'Put the Robot’s work next to the target. Wobbly lines are fine. A wrong turn, a wrong size or a missing part is a bug.'),
+        h('div', { class: 'row center mt' },
+          h('button', { class: 'btn sun big', onclick: () => { if (st.firstBugs == null) st.firstBugs = 0; done(ch, st, true); } }, '✅ It matches'),
+          h('button', { class: 'btn primary big', onclick: () => hunt(ch, st) }, '🐞 No: bug hunt'))));
     }
 
-    function fix(ch, st, bugs) {
+    // Debugging, the real skill: step through the program, stop at the first line that goes wrong, name the bug, fix it.
+    function hunt(ch, st) {
+      stopTimers();
       TD.clear(root);
       TD.beep('bad');
       const coder = G.players[G.coder];
-      root.appendChild(h('div', { class: 'rb-step' }, 'Run ' + st.runs + ' · ' + bugs + ' bug' + (bugs > 1 ? 's' : '')));
+      const found = {};
+      const log = [];
+      const total = () => log.length;
+      root.appendChild(h('div', { class: 'rb-step' }, 'Run ' + st.runs + ' · Bug hunt'));
       root.appendChild(h('div', { class: 'prompt' },
-        h('div', null, '🐞 ' + bugs + ' bug' + (bugs > 1 ? 's' : '') + ' to fix'),
-        h('div', { class: 'sub' }, coder.name + ', fix the lines that went wrong. The Robots start again on a clean space.')));
-      const t = mkTimer({ seconds: 120, label: 'Fix time', small: true });
-      root.appendChild(h('div', { class: 'mt' }, t));
-      root.appendChild(h('div', { class: 'row center mt' },
-        h('button', { class: 'btn primary big', onclick: () => run(ch, { runs: st.runs + 1, firstBugs: st.firstBugs }) }, 'Run it again'),
-        h('button', { class: 'btn ghost', onclick: () => done(ch, st, false) }, 'Stop here')));
-      t.start();
+        h('div', null, '🔎 Bug hunt'),
+        h('div', { class: 'sub' }, 'Find the first line that went wrong. That is where the bug is, or just before it.')));
+      root.appendChild(h('div', { class: 'card mt' }, h('ol', { class: 'rb-steps', style: 'max-width:none' },
+        h('li', null, 'Robots: start again on a clean space. Read one line, do it, then wait.'),
+        h('li', null, coder.name + ': watch the Robot and the target. Say “Stop!” at the first line where the Robot goes wrong.'),
+        h('li', null, 'Circle that line on the program. What kind of bug is it? Tap it below.'),
+        h('li', null, 'Fix the line. Then carry on, one line at a time, to hunt for the next bug.'))));
+      const chips = h('div', { class: 'rb-bugs' });
+      const sum = h('p', { class: 'center small muted' });
+      const again = h('button', { class: 'btn primary big', onclick: () => {
+        if (!total()) return;
+        keep();
+        run(ch, Object.assign({}, st, { runs: st.runs + 1 }));
+      } });
+      const keep = () => {
+        if (st.firstBugs == null) st.firstBugs = total();
+        st.kinds = Object.assign({}, st.kinds);
+        log.forEach((k) => { st.kinds[k] = (st.kinds[k] || 0) + 1; });
+      };
+      const paint = () => {
+        TD.clear(chips);
+        BUGS.forEach(([k, label, sub]) => chips.appendChild(h('button', {
+          class: 'rb-bug' + (found[k] ? ' on' : ''),
+          onclick: () => { found[k] = (found[k] || 0) + 1; log.push(k); TD.beep('tick'); paint(); },
+        }, h('b', null, label + (found[k] ? ' ×' + found[k] : '')), h('small', null, sub))));
+        sum.textContent = total() ? 'Bugs found: ' + total() + '.' : 'Tap the kind of each bug you find.';
+        again.disabled = !total();
+        again.textContent = total() ? 'Run the fixed program' : 'Name a bug first';
+        undo.disabled = !total();
+      };
+      const undo = h('button', { class: 'btn ghost', onclick: () => { const k = log.pop(); if (k) { found[k]--; paint(); } } }, 'Undo last bug');
+      root.appendChild(h('div', { class: 'card' }, h('h3', null, 'What kind of bug?'), chips, sum));
+      root.appendChild(h('div', { class: 'row center mt' }, again,
+        h('button', { class: 'btn ghost', onclick: () => { keep(); done(ch, st, false); } }, 'Stop here'), undo));
+      paint();
     }
 
     function done(ch, st, works) {
       stopTimers();
       const stars = works ? (st.runs === 1 ? 3 : 2) : 1;
-      G.rounds.push({ coder: G.coder, name: ch.name, lvl: ch.lvl, runs: st.runs, firstBugs: st.firstBugs, stars });
+      G.rounds.push({ coder: G.coder, name: ch.name, lvl: ch.lvl, runs: st.runs, firstBugs: st.firstBugs, kinds: st.kinds || {}, stars });
       const coder = G.players[G.coder];
       G.coder = (G.coder + 1) % G.players.length;
       save();
@@ -475,6 +521,14 @@ TD.register({
       });
       root.appendChild(h('div', { class: 'card' }, h('table', { class: 'rb-table' },
         h('thead', null, h('tr', null, ['#', 'Coder', 'Challenge', 'Runs', 'Bugs', 'Stars'].map((x) => h('th', null, x)))), tbody)));
+      const kinds = {};
+      G.rounds.forEach((r) => Object.entries(r.kinds || {}).forEach(([k, n]) => { kinds[k] = (kinds[k] || 0) + n; }));
+      const ranked = BUGS.filter(([k]) => kinds[k]).sort((a, b) => kinds[b[0]] - kinds[a[0]]);
+      if (ranked.length) {
+        root.appendChild(h('div', { class: 'card mt' }, h('h3', null, '🐞 Bugs you hunted'),
+          h('div', { class: 'rb-bugs' }, ranked.map(([k, label]) => h('span', { class: 'rb-bug on', style: 'cursor:default' }, h('b', null, label + ' ×' + kinds[k])))),
+          h('p', { class: 'small muted mt' }, 'Which kind of bug comes up most? What could a Coder check before handing over the program?')));
+      }
       const best = Math.max(...totals);
       const leaders = G.players.filter((_, i) => totals[i] === best);
       root.appendChild(h('p', { class: 'center mt' }, best ? (leaders.length > 1 ? 'Level: ' + leaders.map((p) => p.name).join(' and ') + '.' : leaders[0].name + ' has the most stars.') : ''));

@@ -249,7 +249,7 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
 </ul>
 <h3>Playing an adult vs a child</h3>
 <ul>
-<li>Use <b>Head start</b> on the setup screen: the adult starts with one or two pieces fewer, taken from their back row.</li>
+<li>Use <b>Head start</b> on the setup screen: the adult starts with 1 to 4 pieces fewer, taken from their back row. Against a beginner, start with 3 fewer. Take one away from the head start each time the child wins.</li>
 <li>For first games, turn on <b>Captures optional</b>, so jumps are a choice and nobody is forced into a trap.</li>
 <li>The adult says out loud which pieces are in danger before each move.</li>
 </ul>
@@ -257,7 +257,7 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
 <p>This game is called checkers in America and draughts in Britain. People have played it on a chessboard for hundreds of years. In other countries the board is bigger (10 by 10) and kings can fly across the board.</p>
 <h3>Make it yours</h3>
 <ul>
-<li><b>Give-away</b>: the first player to lose all their pieces (or get stuck) wins. The app will say the other player won, so you announce the real winner yourselves.</li>
+<li><b>Give-away</b> (a setup option): the first player to lose all their pieces, or get stuck, wins. Jumps are a must, so the trick is to make the other player jump you. Does a full back row still help?</li>
 <li>Play one game with Captures optional and one with must-capture. Which do you like better, and why?</li>
 </ul>`;
 
@@ -339,7 +339,7 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
       ensureDefs();
       let onResize = null;
       const unbind = () => { if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
-      let opts = Object.assign({ show: true, forced: true }, TD.store.get(OPTS, {}));
+      let opts = Object.assign({ show: true, forced: true, give: false }, TD.store.get(OPTS, {}));
       const saveOpts = () => TD.store.set(OPTS, opts);
 
       function setup() {
@@ -349,44 +349,55 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
         if (saved && Array.isArray(saved.players) && saved.players.length === 2 && Array.isArray(saved.log)) {
           root.appendChild(h('div', { class: 'card ck-resume center' },
             h('h3', null, 'A game is still going'),
-            h('p', { class: 'muted' }, saved.players[0].name + ' and ' + saved.players[1].name + ', ' + saved.log.length + ' steps played.'),
+            h('p', { class: 'muted' }, (saved.give ? 'Give-away. ' : '') + saved.players[0].name + ' and ' + saved.players[1].name + ', ' + saved.log.length + ' steps played.'),
             h('div', { class: 'row center mt' },
-              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.first, saved.forced, saved.hc, saved.log) }, 'Continue'),
+              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.first, saved.forced, saved.hc, saved.log, !!saved.give) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
         }
         let hc = Object.assign({ slot: -1, count: 1 }, TD.store.get('checkers:hc', {}));
         let liveNames = TD.names();
         const capSeg = h('div', { class: 'seg' }), whoSeg = h('div', { class: 'seg' }), cntSeg = h('div', { class: 'seg' });
+        const goalSeg = h('div', { class: 'seg' }), goalNote = h('p', { class: 'small muted' }), hcBox = h('div', { class: 'ck-setopt' }), capBox = h('div', { class: 'ck-setopt' });
         const draw = () => {
-          TD.clear(capSeg); TD.clear(whoSeg); TD.clear(cntSeg);
+          TD.clear(capSeg); TD.clear(whoSeg); TD.clear(cntSeg); TD.clear(goalSeg);
+          [[false, 'Normal'], [true, 'Give-away']].forEach(([v, label]) => goalSeg.appendChild(h('button', {
+            class: 'seg-btn' + (opts.give === v ? ' on' : ''), onclick: () => { opts.give = v; saveOpts(); draw(); } }, label)));
+          goalNote.textContent = opts.give
+            ? 'Upside down: lose all your pieces, or get stuck, and you win. Jumps are a must, so you can force the other player to take.'
+            : 'Take all the other pieces, or leave them with no move.';
+          capBox.classList.toggle('hidden', opts.give);
+          hcBox.classList.toggle('hidden', opts.give);
           [[true, 'Must capture'], [false, 'Captures optional']].forEach(([v, label]) => capSeg.appendChild(h('button', {
             class: 'seg-btn' + (opts.forced === v ? ' on' : ''), onclick: () => { opts.forced = v; saveOpts(); draw(); } }, label)));
           [[-1, 'Nobody'], [0, liveNames[0] || 'Player 1'], [1, liveNames[1] || 'Player 2']].forEach(([v, label]) => whoSeg.appendChild(h('button', {
             class: 'seg-btn' + (hc.slot === v ? ' on' : ''), onclick: () => { hc.slot = v; TD.store.set('checkers:hc', hc); draw(); },
           }, v >= 0 ? h('span', { class: 'dot', style: 'width:14px;height:14px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[v] }) : null, label)));
-          [[1, '1 piece fewer'], [2, '2 pieces fewer']].forEach(([v, label]) => cntSeg.appendChild(h('button', {
+          [[1, '1 fewer'], [2, '2 fewer'], [3, '3 fewer'], [4, '4 fewer']].forEach(([v, label]) => cntSeg.appendChild(h('button', {
             class: 'seg-btn' + (hc.count === v ? ' on' : ''), onclick: () => { hc.count = v; TD.store.set('checkers:hc', hc); draw(); } }, label)));
           cntSeg.classList.toggle('hidden', hc.slot < 0);
         };
         draw();
         const extra = h('div', { class: 'ck-setopt' },
           h('p', { class: 'small muted' }, 'Player 1 sits at the bottom and goes first. "Play again" swaps who goes first.'),
-          h('h3', null, 'Jumping'),
+          h('h3', null, 'How to win'), goalSeg, goalNote,
+          capBox, hcBox);
+        capBox.append(h('h3', { class: 'mt' }, 'Jumping'),
           h('p', { class: 'small muted' }, 'Real rules: you must jump when you can. Beginners can make jumps optional.'),
-          capSeg,
-          h('h3', { class: 'mt' }, 'Head start'),
-          h('p', { class: 'small muted' }, 'The stronger player can start with fewer pieces.'),
+          capSeg);
+        hcBox.append(h('h3', { class: 'mt' }, 'Head start'),
+          h('p', { class: 'small muted' }, 'The stronger player can start with fewer pieces, taken from their back row.'),
           whoSeg, cntSeg);
         TD.playerSetup(root, { id: ID, min: 2, max: 2, extra, startLabel: 'Start' }, (ps) => {
           TD.store.del(SAVE);
-          play(ps, 0, opts.forced, hc.slot >= 0 ? { slot: hc.slot, count: hc.count } : null, []);
+          play(ps, 0, opts.give || opts.forced, !opts.give && hc.slot >= 0 ? { slot: hc.slot, count: hc.count } : null, [], opts.give);
         });
         root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); draw(); }));
       }
 
       // players[0] sits at the bottom (seat 0). first = seat that moves first.
       // hc = { slot, count }: the player with colour slot `slot` starts with `count` fewer pieces.
-      function play(players, first, forced, hc, startLog) {
+      // give = Give-away: the player who loses all their pieces, or is stuck, wins.
+      function play(players, first, forced, hc, startLog, give) {
         unbind();
         TD.clear(root);
         const hcSeat = !hc ? -1 : players[0].index === hc.slot ? 0 : players[1].index === hc.slot ? 1 : -1;
@@ -394,7 +405,7 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
         let { st, log } = ENGINE.replay(startLog, first, forced, hcInfo);
         let res = ENGINE.status(st, forced);
         let ended = null, sel = -1, note = '', ask = null, celebrated = false;
-        const save = () => TD.store.set(SAVE, { players, first, forced, hc: hc || null, log });
+        const save = () => TD.store.set(SAVE, { players, first, forced, hc: hc || null, log, give: !!give });
         const slot = (seat) => players[seat].index;
 
         const banner = TD.turnBanner();
@@ -417,7 +428,7 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
         const extraEl = h('div', { class: 'ck-extra' });
         const overBox = h('div', { class: 'game-over hidden' },
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => { TD.store.del(SAVE); play(players, 1 - first, forced, hc, []); } }, 'Play again'),
+            h('button', { class: 'btn primary big', onclick: () => { TD.store.del(SAVE); play(players, 1 - first, forced, hc, [], give); } }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
         const game = h('div', { class: 'ck-game' }, banner, main, statusEl, controls, extraEl, overBox);
         root.appendChild(game);
@@ -511,12 +522,15 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
           statusEl.className = 'ck-status';
           if (isOver()) {
             const r = ended ? ended.reason : res.reason;
-            const win = ended ? ended.winner : res.winner;
+            // In Give-away the player with no pieces or no move is the winner.
+            const win = ended ? ended.winner : give && res.winner != null ? 1 - res.winner : res.winner;
             let title, sub, color = '#7a8791';
             if (win != null && win >= 0) {
               const w = players[win], l = players[1 - win];
               title = w.name + ' wins!'; color = w.color;
-              sub = { none: w.name + ' took every piece.', blocked: l.name + ' has no move left.', resign: l.name + ' resigned.' }[r];
+              sub = give
+                ? { none: w.name + ' has no pieces left. In Give-away that wins.', blocked: w.name + ' has no move left. In Give-away that wins.', resign: l.name + ' resigned.' }[r]
+                : { none: w.name + ' took every piece.', blocked: l.name + ' has no move left.', resign: l.name + ' resigned.' }[r];
               banner.set(w, title);
             } else {
               title = "It's a draw";
@@ -569,6 +583,7 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
             ask = { text: 'Does ' + who + ' give up this game?', yesLabel: 'Yes, ' + who + ' resigns', yes: () => { ended = { winner: 1 - s, reason: 'resign' }; paint(); } };
             paintControls();
           } }, '🏳 Resign'));
+          if (give) extraEl.appendChild(h('span', { class: 'chip' }, 'Give-away: lose all your pieces to win'));
           extraEl.appendChild(h('span', { class: 'chip' }, forced ? 'Jumps are a must' : 'Jumps are optional'));
           if (hcInfo) extraEl.appendChild(h('span', { class: 'chip' }, 'Head start: ' + players[hcInfo.seat].name + ' has ' + hcInfo.count + ' fewer'));
         }

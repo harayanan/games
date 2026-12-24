@@ -14,11 +14,13 @@ TD.register({
     'Listen to the whole answer before you start yours.',
     'Can you give an example from your own life?',
     'Grown-ups: give a real answer, not a quick one.',
+    'Guessing: what do you know about this person that helps you guess?',
   ],
   debrief: [
     'Which answer surprised you most today?',
     'What did you learn about someone at this table?',
     'Which question would you like to ask again another day?',
+    'Who guessed other people’s answers best? How did they know?',
     'Make up a new question card for next time. What is it?',
   ],
   rules: `
@@ -39,6 +41,9 @@ TD.register({
       <li>Ask a follow-up question if you want to hear more. ("Why?" works well.)</li>
       <li>Tap <b>Next question</b>. A new person answers first each time.</li>
     </ol>
+    <h3>Guess first</h3>
+    <p>Turn on <b>🔮 Guess first</b> for a harder game. Before the first person answers, everyone else guesses what they will say, out loud. Then the person answers. Who knew them best? Explain why you guessed that.</p>
+    <p>Tap <b>Dig deeper</b> for a follow-up question when an answer is interesting.</p>
     <h3>How to win</h3>
     <p>Nobody wins or loses. There are no wrong answers, and you can always say "pass".</p>
     <h3>Example</h3>
@@ -77,7 +82,7 @@ TD.register({
     <h3>Make it yours</h3>
     <ul>
       <li>Each person makes up one new question and asks it.</li>
-      <li>Play "guess the answer": before someone answers, the others guess what they will say.</li>
+      <li>Play "two truths and a fib": answer with three things, one made up. The others find the fib.</li>
     </ul>`,
 
   mount(root) {
@@ -108,6 +113,7 @@ TD.register({
 .game-talk .talk-heart.pop { transform: scale(1.25); }
 .game-talk .talk-actions { display: flex; gap: 10px; margin-top: 22px; }
 .game-talk .talk-actions .btn { flex: 1; }
+.game-talk .talk-dig { background: color-mix(in srgb, var(--cc) 12%, white); border: 2px dashed color-mix(in srgb, var(--cc) 45%, white); border-radius: 14px; padding: 8px 14px; font-weight: 800; font-size: 1.1rem; }
 .game-talk .talk-fav { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
 .game-talk .talk-fav span { flex: 1; }
 .game-talk .talk-fav .btn { min-height: 44px; padding: 6px 12px; }
@@ -274,9 +280,31 @@ TD.register({
     const saveFavs = () => TD.store.set('talk:favs', favs);
     const isFav = (q) => favs.indexOf(q) >= 0;
 
+    let guess = TD.store.get('talk:guess', false);
+    const FOLLOW = [
+      'Why?', 'Can you give an example?', 'Would you have said the same a year ago?',
+      'What would make you change your mind?', 'Has that ever really happened to you? Tell the story.',
+      'What is the opposite answer? Can someone argue for it?', 'Which answer at the table surprised you most?',
+      'Pick one detail and say more about it.', 'Who at this table agrees with you, and who does not?',
+      'What would a grandparent say to this question?', 'What would you ask next, if you were the interviewer?',
+    ];
+    const guessSeg = (onChange) => {
+      const s = h('div', { class: 'seg' });
+      const draw = () => {
+        TD.clear(s);
+        [[false, '💬 Just talk'], [true, '🔮 Guess first']].forEach(([v, l]) => s.appendChild(h('button', {
+          class: 'seg-btn' + (guess === v ? ' on' : ''),
+          onclick: () => { guess = v; TD.store.set('talk:guess', v); draw(); if (onChange) onChange(); },
+        }, l)));
+      };
+      draw();
+      return s;
+    };
     const setup = () => {
       TD.clear(root);
-      TD.playerSetup(root, { id: 'talk', min: 2, max: 3, startLabel: 'Draw a question' }, play);
+      const extra = h('div', { class: 'stack' }, h('h3', null, 'How to play'), guessSeg(),
+        h('p', { class: 'muted small' }, 'Guess first: before someone answers, the others guess what they will say.'));
+      TD.playerSetup(root, { id: 'talk', min: 2, max: 3, extra, startLabel: 'Draw a question' }, play);
     };
 
     function play(players) {
@@ -295,8 +323,10 @@ TD.register({
       const tagEl = h('span', { class: 'tag' });
       const emojiEl = h('span', { class: 'talk-emoji' });
       const subEl = h('div', { class: 'sub' });
+      const digEl = h('div', { class: 'talk-dig hidden' });
+      let digPool = [];
       const heart = h('button', { class: 'talk-heart', 'aria-label': 'Save to favourites', onclick: () => toggleFav() });
-      const promptEl = h('div', { class: 'talk-card' }, heart, h('div', { class: 'talk-band' }, emojiEl, tagEl), h('div', { class: 'talk-body' }, qEl, subEl));
+      const promptEl = h('div', { class: 'talk-card' }, heart, h('div', { class: 'talk-band' }, emojiEl, tagEl), h('div', { class: 'talk-body' }, qEl, subEl, digEl));
       const deckEl = h('div', { class: 'talk-deck' }, promptEl);
       const backBtn = h('button', { class: 'btn ghost big', onclick: () => back() }, '‹ Back');
       const nextBtn = h('button', { class: 'btn primary big', onclick: () => next() }, 'Next question');
@@ -331,9 +361,13 @@ TD.register({
         emojiEl.textContent = meta.icon;
         deckEl.style.setProperty('--cc', meta.color); promptEl.style.setProperty('--cc', meta.color);
         qEl.textContent = c.q;
-        subEl.textContent = meta.parent ? 'Grown-ups answer this one. Each of them, in turn.' : 'Then everyone else answers too.';
-        TD.clear(firstEl);
         const p = players[first];
+        if (guess) subEl.textContent = meta.parent
+          ? players[0].name + ': before each grown-up answers, guess what they will say.'
+          : 'Before ' + p.name + ' answers, everyone else guesses what ' + p.name + ' will say. Then ' + p.name + ' answers. Who was closest?';
+        else subEl.textContent = meta.parent ? 'Grown-ups answer this one. Each of them, in turn.' : 'Then everyone else answers too.';
+        digEl.classList.add('hidden'); digPool = [];
+        TD.clear(firstEl);
         if (meta.parent) {
           firstEl.appendChild(h('span', null, '🗣️ ' + players[0].name + ' asks the grown-ups'));
         } else {
@@ -403,6 +437,15 @@ TD.register({
       root.appendChild(firstEl);
       root.appendChild(deckEl);
       root.appendChild(h('div', { class: 'talk-actions' }, backBtn, nextBtn));
+      root.appendChild(h('div', { class: 'row center mt' },
+        h('button', { class: 'btn ghost', onclick: () => {
+          if (!card) return;
+          if (!digPool.length) digPool = TD.shuffle(FOLLOW);
+          digEl.textContent = '🔁 ' + digPool.pop();
+          digEl.classList.remove('hidden');
+          TD.beep('tick');
+        } }, '🔁 Dig deeper'),
+        guessSeg(() => { if (card) show(card, false); })));
       root.appendChild(favCard);
       root.appendChild(h('div', { class: 'row center mt' },
         h('button', { class: 'btn sun', onclick: () => TD.gameOver({ title: 'Thanks for talking', sub: 'You talked about ' + seen + ' question' + (seen === 1 ? '' : 's') + '.', color: '#2a9d8f' }) }, "We're done talking"),

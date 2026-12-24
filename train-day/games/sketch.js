@@ -114,6 +114,7 @@
       <h3>Setting up</h3>
       <ul>
         <li>Pick <b>Easy</b>, <b>Medium</b> or <b>Hard</b> words and how long each turn lasts.</li>
+        <li>Each player can have their own level. Before your turn, tap Easy, Medium or Hard under your name. The iPad remembers it.</li>
         <li>With 3 players you take turns and score points. With 2 players you work together: how many words can you get in 5 minutes?</li>
       </ul>
       <h3>On your turn</h3>
@@ -138,6 +139,8 @@
         <li>For an action, draw a stick person doing it.</li>
         <li>For an idea word, draw a little scene, like a sad face next to a house for "homesick".</li>
       </ul>
+      <h3>Playing an adult vs a child</h3>
+      <p>Grown-ups draw Hard words. The child picks her own level and can change it before any turn. Everyone sees the levels, so nobody has to "let her win".</p>
       <h3>Make it yours</h3>
       <ul>
         <li>Draw with your other hand, or with your eyes closed.</li>
@@ -190,26 +193,34 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
 `));
     }
 
-    let timer = null, peekT = null, token = 0;
-    const stopAll = () => { if (timer) { timer.stop(); timer = null; } if (peekT) { clearTimeout(peekT); peekT = null; } token++; };
+    let timer = null, peekT = null, tickT = null, token = 0;
+    const stopAll = () => {
+      if (timer) { timer.stop(); timer = null; }
+      if (peekT) { clearTimeout(peekT); peekT = null; }
+      if (tickT) { clearInterval(tickT); tickT = null; }
+      token++;
+    };
 
     const K = (k) => ID + ':' + k;
+    const SAVE = K('save');
     let level = TD.store.get(K('level'), 'easy');
     let secs = TD.store.get(K('secs'), 60);
     let turnsEach = TD.store.get(K('turns'), 2);
-    let opt = TD.store.get(K('opt'), false); // optional extra (charades: sounds allowed)
+    // Each player's word level, remembered by name, so a child can act Easy words while grown-ups take Hard ones.
+    const lvMap = TD.store.get(K('lvByName'), {});
+    const lvOf = (p) => lvMap[p.name] || level;
+    const setLv = (p, v) => { lvMap[p.name] = v; TD.store.set(K('lvByName'), lvMap); };
+    const LVN = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
     const extra = h('div', { class: 'stack' });
-    const seg = (opts, cur, set) => h('div', { class: 'seg' }, opts.map(([v, label]) =>
-      h('button', { class: 'seg-btn' + (cur === v ? ' on' : ''), onclick: () => { set(v); drawExtra(); } }, label)));
+    const seg = (opts, cur, set, after) => h('div', { class: 'seg' }, opts.map(([v, label]) =>
+      h('button', { class: 'seg-btn' + (cur === v ? ' on' : ''), onclick: () => { set(v); (after || drawExtra)(); } }, label)));
+    const lvSeg = (cur, set, after) => seg([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], cur, set, after);
     function drawExtra() {
       TD.clear(extra);
       extra.appendChild(h('div', null, h('h3', null, 'Words'),
-        seg([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], level, (v) => { level = v; TD.store.set(K('level'), v); })));
-      if (cfg.option && level === 'easy') {
-        extra.appendChild(h('div', null, h('h3', null, cfg.option.title),
-          seg([[false, cfg.option.off], [true, cfg.option.on]], opt, (v) => { opt = v; TD.store.set(K('opt'), v); })));
-      }
+        lvSeg(level, (v) => { level = v; TD.store.set(K('level'), v); Object.keys(lvMap).forEach((k) => delete lvMap[k]); TD.store.set(K('lvByName'), lvMap); }),
+        h('p', { class: 'small muted gx-seg-note' }, 'Each player can change their own level before their turn.')));
       extra.appendChild(h('div', null, h('h3', null, 'Time for each turn (3 players)'),
         seg([[60, '60 seconds'], [90, '90 seconds']], secs, (v) => { secs = v; TD.store.set(K('secs'), v); })));
       extra.appendChild(h('div', null, h('h3', null, 'Turns each (3 players)'),
@@ -224,9 +235,9 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
       TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => (ps.length === 2 ? coop(ps) : versus(ps)));
     }
 
-    const deckFor = () => TD.deck(ID + '-' + level, cfg.words(level));
-    const ruleLine = () => cfg.ruleLine(level, level === 'easy' && opt);
-    const lvName = () => ({ easy: 'Easy', medium: 'Medium', hard: 'Hard' }[level]);
+    const decks = {};
+    const deckFor = (lv) => decks[lv] || (decks[lv] = TD.deck(ID + '-' + lv, cfg.words(lv)));
+    const ruleLine = () => cfg.ruleLine();
 
     function faceCard(item) {
       return h('div', { class: 'gx-card' },
@@ -250,10 +261,14 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
     }
 
     // ===== 3 players: take turns, score points =====
-    function versus(players) {
+    // Saved between turns (SAVE key): { mode:'versus', players, secs, scores, turn, total }.
+    // A turn cut off by a reload starts again with a new word.
+    function versus(players, saved) {
       stopAll();
-      const deck = deckFor();
-      const G = { scores: players.map(() => 0), turn: 0, total: players.length * turnsEach };
+      const vsecs = saved ? saved.secs : secs;
+      const G = saved ? { scores: saved.scores, turn: saved.turn, total: saved.total }
+        : { scores: players.map(() => 0), turn: 0, total: players.length * turnsEach };
+      const save = () => TD.store.set(SAVE, { mode: 'versus', players, secs: vsecs, scores: G.scores, turn: G.turn, total: G.total });
       intro();
 
       function head(active, text, p) {
@@ -265,14 +280,19 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
       function intro() {
         stopAll();
         if (G.turn >= G.total) return over();
+        save();
         const di = G.turn % players.length, d = players[di];
         head(di, d.name + ' ' + cfg.verb + 's next', d);
+        const hint = h('div', { class: 'hint' }, 'Turn ' + (G.turn + 1) + ' of ' + G.total + ' · ' + LVN[lvOf(d)] + ' words');
+        const lvBox = h('div');
+        const drawLv = () => { TD.clear(lvBox); lvBox.appendChild(lvSeg(lvOf(d), (v) => setLv(d, v), () => { drawLv(); hint.textContent = 'Turn ' + (G.turn + 1) + ' of ' + G.total + ' · ' + LVN[lvOf(d)] + ' words'; })); };
+        drawLv();
         root.appendChild(h('div', { class: 'gx-layout' },
-          h('div', { class: 'gx-card gx-back' }, h('div', { class: 'gx-ring' }, cfg.back),
-            h('div', { class: 'hint' }, 'Turn ' + (G.turn + 1) + ' of ' + G.total + ' · ' + lvName() + ' words')),
+          h('div', { class: 'gx-card gx-back' }, h('div', { class: 'gx-ring' }, cfg.back), hint),
           h('div', { class: 'card stack center' },
+            h('div', null, h('h3', null, d.name + "'s words"), lvBox),
             h('p', null, 'Everyone else, look away while ' + d.name + ' reads the secret word.'),
-            h('button', { class: 'btn primary big wide', onclick: () => { const t = token; TD.passTo(d, 'Only you look. Everyone else, look away.').then(() => { if (t === token) ready(di, deck.next(), true); }); } }, 'Pass to ' + d.name))));
+            h('button', { class: 'btn primary big wide', onclick: () => { const t = token; TD.passTo(d, 'Only you look. Everyone else, look away.').then(() => { if (t === token) ready(di, deckFor(lvOf(d)).next(), true); }); } }, 'Pass to ' + d.name))));
       }
 
       // pre: the clock has not started yet
@@ -283,7 +303,7 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
         if (pre) {
           side.appendChild(h('p', null, 'Ready? When you start the clock, the word hides. Tap the card to peek.'));
           side.appendChild(h('button', { class: 'btn primary big wide', onclick: () => playing(di, item) }, '⏱ Start the clock'));
-          side.appendChild(h('button', { class: 'btn ghost', onclick: () => ready(di, deck.next(), true) }, 'Different word'));
+          side.appendChild(h('button', { class: 'btn ghost', onclick: () => ready(di, deckFor(lvOf(d)).next(), true) }, 'Different word'));
         } else {
           side.appendChild(h('p', null, 'Here is your new word. The clock is still running.'));
           side.appendChild(h('button', { class: 'btn primary big wide', onclick: () => playing(di, item) }, 'Hide it and go'));
@@ -295,7 +315,7 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
         const d = players[di];
         if (!timer) {
           const t = token;
-          timer = TD.timer({ seconds: secs, label: d.name + ' is ' + (cfg.verb === 'draw' ? 'drawing' : 'acting'), onDone: () => { if (t === token) timeUp(di, item); } });
+          timer = TD.timer({ seconds: vsecs, label: d.name + ' is ' + (cfg.verb === 'draw' ? 'drawing' : 'acting'), onDone: () => { if (t === token) timeUp(di, item); } });
           timer.start();
         }
         head(di, d.name + ' ' + cfg.verb + 's. Everyone else, guess.', d);
@@ -307,7 +327,7 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
           h('div', { class: 'stack' }, who,
             h('button', { class: 'btn ghost wide', onclick: () => {
               const t = token;
-              TD.passTo(d, 'New word for ' + d.name + '. Everyone else, look away.').then(() => { if (t === token) ready(di, deck.next(), false); });
+              TD.passTo(d, 'New word for ' + d.name + '. Everyone else, look away.').then(() => { if (t === token) ready(di, deckFor(lvOf(d)).next(), false); });
             } }, '⏭ Skip (new word)'),
             h('p', { class: 'small muted center' }, ruleLine()))));
       }
@@ -317,6 +337,7 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
         G.scores[gi]++; G.scores[di]++;
         TD.beep('good');
         G.turn++;
+        save();
         result(di, item, players[gi].name + ' guessed it.', '+1 ' + players[gi].name + ', +1 ' + players[di].name,
           players[gi].name + ', what gave it away? ' + players[di].name + ', what did you ' + cfg.verb + ' first?');
       }
@@ -324,6 +345,7 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
         document.querySelectorAll('.pass-cover').forEach((n) => n.remove());
         stopAll();
         G.turn++;
+        save();
         result(di, item, "Time's up.", 'No points this turn.',
           'Everyone: how else could ' + players[di].name + ' have shown "' + item.w + '"? Try one idea each.');
       }
@@ -337,6 +359,7 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
       }
       function over() {
         stopAll();
+        TD.store.del(SAVE);
         head(-1, 'Game over', null);
         const best = Math.max(...G.scores);
         const win = players.filter((_, i) => G.scores[i] === best);
@@ -351,11 +374,25 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
     }
 
     // ===== 2 players: together against a 5-minute clock =====
-    function coop(players) {
+    // Saved (SAVE key): { mode:'coop', players, got, skipped, di, words, left (seconds on the clock), started }.
+    function coop(players, saved) {
       stopAll();
-      const deck = deckFor();
-      const C = { got: 0, skipped: 0, di: 0, words: [] };
+      const C = saved
+        ? { got: saved.got, skipped: saved.skipped, di: saved.di, words: saved.words, left: saved.left, started: saved.started }
+        : { got: 0, skipped: 0, di: 0, words: [], left: 300, started: false };
       const T = token;
+      const save = () => TD.store.set(SAVE, Object.assign({ mode: 'coop', players }, C));
+      // Keep the saved clock in step while it runs, so a reload carries on with the time that was left.
+      const readClock = () => {
+        const d = timer && timer.querySelector('.timer-digits');
+        const m = d && /^(\d+):(\d\d)$/.exec(d.textContent);
+        if (m) C.left = Math.max(0, +m[1] * 60 + +m[2]);
+      };
+      tickT = setInterval(() => { if (timer && T === token) { readClock(); save(); } }, 1000);
+      const makeTimer = () => {
+        timer = TD.timer({ seconds: C.left, label: C.left < 300 ? 'Together: time left' : 'Together', onDone: () => { if (T === token) done(); } });
+      };
+      save();
 
       function head(text, p) {
         TD.clear(root);
@@ -363,17 +400,33 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
       }
       const counter = () => h('div', { class: 'card center' }, h('div', { class: 'gx-count' }, String(C.got)), h('div', { class: 'muted' }, C.got === 1 ? 'word guessed' : 'words guessed'));
 
-      head('Together: ' + lvName() + ' words, 5 minutes', null);
-      root.appendChild(h('div', { class: 'gx-layout' },
-        h('div', { class: 'gx-card gx-back' }, h('div', { class: 'gx-ring' }, cfg.back), h('div', { class: 'hint' }, 'How many words in 5 minutes?')),
-        h('div', { class: 'card stack center' },
-          h('p', null, 'Take turns: ' + players[0].name + ' ' + cfg.verb + 's the first word, ' + players[1].name + ' the next, and so on.'),
-          h('p', { class: 'small muted' }, ruleLine()),
-          h('button', { class: 'btn primary big wide', onclick: () => pass() }, 'Pass to ' + players[0].name))));
+      if (C.started) {
+        head('Together: ' + C.got + (C.got === 1 ? ' word' : ' words') + ' so far', null);
+        root.appendChild(h('div', { class: 'gx-layout' },
+          h('div', { class: 'gx-card gx-back' }, h('div', { class: 'gx-ring' }, cfg.back), h('div', { class: 'hint' }, Math.floor(C.left / 60) + ':' + String(C.left % 60).padStart(2, '0') + ' left on the clock')),
+          h('div', { class: 'card stack center' },
+            h('p', null, 'Next, ' + players[C.di].name + ' ' + cfg.verb + 's. The clock starts again when you tap Start.'),
+            h('button', { class: 'btn primary big wide', onclick: () => pass() }, 'Pass to ' + players[C.di].name))));
+      } else {
+        const lvRows = h('div', { class: 'stack' });
+        const drawRows = () => {
+          TD.clear(lvRows);
+          players.forEach((p) => lvRows.appendChild(h('div', null, h('h3', null, p.name + "'s words"), lvSeg(lvOf(p), (v) => setLv(p, v), drawRows))));
+        };
+        drawRows();
+        head('Together: 5 minutes', null);
+        root.appendChild(h('div', { class: 'gx-layout' },
+          h('div', { class: 'gx-card gx-back' }, h('div', { class: 'gx-ring' }, cfg.back), h('div', { class: 'hint' }, 'How many words in 5 minutes?')),
+          h('div', { class: 'card stack center' },
+            h('p', null, 'Take turns: ' + players[0].name + ' ' + cfg.verb + 's the first word, ' + players[1].name + ' the next, and so on.'),
+            lvRows,
+            h('p', { class: 'small muted' }, ruleLine()),
+            h('button', { class: 'btn primary big wide', onclick: () => pass() }, 'Pass to ' + players[0].name))));
+      }
 
       function pass() {
         const d = players[C.di];
-        TD.passTo(d, 'Only you look. ' + players[1 - C.di].name + ', look away.').then(() => { if (T === token) ready(deck.next()); });
+        TD.passTo(d, 'Only you look. ' + players[1 - C.di].name + ', look away.').then(() => { if (T === token) ready(deckFor(lvOf(d)).next()); });
       }
       function ready(item) {
         const d = players[C.di];
@@ -382,11 +435,12 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
         if (!timer) {
           side.appendChild(h('p', null, 'When you start the clock, the word hides. Tap the card to peek.'));
           side.appendChild(h('button', { class: 'btn primary big wide', onclick: () => {
-            timer = TD.timer({ seconds: 300, label: 'Together', onDone: () => { if (T === token) done(); } });
+            makeTimer();
+            C.started = true; save();
             timer.start();
             playing(item);
-          } }, '⏱ Start the clock'));
-          side.appendChild(h('button', { class: 'btn ghost', onclick: () => ready(deck.next()) }, 'Different word'));
+          } }, C.started ? '⏱ Start the clock again' : '⏱ Start the clock'));
+          side.appendChild(h('button', { class: 'btn ghost', onclick: () => ready(deckFor(lvOf(d)).next()) }, 'Different word'));
         } else {
           side.appendChild(h('p', null, 'The clock is running. Read it, then hide it.'));
           side.appendChild(h('button', { class: 'btn primary big wide', onclick: () => playing(item) }, 'Hide it and go'));
@@ -401,14 +455,15 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
           h('div', { class: 'stack' }, backCard(item), timer),
           h('div', { class: 'stack' }, counter(),
             h('button', { class: 'btn primary big wide', onclick: () => {
-              C.got++; C.words.push(item.w); TD.beep('good'); C.di = 1 - C.di; pass();
+              C.got++; C.words.push(item.w); TD.beep('good'); C.di = 1 - C.di; readClock(); save(); pass();
             } }, '✅ ' + o.name + ' got it'),
-            h('button', { class: 'btn ghost wide', onclick: () => { C.skipped++; TD.beep('tick'); pass(); } }, '⏭ Skip (same ' + cfg.role + ', new word)'),
+            h('button', { class: 'btn ghost wide', onclick: () => { C.skipped++; TD.beep('tick'); readClock(); save(); pass(); } }, '⏭ Skip (same ' + cfg.role + ', new word)'),
             h('p', { class: 'small muted center' }, ruleLine()))));
       }
       function done() {
         document.querySelectorAll('.pass-cover').forEach((n) => n.remove());
         stopAll();
+        TD.store.del(SAVE);
         head("Time's up", null);
         const msg = C.got === 0 ? 'No words this time' : 'You got ' + C.got + (C.got === 1 ? ' word' : ' words') + ' together!';
         root.appendChild(h('div', { class: 'card game-over' }, h('h2', null, msg),
@@ -422,7 +477,21 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
       }
     }
 
-    setup();
+    // Resume a game in progress, if there is one.
+    const saved = TD.store.get(SAVE, null);
+    if (saved && saved.players && (saved.mode === 'versus' || saved.mode === 'coop')) {
+      TD.clear(root);
+      const what = saved.mode === 'versus'
+        ? 'Turn ' + Math.min(saved.turn + 1, saved.total) + ' of ' + saved.total + '. ' + saved.players.map((p, i) => p.name + ' ' + saved.scores[i]).join(' · ')
+        : saved.players.map((p) => p.name).join(' and ') + ' together: ' + saved.got + (saved.got === 1 ? ' word' : ' words') + ', ' + Math.floor(saved.left / 60) + ':' + String(saved.left % 60).padStart(2, '0') + ' left on the clock.';
+      root.appendChild(h('div', { class: 'setup card center' },
+        h('h2', null, 'Continue your game?'),
+        h('p', null, what),
+        h('button', { class: 'btn primary big', onclick: () => (saved.mode === 'versus' ? versus(saved.players, saved) : coop(saved.players, saved)) }, 'Continue'),
+        h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game')));
+    } else {
+      setup();
+    }
     return stopAll;
   }
 })();

@@ -81,7 +81,7 @@
     ${boardPic}
     <h3>On your turn</h3>
     <ol>
-      <li>Tap a pit in your row that has seeds. You pick up all of them.</li>
+      <li>Tap a pit in your row that has seeds. With <b>Count first</b> on, the iPad asks where your last seed will land. Count with your finger, then tap the same pit again to play. To check your count, tap <b>Check my count</b>. You pick up all the seeds in the pit.</li>
       <li>Drop one seed into each pit, one at a time, starting with the next pit. Go anticlockwise: to the right along your row, then right to left along the other row, and round again. Seeds never go into a store. This dropping is called sowing.</li>
       <li>When your last seed drops, look at the <b>next</b> pit. If it has seeds, pick them all up and keep sowing.</li>
       <li>If the next pit is empty, you win all the seeds in the pit after it. They go to your store and your turn ends.</li>
@@ -104,10 +104,11 @@
       <li>Before you tap, count along with your finger. Where will your last seed land? Is the pit after that empty?</li>
       <li>A pit with 3 seeds is risky. One more seed makes it 4, and pasu gives those seeds to the owner of the row.</li>
       <li>Look at the other player's side too. A move that leaves an empty pit just before a big pile can give them a big win next turn.</li>
-      <li>Use "Show moves" to see which pits you can pick. The dashed ring marks where the last turn started.</li>
+      <li>"Check my count" only tells you about the first lap. If you keep sowing after that, follow the seeds yourself. The dashed ring marks where the last turn started.</li>
+      <li>When you can count fast, turn Count first off. Then one tap sows.</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
-    <p>The adult says out loud where their last seed will land before they tap. Or the child may undo one move per game and try again.</p>
+    <p>The adult says out loud where their last seed will land before they tap, and never uses Check my count. The child may use it. Or the child may undo one move per game and try again.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>Play several rounds. In the next round, each player fills the pits in their row with 5 seeds from their store, starting from the left. A pit they cannot fill stays empty. Keep going until someone cannot fill a single pit. Keep the tally on paper.</li>
@@ -155,18 +156,18 @@
     if (!document.getElementById('css-pallanguzhi')) {
       document.head.appendChild(h('style', { id: 'css-pallanguzhi' }, `
 .game-pallanguzhi .pz-play { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.game-pallanguzhi .pz-status { --pc: #888; width: 100%; max-width: 980px; min-height: 52px; display: flex; align-items: center; justify-content: center;
+.game-pallanguzhi .pz-status { --pc: #888; width: 100%; max-width: 980px; min-height: 74px; display: flex; align-items: center; justify-content: center;
   gap: 8px; text-align: center; font-weight: 800; font-size: 1.1rem; border-radius: 14px; padding: 8px 14px;
   background: #efe5d3; color: #5a3a1c; border: 3px solid transparent; line-height: 1.25; }
 .game-pallanguzhi .pz-status.on { background: var(--pc); color: #fff; }
 .game-pallanguzhi .pz-status.flip { transform: rotate(180deg); }
-.game-pallanguzhi .pz-svg { display: block; width: min(100%, calc((100dvh - 330px) * 1.85)); height: auto; touch-action: manipulation; }
+.game-pallanguzhi .pz-svg { display: block; width: min(100%, calc((100dvh - 350px) * 1.85)); height: auto; touch-action: manipulation; }
 .game-pallanguzhi .pz-pit { cursor: pointer; }
 .game-pallanguzhi .pz-controls { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
 .game-pallanguzhi .pz-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; font-weight: 800; }
 .game-pallanguzhi .pz-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 520px) {
-  .game-pallanguzhi .pz-status { font-size: 1rem; min-height: 46px; padding: 6px 10px; }
+  .game-pallanguzhi .pz-status { font-size: .95rem; min-height: 80px; padding: 6px 10px; }
   .game-pallanguzhi .pz-svg { width: 100%; }
 }`));
     }
@@ -311,6 +312,7 @@
       };
 
       let activePit = -1, hand = 0, flash = {};
+      let sel = -1, preview = null; // count first: picked pit, and the answer once she asks for it
       function render() {
         for (let i = 0; i < 14; i++) {
           const P = pitEls[i], n = S.pits[i];
@@ -319,10 +321,12 @@
           P.badge.textContent = n;
           let stroke = 'transparent';
           if (flash[i]) stroke = flash[i];
-          else if (i === activePit) stroke = '#ffd23f';
+          else if (i === activePit || i === sel) stroke = '#ffd23f';
+          else if (preview && (i === preview.land || i === preview.next)) stroke = '#ffffff';
           else if (showMoves && !busy && !over && owner(i) === S.turn && n > 0) stroke = players[S.turn].color;
           P.ring.setAttribute('stroke', stroke);
-          P.ring.setAttribute('stroke-width', i === activePit || flash[i] ? 9 : 5);
+          P.ring.setAttribute('stroke-width', i === activePit || i === sel || flash[i] ? 9 : preview && i === preview.land ? 8 : 5);
+          P.ring.setAttribute('stroke-dasharray', preview && i === preview.next && i !== sel ? '10 7' : '');
           P.last.setAttribute('visibility', i === S.lastPit && !busy && !over ? 'visible' : 'hidden');
           P.g.style.cursor = !busy && !over && owner(i) === S.turn && n > 0 ? 'pointer' : 'default';
         }
@@ -376,11 +380,21 @@
             h('button', { class: 'btn ghost', onclick: () => { confirming = false; drawControls(); } }, 'No')));
           return;
         }
+        if (sel >= 0 && !busy) controls.appendChild(h('button', {
+          class: 'btn ' + (preview ? 'ghost' : 'sun'), disabled: !!preview,
+          onclick: () => {
+            if (sel < 0 || busy) return;
+            preview = firstLap(sel);
+            TD.beep('tick');
+            setStatus(preview.msg, S.turn);
+            render(); drawControls();
+          },
+        }, '🔍 Check my count'));
         controls.appendChild(h('button', { class: 'btn ghost', disabled: busy || !undo.length, onclick: () => { confirming = true; drawControls(); } }, '↩ Undo'));
         controls.appendChild(h('button', {
           class: 'btn ' + (showMoves ? 'sun' : 'ghost'),
-          onclick: () => { showMoves = !showMoves; TD.store.set('pallanguzhi:show', showMoves); render(); drawControls(); },
-        }, showMoves ? '💡 Show moves: on' : '💡 Show moves: off'));
+          onclick: () => { showMoves = !showMoves; TD.store.set('pallanguzhi:show', showMoves); startTurn(); },
+        }, showMoves ? '💡 Count first: on' : '💡 Count first: off'));
         controls.appendChild(speedSeg);
       }
       function doUndo() {
@@ -406,8 +420,24 @@
 
       const save = () => TD.store.set(SAVE, { pits: S.pits, stores: S.stores, turn: S.turn, starter: S.starter, players, seeds: S.seeds, face: S.face, lastPit: S.lastPit, undo: undo.slice(-30) });
 
+      // What happens at the end of the first lap from pit i: where the last seed lands and what the next pit holds.
+      // Relay sowing after that is left for her to follow on the board.
+      function firstLap(i) {
+        const p = S.pits.slice(), me = S.turn;
+        let n = p[i], j = i, pasu = 0;
+        p[i] = 0;
+        while (n > 0) { j = (j + 1) % 14; p[j]++; n--; if (p[j] === 4) { p[j] = 0; pasu++; } }
+        const nx = (j + 1) % 14, m = (nx + 1) % 14;
+        let msg = j === i ? 'The last seed lands back in the pit you started from. ' : 'The last seed lands in the white ring. ';
+        if (p[nx] > 0) msg += 'The next pit has ' + p[nx] + ', so you keep sowing.';
+        else if (p[m] > 0) msg += 'The next pit is empty, so you win the ' + p[m] + ' after it.';
+        else msg += 'The next two pits are empty, so your turn ends.';
+        if (pasu) msg += ' Pasu on the way.';
+        return { land: j, next: nx, msg: msg + ' Tap again to sow.' };
+      }
+
       function startTurn() {
-        busy = false; activePit = -1; hand = 0; flash = {};
+        busy = false; activePit = -1; hand = 0; flash = {}; sel = -1; preview = null;
         const mine = S.pits.slice(S.turn * 7, S.turn * 7 + 7).reduce((a, b) => a + b, 0);
         if (mine === 0) { endGame(); return; }
         save();
@@ -420,6 +450,16 @@
         if (busy || over || confirming) return;
         if (owner(i) !== S.turn) { TD.beep('bad'); setStatus(players[S.turn].name + ': pick a pit in your own row', S.turn); return; }
         if (S.pits[i] === 0) { TD.beep('bad'); setStatus('That pit is empty. Pick one with seeds', S.turn); return; }
+        if (showMoves && sel !== i) {
+          // Count first: she says where the last seed lands. The answer waits behind "Check my count".
+          sel = i; preview = null;
+          const n = S.pits[i];
+          TD.beep('tick');
+          setStatus(n + (n === 1 ? ' seed' : ' seeds') + '. Where will the last one land? Count, then tap again to sow.', S.turn);
+          render(); drawControls();
+          return;
+        }
+        sel = -1; preview = null;
         undo.push({ pits: S.pits.slice(), stores: S.stores.slice(), turn: S.turn, lastPit: S.lastPit });
         S.lastPit = i;
         busy = true;

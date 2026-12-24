@@ -70,7 +70,7 @@
       <li>Every stone you place both builds your path and blocks theirs. Look for a cell that does both.</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
-    <p>The child always goes first and the swap rule stays off. (Play again lets the other player start, so tap Change players and Start instead.) For a bigger head start, the adult's first stone must go on an edge cell of the board, and the child picks which one.</p>
+    <p>Use <b>Head start</b> on the setup screen and pick the child. She goes first in every game and places 1, 2 or 3 extra stones on her first turn. Then you take turns as usual. The swap rule is off in a head-start game. Start with 2 extra stones on a 9×9 board. Take one away each time she wins.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>Play "misère" Hex (say "miz-AIR"): the first player to join their sides <b>loses</b>. When the iPad says someone wins, they have really lost. Is it harder to play well?</li>
@@ -111,6 +111,8 @@
     const smallScreen = () => Math.min(window.innerWidth, window.innerHeight) < 600;
     let size = TD.store.get('hex:size', 9);
     let swapOn = TD.store.get('hex:swap', false);
+    // Head start: slot = colour slot of the player who gets it (-1 nobody); extra = extra stones on their first turn.
+    let hs = Object.assign({ slot: -1, extra: 1 }, TD.store.get('hex:hs', {}));
     let onResize = null;
 
     if (!document.getElementById('css-hex')) {
@@ -139,13 +141,26 @@
           h('h2', null, 'Finish your last game?'),
           h('p', null, saved.players[0].name + ' and ' + saved.players[1].name + ', ' + saved.size + '×' + saved.size + ' board, ' + saved.hist.length + ' moves so far.'),
           h('div', { class: 'row' },
-            h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.starter, saved) }, 'Continue'),
+            h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.starter, saved, saved.extra || 0) }, 'Continue'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
       }
       const sizeSeg = h('div', { class: 'seg' });
       const swapSeg = h('div', { class: 'seg' });
+      const whoSeg = h('div', { class: 'seg' }), extraSeg = h('div', { class: 'seg' });
+      const hsNote = h('p', { class: 'muted small mt' }), swapBox = h('div');
+      const liveNames = TD.names();
       const drawOpts = () => {
-        TD.clear(sizeSeg); TD.clear(swapSeg);
+        TD.clear(sizeSeg); TD.clear(swapSeg); TD.clear(whoSeg); TD.clear(extraSeg);
+        [[-1, 'Nobody'], [0, liveNames[0] || 'Player 1'], [1, liveNames[1] || 'Player 2']].forEach(([v, label]) => whoSeg.appendChild(h('button', {
+          class: 'seg-btn' + (hs.slot === v ? ' on' : ''), onclick: () => { hs.slot = v; TD.store.set('hex:hs', hs); drawOpts(); },
+        }, v >= 0 ? h('span', { class: 'dot', style: 'width:14px;height:14px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[v] }) : null, label)));
+        [[1, '1 extra stone'], [2, '2 extra'], [3, '3 extra']].forEach(([v, label]) => extraSeg.appendChild(h('button', {
+          class: 'seg-btn' + (hs.extra === v ? ' on' : ''), onclick: () => { hs.extra = v; TD.store.set('hex:hs', hs); drawOpts(); },
+        }, label)));
+        extraSeg.classList.toggle('hidden', hs.slot < 0);
+        swapBox.classList.toggle('hidden', hs.slot >= 0);
+        hsNote.textContent = hs.slot < 0 ? 'Give the newer player a head start: extra stones on their first turn.'
+          : (liveNames[hs.slot] || 'Player ' + (hs.slot + 1)) + ' goes first in every game and places ' + (1 + hs.extra) + ' stones on the first turn.';
         const sizes = smallScreen() ? [7, 9] : [7, 9, 11];
         if (!sizes.includes(size)) size = 9;
         sizes.forEach((n) => sizeSeg.appendChild(h('button', {
@@ -161,34 +176,43 @@
       const extra = h('div', { class: 'stack' },
         h('div', null, h('h3', null, 'Board size'), sizeSeg,
           smallScreen() ? h('p', { class: 'muted small mt' }, 'The 11×11 board is on the iPad only. On a phone the cells get too small.') : null),
-        h('div', null, h('h3', null, 'Swap rule'), swapSeg,
-          h('p', { class: 'muted small mt' }, 'With swap on, the second player may take the first stone for themselves. This makes the game fairer.')));
-      TD.playerSetup(root, { id: 'hex', min: 2, max: 2, extra }, (ps) => play(ps, 0, null));
+        h('div', null, h('h3', null, 'Head start'), whoSeg, hsNote, extraSeg),
+        swapBox);
+      swapBox.append(h('h3', null, 'Swap rule'), swapSeg,
+        h('p', { class: 'muted small mt' }, 'With swap on, the second player may take the first stone for themselves. This makes the game fairer.'));
+      TD.playerSetup(root, { id: 'hex', min: 2, max: 2, extra }, (ps) => {
+        const seat = hs.slot < 0 ? -1 : ps.findIndex((p) => p.index === hs.slot);
+        play(ps, seat >= 0 ? seat : 0, null, seat >= 0 ? hs.extra : 0);
+      });
+      root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); drawOpts(); }));
     }
 
-    function play(players, starter, saved) {
+    // extra: the starter places 1 + extra stones on the first turn (a head start). The swap rule is off then.
+    function play(players, starter, saved, extra) {
+      extra = extra || 0;
       if (onResize) window.removeEventListener('resize', onResize);
       TD.clear(root);
       const N = saved ? saved.size : size;
-      const useSwap = saved ? saved.swap : swapOn;
+      const useSwap = extra ? false : saved ? saved.swap : swapOn;
       const hist = saved ? saved.hist.slice() : []; // items: [r, c] or 'swap'
       let board, winPath = null, confirming = false, pend = null, note = '';
 
-      const turnOf = () => (starter + hist.length) % 2;
+      // Who places move number k (0-based): the starter places moves 0..extra, then turns alternate.
+      const whoAt = (k) => (k <= extra ? starter : (starter + k - extra) % 2);
+      const turnOf = () => whoAt(hist.length);
       const rebuild = () => {
         board = Array.from({ length: N }, () => Array(N).fill(-1));
-        let t = starter;
-        for (const m of hist) {
+        hist.forEach((m, k) => {
+          const t = whoAt(k);
           if (m === 'swap') {
             const [r, c] = hist[0];
             board[r][c] = t;
           } else board[m[0]][m[1]] = t;
-          t = 1 - t;
-        }
+        });
       };
       rebuild();
       const canSwap = () => useSwap && hist.length === 1 && !winPath;
-      const save = () => TD.store.set(SAVE, { size: N, swap: useSwap, starter, players, hist });
+      const save = () => TD.store.set(SAVE, { size: N, swap: useSwap, starter, players, hist, extra });
 
       const NB = [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0]];
       // BFS for player p from its first edge to its second. Returns path of [r,c] or null.
@@ -226,7 +250,7 @@
       const controls = h('div', { class: 'hx-controls' });
       const overBox = h('div', { class: 'game-over hidden' },
         h('div', { class: 'row center' },
-          h('button', { class: 'btn primary big', onclick: () => play(players, 1 - starter, null) }, 'Play again'),
+          h('button', { class: 'btn primary big', onclick: () => play(players, extra ? starter : 1 - starter, null, extra) }, 'Play again'),
           h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
       root.appendChild(h('div', { class: 'hx-play' }, banner, statusEl, svg, controls, overBox));
 
@@ -375,6 +399,7 @@
           : players[t].name + "'s turn: join the " + mySides);
         let msg = note;
         if (!msg && pend) msg = 'Tap the same cell again to place your stone.';
+        if (!msg && extra && hist.length <= extra) msg = 'Head start: ' + players[t].name + ' places ' + (extra + 1) + ' stones. This is stone ' + (hist.length + 1) + ' of ' + (extra + 1) + '. Your sides are painted ' + TD.COLOR_NAMES[players[t].index] + '.';
         if (!msg && hist.length === 0) msg = 'Tap any empty cell. Your sides are the ones painted ' + TD.COLOR_NAMES[players[t].index] + '.';
         if (!msg && canSwap()) msg = 'Swap rule: ' + players[t].name + ' may take ' + players[1 - t].name + "'s first stone instead of placing one.";
         if (!msg && hist[hist.length - 1] === 'swap') msg = players[1 - t].name + ' swapped: the first stone is now ' + TD.COLOR_NAMES[players[1 - t].index] + '. ' + players[t].name + ' moves again.';

@@ -6,28 +6,44 @@
 (function () {
   'use strict';
   const ID = 'tablut';
-  const N = 9, NP = 81, T = 40, QUIET_DRAW = 100, QUIET_WARN = 80;
-  const ATT = [[0, 3], [0, 4], [0, 5], [1, 4], [8, 3], [8, 4], [8, 5], [7, 4], [3, 0], [4, 0], [5, 0], [4, 1], [3, 8], [4, 8], [5, 8], [4, 7]];
-  const DEF = [[2, 4], [3, 4], [5, 4], [6, 4], [4, 2], [4, 3], [4, 5], [4, 6]];
+  const QUIET_DRAW = 100, QUIET_WARN = 80;
+  // Two boards: the full 9×9 Tablut, and a quick 7×7 board laid out like the Irish game Brandubh.
+  const LAYOUT = {
+    9: {
+      att: [[0, 3], [0, 4], [0, 5], [1, 4], [8, 3], [8, 4], [8, 5], [7, 4], [3, 0], [4, 0], [5, 0], [4, 1], [3, 8], [4, 8], [5, 8], [4, 7]],
+      def: [[2, 4], [3, 4], [5, 4], [6, 4], [4, 2], [4, 3], [4, 5], [4, 6]],
+    },
+    7: {
+      att: [[0, 3], [1, 3], [5, 3], [6, 3], [3, 0], [3, 1], [3, 5], [3, 6]],
+      def: [[2, 3], [4, 3], [3, 2], [3, 4]],
+    },
+  };
   const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  // Board size in use. The engine reads it from the board it is given (81 or 49 squares); drawing sets it per game.
+  let N = 9, NP = 81, T = 40, CORNERS = [0, 8, 72, 80];
+  function setSize(n) { N = n; NP = n * n; T = (NP - 1) / 2; CORNERS = [0, n - 1, NP - n, NP - 1]; }
+  const sz = (b) => { if (b.length !== NP) setSize(Math.round(Math.sqrt(b.length))); };
   const at = (r, c) => r * N + c;
   const nb = (p, d) => { const r = Math.floor(p / N) + d[0], c = (p % N) + d[1]; return r < 0 || c < 0 || r >= N || c >= N ? -1 : r * N + c; };
   const onEdge = (p) => { const r = Math.floor(p / N), c = p % N; return r === 0 || c === 0 || r === N - 1 || c === N - 1; };
-  const CORNERS = [0, 8, 72, 80];
   const isCorner = (p) => CORNERS.includes(p);
   const goal = (s, p) => (s.corner ? isCorner(p) : onEdge(p));
   const mine = (side, v) => (side === 'a' ? v === 'a' : v === 'd' || v === 'k');
 
   // ---------- rules engine ----------
   const E = {
-    init(corner) {
+    // n = 9 (Tablut) or 7 (the small board, always played to the corners).
+    init(corner, n) {
+      n = n === 7 ? 7 : 9;
+      setSize(n);
       const b = Array(NP).fill('.');
-      ATT.forEach(([r, c]) => (b[at(r, c)] = 'a'));
-      DEF.forEach(([r, c]) => (b[at(r, c)] = 'd'));
+      LAYOUT[n].att.forEach(([r, c]) => (b[at(r, c)] = 'a'));
+      LAYOUT[n].def.forEach(([r, c]) => (b[at(r, c)] = 'd'));
       b[T] = 'k';
-      return { b, corner: !!corner, turn: 'a', lostA: 0, lostD: 0, quiet: 0, last: null, result: null };
+      return { b, corner: n === 7 || !!corner, turn: 'a', lostA: 0, lostD: 0, quiet: 0, last: null, result: null };
     },
     moves(s, side) {
+      sz(s.b);
       side = side || s.turn;
       const out = [];
       for (let p = 0; p < NP; p++) {
@@ -47,18 +63,22 @@
     // A side of the king is blocked by an attacker or the empty throne. In the corner game the edge of the
     // board and the corner squares count too, so a king on the edge can still be caught (by 3 attackers).
     sideBlocked(b, q, corner) {
+      sz(b);
       if (q < 0) return !!corner;
       return b[q] === 'a' || q === T || (!!corner && isCorner(q));
     },
     kingTrapped(b, corner) {
+      sz(b);
       const K = b.indexOf('k');
       return K >= 0 && DIRS.every((d) => E.sideBlocked(b, nb(K, d), corner));
     },
     kingPressure(b, corner) { // how many sides of the king are blocked
+      sz(b);
       const K = b.indexOf('k');
       return DIRS.filter((d) => E.sideBlocked(b, nb(K, d), corner)).length;
     },
     captures(b, side, to, corner) {
+      sz(b);
       const caps = [];
       for (const d of DIRS) {
         const a = nb(to, d);
@@ -72,6 +92,7 @@
       return caps;
     },
     apply(s, m) {
+      sz(s.b);
       const n = { ...s, b: s.b.slice(), result: null };
       const side = s.turn, pc = n.b[m.from];
       n.b[m.to] = pc; n.b[m.from] = '.';
@@ -101,7 +122,7 @@
       }
       return n;
     },
-    kingCanEscape(s) { return E.moves(s, 'd').some((m) => s.b[m.from] === 'k' && goal(s, m.to)); },
+    kingCanEscape(s) { sz(s.b); return E.moves(s, 'd').some((m) => s.b[m.from] === 'k' && goal(s, m.to)); },
   };
 
   // ---------- drawing helpers ----------
@@ -111,7 +132,8 @@
     return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((c) => f(c).toString(16).padStart(2, '0')).join('');
   };
   const ACOL = '#e4572e', DCOL = '#2a9d8f';
-  const S = 60, P = 24, W = N * S + 2 * P;
+  const S = 60, P = 24;
+  let W = N * S + 2 * P;
   const X = (p) => P + (p % N) * S + S / 2, Y = (p) => P + Math.floor(p / N) * S + S / 2;
 
   function boardSVG(pre, ac, dc, corner) {
@@ -129,7 +151,7 @@
       if (corner ? isCorner(p) : onEdge(p)) s += `<rect x="${x + 2}" y="${y + 2}" width="${S - 4}" height="${S - 4}" rx="6" fill="#fff6dc" opacity=".45"/>`;
       else if ((r + c) % 2) s += `<rect x="${x}" y="${y}" width="${S}" height="${S}" fill="#8a5a2b" opacity=".07"/>`;
     }
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < N; i++) {
       const y = P + 30 + i * 62 + (i % 3) * 5;
       s += `<path d="M${P} ${y} C ${W * 0.3} ${y - 12}, ${W * 0.6} ${y + 14}, ${W - P} ${y - 3}" stroke="#8a5a2b" stroke-opacity=".09" stroke-width="${2 + (i % 3)}" fill="none"/>`;
     }
@@ -144,7 +166,7 @@
       s += `<rect x="${x - S / 2 + 3}" y="${y - S / 2 + 3}" width="${S - 6}" height="${S - 6}" rx="6" fill="#7a4f27" opacity=".45"/>` +
         `<circle cx="${x}" cy="${y}" r="12" fill="url(#${pre}gold)" opacity=".85"/>`;
     }
-    const tx = P + 4 * S, ty = P + 4 * S, cx = tx + S / 2, cy = ty + S / 2;
+    const tx = P + (N - 1) / 2 * S, ty = tx, cx = tx + S / 2, cy = ty + S / 2;
     s += `<rect x="${tx + 3}" y="${ty + 3}" width="${S - 6}" height="${S - 6}" rx="6" fill="#7a4f27" opacity=".55"/>`;
     s += `<path d="M${cx} ${cy - 22} L${cx + 7} ${cy - 7} L${cx + 22} ${cy} L${cx + 7} ${cy + 7} L${cx} ${cy + 22} L${cx - 7} ${cy + 7} L${cx - 22} ${cy} L${cx - 7} ${cy - 7} Z" fill="url(#${pre}gold)" opacity=".85"/>`;
     return s;
@@ -173,7 +195,7 @@
     s += marks || '';
     return `<svg class="rd-${ID}" viewBox="${vb || `0 0 ${W} ${W}`}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${aria}" style="max-width:${vb ? 440 : 340}px">${s}</svg>`;
   }
-  const startPieces = ATT.map(([r, c]) => ['a', r, c]).concat(DEF.map(([r, c]) => ['d', r, c]), [['k', 4, 4]]);
+  const startPieces = LAYOUT[9].att.map(([r, c]) => ['a', r, c]).concat(LAYOUT[9].def.map(([r, c]) => ['d', r, c]), [['k', 4, 4]]);
   const slide = (r1, c1, r2, c2, color) => {
     const x1 = X(at(r1, c1)), y1 = Y(at(r1, c1)), x2 = X(at(r2, c2)), y2 = Y(at(r2, c2));
     return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-dasharray="2 12"/>` +
@@ -189,6 +211,14 @@
     [['k', 3, 4], ['a', 2, 4], ['a', 3, 3], ['a', 3, 6]],
     slide(3, 6, 3, 5, '#b3261e') + label(X(at(4, 4)), Y(at(4, 4)) + 46, 'empty throne', '#7a4f27'),
     `${P + 1.5 * S} ${P + 1 * S} ${6 * S} ${4.6 * S}`);
+  setSize(7); W = N * S + 2 * P;
+  const DIAG_SMALL = (() => {
+    const pcs = LAYOUT[7].att.map(([r, c]) => ['a', r, c]).concat(LAYOUT[7].def.map(([r, c]) => ['d', r, c]), [['k', 3, 3]]);
+    let s = boardSVG('tbd5', null, null, true);
+    for (const [v, r, c] of pcs) s += pieceSVG('tbd5', v, at(r, c));
+    return `<svg class="rd-${ID}" viewBox="0 0 ${W} ${W}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The small board at the start: the king in the middle, a defender on each side of him, and two attackers in the middle of each edge. The four corners are the king's goal." style="max-width:300px">${s}</svg>`;
+  })();
+  setSize(9); W = N * S + 2 * P;
   const DIAG_ESC = diagram('tbd4', 'The king has a clear row to the left edge. Sliding there wins the game for the defenders.',
     [['k', 2, 5], ['a', 1, 4], ['a', 2, 7]],
     slide(2, 5, 2, 0, '#145c41') + label(X(at(2, 0)) + 34, Y(at(2, 0)) + 50, 'escape!', '#145c41'),
@@ -243,7 +273,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
     icon: '👑',
     kind: 'board',
     players: '2',
-    time: '20–30 min',
+    time: '10–30 min',
     skills: ['strategy'],
     blurb: 'A Viking chase game. Help the king slip away to the edge, or surround him before he does.',
     coach: [
@@ -262,11 +292,11 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
     ],
     rules: `
       <h3>What you need</h3>
-      <p>Two players and this iPad. One player is the <b>attackers</b> (16 pieces). The other is the <b>defenders</b> (8 pieces) and their <b>king</b> 👑.</p>
+      <p>Two players and this iPad. One player is the <b>attackers</b>. The other is the <b>defenders</b> and their <b>king</b> 👑. There are two boards: a small one for a quick game and the big Tablut board.</p>
       <h3>Goal</h3>
-      <p>Defenders: get the king to any edge square. Attackers: surround the king before he escapes.</p>
+      <p>Defenders: get the king to safety. On the small board that means a corner square. On the big board you choose: any edge square, or a corner. Attackers: surround the king before he escapes.</p>
       <h3>Setting up</h3>
-      <p>The iPad sets up the board. The king sits on the <b>throne</b>, the starred square in the middle. His 8 defenders stand around him in a cross. The attackers stand in four T shapes, one on each edge.</p>
+      <p>The iPad sets up the board. The king sits on the <b>throne</b>, the starred square in the middle. On the big board, his 8 defenders stand around him in a cross and the 16 attackers stand in four T shapes, one on each edge.</p>
       ${DIAG_SETUP}
       <h3>On your turn</h3>
       <ol>
@@ -282,7 +312,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
       ${DIAG_CAP}
       <h3>How to win</h3>
       <ol>
-        <li><b>Defenders win</b> when the king reaches any square on the edge of the board (the lighter squares).</li>
+        <li><b>Defenders win</b> when the king reaches his goal: any edge square (the lighter squares) in the edge game, or a corner square (with a gold dot) in the corner game and on the small board.</li>
         <li><b>Attackers win</b> by capturing the king. The king is not caught by a sandwich. He must be surrounded on all four sides by attackers, or on three sides when the empty throne is on the fourth side.</li>
         <li>If a player has no move at all on their turn, they lose.</li>
         <li>It is a <b>draw</b> (nobody wins) if 100 moves go by with no capture, or if the same position comes up three times.</li>
@@ -291,6 +321,11 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
       ${DIAG_KING}
       <p>Here the king has a clear row to the left edge. Sliding there wins for the defenders.</p>
       ${DIAG_ESC}
+      <h3>Small board: the quick game</h3>
+      <p>The small board is 7 by 7, and the game takes about 10 minutes. The king has 4 defenders, one on each side of him, and there are 8 attackers, two in a line in the middle of each edge.</p>
+      ${DIAG_SMALL}
+      <p>All the rules are the same as the corner game below: the king must reach one of the four corner squares. Start here. When the small board feels easy, move to the big one.</p>
+      <p>Attackers on the small board: the corners are close, so the king can get there in a few moves. Which squares must he pass on the way to each corner? Can you block them before he gets near?</p>
       <h3>Harder game: corner escape</h3>
       <p>On the setup screen you can choose "A corner". Then the king must reach one of the four corner squares, and reaching another edge square does not count. Only the king may go into a corner, and the corners count as enemies for everyone, like the empty throne. The edge of the board counts as an enemy side for the king, so a king on the edge is caught by 3 attackers. This is much harder for the defenders.</p>
       <p>In the game, "Show moves" puts dots where your piece can slide. It does not tell you which moves capture: that is for you to spot. When something big is about to happen, the line under the banner asks you a question, such as "Can the king reach the edge this move?"</p>
@@ -302,12 +337,12 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         <li>Attackers: do not rush at the king. Close the gaps around him slowly.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
-      <p>In the edge game the king escapes quite often, so the defenders are the easier side. Let the child take the defenders first. When that gets easy, try the corner game. When the child takes the attackers, give a handicap: the child may use Undo up to three times in the game, and the adult may not use it at all. Say the handicap out loud before you start.</p>
+      <p>On both boards the defenders are usually the easier side for a beginner, so let the child take the defenders first. A fair way to play is a match of two games, swapping sides. If you each win once, the player who won in fewer moves wins the match. The end screen shows how many moves the game took. When that gets easy, try the corner game. When the child takes the attackers, give a handicap: the child may use Undo up to three times in the game, and the adult may not use it at all. Say the handicap out loud before you start.</p>
       <h3>Where it comes from</h3>
       <p>Tablut comes from Lapland, in the far north of Sweden and Finland. In 1732 a Swedish scientist, Carl Linnaeus, wrote down its rules on a journey there. It belongs to a family of games called "tafl" that Vikings and other people in northern Europe played more than 1,000 years ago. Tafl game pieces have been found in Viking graves.</p>
       <h3>Make it yours</h3>
       <ul>
-        <li>Play two games and swap sides. Count how many moves each king needed to escape (or to be caught). Who did better?</li>
+        <li>Draw an even smaller board on paper, 5 by 5, and play with coins: the king and 1 defender against 4 attackers. Where should they all start? Who wins more often?</li>
         <li>Try the corner game. Is it fairer than the edge game, or too hard for the defenders? Which one would you choose for the family?</li>
       </ul>`,
 
@@ -326,9 +361,10 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
       const sideP = (side) => G.players[side === 'a' ? G.attIdx : 1 - G.attIdx];
       const roleName = (side) => (side === 'a' ? 'Attackers' : 'Defenders');
 
-      function save() { TD.store.set(ID + ':game', { v: 1, players: G.players, attIdx: G.attIdx, corner: G.corner, moves: G.moves }); }
+      function save() { TD.store.set(ID + ':game', { v: 1, players: G.players, attIdx: G.attIdx, corner: G.corner, n: G.n, moves: G.moves }); }
       function replay(g) {
-        const states = [E.init(g.corner)], moves = [];
+        const n = g.n === 7 ? 7 : 9;
+        const states = [E.init(g.corner, n)], moves = [];
         for (const sm of g.moves || []) {
           const s = states[states.length - 1];
           if (s.result) break;
@@ -337,7 +373,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
           states.push(E.play(states, m));
           moves.push({ from: m.from, to: m.to });
         }
-        return { players: g.players, attIdx: g.attIdx, corner: !!g.corner, states, moves };
+        return { players: g.players, attIdx: g.attIdx, corner: states[0].corner, n, states, moves };
       }
       function loadSaved() {
         const g = TD.store.get(ID + ':game', null);
@@ -365,7 +401,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
           const ap = saved.players[saved.attIdx], dp = saved.players[1 - saved.attIdx];
           root.appendChild(h('div', { class: 'setup card' },
             h('h2', null, 'Game in progress'),
-            h('p', null, `${ap.name} has the attackers and ${dp.name} has the defenders. The king escapes to ${saved.corner ? 'a corner' : 'the edge'}. ${saved.moves.length} moves so far.`),
+            h('p', null, `${saved.n === 7 ? 'Small board. ' : ''}${ap.name} has the attackers and ${dp.name} has the defenders. The king escapes to ${saved.corner ? 'a corner' : 'the edge'}. ${saved.moves.length} moves so far.`),
             h('button', { class: 'btn primary big', onclick: () => { G = saved; drawPlay(); } }, 'Continue'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'New game')));
           return;
@@ -381,20 +417,36 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         };
         drawSeg();
         let corner = TD.store.get(ID + ':corner', false);
+        let size = TD.store.get(ID + ':size', 7);
         const seg2 = h('div', { class: 'seg' });
+        const escBox = h('div', null, h('h3', null, 'The king escapes to'), seg2);
+        const sizeNote = h('p', { class: 'muted small mt' });
         const drawSeg2 = () => {
           TD.clear(seg2);
           [[false, 'Any edge square'], [true, 'A corner (harder)']].forEach(([k, label]) => seg2.appendChild(h('button', {
             class: 'seg-btn' + (corner === k ? ' on' : ''),
             onclick: () => { corner = k; TD.store.set(ID + ':corner', k); drawSeg2(); },
           }, label)));
+          escBox.classList.toggle('hidden', size === 7);
+          sizeNote.textContent = size === 7
+            ? 'Small board: 8 attackers, 4 defenders and the king. The king escapes to a corner. About 10 minutes.'
+            : 'Big board: 16 attackers, 8 defenders and the king. About 25 minutes.';
         };
-        drawSeg2();
-        const extra = h('div', null, h('h3', null, 'The first player has the'), seg,
-          h('p', { class: 'muted small mt mb' }, 'Attackers always go first. "Play again" swaps sides.'),
-          h('h3', null, 'The king escapes to'), seg2);
+        const segSize = h('div', { class: 'seg' });
+        const drawSize = () => {
+          TD.clear(segSize);
+          [[7, 'Small 7×7 (quick)'], [9, 'Big 9×9']].forEach(([k, label]) => segSize.appendChild(h('button', {
+            class: 'seg-btn' + (size === k ? ' on' : ''),
+            onclick: () => { size = k; TD.store.set(ID + ':size', k); drawSize(); drawSeg2(); },
+          }, label)));
+        };
+        drawSize(); drawSeg2();
+        const extra = h('div', null, h('h3', null, 'Board'), segSize, sizeNote,
+          h('h3', { class: 'mt' }, 'The first player has the'), seg,
+          h('p', { class: 'muted small mt mb' }, 'Attackers always go first. "Play again" swaps sides. First game? Give the child the defenders.'),
+          escBox);
         TD.playerSetup(root, { id: ID, min: 2, max: 2, extra }, (ps) => {
-          G = replay({ players: ps, attIdx: side === 'a' ? 0 : 1, corner, moves: [] });
+          G = replay({ players: ps, attIdx: side === 'a' ? 0 : 1, corner, n: size, moves: [] });
           save(); drawPlay();
         });
       }
@@ -402,6 +454,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
       // ---------- play ----------
       function drawPlay() {
         TD.clear(root); sel = -1; flash = ''; anim = null;
+        setSize(G.n); W = N * S + 2 * P;
         const info = h('div', { class: 'bg-info' });
         const cards = ['a', 'd'].map((side) => {
           const p = sideP(side);
@@ -418,7 +471,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         const newBtn = twoTap('New game', 'Tap again: new game', () => { TD.store.del(ID + ':game'); setup(); });
         const over = h('div', { class: 'bg-over game-over hidden' },
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => { G = replay({ players: G.players, attIdx: 1 - G.attIdx, corner: G.corner, moves: [] }); save(); drawPlay(); } }, 'Play again (swap sides)'),
+            h('button', { class: 'btn primary big', onclick: () => { G = replay({ players: G.players, attIdx: 1 - G.attIdx, corner: G.corner, n: G.n, moves: [] }); save(); drawPlay(); } }, 'Play again (swap sides)'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'Change players')));
         root.appendChild(h('div', { class: 'bg' }, info, banner, status,
           h('div', { class: 'bg-board' }, svg),
@@ -452,7 +505,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         G.announced = true;
         const t = setTimeout(() => {
           if (r.draw) TD.gameOver({ title: "It's a draw", sub: r.why, color: '#66707a' });
-          else TD.gameOver({ title: sideP(r.winner).name + ' wins!', sub: r.why, color: sideP(r.winner).color });
+          else TD.gameOver({ title: sideP(r.winner).name + ' wins!', sub: r.why + ' It took ' + G.moves.length + ' moves.', color: sideP(r.winner).color });
         }, 450);
         timers.push(() => clearTimeout(t));
       }
@@ -504,9 +557,10 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         ui.cards.forEach((c) => {
           const p = sideP(c.side);
           c.nm.textContent = (c.side === 'a' ? '⚔️ ' : '👑 ') + p.name;
+          const nA = LAYOUT[G.n].att.length, nD = LAYOUT[G.n].def.length;
           c.sub.textContent = c.side === 'a'
-            ? `Attackers · ${16 - s.lostA} left · caught ${s.lostD}`
-            : `Defenders · ${8 - s.lostD} + king · caught ${s.lostA}`;
+            ? `Attackers · ${nA - s.lostA} left · caught ${s.lostD}`
+            : `Defenders · ${nD - s.lostD} + king · caught ${s.lostA}`;
           c.el.classList.toggle('on', c.side === turnSide);
         });
         if (s.result) {

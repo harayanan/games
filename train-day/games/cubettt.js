@@ -23,18 +23,20 @@
   const LINES_AT = Array.from({ length: 64 }, () => []);
   LINES.forEach((l, k) => l.forEach((i) => LINES_AT[i].push(k)));
 
+  // Who places mark number k (0-based). With a head start (extra > 0) seat 0 places 1 + extra marks on the first turn.
+  const whoAt = (k, extra) => (k <= (extra || 0) ? 0 : (k - (extra || 0)) % 2);
   // Replay moves (cell indices) into a state. Throws on an illegal list.
-  function compute(moves) {
+  function compute(moves, extra) {
     const b = Array(64).fill(-1);
     let winner = -1, win = null;
     moves.forEach((i, k) => {
       if (winner >= 0 || !(i >= 0 && i < 64) || b[i] >= 0) throw new Error('bad move');
-      const p = k % 2;
+      const p = whoAt(k, extra);
       b[i] = p;
       for (const li of LINES_AT[i]) if (LINES[li].every((j) => b[j] === p)) { winner = p; win = LINES[li]; break; }
     });
     const full = moves.length === 64;
-    return { b, winner, win, draw: winner < 0 && full, over: winner >= 0 || full, turn: moves.length % 2 };
+    return { b, winner, win, draw: winner < 0 && full, over: winner >= 0 || full, turn: whoAt(moves.length, extra) };
   }
   // Lines with three of one colour and one empty cell: [{ p, gap }]
   function threats(b) {
@@ -209,7 +211,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
       <ul>
         <li>Picture a cube made of 4 flat boards stacked on top of each other. Each board is a <b>layer</b>. Each layer has 4 rows of 4 cells.</li>
         <li>The iPad shows the four layers next to each other. Layer 1 is the top of the cube and layer 4 is the bottom.</li>
-        <li>The first name on the setup screen plays crosses (✕) and goes first. The second name plays rings (◯). "Play again" lets the other player go first; everyone keeps their mark.</li>
+        <li>The first name on the setup screen plays crosses (✕) and goes first. The second name plays rings (◯). "Play again" lets the other player go first; everyone keeps their mark. With a head start, the player who has it always goes first.</li>
       </ul>
       ${cubeDiagram}
       <p class="rdc-cubettt">The four layers stacked up. The dashed line goes from the top corner of layer 1, through the middle, to the opposite corner of layer 4.</p>
@@ -243,7 +245,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
         <li>Try to make two lines that each need just one more cell. The other player can only block one.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
-      <p>The child goes first, because going first is an advantage. Play again lets the other player start, so tap Change players and keep her name first instead. For a bigger head start, the adult may not use the 16 dotted cells for their first 4 moves.</p>
+      <p>Going first is an advantage. Use <b>Head start</b> on the setup screen and pick the child: she goes first in every game. For a bigger head start, choose <b>Goes first + 1 extra mark</b>: she places two marks on her first turn. Try two dotted cells on the same line.</p>
       <h3>Fun fact</h3>
       <p>In 1980 Oren Patashnik used a computer to show that the first player can always win 4 by 4 by 4 tic-tac-toe with perfect play. The winning plan is far too long to remember, so people still play it for fun.</p>
       <h3>Make it yours</h3>
@@ -254,7 +256,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
       <h3>Undo and saving</h3>
       <p>Undo takes back the last mark. Tap it twice so nobody does it by accident. If you close the app, the game waits for you: tap Continue next time.</p>`,
 
-    engine: { compute, threats, legal, LINES },
+    engine: { compute, threats, legal, LINES, whoAt },
 
     mount(root) {
       const { h } = TD;
@@ -266,7 +268,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
       const loadSaved = () => {
         const s = TD.store.get(SAVE, null);
         if (!s || !Array.isArray(s.players) || s.players.length !== 2 || !Array.isArray(s.moves)) return null;
-        try { if (compute(s.moves).over) return null; } catch (e) { return null; }
+        try { if (compute(s.moves, s.extra || 0).over) return null; } catch (e) { return null; }
         return s;
       };
 
@@ -279,18 +281,49 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
             h('h3', null, 'A game is still going'),
             h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(' and ') + ': ' + saved.moves.length + ' marks placed.'),
             h('div', { class: 'row center mt' },
-              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.moves) }, 'Continue'),
+              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.moves, saved.hs || null) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
         }
-        TD.playerSetup(root, { id: ID, min: 2, max: 2 }, (ps) => { TD.store.del(SAVE); play(ps, []); });
+        // Head start: hs.slot = colour slot of the player who gets it (-1 nobody). That player always goes first;
+        // with hs.extra = 1 they also place two marks on their first turn.
+        const hs = Object.assign({ slot: -1, extra: 0 }, TD.store.get(ID + ':hs', {}));
+        const liveNames = TD.names();
+        const whoSeg = h('div', { class: 'seg' }), howSeg = h('div', { class: 'seg' }), hsNote = h('p', { class: 'small muted' });
+        const drawHs = () => {
+          TD.clear(whoSeg); TD.clear(howSeg);
+          [[-1, 'Nobody'], [0, liveNames[0] || 'Player 1'], [1, liveNames[1] || 'Player 2']].forEach(([v, label]) => whoSeg.appendChild(h('button', {
+            class: 'seg-btn' + (hs.slot === v ? ' on' : ''), onclick: () => { hs.slot = v; TD.store.set(ID + ':hs', hs); drawHs(); },
+          }, v >= 0 ? h('span', { class: 'dot', style: 'width:14px;height:14px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[v] }) : null, label)));
+          [[0, 'Goes first'], [1, 'Goes first + 1 extra mark']].forEach(([v, label]) => howSeg.appendChild(h('button', {
+            class: 'seg-btn' + (hs.extra === v ? ' on' : ''), onclick: () => { hs.extra = v; TD.store.set(ID + ':hs', hs); drawHs(); },
+          }, label)));
+          howSeg.classList.toggle('hidden', hs.slot < 0);
+          const nm = liveNames[hs.slot] || 'Player ' + (hs.slot + 1);
+          hsNote.textContent = hs.slot < 0 ? 'Going first is an advantage. Give it to the newer player in every game.'
+            : nm + ' goes first in every game' + (hs.extra ? ' and places 2 marks on the first turn.' : '.');
+        };
+        drawHs();
+        const extra = h('div', null, h('h3', null, 'Head start'), whoSeg, hsNote, howSeg);
+        TD.playerSetup(root, { id: ID, min: 2, max: 2, extra }, (ps) => {
+          TD.store.del(SAVE);
+          play(ps, [], hs.slot >= 0 ? { slot: hs.slot, extra: hs.extra } : null);
+        });
+        root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); drawHs(); }));
       }
 
-      function play(players, startMoves) {
+      // hs: { slot, extra } head start or null. The head-start player sits in seat 0 (goes first).
+      function play(players, startMoves, hs) {
         unbind();
         TD.clear(root);
+        if (hs) {
+          const k = players.findIndex((p) => p.index === hs.slot);
+          if (k === 1) players = [players[1], players[0]];
+          else if (k < 0) hs = null;
+        }
+        const extra = hs ? hs.extra || 0 : 0;
         const moves = startMoves.slice();
-        let st = compute(moves), celebrated = st.over, ended = false, reveal = false;
-        const save = () => TD.store.set(SAVE, { players, moves });
+        let st = compute(moves, extra), celebrated = st.over, ended = false, reveal = false;
+        const save = () => TD.store.set(SAVE, { players, moves, hs, extra });
         const shapeOf = (seat) => players[seat].index % 2;
 
         const banner = TD.turnBanner();
@@ -313,7 +346,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
         const ctrl = h('div', { class: 'ct-ctrl' });
         const over = h('div', { class: 'game-over hidden mt' },
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => play(players.slice(1).concat(players[0]), []) }, 'Play again'),
+            h('button', { class: 'btn primary big', onclick: () => play(hs ? players : players.slice(1).concat(players[0]), [], hs) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
         root.appendChild(banner);
         root.appendChild(status);
@@ -397,7 +430,9 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
             const p = players[st.turn];
             banner.set(p, p.name + "'s turn");
             banner.appendChild(h('span', { class: 'ct-bm', html: markSVG(shapeOf(st.turn), p.color) }));
-            text = 'Tap any empty cell in any layer.';
+            text = extra && moves.length <= extra
+              ? 'Head start: ' + p.name + ' places 2 marks. This is mark ' + (moves.length + 1) + ' of 2.'
+              : 'Tap any empty cell in any layer.';
             if (helper) {
               const th = threats(st.b);
               const mine = th.filter((t) => t.p === st.turn), theirs = th.filter((t) => t.p !== st.turn);
@@ -429,7 +464,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
           disarm();
           reveal = false;
           moves.push(i);
-          st = compute(moves);
+          st = compute(moves, extra);
           if (!st.over) { save(); TD.beep('tick'); }
           paint(true);
         }
@@ -438,7 +473,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
           if (!moves.length) return;
           moves.pop();
           reveal = false;
-          st = compute(moves);
+          st = compute(moves, extra);
           save();
           TD.beep('tick');
           paint(false);

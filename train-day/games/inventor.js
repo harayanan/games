@@ -38,9 +38,9 @@ TD.register({
     </ul>
     <h3>Step by step</h3>
     <ol>
-      <li><b>Design</b> (15 minutes). Make up the rules on paper. Tick off the checklist: setup, a turn, how to win, what happens if…</li>
-      <li><b>Playtest</b>. Teach the rules. Play one whole game. Then answer the playtest questions together.</li>
-      <li><b>Revise</b> (5 minutes). Change one or two things that didn't work. Playtest again if you want.</li>
+      <li><b>Design</b> (15 minutes). Make up the rules on paper. Tick off the checklist: setup, a turn, how to win, what happens if… Meanwhile, each tester writes one <b>wish</b> on a scrap of paper (something they hope the game has) and folds it.</li>
+      <li><b>Playtest</b>. Teach the rules. Play one whole game. Then answer the playtest questions together, and open the wishes.</li>
+      <li><b>Revise</b> (5 minutes). Change one or two things that didn't work. The <b>designer's toolbox</b> lists fixes real designers try. Playtest again if you want.</li>
       <li><b>Write it down</b>. Fill in the rulebook and tap <b>Save</b>. It goes into your games library.</li>
     </ol>
     <h3>How to win</h3>
@@ -65,6 +65,7 @@ TD.register({
     <h3>Make it yours</h3>
     <ul>
       <li>Swap jobs: a parent designs a game and you playtest it.</li>
+      <li>Design in a pair: you and one grown-up design together, and the other grown-up is the tester.</li>
       <li>Pick an old game from your library and make version 2 with one new rule.</li>
     </ul>`,
 
@@ -166,6 +167,19 @@ TD.register({
       ] },
     };
     const KIT_KEYS = ['materials', 'goal', 'twist', 'theme'];
+    // Some materials have no pieces to move or stack; don't pair them with goals that need pieces.
+    const NO_PIECES = ['Just your hands and voices', 'Your fingers, counting one to five', 'Things you can see out of the window'];
+    const NEEDS_PIECES = ['Capture the other players’ pieces', 'Build the tallest tower', 'Make the longest line', 'Get from one side to the other', 'Surround a space'];
+    const fits = (kit) => !(NO_PIECES.includes(kit.materials) && NEEDS_PIECES.includes(kit.goal));
+    const TOOLBOX = [
+      ['⏳ Too long?', 'Lower the winning number, or play fewer rounds.'],
+      ['🏃 One player ran away with it?', 'Make the leader give something away, or give the player at the back an extra choice.'],
+      ['🤔 No real choices?', 'Give each turn two options, each with a good side and a bad side.'],
+      ['🎲 Too much luck?', 'Let players keep a card back, or pick which of two things to do.'],
+      ['😵 Confusing?', 'Cut one rule. Does the game still work without it?'],
+      ['😴 Boring while you wait?', 'Give everyone something to do or watch for on each turn, or make turns quicker.'],
+      ['🤝 Lots of ties?', 'Add a tie-break rule, like the player with fewer cards wins.'],
+    ];
     const CREST = `<svg viewBox="0 0 200 70" aria-hidden="true">
       <defs><linearGradient id="inv-coin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe39a"/><stop offset="1" stop-color="#d9a92c"/></linearGradient></defs>
       <path d="M10 54 H190" stroke="#e4dccd" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>
@@ -258,7 +272,7 @@ TD.register({
     function newDraft() {
       draft = { kit: {}, redeals: { materials: 2, goal: 2, twist: 2, theme: 2 }, useTheme: TD.store.get('inventor:theme', true), dealt: false,
         step: 0, maxStep: 0, checks: {}, notes: '', fb: { best: '', confused: '', choice: '', length: '', change: '' }, changes: '', tests: 0, form: null };
-      KIT_KEYS.forEach((k) => { draft.kit[k] = TD.pick(KIT[k].opts); });
+      do { KIT_KEYS.forEach((k) => { draft.kit[k] = TD.pick(KIT[k].opts); }); } while (!fits(draft.kit));
       saveDraft();
     }
 
@@ -292,7 +306,7 @@ TD.register({
           re.onclick = () => {
             if (!draft.redeals[k]) return;
             draft.redeals[k]--;
-            let v; do { v = TD.pick(meta.opts); } while (v === draft.kit[k]);
+            let v; do { v = TD.pick(meta.opts); } while (v === draft.kit[k] || !fits(Object.assign({}, draft.kit, { [k]: v })));
             draft.kit[k] = v;
             saveDraft();
             paintRe();
@@ -393,6 +407,8 @@ TD.register({
           list.appendChild(b);
         });
         root.appendChild(list);
+        root.appendChild(h('div', { class: 'card' }, h('h3', null, '📜 Testers, while you wait'),
+          h('p', null, 'Each tester writes one wish on a scrap of paper: something you hope this game will have, like a surprise, a hard choice or a race at the end. Fold it and keep it secret. You open the wishes after the playtest.')));
         root.appendChild(h('div', { class: 'card' }, h('label', { class: 'inv-l' }, 'Rough notes ', h('small', null, '(optional, the paper works too)')),
           area(draft, 'notes', 'Ideas, rules, a name…', 4)));
         root.appendChild(h('div', { class: 'row center mt' },
@@ -417,6 +433,8 @@ TD.register({
         fb.appendChild(area(draft.fb, 'confused', ''));
         fb.appendChild(h('label', { class: 'inv-l' }, '🤔 Did players make real choices, or did the game play itself?'));
         fb.appendChild(area(draft.fb, 'choice', 'For example: I could choose to trade or draw, and it mattered'));
+        fb.appendChild(h('label', { class: 'inv-l' }, '📜 Testers, open your wishes. Did the game have them?'));
+        fb.appendChild(area(draft.fb, 'wish', 'For example: I wished for a surprise. The Swap! card was one'));
         fb.appendChild(h('label', { class: 'inv-l' }, '⏱️ Was it too long or too short?'));
         const seg = h('div', { class: 'seg' });
         const drawSeg = () => {
@@ -441,9 +459,12 @@ TD.register({
         root.appendChild(mkTimer({ seconds: 5 * 60, label: 'Revise time', small: true }));
         const f = draft.fb;
         const recap = h('div', { class: 'card mt' }, h('h3', null, 'The testers said'));
-        [['⭐ Best moment', f.best], ['❓ Confusing', f.confused], ['🤔 Real choices?', f.choice], ['⏱️ Length', f.length], ['🔧 Try', f.change]].forEach(([k, v]) =>
+        [['⭐ Best moment', f.best], ['❓ Confusing', f.confused], ['🤔 Real choices?', f.choice], ['📜 Wishes', f.wish], ['⏱️ Length', f.length], ['🔧 Try', f.change]].forEach(([k, v]) =>
           recap.appendChild(h('div', { class: 'inv-fb' }, h('b', null, k), v ? v : h('span', { class: 'muted' }, '(nothing written)'))));
         root.appendChild(recap);
+        root.appendChild(h('details', { class: 'card', open: true }, h('summary', null, h('b', null, '🧰 Designer’s toolbox: fixes real designers try')),
+          h('p', { class: 'small muted mt' }, 'Find the problem your testers had. Try one fix, not all of them.'),
+          TOOLBOX.map(([q, a]) => h('div', { class: 'inv-fb' }, h('b', null, q), a))));
         root.appendChild(h('div', { class: 'card' }, h('label', { class: 'inv-l' }, 'What I changed'), area(draft, 'changes', 'For example: you can only trade once per turn', 3)));
         root.appendChild(h('div', { class: 'row center mt' },
           h('button', { class: 'btn ghost', onclick: () => { draft.tests++; saveDraft(); stepView(2); } }, '🔁 Playtest again'),
@@ -561,10 +582,10 @@ TD.register({
         }) }, '🗑️ Delete'));
       const after = h('div', null, actions, msg);
       root.appendChild(after);
-      if (g.playtest && (g.playtest.best || g.playtest.confused || g.playtest.choice || g.playtest.change || g.playtest.changes)) {
+      if (g.playtest && (g.playtest.best || g.playtest.confused || g.playtest.choice || g.playtest.wish || g.playtest.change || g.playtest.changes)) {
         const p = g.playtest;
         const det = h('details', { class: 'card mt' }, h('summary', null, '🗒️ Playtest notes'));
-        [['⭐ Best moment', p.best], ['❓ Confusing', p.confused], ['🤔 Real choices?', p.choice], ['⏱️ Length', p.length], ['🔧 Change to try', p.change], ['✅ What changed', p.changes]]
+        [['⭐ Best moment', p.best], ['❓ Confusing', p.confused], ['🤔 Real choices?', p.choice], ['📜 Wishes', p.wish], ['⏱️ Length', p.length], ['🔧 Change to try', p.change], ['✅ What changed', p.changes]]
           .forEach(([k, v]) => { if (v) det.appendChild(h('div', { class: 'inv-fb' }, h('b', null, k), v)); });
         if (g.kit) det.appendChild(h('div', { class: 'inv-fb' }, h('b', null, '🧰 The kit'),
           [g.kit.materials, g.kit.goal, g.kit.twist, g.kit.theme].filter(Boolean).join(' · ')));

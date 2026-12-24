@@ -14,11 +14,14 @@ TD.register({
     'Is there a line you can draw that does not give a box away?',
     'If you take this box, will you have to open a chain afterwards?',
     'How many safe moves are left? Who will run out first?',
+    'Someone gave you a chain of boxes. Do you have to take every one? What if you left the last two?',
+    'Which chains and loops are on the board? Count the boxes in each one.',
   ],
   debrief: [
     'When did the first box get given away? Who had to do it, and why?',
     'Did anyone take boxes and then have to open a long chain?',
     'How many safe moves were there near the end? Could you have counted them?',
+    'Did anyone leave boxes on purpose? What happened next?',
   ],
   rules: `
     <h3>What you need</h3>
@@ -60,9 +63,12 @@ TD.register({
       <li>Don't draw the <b>third</b> side of a box. That gives the box to the next player.</li>
       <li>Near the end, every move gives away boxes. Try to give away the <b>smallest</b> group.</li>
       <li>When you take a box and go again, look for a chain: one box often leads to the next.</li>
+      <li>An experiment for later games: when someone gives you a long chain, do you have to take every box? Try leaving the last two and see who has to open the next chain.</li>
     </ul>
+    <h3>Warn me</h3>
+    <p>The <b>⚠️ Warn</b> button is a helper for each player. When it is on and you tap a line that makes a third side, the line turns dashed and the iPad asks you to tap again. It only warns you while a safe line is still left somewhere. It starts on for a player called Shakti.</p>
     <h3>Playing an adult vs a child</h3>
-    <p>Start on the small board. The adult can say "careful" when the child is about to draw a third side.</p>
+    <p>Start on the small board. Turn <b>⚠️ Warn</b> on for the child and off for the adult. When the iPad says no safe lines are left, the adult can ask: "Which group is smallest?"</p>
     <h3>Undo and saving</h3>
     <p>Undo takes back the last line. Tap it twice so nobody does it by accident. If you close the app, the game waits for you: tap Continue next time.</p>
     <h3>Make it yours</h3>
@@ -80,6 +86,7 @@ TD.register({
 .game-dots .dots-status { text-align: center; font-weight: 700; color: var(--muted); min-height: 2.6em; display: flex; align-items: center; justify-content: center; line-height: 1.3; margin: -4px 0 6px; }
 .game-dots .dots-ctrl { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
 .game-dots .dots-ctrl .btn { min-height: 46px; padding: 8px 16px; }
+.game-dots .dots-warn.on { background: #fff4c9; border-color: #d9b14a; box-shadow: 0 3px 0 #d9b14a; }
 .game-dots .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; box-shadow: 0 3px 0 #a73a18; }
 .game-dots .board-svg { width: min(92vw, calc(100vh - 330px), 640px); }
 @supports (height: 100dvh) { .game-dots .board-svg { width: min(92vw, calc(100dvh - 330px), 640px); } }
@@ -146,6 +153,24 @@ TD.register({
       const moves = game.moves.slice();
       const gameObj = () => ({ players, size: N, moves });
       let st = compute(gameObj()), celebrated = st.over, msg = '';
+      let pending = null; // a line that would give a box away, waiting for a second tap ("Warn me")
+      // "Warn me" is a per-player choice, remembered by name. It starts on for Shakti.
+      const warnOn = (p) => { const w = TD.store.get('dots:warn', {}); return p.name in w ? !!w[p.name] : p.name.trim().toLowerCase() === 'shakti'; };
+      const setWarn = (p, on) => { const w = TD.store.get('dots:warn', {}); w[p.name] = on; TD.store.set('dots:warn', w); };
+      // How many sides each box next to a line would have after drawing it.
+      const sidesNow = (r, c) => (st.H[r][c] >= 0) + (st.H[r + 1][c] >= 0) + (st.V[r][c] >= 0) + (st.V[r][c + 1] >= 0);
+      const touched = (kind, r, c) => (kind === 'h' ? [[r - 1, c], [r, c]] : [[r, c - 1], [r, c]])
+        .filter(([br, bc]) => br >= 0 && bc >= 0 && br < N && bc < N);
+      const closes = (kind, r, c) => touched(kind, r, c).some(([br, bc]) => sidesNow(br, bc) === 3);
+      const gives = (kind, r, c) => !closes(kind, r, c) && touched(kind, r, c).some(([br, bc]) => sidesNow(br, bc) === 2);
+      const freeLines = () => {
+        const out = [];
+        st.H.forEach((row, r) => row.forEach((w, c) => { if (w < 0) out.push(['h', r, c]); }));
+        st.V.forEach((row, r) => row.forEach((w, c) => { if (w < 0) out.push(['v', r, c]); }));
+        return out;
+      };
+      // A safe line gives nothing away: it makes no third side (or it closes a box, which is yours).
+      const safeLeft = () => freeLines().some(([k, r, c]) => !gives(k, r, c));
 
       const banner = TD.turnBanner();
       const bar = TD.scorebar(players);
@@ -193,6 +218,13 @@ TD.register({
           class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: !moves.length,
           onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
         }, armed === 'undo' ? 'Tap again to undo' : '↶ Undo'));
+        if (!st.over) {
+          const p = players[st.turn], on = warnOn(p);
+          ctrl.appendChild(h('button', {
+            class: 'btn ghost dots-warn' + (on ? ' on' : ''), title: 'Warn ' + p.name + ' before a line gives a box away',
+            onclick: () => { setWarn(p, !on); pending = null; TD.beep('tick'); paint(); },
+          }, '⚠️ Warn ' + p.name + ': ' + (on ? 'on' : 'off')));
+        }
         if (!st.over) ctrl.appendChild(h('button', {
           class: 'btn ghost' + (armed === 'new' ? ' armed' : ''),
           onclick: () => (armed === 'new' ? (disarm(), TD.store.del(SAVE), setup()) : arm('new')),
@@ -204,6 +236,15 @@ TD.register({
         const arr = kind === 'h' ? st.H : st.V;
         if (arr[r][c] >= 0) return;
         if (armed) disarm();
+        const same = pending && pending[0] === kind && pending[1] === r && pending[2] === c;
+        pending = null;
+        if (!same && warnOn(players[st.turn]) && gives(kind, r, c) && safeLeft()) {
+          pending = [kind, r, c];
+          msg = 'That line gives a box away. Tap it again to draw it anyway.';
+          TD.beep('bad');
+          paint();
+          return;
+        }
         moves.push([kind, r, c]);
         st = compute(gameObj());
         TD.beep(st.made ? 'good' : 'tick');
@@ -213,6 +254,7 @@ TD.register({
       function undo() {
         if (!moves.length) return;
         moves.pop();
+        pending = null;
         st = compute(gameObj());
         msg = 'Took back the last line.';
         TD.beep('tick');
@@ -228,8 +270,10 @@ TD.register({
           arr.forEach((row, r) => row.forEach((who, c) => {
             const ln = lineEls[kind][r][c];
             const isLast = lastMove && lastMove[0] === kind && lastMove[1] === r && lastMove[2] === c;
-            ln.setAttribute('stroke', who >= 0 ? players[who].color : '#e6dfd2');
+            const isPending = pending && pending[0] === kind && pending[1] === r && pending[2] === c;
+            ln.setAttribute('stroke', who >= 0 ? players[who].color : isPending ? players[st.turn].color : '#e6dfd2');
             ln.setAttribute('stroke-width', isLast ? 12 : 8);
+            if (isPending) ln.setAttribute('stroke-dasharray', '10 10'); else ln.removeAttribute('stroke-dasharray');
             if (who >= 0) hitEls[kind][r][c].dataset.done = '1'; else delete hitEls[kind][r][c].dataset.done;
           }));
         }
@@ -245,7 +289,9 @@ TD.register({
         if (!st.over) {
           banner.set(players[st.turn]);
           if (!text) text = st.made ? players[st.turn].name + ' closed ' + (st.made > 1 ? 'two boxes' : 'a box') + ' and goes again.'
-            : moves.length ? 'Tap the gap between two dots to draw a line. ' + st.left + ' lines left.' : 'Tap the gap between two dots to draw a line.';
+            : !moves.length ? 'Tap the gap between two dots to draw a line.'
+            : !safeLeft() ? 'No safe lines left. Every line gives boxes away now. Which group is smallest?'
+            : 'Tap the gap between two dots to draw a line. ' + st.left + ' lines left.';
           over.classList.add('hidden');
           celebrated = false;
         } else {

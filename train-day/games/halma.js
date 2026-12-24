@@ -20,6 +20,10 @@
   const inTip = (c, t) => (t[1] === '+' ? coord(c, t) > 4 : coord(c, t) < -4);
   const TIP = {};
   ['z+', 'z-', 'x+', 'x-', 'y+', 'y-'].forEach((t) => { TIP[t] = CELLS.map((c, i) => (inTip(c, t) ? i : -1)).filter((i) => i >= 0); });
+  // Quick game: 6 pegs each, in the back three rows of a point (1 + 2 + 3 holes, the ones furthest out).
+  const TIP6 = {};
+  Object.keys(TIP).forEach((t) => { TIP6[t] = TIP[t].filter((i) => Math.abs(coord(CELLS[i], t)) >= 6); });
+  const tipHoles = (t, n) => (n === 6 ? TIP6[t] : TIP[t]);
   const SEATS = {
     2: { home: ['z+', 'z-'], target: ['z-', 'z+'] },
     3: { home: ['z+', 'x+', 'y+'], target: ['z-', 'x-', 'y-'] },
@@ -27,13 +31,15 @@
 
   // ---------- rules engine ----------
   const E = {
-    CELLS, NB, TIP, SEATS,
-    init(P) {
+    CELLS, NB, TIP, TIP6, SEATS,
+    // n = pegs each: 10 (the full game) or 6 (the quick game).
+    init(P, n) {
+      n = n === 6 ? 6 : 10;
       const b = Array(CELLS.length).fill(0);
-      SEATS[P].home.forEach((t, p) => TIP[t].forEach((i) => { b[i] = p + 1; }));
-      return { P, b, turn: 0, mover: -1, last: null, passed: [] };
+      SEATS[P].home.forEach((t, p) => tipHoles(t, n).forEach((i) => { b[i] = p + 1; }));
+      return { P, n, b, turn: 0, mover: -1, last: null, passed: [] };
     },
-    target(P, p) { return TIP[SEATS[P].target[p]]; },
+    target(P, p, n) { return tipHoles(SEATS[P].target[p], n); },
     // All holes reachable by a chain of hops from `from`. b must already have the hopping peg lifted off.
     // Returns Map(dest -> previous hole), so a path can be rebuilt. `visited` holes can't be landed on again.
     jumps(b, from, visited) {
@@ -94,10 +100,10 @@
       }
       return false;
     },
-    home(b, P, p) { return E.target(P, p).filter((i) => b[i] === p + 1).length; },
+    home(b, P, p, n) { return E.target(P, p, n).filter((i) => b[i] === p + 1).length; },
     // Win: every hole of your target point is filled (anyone's pegs count) and at least one is yours.
-    won(b, P, p) {
-      const t = E.target(P, p);
+    won(b, P, p, n) {
+      const t = E.target(P, p, n);
       return t.every((i) => b[i]) && t.some((i) => b[i] === p + 1);
     },
     apply(st, m) {
@@ -110,14 +116,14 @@
         if (k === P || E.hasMove(b, c)) { nt = c; break; }
         passed.push(c);
       }
-      return { P, b, turn: nt, mover: st.turn, last: { path: m.path }, passed };
+      return { P, n: st.n, b, turn: nt, mover: st.turn, last: { path: m.path }, passed };
     },
     result(st) {
       if (st.mover < 0) return null;
       for (let k = 0; k < st.P; k++) {
         const p = (st.mover + k) % st.P;
-        if (E.won(st.b, st.P, p)) {
-          const others = E.target(st.P, p).filter((i) => st.b[i] !== p + 1).length;
+        if (E.won(st.b, st.P, p, st.n)) {
+          const others = E.target(st.P, p, st.n).filter((i) => st.b[i] !== p + 1).length;
           return { winner: p, why: 'Every hole in the target point is full' + (others ? ' (' + others + ' of them by other pegs, which count too).' : '.') };
         }
       }
@@ -134,8 +140,8 @@
   const TRI = [[[4, -8], [4, 4], [-8, 4]], [[-4, 8], [-4, -4], [8, -4]]]; // (x, z) corners of T1 and T2
   const grow = (pts, k) => pts.map(([x, y]) => [x * k, y * k]);
   // The three corner holes of a star point, pushed outwards from its middle by `out`.
-  function tipTriangle(t, D, out) {
-    const pts = TIP[t].map((i) => pix(CELLS[i], D));
+  function tipTriangle(t, D, out, holes) {
+    const pts = (holes || TIP[t]).map((i) => pix(CELLS[i], D));
     const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
     const far = pts.map((p) => [p, Math.hypot(p[0] - cx, p[1] - cy)]).sort((a, b) => b[1] - a[1]).slice(0, 3);
     return far.map(([[x, y], d]) => [x + (x - cx) / d * out, y + (y - cy) / d * out]);
@@ -195,7 +201,7 @@
     <h3>Goal</h3>
     <p>Be the first to move all your pegs into the star point on the opposite side.</p>
     <h3>Setting up</h3>
-    <p>The board is a six-pointed star with 121 holes. Each player has 10 pegs in one point of the star.</p>
+    <p>The board is a six-pointed star with 121 holes. Each player has 10 pegs in one point of the star. For a quicker game, choose <b>6 pegs</b> on the setup screen: each player fills only the back three rows of their point, and the target is the back three rows of the point across the star.</p>
     <ul>
       <li>2 players: you start in opposite points (bottom and top).</li>
       <li>3 players: you start in every other point (bottom, top right, top left), and the points in between are empty.</li>
@@ -574,7 +580,7 @@ ${more || ''}`;
       // target points, shaded in the colour of the player who must reach them
       for (let p = 0; p < P; p++) {
         const col = players[p].color, active = !ctx.over() && p === st.turn;
-        S('polygon', { points: ptsAttr(tipTriangle(SEATS[P].target[p], D, D * 0.62)), fill: col, 'fill-opacity': active ? 0.38 : 0.22,
+        S('polygon', { points: ptsAttr(tipTriangle(SEATS[P].target[p], D, D * 0.62, E.target(P, p, st.n))), fill: col, 'fill-opacity': active ? 0.38 : 0.22,
           stroke: col, 'stroke-width': active ? 6 : 3, 'stroke-opacity': 0.8, 'stroke-linejoin': 'round' }, svg);
       }
       // holes
@@ -643,16 +649,32 @@ ${more || ''}`;
 
   const G = {
     id: ID, min: 2, max: 3,
-    init: (P) => E.init(P),
+    init: (P) => E.init(P, TD.store.get(ID + ':pegs', 10)),
+    extra() {
+      const { h } = TD;
+      const seg = h('div', { class: 'seg' });
+      const note = h('p', { class: 'muted small mt' });
+      const draw = () => {
+        const n = TD.store.get(ID + ':pegs', 10);
+        TD.clear(seg);
+        [[6, '6 pegs (quick)'], [10, '10 pegs (full game)']].forEach(([k, label]) => seg.appendChild(h('button', {
+          class: 'seg-btn' + (n === k ? ' on' : ''), onclick: () => { TD.store.set(ID + ':pegs', k); draw(); },
+        }, label)));
+        note.textContent = n === 6 ? 'Each player starts in the back three rows of their point. About 15 minutes with 2 players.'
+          : 'The full game. About 25 minutes with 2 players, longer with 3.';
+      };
+      draw();
+      return h('div', null, h('h3', null, 'Pegs each'), seg, note);
+    },
     key: E.key,
     result: E.result,
-    score: (st) => Array.from({ length: st.P }, (_, p) => E.home(st.b, st.P, p)),
+    score: (st) => Array.from({ length: st.P }, (_, p) => E.home(st.b, st.P, p, st.n)),
     status(st, players) {
       let s = '';
       if (st.passed && st.passed.length) s = st.passed.map((p) => players[p].name).join(' and ') + ' had no move and passed. ';
       return s + 'Race to the point shaded in your colour. Scores count pegs already there.';
     },
-    savedLine(st, players) { return players[st.turn].name + ' is next.'; },
+    savedLine(st, players) { return (st.n === 6 ? 'Quick game, 6 pegs each. ' : '') + players[st.turn].name + ' is next.'; },
     board: makeBoard,
   };
 
@@ -662,8 +684,8 @@ ${more || ''}`;
     icon: '✡️',
     kind: 'board',
     players: '2–3',
-    time: '20–30 min',
-    blurb: 'Race your 10 pegs across the star. Hop over any peg, again and again, to fly across the board.',
+    time: '15–30 min',
+    blurb: 'Race your pegs across the star. Hop over any peg, again and again, to fly across the board.',
     skills: ['strategy', 'observation'],
     coach: [
       'Look at every one of your pegs. Which one can travel furthest this turn?',

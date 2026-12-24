@@ -62,8 +62,9 @@
       if (!E.hasMove(st, st.turn)) return { winner: 1 - st.turn, why: 'All of {l}’s amazons are boxed in. {l} can’t move, so {w} wins.' };
       return null;
     },
-    // Squares only one side can reach first (a rough score, used for the "space" count).
-    space(st) {
+    // Squares only one side can reach first (a rough score, used for the "room" count).
+    // With split: true, also says whether the board has split into rooms (no empty square both sides can reach).
+    space(st, split) {
       const n = st.n, dist = [1, 2].map((p) => {
         const d = Array(n * n).fill(99), q = [];
         st.b.forEach((v, i) => { if (v === p) { d[i] = 0; q.push(i); } });
@@ -78,7 +79,13 @@
         return d;
       });
       const s = [0, 0];
-      st.b.forEach((v, i) => { if (!v) { if (dist[0][i] < dist[1][i]) s[0]++; else if (dist[1][i] < dist[0][i]) s[1]++; } });
+      let shared = 0;
+      st.b.forEach((v, i) => {
+        if (v) return;
+        if (dist[0][i] < dist[1][i]) s[0]++; else if (dist[1][i] < dist[0][i]) s[1]++;
+        if (dist[0][i] < 99 && dist[1][i] < 99) shared++;
+      });
+      if (split) return shared === 0;
       return s;
     },
   };
@@ -152,7 +159,8 @@
       <li>Keep your amazons in open space. An amazon near the edge or a corner can get trapped fast.</li>
       <li>Shoot arrows to close off spaces next to the other player’s amazons.</li>
       <li>Near the end, the board splits into rooms. Count the empty squares in each room. The player with more squares to walk into usually wins.</li>
-      <li>The “space” count shows how many empty squares each player can reach first. It is a guess, not the score.</li>
+      <li>Tap <b>📏 Who has more room?</b> when you want to check your thinking. First it asks you to guess. Tap again to see how many empty squares each side can reach first. It is a guess, not the score.</li>
+      <li>When the board splits into rooms, the iPad tells you. From then on, nobody can get into the other side's rooms. Count carefully: one wasted square can decide the game.</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
     <p>On the 10 by 10 board, the adult picks one of their amazons at the start and promises never to move it. It still blocks squares, but it can’t help. Say it out loud so everyone knows. Or the child may take back one move each game.</p>
@@ -427,6 +435,10 @@ ${more || ''}`;
     const xy = (i) => [M + (i % n) * CW + CW / 2, M + Math.floor(i / n) * CW + CW / 2];
     const back = TD.h('button', { class: 'btn sun hidden', onclick: () => cancel() }, '↩ Move it back');
     ctx.extraCtl.appendChild(back);
+    // "Who has more room?": a question first, the count only on a second tap. Resets after every move.
+    let room = 0, roomFor = null;
+    const roomBtn = TD.h('button', { class: 'btn ghost', onclick: () => { room = room === 1 ? 2 : room === 2 ? 0 : 1; TD.beep('tick'); ctx.paint(); } });
+    ctx.extraCtl.appendChild(roomBtn);
 
     svg.addEventListener('click', (e) => {
       if (ctx.over()) return;
@@ -553,10 +565,18 @@ ${more || ''}`;
       }
       anim = null;
       back.classList.toggle('hidden', phase !== 'arrow');
+      roomBtn.classList.toggle('hidden', phase !== 'pick' || ctx.over());
+      roomBtn.textContent = room === 0 ? '📏 Who has more room?' : room === 1 ? '📏 Show me the count' : '📏 Hide the count';
     }
 
     function status() {
+      if (roomFor !== ctx.state) { room = 0; roomFor = ctx.state; }
       if (msg) return msg;
+      if (phase === 'pick' && room === 1) return 'Who has more room? Count the empty squares each side can reach first. Say your guess, then tap Show me.';
+      if (phase === 'pick' && room === 2) {
+        const sp = E.space(ctx.state), t = ctx.state.turn, ps = ctx.players;
+        return 'Room: ' + ps[t].name + ' ' + sp[t] + ', ' + ps[1 - t].name + ' ' + sp[1 - t] + ' squares they can reach first. A guess, not the score.';
+      }
       if (phase === 'dest') return 'Tap a square to move to: straight or on a slant, as far as you like.';
       if (phase === 'arrow') return 'Now shoot an arrow from the new square. Tap where it lands.';
       return null;
@@ -564,14 +584,14 @@ ${more || ''}`;
     return { el: svg, render, status, reset() { phase = 'pick'; sel = -1; to = -1; msg = null; anim = null; } };
   }
 
-  let size = TD.store.get('amazons:size', 10);
+  let size = TD.store.get('amazons:size', 8);
   const G = {
     id: ID, min: 2, max: 2,
     extra() {
       const seg = TD.h('div', { class: 'seg' });
       const draw = () => {
         TD.clear(seg);
-        [[10, 'Full 10×10, 4 amazons'], [8, 'Quick 8×8, 2 amazons']].forEach(([v, label]) =>
+        [[8, 'Quick 8×8, 2 amazons'], [10, 'Full 10×10, 4 amazons']].forEach(([v, label]) =>
           seg.appendChild(TD.h('button', { class: 'seg-btn' + (size === v ? ' on' : ''), onclick: () => { size = v; TD.store.set('amazons:size', v); draw(); } }, label)));
       };
       draw();
@@ -581,8 +601,8 @@ ${more || ''}`;
     key: null,
     result: E.result,
     status(st) {
-      const sp = E.space(st);
-      return 'Tap one of your amazons. Space: you ' + sp[st.turn] + ', them ' + sp[1 - st.turn] + ' squares.';
+      if (E.space(st, true)) return 'The board has split into rooms. Nobody can get into the other side\'s rooms now. Who will run out of squares first?';
+      return 'Tap one of your amazons.';
     },
     savedLine(st, players) { return st.n + '×' + st.n + ' board. ' + players[st.turn].name + ' is next.'; },
     board: makeBoard,
@@ -594,7 +614,7 @@ ${more || ''}`;
     icon: '🏹',
     kind: 'board',
     players: '2',
-    time: '20 min',
+    time: '15–30 min',
     blurb: 'Move a queen, then shoot an arrow to burn a square. The last player who can move wins.',
     skills: ['strategy', 'observation'],
     coach: [
@@ -609,7 +629,7 @@ ${more || ''}`;
       'When did the board start to split into rooms? Who had the bigger rooms?',
       'Which arrow did the most damage? Why?',
       'Did an amazon get trapped near an edge or a corner? How could it have escaped?',
-      'Was the space count a good guess of who would win?',
+      'Did your guess about who had more room match the count? When did it stop matching?',
     ],
     rules: RULES,
     engine: E,

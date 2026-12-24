@@ -15,15 +15,15 @@ TD.register({
     'Think of three ideas before you draw one. Which is best?',
     'What is it made of? Could you build a small one at home?',
     'What could go wrong with your invention? How would you fix that?',
-    'Which part of your drawing needs a label so people understand it?',
     'Can you explain how it works in three steps?',
+    'How does the twist change your idea? Can you use it to make the invention better, not just harder?',
   ],
   debrief: [
     'Which invention would you most like to really build? Why?',
     'What made a pitch easy to understand?',
     'Which question from a listener made you think hardest?',
     'Pick someone else’s invention. How could you make it even better?',
-    'Did two inventions use the same idea in different ways?',
+    'Which “build on it” addition was the best? Would the first inventor keep it?',
   ],
   rules: `
     <h3>What you need</h3>
@@ -34,14 +34,16 @@ TD.register({
     <ul>
       <li>Type in the names. Choose the <b>sketch time</b>: 3, 5 or 8 minutes.</li>
       <li>Choose <b>secret</b> or <b>open</b> voting. Secret: each person votes alone on the iPad. Open: you decide together.</li>
+      <li>Choose whether to use <b>twist cards</b>. A twist is one extra rule for every invention this round, like "It must not need electricity".</li>
     </ul>
     <h3>On your turn</h3>
     <ol>
-      <li>Tap to draw a <b>problem card</b>. Read it out loud. Don't like it? Tap <b>Different problem</b>.</li>
+      <li>Tap to draw a <b>problem card</b>. Read it out loud, and the twist too if you use them. Don't like one? Tap <b>Different problem</b> or <b>Different twist</b>.</li>
       <li>Start the timer. Everyone sketches an <b>invention</b> (a new thing that fixes the problem). Give it a name. Add labels and arrows.</li>
       <li>Take turns to <b>pitch</b>. A pitch is a short talk to make people like your idea. You have one minute.</li>
       <li>While someone pitches, the listeners can ask the questions on the screen.</li>
       <li>Vote. Each player gives each award to someone else. You can't vote for yourself.</li>
+      <li><b>Build on it.</b> Pass your sketch to the left. Add one thing that makes that invention better, and say what you added.</li>
     </ol>
     <h3>How to win</h3>
     <p>Each vote you get is one point. Play as many problems as you like. Tap <b>Finish game</b>: the most points wins.</p>
@@ -89,6 +91,7 @@ TD.register({
     <ul>
       <li>Make up your own award, like "Best name" or "Most useful on a train".</li>
       <li>Swap sketches: pitch someone else's invention instead of your own.</li>
+      <li>Write your own twist cards on scraps of paper and draw one each round.</li>
     </ul>`,
 
   mount(root) {
@@ -122,6 +125,8 @@ TD.register({
 .game-pitch .pitch-toggle { display: flex; align-items: center; }
 .game-pitch .pitch-award h3 { display: flex; align-items: center; }
 .game-pitch .pitch-res .aw { display: flex; align-items: center; }
+.game-pitch .pc-twist { max-width: 620px; margin-left: auto; margin-right: auto; background: #f1ecfa; border: 2px solid #7b5ea7; border-radius: 14px; padding: 10px 14px; font-weight: 700; font-size: 1.1rem; text-align: center; }
+.game-pitch .pc-twist b { color: #5a3f8a; }
 .rd-pitch svg { width: 100%; max-width: 440px; height: auto; display: block; margin: 8px auto; }
 .rd-pitch .rdp-votes { background: #f4f0e8; border-radius: 12px; padding: 10px 14px; font-size: .92rem; margin-top: 8px; }
 .game-pitch .pitch-qs { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
@@ -196,6 +201,17 @@ TD.register({
       'Could a little child use it safely?', 'What would you change in version two?', 'Where would you keep it?',
       'How long would it last?', 'What colours does it come in?', 'How does it work, step by step?',
     ];
+    const TWISTS = [
+      'It must not need electricity.', 'It must fit in a pocket.', 'It must be made from things you find in a kitchen.',
+      'It must be safe for a toddler to use.', 'It must work without anyone touching it.', 'It must be made for a grandparent.',
+      'It must cost less than a sandwich to make.', 'It must use a spring, a magnet or a wheel.', 'It must be useful in two different places.',
+      'It must make a sound.', 'It must fold flat.', 'You must be able to wear it.', 'It must work in the rain.',
+      'It must be made only from paper, string and tape.', 'Two people must be able to use it at the same time.',
+      'It must also help an animal.',
+    ];
+    const twistDeck = TD.deck('pitch:twist', TWISTS);
+    let useTwist = TD.store.get('pitch:twist', true);
+    let curTwist = null;
     const AWARDS = [
       { id: 'work', icon: '🔧', label: 'Most likely to work', c: '#2a9d8f' },
       { id: 'clever', icon: '🧠', label: 'Cleverest', c: '#7b5ea7' },
@@ -241,7 +257,10 @@ TD.register({
         h('h3', null, 'Sketch time'),
         seg([[3, '3 min'], [5, '5 min'], [8, '8 min']], () => sketchMin, (v) => { sketchMin = v; TD.store.set('pitch:sketch', v); }),
         h('h3', null, 'Voting'),
-        seg([['secret', '🙈 Secret'], ['open', '👀 Open']], () => voting, (v) => { voting = v; TD.store.set('pitch:voting', v); }));
+        seg([['secret', '🙈 Secret'], ['open', '👀 Open']], () => voting, (v) => { voting = v; TD.store.set('pitch:voting', v); }),
+        h('h3', null, 'Twist cards'),
+        seg([[true, '🌀 With a twist'], [false, 'No twist']], () => useTwist, (v) => { useTwist = v; TD.store.set('pitch:twist', v); }),
+        h('p', { class: 'muted small' }, 'A twist adds one rule for every invention, like "It must fold flat".'));
       TD.playerSetup(root, { id: 'pitch', min: 2, max: 3, extra, startLabel: 'Start' }, (players) => {
         G = { players, start: 0, round: 1, first: 0, tally: players.map(() => 0), badges: players.map(() => []), history: [] };
         save();
@@ -264,23 +283,32 @@ TD.register({
       flip.set = (p2) => { em.textContent = p2[0]; tx.textContent = p2[1]; };
       return flip;
     }
-    const miniProblem = (pr) => h('div', { class: 'pc-mini' }, h('span', { class: 'pc-mini-e' }, pr[0]), h('span', null, pr[1]));
+    const miniProblem = (pr) => h('div', null, h('div', { class: 'pc-mini' }, h('span', { class: 'pc-mini-e' }, pr[0]), h('span', null, pr[1])),
+      curTwist ? h('div', { class: 'pc-twist mt' }, h('b', null, '🌀 Twist: '), curTwist) : null);
 
     function newRound() {
       stopTimers();
       TD.clear(root);
       let problem = deck.next();
+      curTwist = useTwist ? twistDeck.next() : null;
       const card = problemCard(problem);
       root.appendChild(stepLabel('The problem'));
       root.appendChild(card);
+      const twistText = h('span', null, curTwist || '');
+      const twistBox = curTwist ? h('div', { class: 'pc-twist mt hidden' }, h('b', null, '🌀 Twist: '), twistText) : null;
+      if (twistBox) root.appendChild(twistBox);
       const drawBtn = h('button', { class: 'btn sun big' }, 'Turn over the card');
       const after = h('div', { class: 'row center mt hidden' },
         h('button', { class: 'btn ghost', onclick: () => {
           problem = deck.next(); card.classList.remove('up'); TD.beep('tick');
           setTimeout(() => { card.set(problem); card.classList.add('up'); }, 420);
         } }, '🔄 Different problem'),
+        curTwist ? h('button', { class: 'btn ghost', onclick: () => { curTwist = twistDeck.next(); twistText.textContent = curTwist; TD.beep('tick'); } }, '🌀 Different twist') : null,
         h('button', { class: 'btn primary big', onclick: () => sketch(problem) }, 'Start sketching ›'));
-      drawBtn.onclick = () => { card.classList.add('up'); drawBtn.parentNode.classList.add('hidden'); after.classList.remove('hidden'); TD.beep('good'); };
+      drawBtn.onclick = () => {
+        card.classList.add('up'); drawBtn.parentNode.classList.add('hidden'); after.classList.remove('hidden'); TD.beep('good');
+        if (twistBox) setTimeout(() => twistBox.classList.remove('hidden'), 600);
+      };
       card.onclick = () => { if (!card.classList.contains('up')) drawBtn.onclick(); };
       root.appendChild(h('div', { class: 'row center mt' }, drawBtn));
       root.appendChild(after);
@@ -319,7 +347,7 @@ TD.register({
       root.appendChild(h('p', { class: 'center mb' }, 'Show your sketch. Say what it is, how it works and who would use it.'));
       const t = mkTimer({ seconds: 60, label: 'One minute', small: true });
       root.appendChild(t);
-      const qs = TD.shuffle(LISTENER_QS).slice(0, 4);
+      const qs = TD.shuffle(LISTENER_QS).slice(0, curTwist ? 3 : 4).concat(curTwist ? ['How does it follow the twist?'] : []);
       root.appendChild(h('div', { class: 'card mt' },
         h('h3', null, '🙋 Listeners, you can ask'),
         h('ul', { class: 'pitch-qs mt' }, qs.map((x) => h('li', null, x)))));
@@ -434,6 +462,9 @@ TD.register({
         winners.length ? h('span', { class: 'row' }, winners.map(who), h('span', { class: 'muted small' }, best + ' vote' + (best > 1 ? 's' : '')))
           : h('span', { class: 'muted small' }, split ? 'Split vote: no medal' : 'No votes'))));
       root.appendChild(awardsCard);
+      root.appendChild(h('div', { class: 'card mt' }, h('h3', null, '🔧 Build on it'),
+        h('p', null, 'Pass your sketch to the ' + (n === 2 ? 'other inventor' : 'left') + '. Add one thing that makes that invention better, then say what you added and why.'),
+        h('p', { class: 'small muted' }, 'Inventors build on each other’s ideas. Which addition would the first inventor keep?')));
       root.appendChild(tallyCard('Points so far'));
       root.appendChild(h('div', { class: 'row center mt' },
         h('button', { class: 'btn primary big', onclick: newRound }, 'Next problem ›'),

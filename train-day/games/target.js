@@ -99,8 +99,10 @@
     return [TD.pick([25, 50])].concat(small.slice(0, 5));
   }
 
-  // Returns { tiles, target, way, sol }. Only targets the solver can make exactly.
-  function makePuzzle(level) {
+  // Returns { tiles, target, way, sol, hard }. Only targets the solver can make exactly.
+  // withHard (Medium only): also a harder target from the same tiles for players 2 and 3 (a handicap):
+  // three digits, and the shortest way needs at least four tiles. hard = { target, way } or null.
+  function makePuzzle(level, withHard) {
     const [lo, hi] = level === 'advanced' ? [101, 999] : [20, 200];
     for (let t = 0; t < 60; t++) {
       const tiles = dealTiles(level);
@@ -117,13 +119,25 @@
       const pool = level === 'advanced' ? any : (easy.length ? easy : any);
       if (!pool.length) continue;
       const target = TD.pick(pool);
-      return { tiles, target, way: stepsFor(sol, sol.best.get(target), target), sol };
+      let hard = null;
+      if (withHard && level !== 'advanced') {
+        const hp = [];
+        for (let v = 101; v <= 999; v++) {
+          const m = sol.best.get(v);
+          if (m != null && pop(m) >= 4 && v !== target && !tiles.includes(v)) hp.push(v);
+        }
+        if (!hp.length) continue;
+        const ht = TD.pick(hp);
+        hard = { target: ht, way: stepsFor(sol, sol.best.get(ht), ht) };
+      }
+      return { tiles, target, way: stepsFor(sol, sol.best.get(target), target), sol, hard };
     }
     throw new Error('Target: could not make a puzzle');
   }
 
+  // target: one number for everyone, or an array with each player's own target.
   function scoreRound(target, values) {
-    const d = values.map((v) => (v == null ? Infinity : Math.abs(v - target)));
+    const d = values.map((v, i) => (v == null ? Infinity : Math.abs(v - (Array.isArray(target) ? target[i] : target))));
     const min = Math.min(...d);
     const band = min === 0 ? 10 : min <= 5 ? 7 : min <= 10 ? 5 : 0;
     return { dist: d, pts: d.map((x) => (x === min && band ? band : 0)) };
@@ -138,6 +152,9 @@
   gap: 16px; color: #cfdde2; max-width: 640px; margin: 0 auto 14px; }
 .game-target .tg-board .lbl { font-weight: 800; letter-spacing: .14em; font-size: .78rem; text-transform: uppercase; line-height: 1.3; }
 .game-target .tg-flaps { display: flex; gap: 6px; }
+.game-target .tg-board.two { gap: 22px; flex-wrap: wrap; }
+.game-target .tg-tgt { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.game-target .tg-tgt .lbl { letter-spacing: .06em; max-width: 220px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game-target .tg-flap { width: 58px; height: 78px; border-radius: 8px; position: relative; overflow: hidden;
   background: linear-gradient(#34505d 0, #243a45 49%, #0b161b 49%, #0b161b 51%, #213641 51%, #1b2e37 100%);
   color: #f2b632; font: 800 3.1rem/78px ui-monospace, Menlo, Consolas, monospace; text-align: center;
@@ -285,7 +302,8 @@
     <p>Tap 🧢 during the timer for one of these.</p>
     <ul>${COACH_LIST()}</ul>
     <h3>Playing an adult vs a child</h3>
-    <p>An open handicap: the adult only scores for an exact answer. Or the adult starts working 20 seconds after everyone else.</p>
+    <p>On the setup screen, pick Medium and <b>Grown-ups: Harder target</b>, and type the child's name first. Everyone uses the same six tiles. The child aims for the usual target. The grown-ups aim for a 3-digit target that needs at least four tiles. Each player's distance is measured from their own target, and the closest player still scores.</p>
+    <p>Another open handicap: the adult only scores for an exact answer.</p>
     <h3>Did you know?</h3>
     <p>Six tiles can be put together in millions of different ways. Before the iPad deals a round, it works out every number the tiles can make and keeps one way that hits the target, so every puzzle can be solved.</p>
     <h3>Make it yours</h3>
@@ -321,6 +339,7 @@
       let level = TD.store.get('target:level', 'medium');
       let secs = TD.store.get('target:secs', 90);
       let rounds = TD.store.get('target:rounds', 5);
+      let hcap = TD.store.get('target:hcap', false);
       let iv = null;
       const timeouts = [];
       const later = (fn, ms) => timeouts.push(setTimeout(fn, ms));
@@ -356,9 +375,12 @@
           h('div', null, h('h3', null, 'Thinking time'),
             seg([[60, '60 s'], [90, '90 s'], [120, '120 s'], [0, 'No timer']], () => secs, (v) => { secs = v; TD.store.set('target:secs', v); })),
           h('div', null, h('h3', null, 'Rounds'),
-            seg([[3, '3'], [5, '5'], [7, '7']], () => rounds, (v) => { rounds = v; TD.store.set('target:rounds', v); })));
+            seg([[3, '3'], [5, '5'], [7, '7']], () => rounds, (v) => { rounds = v; TD.store.set('target:rounds', v); })),
+          h('div', null, h('h3', null, 'Grown-ups (Medium)'),
+            seg([[false, 'Same target'], [true, 'Harder target']], () => hcap, (v) => { hcap = v; TD.store.set('target:hcap', v); }),
+            h('p', { class: 'muted small mt' }, 'Harder target: same tiles, but players 2 and 3 aim for a 3-digit number that needs at least four tiles. Type the child\'s name first.')));
         TD.playerSetup(root, { id: 'target', min: 2, max: 3, extra }, (players) => {
-          round({ players, level, secs, rounds, round: 1, scores: players.map(() => 0), starter: 0 });
+          round({ players, level, secs, rounds, hcap: hcap && level !== 'advanced', round: 1, scores: players.map(() => 0), starter: 0 });
         });
       }
 
@@ -366,19 +388,24 @@
       function round(g) {
         stopAll();
         TD.clear(root);
-        const pz = makePuzzle(g.level);
+        const pz = makePuzzle(g.level, g.hcap);
         const n = g.players.length;
+        const tgtOf = (i) => (pz.hard && i > 0 ? pz.hard.target : pz.target); // player 1 (position 0) is the child
         const order = Array.from({ length: n }, (_, i) => (g.starter + g.round - 1 + i) % n);
         const bar = TD.scorebar(g.players);
         bar.update(g.scores, -1);
         const top = h('div', { class: 'tg-top' },
           h('span', { class: 'chip' }, 'Round ' + g.round + ' of ' + g.rounds),
           h('span', { class: 'chip' }, g.level === 'advanced' ? 'Advanced' : 'Medium'));
-        const flaps = h('div', { class: 'tg-flaps' });
-        const digits = String(pz.target).split('');
+        const digits = String(pz.target).split('').concat(pz.hard ? String(pz.hard.target).split('') : []);
         const flapEls = digits.map(() => h('div', { class: 'tg-flap' }, '–'));
-        flapEls.forEach((f) => flaps.appendChild(f));
-        const board = h('div', { class: 'tg-board' }, h('div', { class: 'lbl' }, 'Target', h('br'), 'number'), flaps);
+        const nA = String(pz.target).length;
+        const flaps = h('div', { class: 'tg-flaps' }, flapEls.slice(0, nA));
+        const board = pz.hard
+          ? h('div', { class: 'tg-board two' },
+            h('div', { class: 'tg-tgt' }, h('div', { class: 'lbl' }, g.players[0].name), flaps),
+            h('div', { class: 'tg-tgt' }, h('div', { class: 'lbl' }, g.players.slice(1).map((p) => p.name).join(' and ')), h('div', { class: 'tg-flaps' }, flapEls.slice(nA))))
+          : h('div', { class: 'tg-board' }, h('div', { class: 'lbl' }, 'Target', h('br'), 'number'), flaps);
         const tileEls = pz.tiles.map((v) => h('div', { class: 'tg-tile down' },
           h('div', { class: 'tg-face tg-front' + (v >= 25 ? ' big' : '') }, String(v)),
           h('div', { class: 'tg-face tg-back' })));
@@ -387,6 +414,7 @@
         const wrap = h('div', null, bar, top, board, tilesRow, mid);
         root.appendChild(wrap);
         root.dataset.target = pz.target; // read by the self-test only
+        if (pz.hard) root.dataset.hard = pz.hard.target; else delete root.dataset.hard;
 
         TD.clear(mid);
         mid.appendChild(h('div', { class: 'center stack' },
@@ -473,10 +501,10 @@
           const banner = TD.turnBanner();
           banner.set(p, p.name + ': show your working');
           mid.appendChild(banner);
-          mid.appendChild(pad(p, (entry) => { TD.beep('good'); entries[order[k]] = entry; enter(k + 1, entries); }));
+          mid.appendChild(pad(p, tgtOf(order[k]), (entry) => { TD.beep('good'); entries[order[k]] = entry; enter(k + 1, entries); }));
         }
 
-        function pad(p, onDone) {
+        function pad(p, myTarget, onDone) {
           const items = pz.tiles.map((v, i) => ({ id: i, v, used: false, made: false }));
           let steps = [], sel = null, op = null, msg = '', typing = false, typed = '', fresh = -1;
           const el = h('div', { class: 'tg-pad', style: '--pc:' + p.color });
@@ -559,7 +587,7 @@
                 class: 'btn primary', disabled: !typed,
                 onclick: () => {
                   const v = parseInt(typed, 10);
-                  if (v === pz.target) { msg = 'That is the target. Show your working with the tiles to score 10.'; TD.beep('bad'); return draw(); }
+                  if (v === myTarget) { msg = 'That is the target. Show your working with the tiles to score 10.'; TD.beep('bad'); return draw(); }
                   if (!pz.sol.best.has(v)) { msg = v + ' cannot be made from these tiles. Check your working.'; TD.beep('bad'); return draw(); }
                   onDone({ value: v, steps: null, typed: true });
                 },
@@ -572,12 +600,12 @@
         // ---------- reveal and score ----------
         function reveal(entries) {
           const vals = g.players.map((_, i) => (entries[i] ? entries[i].value : null));
-          const { dist, pts } = scoreRound(pz.target, vals);
+          const { dist, pts } = scoreRound(g.players.map((_, i) => tgtOf(i)), vals);
           pts.forEach((x, i) => { g.scores[i] += x; });
           bar.update(g.scores, -1);
           const nextRound = g.round + 1;
           const last = g.round >= g.rounds;
-          if (!last) TD.store.set(SAVE, { players: g.players, level: g.level, secs: g.secs, rounds: g.rounds, round: nextRound, scores: g.scores, starter: g.starter });
+          if (!last) TD.store.set(SAVE, { players: g.players, level: g.level, secs: g.secs, rounds: g.rounds, hcap: g.hcap, round: nextRound, scores: g.scores, starter: g.starter });
           else TD.store.del(SAVE);
           tilesRow.classList.remove('hidden');
           wrap.classList.remove('tg-compact');
@@ -588,7 +616,7 @@
             const how = !e || e.value == null ? 'No number this round.'
               : e.typed ? 'Typed in. Show your paper to the others.'
                 : e.steps.length ? e.steps.map(stepText).join(';  ') : 'Used one tile.';
-            const dtxt = !e || e.value == null ? '' : dist[i] === 0 ? 'on target' : dist[i] + ' away';
+            const dtxt = !e || e.value == null ? '' : (dist[i] === 0 ? 'on target' : dist[i] + ' away') + (pz.hard ? ' (target ' + tgtOf(i) + ')' : '');
             list.appendChild(h('div', { class: 'tg-pr', style: '--pc:' + p.color + ';animation-delay:' + (k * 0.15) + 's' },
               h('div', null, h('span', { class: 'nm' }, p.name), ' ', h('span', { class: 'muted small' }, dtxt)),
               h('div', { class: 'val' }, e && e.value != null ? String(e.value) : '–'),
@@ -599,9 +627,11 @@
           const head = best === 0 ? 'On target.' : best === Infinity ? 'Nobody had a number this round.'
             : best <= 10 ? 'Closest: ' + best + ' away.' : 'Nobody got within 10. No points this round.';
           if (best === 0) TD.beep('win'); else TD.beep(best <= 10 ? 'good' : 'bad');
+          const wayList = (t, w) => [h('b', null, 'One way to make ' + t + ':'),
+            h('ol', { class: 'mt' }, w.map((s, i) => h('li', { style: 'animation-delay:' + (i * 0.25) + 's' }, stepText(s))))];
           const way = h('div', { class: 'tg-way hidden' },
-            h('b', null, 'One way to make ' + pz.target + ':'),
-            h('ol', { class: 'mt' }, pz.way.map((s, i) => h('li', { style: 'animation-delay:' + (i * 0.25) + 's' }, stepText(s)))),
+            wayList(pz.target, pz.way),
+            pz.hard ? h('div', { class: 'mt' }, wayList(pz.hard.target, pz.hard.way)) : null,
             h('p', { class: 'small muted' }, 'There are often other ways. Did anyone find a different one?'));
           const showWay = h('button', { class: 'btn sun', onclick: () => { way.classList.remove('hidden'); showWay.classList.add('hidden'); } }, 'Show a way');
           mid.appendChild(h('div', { class: 'stack' },
@@ -631,7 +661,7 @@
           h('ol', { class: 'stack mt', style: 'list-style:none' }, ranked.map(([p, s]) =>
             h('li', { style: 'font-weight:800;color:' + p.color }, p.name + ': ' + s + ' points'))),
           h('div', { class: 'row center mt' },
-            h('button', { class: 'btn primary big', onclick: () => round({ players: g.players, level: g.level, secs: g.secs, rounds: g.rounds, round: 1, scores: g.players.map(() => 0), starter: (g.starter + 1) % g.players.length }) }, 'Play again'),
+            h('button', { class: 'btn primary big', onclick: () => round({ players: g.players, level: g.level, secs: g.secs, rounds: g.rounds, hcap: g.hcap, round: 1, scores: g.players.map(() => 0), starter: (g.starter + 1) % g.players.length }) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players'))));
         TD.gameOver({ title, sub: best + ' points after ' + g.rounds + ' rounds', color: winners[0].color });
       }

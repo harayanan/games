@@ -331,6 +331,7 @@
   const secsFor = (time, lvKey) => { const t = time in TIMES ? TIMES[time] : TIMES.relaxed; return t ? t[lvKey] : 0; };
   const SAVE = 'showdown:game';
   const BASE = 2; // 2 points for a correct answer. No bonus for speed or for answers in a row.
+  const RANK = { medium: 0, advanced: 1 }; // who may take a second chance: your level must not be above the question's
 
   function makeQ(level, seen) {
     const L = LEVELS[level].list;
@@ -399,6 +400,9 @@
 .game-showdown .sd-result.bad { background: #fff0ea; border: 3px solid var(--coral); }
 .game-showdown .sd-result h2 { margin-bottom: 4px; }
 .game-showdown .sd-method { background: #fff; border-radius: 12px; padding: 10px 14px; margin: 10px 0; text-align: left; font-weight: 600; }
+.game-showdown .sd-2nd { font-weight: 800; margin: 10px 0; }
+.game-showdown .sd-steal { --pc: #888; background: var(--pc); color: #fff; border-color: var(--pc); box-shadow: 0 3px 0 color-mix(in srgb, var(--pc) 60%, black); }
+.game-showdown .sd-right > .turn { margin: 0; }
 .game-showdown .sd-method b { color: var(--rail); }
 .game-showdown .sd-levels .name-row { justify-content: space-between; flex-wrap: wrap; }
 .game-showdown .sd-levels .who { font-weight: 800; display: flex; align-items: center; gap: 10px; }
@@ -426,6 +430,7 @@
     'Is there an easier number nearby you could start from?',
     'Which do you do first here, and why?',
     'How could you check your answer in a different way?',
+    'Not your turn? Work it out on paper anyway. You might get a second chance.',
   ];
 
   TD.register({
@@ -436,13 +441,14 @@
     players: '2–3',
     time: '15 min',
     skills: ['numbers', 'words'],
-    blurb: 'Take turns answering maths questions on a number pad. Each player can have their own level.',
+    blurb: 'Take turns answering maths questions. Everyone works on paper too: miss one, and someone else gets a second chance.',
     coach: COACH,
     debrief: [
       'Which question was the hardest? Show everyone how you would work it out now.',
       'Did anyone use a different method from the one the iPad showed?',
       'Which topic do you want more practice in?',
       'Was there a question you got wrong but now understand? What changed?',
+      'Who took a second chance? How did they work it out when the first answer was wrong?',
     ],
     rules: `
       <h3>What you need</h3>
@@ -464,9 +470,13 @@
         <li>The iPad shows if you are right. First say how you worked it out, then read the iPad's method out loud. Was yours the same?</li>
         <li>Pass the iPad to the next player.</li>
       </ol>
+      <h3>Second chance</h3>
+      <p>Everyone works on every question, not only the player whose turn it is. If the player gets it wrong, the iPad keeps the answer hidden. Another player who worked it out can tap their name and type their answer. Right scores <b>1</b> point.</p>
+      <p>You may only take a second chance on a question at your own level or a harder one. So a Medium player can try an Advanced question, but an Advanced player cannot take a Medium one.</p>
       <h3>Scoring</h3>
       <ul>
-        <li>A correct answer scores <b>2</b> points. A wrong answer scores 0.</li>
+        <li>A correct answer on your own turn scores <b>2</b> points. A wrong answer scores 0.</li>
+        <li>A correct second chance scores <b>1</b> point.</li>
         <li>Speed does not matter, only the answer. Use your time and check your work.</li>
       </ul>
       <h3>How to win</h3>
@@ -490,7 +500,7 @@
       <h3>The maths inside</h3>
       <p>Medium covers adding, taking away, times tables, place value (what each digit is worth), rounding, fractions, time, money and the perimeter and area of rectangles. Advanced adds order of operations, negative numbers, decimals, percentages, powers, ratio, averages, equations, sequences and multi-step problems. The iPad makes new questions every time, so they never run out.</p>
       <h3>Playing an adult vs a child</h3>
-      <p>Give the adult Advanced and the child Medium. If the child is still behind, the adult answers without paper, working it out in their head and saying the steps out loud.</p>
+      <p>Give the adult Advanced and the child Medium. Then the child can take second chances on the adult's questions, and the adult cannot take hers. If the child is still behind, the adult answers without paper, working it out in their head and saying the steps out loud.</p>
       <h3>Make it yours</h3>
       <ul>
         <li>Before answering, the player must say their method out loud. A clear method earns 1 extra point, decided by the others.</li>
@@ -503,6 +513,7 @@
       if (!document.getElementById('css-showdown')) document.head.appendChild(h('style', { id: 'css-showdown' }, CSS));
       let rounds = TD.store.get('showdown:rounds', 5);
       let time = TD.store.get('showdown:time', 'relaxed');
+      let steal = TD.store.get('showdown:steal', true);
       let iv = null, keyFn = null;
       const stop = () => { if (iv) { clearInterval(iv); iv = null; } };
       const cleanup = () => { stop(); if (keyFn) { document.removeEventListener('keydown', keyFn); keyFn = null; } };
@@ -533,7 +544,10 @@
             h('p', { class: 'muted small mt' }, 'Each round, every player answers one question. Next you pick each player’s level.')),
           h('div', null, h('h3', null, 'Time for each question'),
             seg([['relaxed', 'Relaxed'], ['quick', 'Quick'], ['off', 'No timer']], () => time, (v) => { time = v; TD.store.set('showdown:time', v); }),
-            h('p', { class: 'muted small mt' }, 'Relaxed: 60 seconds (Advanced 90). Quick: 30 seconds (Advanced 45). Speed never scores.')));
+            h('p', { class: 'muted small mt' }, 'Relaxed: 60 seconds (Advanced 90). Quick: 30 seconds (Advanced 45). Speed never scores.')),
+          h('div', null, h('h3', null, 'Second chances'),
+            seg([[true, 'On'], [false, 'Off']], () => steal, (v) => { steal = v; TD.store.set('showdown:steal', v); }),
+            h('p', { class: 'muted small mt' }, 'Everyone works on every question. If the player misses, another player may try for 1 point, but only if their own level is the same or lower.')));
         TD.playerSetup(root, { id: 'showdown', min: 2, max: 3, extra, startLabel: 'Next: pick levels' }, levelsScreen);
       }
 
@@ -545,13 +559,14 @@
             h('span', { class: 'who' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name),
             seg([['medium', 'Medium'], ['advanced', 'Advanced']], () => levels[i], (v) => { levels[i] = v; TD.store.set('showdown:levels', levels); }))),
           h('p', { class: 'muted small' }, 'Medium is about Grade 4–5. Advanced is about Grade 6–7.'),
-          h('button', { class: 'btn primary big', onclick: () => play({ players, levels: players.map((_, i) => levels[i]), rounds, time, q: 0, scores: players.map(() => 0), right: players.map(() => 0), starter: 0 }) }, 'Start'),
+          h('button', { class: 'btn primary big', onclick: () => play({ players, levels: players.map((_, i) => levels[i]), rounds, time, steal, q: 0, scores: players.map(() => 0), right: players.map(() => 0), stole: players.map(() => 0), starter: 0 }) }, 'Start'),
           h('button', { class: 'btn ghost', onclick: setup }, 'Back'));
         root.appendChild(box);
       }
 
       function play(g) {
         cleanup();
+        if (!g.stole) g.stole = g.players.map(() => 0);
         const seen = new Set();
         const total = g.rounds * g.players.length;
         const save = () => TD.store.set(SAVE, g);
@@ -573,8 +588,62 @@
             h('h2', null, p.name + ', ready?'),
             h('p', { class: 'muted' }, 'Round ' + (Math.floor(g.q / g.players.length) + 1) + ' of ' + g.rounds),
             h('p', null, 'A ' + lv.name + ' question. ' + (secs ? 'You have ' + secs + ' seconds. ' : 'There is no timer. ') + 'Speed does not score, only the answer.'),
-            h('p', { class: 'muted small' }, 'Read your question out loud. Everyone else can work it out quietly on paper too, then compare methods after the answer.'),
+            h('p', { class: 'muted small' }, 'Read your question out loud. Everyone else works it out quietly on paper too.' + (g.steal === false ? ' Compare methods after the answer.' : ' If ' + p.name + ' misses, someone else may get a second chance.')),
             h('button', { class: 'btn primary big', onclick: () => ask(wrap, pi) }, 'Show my question')));
+        }
+
+        // Answer box + number pad. onOk(value, typed) runs once, with a parsed answer.
+        function entryPad(Q, onOk) {
+          let input = '', locked = false;
+          const ans = h('div', { class: 'sd-ans' });
+          const note = h('div', { class: 'sd-note' }, Q.frac ? 'Type a fraction with the / key, like 3/4.' : '');
+          const paintAns = () => {
+            TD.clear(ans);
+            if (Q.pre) ans.appendChild(h('span', { class: 'unit' }, Q.pre));
+            ans.appendChild(h('span', null, input.replace(/-/g, MINUS)));
+            ans.appendChild(h('span', { class: 'cur' }));
+            if (Q.post) ans.appendChild(h('span', { class: 'unit' }, Q.post));
+          };
+          const press = (k) => {
+            if (locked) return;
+            if (k === 'ok') {
+              if (!input) return;
+              const val = parse(input);
+              if (!val) {
+                TD.beep('bad');
+                note.textContent = 'Type a number like 12, ' + MINUS + '3, 2.5 or 3/4.';
+                ans.classList.remove('shake'); void ans.offsetWidth; ans.classList.add('shake');
+                return;
+              }
+              locked = true;
+              onOk(val, input);
+              return;
+            }
+            if (k === 'del') input = input.slice(0, -1);
+            else if (k === '-') input = input.startsWith('-') ? input.slice(1) : '-' + input;
+            else if (input.replace('-', '').length < 9) {
+              if (k === '.' && /[./]/.test(input)) return;
+              if (k === '/' && (/[./]/.test(input) || !/\d$/.test(input))) return;
+              input += k;
+            }
+            TD.beep('tick');
+            paintAns();
+          };
+          const K = (label, k, cls) => h('button', { class: 'sd-key' + (cls ? ' ' + cls : ''), onclick: () => press(k), 'aria-label': k }, label);
+          const pad = h('div', { class: 'sd-pad' },
+            K('7', '7'), K('8', '8'), K('9', '9'), K('⌫', 'del', 'fn'),
+            K('4', '4'), K('5', '5'), K('6', '6'), K(MINUS, '-', 'fn'),
+            K('1', '1'), K('2', '2'), K('3', '3'), K('/', '/', 'fn'),
+            K('0', '0'), K('.', '.', 'fn'), K('OK', 'ok', 'ok'));
+          if (keyFn) document.removeEventListener('keydown', keyFn);
+          keyFn = (e) => {
+            const map = { Backspace: 'del', Enter: 'ok', '-': '-', '.': '.', '/': '/' };
+            const k = /^[0-9]$/.test(e.key) ? e.key : map[e.key];
+            if (k) { e.preventDefault(); press(k); }
+          };
+          document.addEventListener('keydown', keyFn);
+          paintAns();
+          return { ans, note, pad, lock: () => { locked = true; } };
         }
 
         function ask(wrap, pi) {
@@ -591,50 +660,14 @@
           const fill = h('div', { class: 'sd-fill' }), train = h('div', { class: 'sd-train' }, '🚂'), secsEl = h('div', { class: 'sd-secs' });
           const track = h('div', { class: 'sd-track' }, h('div', { class: 'sd-rail' }), fill, train, secsEl);
           const left = h('div', null, card, track);
-          let input = '';
-          const ans = h('div', { class: 'sd-ans' });
-          const note = h('div', { class: 'sd-note' }, Q.frac ? 'Type a fraction with the / key, like 3/4.' : '');
+          let done = false;
+          const E = entryPad(Q, (val, typed) => submit(false, val, typed));
           let hintShown = false;
-          const hintBtn = h('button', { class: 'btn ghost sd-hintbtn', onclick: () => { if (!hintShown) { hintShown = true; note.textContent = '🧢 ' + Q.hint; } } }, 'Hint');
-          const paintAns = () => {
-            TD.clear(ans);
-            const pre = Q.pre, post = Q.post;
-            if (pre) ans.appendChild(h('span', { class: 'unit' }, pre));
-            ans.appendChild(h('span', null, input.replace(/-/g, MINUS)));
-            ans.appendChild(h('span', { class: 'cur' }));
-            if (post) ans.appendChild(h('span', { class: 'unit' }, post));
-          };
-          const press = (k) => {
-            if (done) return;
-            if (k === 'del') input = input.slice(0, -1);
-            else if (k === '-') input = input.startsWith('-') ? input.slice(1) : '-' + input;
-            else if (k === 'ok') return submit();
-            else if (input.replace('-', '').length < 9) {
-              if (k === '.' && /[./]/.test(input)) return;
-              if (k === '/' && (/[./]/.test(input) || !/\d$/.test(input))) return;
-              input += k;
-            }
-            TD.beep('tick');
-            paintAns();
-          };
-          const K = (label, k, cls) => h('button', { class: 'sd-key' + (cls ? ' ' + cls : ''), onclick: () => press(k), 'aria-label': k }, label);
-          const pad = h('div', { class: 'sd-pad' },
-            K('7', '7'), K('8', '8'), K('9', '9'), K('⌫', 'del', 'fn'),
-            K('4', '4'), K('5', '5'), K('6', '6'), K(MINUS, '-', 'fn'),
-            K('1', '1'), K('2', '2'), K('3', '3'), K('/', '/', 'fn'),
-            K('0', '0'), K('.', '.', 'fn'), K('OK', 'ok', 'ok'));
-          const right = h('div', { class: 'sd-right' }, ans, h('div', { class: 'sd-hintrow' }, note, hintBtn), pad);
+          const hintBtn = h('button', { class: 'btn ghost sd-hintbtn', onclick: () => { if (!hintShown) { hintShown = true; E.note.textContent = '🧢 ' + Q.hint; } } }, 'Hint');
+          const right = h('div', { class: 'sd-right' }, E.ans, h('div', { class: 'sd-hintrow' }, E.note, hintBtn), E.pad);
           wrap.appendChild(left);
           wrap.appendChild(right);
-          paintAns();
-          keyFn = (e) => {
-            const map = { Backspace: 'del', Enter: 'ok', '-': '-', '.': '.', '/': '/' };
-            const k = /^[0-9]$/.test(e.key) ? e.key : map[e.key];
-            if (k) { e.preventDefault(); press(k); }
-          };
-          document.addEventListener('keydown', keyFn);
 
-          let done = false;
           const ms = secs * 1000, t0 = Date.now(); let lastS = null;
           const paintT = () => {
             const leftMs = Math.max(0, ms - (Date.now() - t0)), frac = leftMs / ms, s = Math.ceil(leftMs / 1000);
@@ -647,45 +680,82 @@
           };
           if (secs) { paintT(); iv = setInterval(paintT, 200); } else track.classList.add('hidden');
 
-          function submit(timeUp) {
+          const p = g.players[pi];
+          const unit = (Q.pre && Q.pre !== 'x = ' ? Q.pre : '') + fmtR(Q.a, Q.frac) + (Q.post ? ' ' + Q.post : '');
+          const shown = (Q.pre === 'x = ' ? 'x = ' : '') + unit;
+          const typedTxt = (t) => t.replace(/-/g, MINUS);
+          const repaintBar = () => { const bar = wrap.querySelector('.scorebar'); if (bar && bar.update) bar.update(g.scores, pi); };
+          const nextLabel = () => { const nextP = g.q < total ? g.players[(g.starter + g.q) % g.players.length] : null; return nextP ? 'Next: ' + nextP.name : 'Final scores'; };
+
+          function submit(timeUp, val, typed) {
             if (done) return;
-            let val = null;
-            if (!timeUp) {
-              if (!input) return;
-              val = parse(input);
-              if (!val) {
-                TD.beep('bad');
-                note.textContent = 'Type a number like 12, ' + MINUS + '3, 2.5 or 3/4.';
-                ans.classList.remove('shake'); void ans.offsetWidth; ans.classList.add('shake');
-                return;
-              }
-            }
             done = true;
+            E.lock();
             cleanup();
+            track.classList.add('hidden');
             const ok = !!val && eqR(val, Q.a);
-            let pts = 0;
-            if (ok) {
-              g.right[pi]++;
-              pts = BASE;
-              g.scores[pi] += pts;
-              TD.beep('good');
-            } else TD.beep('bad');
+            if (ok) { g.right[pi]++; g.scores[pi] += BASE; TD.beep('good'); } else TD.beep('bad');
             g.q++;
             save();
-            const bar = wrap.querySelector('.scorebar');
-            if (bar && bar.update) bar.update(g.scores, pi);
-            const unit = (Q.pre && Q.pre !== 'x = ' ? Q.pre : '') + fmtR(Q.a, Q.frac) + (Q.post ? ' ' + Q.post : '');
-            const shown = (Q.pre === 'x = ' ? 'x = ' : '') + unit;
-            const nextP = g.q < total ? g.players[(g.starter + g.q) % g.players.length] : null;
+            repaintBar();
+            const said = timeUp ? 'Time is up.' : p.name + ' said ' + typedTxt(typed) + '.';
+            if (ok) return result(true, timeUp, said, []);
+            // Second chance: another player who worked it out on paper may try, for 1 point. Only players at the
+            // same level as the question or lower (a Medium player may try an Advanced question, not the other way).
+            const can = g.steal === false ? [] : g.players.map((_, i) => i).filter((i) => i !== pi && RANK[g.levels[i]] <= RANK[lvKey]);
+            if (can.length) second(can, timeUp, said, []); else result(false, timeUp, said, []);
+          }
+
+          function second(can, timeUp, said, tries) {
             TD.clear(right);
-            right.appendChild(h('div', { class: 'sd-result ' + (ok ? 'good' : 'bad') },
-              h('h2', null, ok ? 'Correct: ' + shown : timeUp ? 'Time is up' : 'Not this time'),
-              ok ? null : h('p', null, (timeUp ? '' : 'You said ' + input.replace(/-/g, MINUS) + '. ') + 'The answer is ', h('b', null, shown), '.'),
-              h('p', { class: 'small' }, ok ? 'How did you work it out? Tell the others, then compare with the iPad.' : 'Which step went wrong? Read the method out loud and find it.'),
+            const left2 = can.filter((i) => !tries.some((t) => t.i === i));
+            right.appendChild(h('div', { class: 'sd-result bad' },
+              h('h2', null, tries.length ? 'Not that either' : timeUp ? 'Time is up' : 'Not this time'),
+              h('p', null, said + ' ' + tries.map((t) => g.players[t.i].name + ' said ' + typedTxt(t.typed) + '.').join(' ')),
+              h('p', { class: 'sd-2nd' }, '🔁 Second chance for 1 point. Did someone work it out on paper? Don’t say it yet: take the iPad and type it.'),
+              h('div', { class: 'row center' }, left2.map((i) => h('button', {
+                class: 'btn sd-steal', style: '--pc:' + g.players[i].color,
+                onclick: () => tryIt(i, can, timeUp, said, tries),
+              }, g.players[i].name + ' tries'))),
+              h('button', { class: 'btn ghost wide mt', onclick: () => result(false, timeUp, said, tries) }, 'Nobody: show the answer')));
+          }
+
+          function tryIt(i, can, timeUp, said, tries) {
+            TD.clear(right);
+            const who = g.players[i];
+            const banner = TD.turnBanner(); banner.set(who, who.name + '’s second chance');
+            const E2 = entryPad(Q, (val, typed) => {
+              const ok2 = eqR(val, Q.a);
+              tries = tries.concat([{ i, typed, ok: ok2 }]);
+              if (ok2) {
+                g.scores[i] += 1; g.stole[i] = (g.stole[i] || 0) + 1;
+                save(); repaintBar(); TD.beep('good');
+                return result(false, timeUp, said, tries);
+              }
+              TD.beep('bad');
+              if (can.some((j) => !tries.some((t) => t.i === j))) second(can, timeUp, said, tries);
+              else result(false, timeUp, said, tries);
+            });
+            right.appendChild(banner);
+            right.appendChild(E2.ans);
+            right.appendChild(h('div', { class: 'sd-hintrow' }, E2.note, h('button', { class: 'btn ghost sd-hintbtn', onclick: () => second(can, timeUp, said, tries) }, 'Back')));
+            right.appendChild(E2.pad);
+          }
+
+          function result(ok, timeUp, said, tries) {
+            if (keyFn) { document.removeEventListener('keydown', keyFn); keyFn = null; }
+            const got = tries.find((t) => t.ok);
+            const gp = got ? g.players[got.i] : null;
+            TD.clear(right);
+            right.appendChild(h('div', { class: 'sd-result ' + (ok || got ? 'good' : 'bad') },
+              h('h2', null, ok ? 'Correct: ' + shown : got ? gp.name + ' got it: ' + shown : timeUp && !tries.length ? 'Time is up' : 'Not this time'),
+              ok ? null : h('p', null, said + ' ' + tries.map((t) => g.players[t.i].name + ' said ' + typedTxt(t.typed) + '.').join(' ') + ' The answer is ', h('b', null, shown), '.'),
+              h('p', { class: 'small' }, ok ? 'How did you work it out? Tell the others, then compare with the iPad.'
+                : got ? gp.name + ', how did you work it out? Then everyone find the step that went wrong for ' + p.name + '.'
+                  : 'Which step went wrong? Read the method out loud and find it.'),
               h('div', { class: 'sd-method' }, h('b', null, 'How to work it out: '), Q.m),
-              h('p', { class: 'small' }, ok ? '+' + pts + ' points' : 'No points this time.'),
-              h('button', { class: 'btn primary big wide mt', onclick: turn }, nextP ? 'Next: ' + nextP.name : 'Final scores')));
-            track.classList.add('hidden');
+              h('p', { class: 'small' }, ok ? '+' + BASE + ' points' : got ? '+1 point for ' + gp.name + '.' : 'No points this time.'),
+              h('button', { class: 'btn primary big wide mt', onclick: turn }, nextLabel())));
           }
         }
 
@@ -702,9 +772,9 @@
           root.appendChild(h('div', { class: 'card game-over' },
             h('h2', null, title),
             h('ul', { class: 'stack mt', style: 'list-style:none' }, ranked.map(([p, i]) => h('li', { style: 'font-weight:800;color:' + p.color },
-              p.name + ': ' + g.scores[i] + ' points, ' + g.right[i] + ' of ' + g.rounds + ' correct (' + LEVELS[g.levels[i]].name + ')'))),
+              p.name + ': ' + g.scores[i] + ' points, ' + g.right[i] + ' of ' + g.rounds + ' correct (' + LEVELS[g.levels[i]].name + ')' + (g.stole[i] ? ', ' + g.stole[i] + ' second chance' + (g.stole[i] > 1 ? 's' : '') : '')))),
             h('div', { class: 'row center mt' },
-              h('button', { class: 'btn primary big', onclick: () => play({ players: g.players, levels: g.levels, rounds: g.rounds, time: g.time, q: 0, scores: g.players.map(() => 0), right: g.players.map(() => 0), starter: (g.starter + 1) % g.players.length }) }, 'Play again'),
+              h('button', { class: 'btn primary big', onclick: () => play({ players: g.players, levels: g.levels, rounds: g.rounds, time: g.time, steal: g.steal, q: 0, scores: g.players.map(() => 0), right: g.players.map(() => 0), stole: g.players.map(() => 0), starter: (g.starter + 1) % g.players.length }) }, 'Play again'),
               h('button', { class: 'btn ghost', onclick: setup }, 'Change players'))));
           TD.gameOver({ title, sub: best + ' points', color: winners[0].color });
         }

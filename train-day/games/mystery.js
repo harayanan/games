@@ -211,6 +211,7 @@
         },
         solved: '“Someone used a key.” The door was not broken and the window was too small, so this fits. Professor Quill nods. “Well done. Now I can tell you the rest.”',
       },
+      hunch: 'Before you go on, each detective writes the name of the person they suspect most on a scrap of paper. Fold it and keep it secret. You will open the hunches at the very end.',
     },
     {
       title: 'Who Sleeps Where?',
@@ -246,6 +247,7 @@
         answer: '1 Mrs Pim, 2 Professor Quill, 3 Chef Bell, 4 Felix, 5 Ivy, 6 Nina',
         solved: 'The person the professor saw hurried to the carriage 4 end and went into a compartment. Three people sleep there: Felix in 4, Ivy in 5 and Nina in 6.',
       },
+      hunch: 'New hunch: on a fresh scrap, write the person you suspect most now. Has it changed since chapter 2? Fold it and keep it with your first one.',
     },
     {
       title: 'The Story That Doesn’t Fit',
@@ -542,6 +544,8 @@
 .game-mystery .md-cluelist summary::after { content: '▾'; margin-left: auto; color: var(--muted); }
 .game-mystery .md-cluelist details[open] summary::after { content: '▴'; }
 .game-mystery .md-cluelist details > div { padding: 0 14px 14px; }
+.game-mystery .md-hunch { background: #fff8e3; border: 2px dashed #d9b14a; border-radius: 12px; padding: 10px 14px; }
+.game-mystery .md-tell { border: 3px solid var(--rail); box-shadow: 0 5px 0 var(--rail); }
 .game-mystery .md-modal { position: fixed; inset: 0; z-index: 95; background: rgba(20,30,38,.55); display: flex; align-items: center; justify-content: center; padding: 20px; }
 .game-mystery .md-modal .card { max-width: 440px; width: 100%; }
 @media (max-width: 520px) {
@@ -573,10 +577,11 @@
 <li><b>Do the Case notebook task</b> on paper. It might be a list, a timeline or a map.</li>
 <li><b>Solve the puzzle.</b> It opens when you have looked at every clue in the chapter. Type or tap your answer and press <b>Check</b>.</li>
 <li>Wrong answer? That is fine. Read the message, look at the clues again, and try again. You can try as many times as you like.</li>
+<li>After chapters 2 and 3, each detective writes a <b>secret hunch</b>: the person they suspect most. Fold it and keep it until the end.</li>
 <li>Stuck? Tap <b>Hint</b>. The first hint is a question to help you think. <b>Bigger hint</b> tells you more. <b>Show answer</b> needs a grown-up to say yes.</li>
 </ol>
 <h3>How to win</h3>
-<p>After chapter 4 you make your <b>accusation</b>: you say who did it, how and why. You win when all three answers match the clues. Then the story shows how every clue fits together.</p>
+<p>After chapter 4 you make your <b>accusation</b>: you say who did it, how and why. You win when all three answers match the clues. Then you tell the whole story of the night out loud, and check it against how every clue fits together.</p>
 <h3>Example: decoding a message</h3>
 <p>In chapter 2 you will need a secret code. Each letter in the code has been moved 3 steps forward in the alphabet. To read it, you move each letter <b>3 back</b>. Here is how the word <b>WDUW</b> becomes <b>TART</b>:</p>
 <svg class="rd-mystery" viewBox="0 0 420 170" role="img" aria-label="Decoding WDUW to TART by moving each letter 3 back">
@@ -637,7 +642,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
     ],
     debrief: [
       'Which clue was the most important one? Why?',
-      'Who did you suspect first? What changed your mind?',
+      'Open your secret hunches. Who did you suspect first? What changed your mind?',
       'Which puzzle was hardest? How did you crack it?',
       'Was it fair that Ivy took the book? What else could she have done?',
       'If you wrote a mystery, what would go missing?',
@@ -652,7 +657,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         s.textContent = CSS;
         document.head.appendChild(s);
       }
-      const fresh = () => ({ v: 1, view: 'title', ch: 1, rev: [], solved: {}, hints: {}, shown: {}, map: {}, pair: {}, acc: {}, wheel: 0, done: false });
+      const fresh = () => ({ v: 1, view: 'title', ch: 1, rev: [], solved: {}, hints: {}, shown: {}, map: {}, pair: {}, acc: {}, wheel: 0, done: false, told: false });
       let st = Object.assign(fresh(), TD.store.get(KEY, null) || {});
       const save = () => TD.store.set(KEY, st);
       const kid = TD.names()[0] || 'Shakti';
@@ -882,6 +887,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
             h('p', null, h('b', null, 'Answer: '), pz.answer),
             h('p', { class: 'mt' }, pz.solved),
             st.shown[pz.id] ? h('p', { class: 'small muted' }, 'You saw the answer this time. Can you explain to each other why it is right?') : null,
+            chap.hunch ? h('div', { class: 'md-hunch mt' }, h('b', null, '🤫 Secret hunch'), h('div', null, chap.hunch)) : null,
             h('div', { class: 'row mt' }, h('button', { class: 'btn primary big', onclick: () => go('ch', next) },
               next === 5 ? 'Go to the accusation ⚖️' : 'Chapter ' + next + ': ' + CH[next - 1].title + ' ▶'))));
           return;
@@ -968,6 +974,20 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
       function ending() {
         root.appendChild(nav());
         root.appendChild(h('div', { class: 'card md-hero' }, h('div', { html: TITLE_SVG })));
+        // The detectives explain the case before the game does: telling it is where it all clicks.
+        if (!st.told) {
+          root.appendChild(h('div', { class: 'card mt md-tell stack' }, h('h2', null, '🗣️ Tell the story first'),
+            h('p', null, 'Mr Hart nods. You were right: it was Ivy. Before you read how the clues fit, tell the whole story of the night out loud, in order. Use your timeline. The youngest detective starts, and everyone adds a part.'),
+            h('ul', { class: 'md-list' },
+              h('li', null, h('b', null, '20:50 '), 'What did Chef Bell do?'),
+              h('li', null, h('b', null, '21:37 '), 'What happened at compartment 5?'),
+              h('li', null, h('b', null, '21:40 '), 'What did the professor see?'),
+              h('li', null, h('b', null, '22:30 '), 'What did Chef Bell find?'),
+              h('li', null, h('b', null, '22:45 '), 'What did Mr Hart find, and what was on it?'),
+              h('li', null, h('b', null, 'Why? '), 'Which two clues show the reason?')),
+            h('div', { class: 'row' }, h('button', { class: 'btn primary big', onclick: () => { st.told = true; save(); rerender(); } }, 'Check our story ›'))));
+          return;
+        }
         root.appendChild(h('div', { class: 'card mt' }, h('h2', null, '🔎 How the clues fit'),
           REVEAL.map(([ic, t, d]) => h('div', { class: 'md-step' }, h('span', null, ic), h('div', null, h('b', null, t), h('div', null, d))))));
         root.appendChild(h('h2', { class: 'mt' }, '📖 The ending'));
@@ -979,7 +999,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
           h('div', { class: 'md-badge' }, '🕵️'), h('div', { class: 'small', style: 'opacity:.8' }, 'Case file'),
           h('h2', null, 'Case closed'),
           h('p', null, 'Puzzles you cracked yourselves: ' + (4 - shown) + ' of 4. Hints you asked for: ' + hints + '.'),
-          h('p', { class: 'small', style: 'opacity:.85' }, 'Detectives ask questions and check each other’s thinking. Which clue did each of you find first? And can you decode the professor’s last note?')));
+          h('p', { class: 'small', style: 'opacity:.85' }, 'Now open your secret hunches from chapters 2 and 3. Who suspected Ivy first? What made anyone suspect someone else? And can you decode the professor’s last note?')));
         root.appendChild(h('div', { class: 'row center mt' },
           h('button', { class: 'btn', onclick: () => go('clues') }, '🗂️ Look at all the clues'),
           h('button', { class: 'btn ghost', onclick: startOver }, 'Play the case again')));

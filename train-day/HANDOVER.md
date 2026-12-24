@@ -58,9 +58,22 @@ and deletes old caches when a new version activates. The home page pill shows
 Spotter cards, Mystery progress, Sea Battle in progress) is in localStorage per device; iPad and
 phone don't share it. iPadOS can clear website data for home-screen apps that go unused for weeks.
 
+## Improvement rounds
+
+After the first build, the app goes through 5 review rounds. In each round 6 fresh reviewer agents play their
+slice of games at three screen sizes, score them 1–10 on Thinking, Together, Clarity, Craft, Correctness and
+Calm, fix the most important problems, and write a report. After each round: `node build.mjs`, full suite
+local, commit, deploy, full suite live. Lessons go into `.dev/LEARNINGS.md`; reports are in `.dev/rounds/R<n>/`.
+
+- R0 (2026-12-23): build, 46 games, deployed.
+- R1 correctness and principles (2026-12-24): hints that showed the answer became questions with a "Show me"
+  tap; whole-turn undo; Tablut edge-king rule; 2-player scoring ties; rule-book diagram sizes. Live, suite passes.
+- R2 game designer (2026-12-24): handicaps built into setup for all classics and maths games and tied to a person; first-game modes (Pawn battle, 7×7 Tablut, 6-peg Halma, Give-away); save/resume in the four word games; 20 Questions with your own questions; Pop Chain "call your pops"; 7-hour plan with a screen-free hour. Live, suite passes.
+- R3 iPad visual and touch craft · R4 the 10-year-old test and accessibility · R5 polish and the parent's day.
+
 ## Next steps
 
 - Play everything on the trip and note what didn't work (rules, timings, content too easy/hard).
 - Mystery and Game Inventor were written in one day: re-read after the first play.
 
-Last reviewed: 2026-12-23
+Last reviewed: 2026-12-24

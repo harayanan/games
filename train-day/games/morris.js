@@ -78,6 +78,7 @@
       <li><b>Mill.</b> If your piece makes a row of three of your pieces along one line, that is a mill. Now tap one of the other player's pieces to take it off the board.</li>
     </ol>
     <p>You can't take a piece that is part of a mill, unless all of the other player's pieces are in mills. The pieces you may take glow yellow.</p>
+    <p>With Show moves on, the line under the banner asks a question when someone could make a mill: "Can you make a row of three this turn?" Look for it yourself first. If you are stuck, tap <b>Show me</b>: a filled circle shows where you can make a mill, and a dashed circle shows where the other player can.</p>
     <h3>How to win</h3>
     <p>You win when the other player has only 2 pieces left, or when it is their turn and none of their pieces can move. If 50 moves go by with no mill, the game is a draw.</p>
     <h3>Example</h3>
@@ -95,7 +96,7 @@
       <li>Keep some space. Pieces that can't move are as bad as lost ones.</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
-    <p>The child may use Undo whenever they like; the adult may not. For a bigger head start, the adult says out loud whenever the child could make a mill this turn.</p>
+    <p>The child may use Undo and Show me whenever they like; the adult may use neither. For a bigger head start, the adult also says out loud when they are about to make a mill, one turn before they make it.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>No flying: when you are down to 3 pieces, keep sliding along the lines anyway. Who does that help?</li>
@@ -163,7 +164,7 @@
 .game-morris .mo-controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; min-height: 52px; }
 .game-morris .mo-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; font-weight: 800; }
 .game-morris .mo-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
-@media (max-width: 520px) { .game-morris .mo-svg { width: 100%; } }
+@media (max-width: 520px) { .game-morris .mo-svg { width: 100%; } .game-morris .mo-status { min-height: 3.9em; } }
 @media (orientation: landscape) and (min-width: 900px) {
   .game-morris .mo-play { display: grid; grid-template-columns: auto minmax(260px, 340px); justify-content: center; align-items: start; column-gap: 18px; row-gap: 8px;
     grid-template-areas: "board players" "board banner" "board status" "board ctrl" "board over" "board ."; grid-template-rows: auto auto auto auto auto 1fr; }
@@ -215,7 +216,7 @@
       let S = saved ? saved.S : fresh(mode);
       let undo = saved ? saved.undo || [] : [];
       const B = makeBoard(S.mode);
-      let sel = -1, confirming = false, hint = '';
+      let sel = -1, confirming = false, hint = '', reveal = false;
       const els = {}; // point -> svg piece group
 
       const count = (p) => S.board.reduce((a, v) => a + (v === p ? 1 : 0), 0);
@@ -233,6 +234,20 @@
         const mine = S.board.map((v, i) => (v === p ? i : -1)).filter((i) => i >= 0);
         const free = mine.filter((i) => !millAt(i, p));
         return free.length ? free : mine;
+      };
+      // Points where player p could finish a row of three with their next placing or move. This is "the move to
+      // find", so the board shows it only after a "Show me" tap.
+      const millSpots = (p) => {
+        const out = new Set();
+        for (const m of B.mills) {
+          const mine = m.filter((k) => S.board[k] === p), gap = m.filter((k) => S.board[k] < 0);
+          if (mine.length !== 2 || gap.length !== 1) continue;
+          const g = gap[0];
+          if (placing(p)) { out.add(g); continue; }
+          const fly = B.fly && count(p) === 3;
+          if (S.board.some((v, k) => v === p && !m.includes(k) && (fly || B.adj[k].includes(g)))) out.add(g);
+        }
+        return [...out];
       };
       const snap = () => JSON.parse(JSON.stringify(S));
       const save = () => TD.store.set(SAVE, { players, S, undo: undo.slice(-60) });
@@ -359,8 +374,10 @@
           S.board.forEach((v, i) => {
             if (v === t && destinations(i).length) el('circle', { cx: X(i), cy: Y(i), r: 42, fill: 'none', stroke: '#fff6e6', 'stroke-width': 4, 'stroke-opacity': 0.9 }, markLayer);
           });
-        } else if (showMoves && placing(t)) {
-          S.board.forEach((v, i) => { if (v < 0) el('circle', { cx: X(i), cy: Y(i), r: 17, fill: players[t].color, 'fill-opacity': 0.35 }, hintLayer); });
+        }
+        if (reveal && sel < 0) {
+          millSpots(1 - t).forEach((k) => el('circle', { cx: X(k), cy: Y(k), r: 30, fill: 'none', stroke: players[1 - t].color, 'stroke-width': 7, 'stroke-dasharray': '10 7' }, hintLayer));
+          millSpots(t).forEach((k) => el('circle', { cx: X(k), cy: Y(k), r: 27, fill: players[t].color, 'fill-opacity': 0.8, stroke: '#fff', 'stroke-width': 5, class: 'mo-spot' }, hintLayer));
         }
       }
 
@@ -396,6 +413,12 @@
           msg = p.name + ': move a piece';
           if (!st) st = sel >= 0 ? 'Tap where it should go.' : 'Tap one of your pieces, then tap where it should go.';
         }
+        if (!S.removing && !hint && sel < 0 && showMoves) {
+          // A question first; the answer waits behind "Show me".
+          const mineN = millSpots(t).length, theirN = millSpots(1 - t).length;
+          if (reveal) st = (mineN ? 'Filled circle: you can make a mill there. ' : '') + (theirN ? 'Dashed circle: ' + o.name + ' can make one there next turn.' : '');
+          else if (mineN || theirN) st += mineN ? ' Can you make a row of three this turn?' : ' Can ' + o.name + ' make a row of three next turn?';
+        }
         if (!placing(0) && !placing(1) && S.noMill >= DRAW_AFTER - 15 && !hint) st += ' No mill for ' + S.noMill + ' moves: at ' + DRAW_AFTER + ' it is a draw.';
         banner.set(p, msg);
         status.textContent = st;
@@ -412,9 +435,13 @@
           return;
         }
         controls.appendChild(h('button', { class: 'btn ghost', disabled: undo.length === 0, onclick: () => { confirming = true; paint(); } }, '↩ Undo'));
+        if (showMoves && !S.removing && sel < 0 && (millSpots(S.turn).length || millSpots(1 - S.turn).length)) controls.appendChild(h('button', {
+          class: 'btn ' + (reveal ? 'ghost' : 'sun'), disabled: reveal,
+          onclick: () => { reveal = true; TD.beep('tick'); paint(); },
+        }, '🔎 Show me'));
         controls.appendChild(h('button', {
           class: 'btn ' + (showMoves ? 'sun' : 'ghost'),
-          onclick: () => { showMoves = !showMoves; TD.store.set('morris:show', showMoves); paint(); },
+          onclick: () => { showMoves = !showMoves; TD.store.set('morris:show', showMoves); reveal = false; paint(); },
         }, showMoves ? '💡 Show moves: on' : '💡 Show moves: off'));
       }
 
@@ -422,7 +449,7 @@
         confirming = false;
         if (!undo.length) return;
         S = undo.pop();
-        sel = -1; hint = '';
+        sel = -1; hint = ''; reveal = false;
         rebuildPieces();
         TD.beep('tick');
         save();
@@ -434,7 +461,7 @@
       function tap(i) {
         if (S.over || confirming) return;
         const t = S.turn, v = S.board[i];
-        hint = '';
+        hint = ''; reveal = false;
         if (S.removing) {
           if (v !== 1 - t) return bad('Tap one of ' + players[1 - t].name + "'s glowing pieces.");
           if (!removable(1 - t).includes(i)) return bad('That piece is in a mill, so it is safe. Pick another.');

@@ -196,19 +196,41 @@
   }
 
   // A record of a whole game, built by replaying moves [{f, t, p}] from the start.
-  // Head start ("odds"): one side starts without a knight, rook or queen (queen's-side piece).
+  // hc = { color, piece, mode }. mode 'pawns' is Pawn battle: kings and pawns only, the first pawn to reach
+  // the far end wins. Head start ("odds"): side `color` starts without some pieces (HC_OFF lists the squares,
+  // white's then black's).
+  const HC_OFF = {
+    n: [[57], [1]], r: [[56], [0]], q: [[59], [3]], qr: [[59, 56], [3, 0]], qrr: [[59, 56, 63], [3, 0, 7]],
+    p1: [[48], [8]], p2: [[48, 55], [8, 15]],
+  };
+  // Talk-about-it questions for Pawn battle (the general chess ones talk about pieces and points).
+  const PAWN_DEBRIEF = [
+    'Which pawn got through? Why could nobody stop it?',
+    'When two pawns met head on, what happened next?',
+    'Did a king help in this game? How?',
+    'Was there a moment when a pawn could not be stopped any more? When did you notice?',
+  ];
+  const HC_LABEL = { n: 'a knight', r: 'a rook', q: 'the queen', qr: 'the queen and a rook', qrr: 'the queen and both rooks',
+    p1: 'one pawn', p2: 'two pawns' };
   function startState(hc) {
     const s = fromFEN(START);
-    if (hc && hc.color && hc.piece) {
-      const W = hc.color === 'w', sq = { n: W ? 57 : 1, r: W ? 56 : 0, q: W ? 59 : 3 }[hc.piece];
-      if (sq != null) s.b[sq] = null;
-      if (hc.piece === 'r') s.cas = s.cas.replace(W ? 'Q' : 'q', '');
+    if (hc && hc.mode === 'pawns') {
+      for (let i = 0; i < 64; i++) if (s.b[i] && !/[pk]/i.test(s.b[i])) s.b[i] = null;
+      s.cas = '';
+    }
+    if (hc && hc.color && HC_OFF[hc.piece]) {
+      const W = hc.color === 'w';
+      for (const sq of HC_OFF[hc.piece][W ? 0 : 1]) {
+        s.b[sq] = null;
+        if (sq === 56 || sq === 0) s.cas = s.cas.replace(W ? 'Q' : 'q', '');
+        if (sq === 63 || sq === 7) s.cas = s.cas.replace(W ? 'K' : 'k', '');
+      }
     }
     return s;
   }
   function newRecord(hc) {
     const s = startState(hc), lg = legal(s);
-    return { s, lg, check: false, keys: [posKey(s, lg)], sans: [], caps: { w: [], b: [] }, log: [], moves: [] };
+    return { s, lg, check: false, keys: [posKey(s, lg)], sans: [], caps: { w: [], b: [] }, log: [], moves: [], mode: (hc && hc.mode) || 'full' };
   }
   function findMove(rec, mv) {
     return rec.lg.find((o) => o.from === mv.f && o.to === mv.t && (o.promo || '') === (mv.p || '')) || null;
@@ -234,7 +256,8 @@
   }
   // { over, winner ('w'|'b'), draw, reason, claim, check }
   function status(rec) {
-    const s = rec.s;
+    const s = rec.s, lastM = rec.log[rec.log.length - 1];
+    if (rec.mode === 'pawns' && lastM && lastM.promo) return { over: true, winner: colOf(lastM.piece), reason: 'race' };
     if (!rec.lg.length) return rec.check
       ? { over: true, winner: other(s.turn), reason: 'checkmate' }
       : { over: true, draw: true, reason: 'stalemate' };
@@ -279,7 +302,7 @@
     return { text: 'Your ' + parts.join(' and your ') + ' could be taken for free. Still move?', squares: list.slice(0, 2).map((x) => x[0]) };
   }
 
-  const ENGINE = { START, startState, fromFEN, legal, make, inCheck, attacked, insufficient, replay, newRecord, push, findMove, status, hanging, hangWarning, sqName, san };
+  const ENGINE = { START, HC_OFF, startState, fromFEN, legal, make, inCheck, attacked, insufficient, replay, newRecord, push, findMove, status, hanging, hangWarning, sqName, san };
 
   // ======================= drawing =======================
   // Pieces are drawn in a 100×100 box. Shapes are original, simple and solid.
@@ -442,9 +465,14 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
 <li>Before every move, ask: "What is my opponent threatening?"</li>
 <li>Pieces are worth points: pawn 1, knight 3, bishop 3, rook 5, queen 9. Do not swap a big piece for a small one.</li>
 </ul>
+<h3>Your first game: Pawn battle</h3>
+<p>Pick <b>Pawn battle</b> on the setup screen. Each side has only a king and 8 pawns. The first player to get a pawn to the far end wins. Pawns move and take as usual, and en passant works too. Kings can help by stepping in front of pawns or taking them.</p>
+${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: 'P', g2: 'P', h2: 'P', a7: 'p', b7: 'p', c7: 'p', d7: 'p', e7: 'p', f7: 'p', g7: 'p', h7: 'p' }, { cap: 'The start of Pawn battle.' })}
+<p>Things to find out: what happens when two pawns meet head on? When is a pawn safe from being taken? Can you make a pawn that no other pawn can stop? A pawn battle takes about 10 minutes. Play two or three, then try the full game.</p>
 <h3>Playing an adult vs a child</h3>
 <ul>
-<li>Use <b>Head start</b> on the setup screen: the stronger player starts without a knight, a rook or the queen. Start with the queen off. When the child wins two games in a row, make the head start smaller.</li>
+<li>Use <b>Head start</b> on the setup screen and pick the stronger player. In the full game they play without a knight, a rook, the queen, the queen and a rook, or the queen and both rooks. In Pawn battle they start with one or two pawns fewer.</li>
+<li>For a beginner against an adult, start with the queen and both rooks off. When the child wins two games in a row, make the head start one step smaller.</li>
 <li>The child may use Undo; the adult may not.</li>
 <li>The adult says out loud what they are threatening before each move.</li>
 </ul>
@@ -452,7 +480,7 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
 <p>Chess grew out of a game from India called chaturanga, played about 1,500 years ago. Its pieces stood for parts of an army: foot soldiers, horses, elephants and chariots.</p>
 <h3>Make it yours</h3>
 <ul>
-<li><b>Pawn race</b>: the first player to get a pawn to the far end wins, even before checkmate. Does it change which pieces you move first?</li>
+<li><b>Pawn race</b>: play the full game, but the first player to get a pawn to the far end wins, even before checkmate. Does it change which pieces you move first? Check the far end by eye.</li>
 <li><b>Touch and move</b>: once you tap a piece, you must move that piece. Turn Show moves off. Real tournament players use this rule.</li>
 </ul>
 <p>Try your rule for one game, then decide together if it made the game better.</p>`;
@@ -531,6 +559,7 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
       'Which of your pieces has not moved yet? How can it join the game?',
       'Is your king safe? Have you castled?',
       'If you take that piece, what can they take back?',
+      'Which pawn has no pawn of the other side in front of it or beside it? How far can it run?',
     ],
     debrief: [
       'Which move lost the most points? Could you have seen it coming?',
@@ -560,7 +589,7 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
         if (saved && Array.isArray(saved.players) && saved.players.length === 2 && Array.isArray(saved.moves)) {
           root.appendChild(h('div', { class: 'card ch-resume center' },
             h('h3', null, 'A game is still going'),
-            h('p', { class: 'muted' }, saved.players[0].name + ' (white) and ' + saved.players[1].name + ' (black), ' +
+            h('p', { class: 'muted' }, (saved.hc && saved.hc.mode === 'pawns' ? 'Pawn battle. ' : '') + saved.players[0].name + ' (white) and ' + saved.players[1].name + ' (black), ' +
               Math.ceil(saved.moves.length / 2) + ' moves played.'),
             h('div', { class: 'row center mt' },
               h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.moves, saved.hc || null) }, 'Continue'),
@@ -574,32 +603,48 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
           }, label)));
         };
         drawSeg();
-        // Head start: the chosen player (by colour slot) starts without one piece.
-        let hc = Object.assign({ slot: -1, piece: 'q' }, TD.store.get('chess:hc', {}));
+        // Game: the full game, or Pawn battle (a first game: kings and pawns, first pawn to the far end wins).
+        // Head start: the chosen player (by colour slot) starts without some pieces.
+        let hc = Object.assign({ slot: -1, piece: 'q', pawns: 'p1', mode: 'full' }, TD.store.get('chess:hc', {}));
+        if (!HC_OFF[hc.piece] || /p/.test(hc.piece)) hc.piece = 'q';
         let liveNames = TD.names();
-        const whoSeg = h('div', { class: 'seg' }), pieceSeg = h('div', { class: 'seg' });
+        const modeSeg = h('div', { class: 'seg' }), whoSeg = h('div', { class: 'seg' }), pieceSeg = h('div', { class: 'seg' });
+        const modeNote = h('p', { class: 'small muted' }), hcNote = h('p', { class: 'small muted' });
+        const keepHc = () => TD.store.set('chess:hc', hc);
         const drawHc = () => {
-          TD.clear(whoSeg); TD.clear(pieceSeg);
+          TD.clear(modeSeg); TD.clear(whoSeg); TD.clear(pieceSeg);
+          [['full', 'Full game'], ['pawns', 'Pawn battle (first game)']].forEach(([v, label]) => modeSeg.appendChild(h('button', {
+            class: 'seg-btn' + (hc.mode === v ? ' on' : ''), onclick: () => { hc.mode = v; keepHc(); drawHc(); },
+          }, label)));
+          modeNote.textContent = hc.mode === 'pawns'
+            ? 'Only kings and pawns. The first pawn to reach the far end wins. A quick game for learning how pawns move, block and take.'
+            : 'All the pieces. Checkmate wins.';
           [[-1, 'Nobody'], [0, liveNames[0] || 'Player 1'], [1, liveNames[1] || 'Player 2']].forEach(([v, label]) => whoSeg.appendChild(h('button', {
-            class: 'seg-btn' + (hc.slot === v ? ' on' : ''), onclick: () => { hc.slot = v; TD.store.set('chess:hc', hc); drawHc(); },
+            class: 'seg-btn' + (hc.slot === v ? ' on' : ''), onclick: () => { hc.slot = v; keepHc(); drawHc(); },
           }, v >= 0 ? h('span', { class: 'dot', style: 'width:14px;height:14px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[v] }) : null, label)));
-          [['n', 'knight'], ['r', 'rook'], ['q', 'queen']].forEach(([v, label]) => pieceSeg.appendChild(h('button', {
-            class: 'seg-btn' + (hc.piece === v ? ' on' : ''), onclick: () => { hc.piece = v; TD.store.set('chess:hc', hc); drawHc(); },
-          }, 'No ' + label)));
+          const pawnMode = hc.mode === 'pawns';
+          const choices = pawnMode ? [['p1', '1 pawn'], ['p2', '2 pawns']]
+            : [['n', 'Knight'], ['r', 'Rook'], ['q', 'Queen'], ['qr', 'Queen + rook'], ['qrr', 'Queen + 2 rooks']];
+          const cur = pawnMode ? hc.pawns : hc.piece;
+          choices.forEach(([v, label]) => pieceSeg.appendChild(h('button', {
+            class: 'seg-btn' + (cur === v ? ' on' : ''), onclick: () => { if (pawnMode) hc.pawns = v; else hc.piece = v; keepHc(); drawHc(); },
+          }, label)));
           pieceSeg.classList.toggle('hidden', hc.slot < 0);
+          hcNote.textContent = hc.slot < 0 ? 'The stronger player can start with fewer pieces.'
+            : (liveNames[hc.slot] || 'Player ' + (hc.slot + 1)) + ' plays without:';
         };
         drawHc();
         const extra = h('div', { class: 'ch-setopt' },
           h('p', { class: 'small muted' }, 'Player 1 plays white and moves first. "Play again" swaps colours.'),
-          h('h3', null, 'Teaching mode'),
+          h('h3', null, 'Game'), modeSeg, modeNote,
+          h('h3', { class: 'mt' }, 'Teaching mode'),
           h('p', { class: 'small muted' }, 'Before a move that leaves a piece where it can be taken for free, asks you to check first.'),
           teachSeg,
           h('h3', { class: 'mt' }, 'Head start'),
-          h('p', { class: 'small muted' }, 'The stronger player can start with one piece fewer.'),
-          whoSeg, pieceSeg);
+          whoSeg, hcNote, pieceSeg);
         TD.playerSetup(root, { id: ID, min: 2, max: 2, extra, startLabel: 'Start' }, (ps) => {
           TD.store.del(SAVE);
-          play(ps, [], hc.slot >= 0 ? { slot: hc.slot, piece: hc.piece } : null);
+          play(ps, [], { slot: hc.slot, piece: hc.mode === 'pawns' ? hc.pawns : hc.piece, mode: hc.mode });
         });
         root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); drawHc(); }));
       }
@@ -609,8 +654,10 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
       function play(players, startMoves, hc) {
         unbind();
         TD.clear(root);
+        // hc: { slot, piece, mode } (older saves: { slot, piece } or null).
+        const mode = hc && hc.mode === 'pawns' ? 'pawns' : 'full';
         const hcColor = !hc ? null : players[0].index === hc.slot ? 'w' : players[1].index === hc.slot ? 'b' : null;
-        const hcInfo = hcColor ? { color: hcColor, piece: hc.piece } : null;
+        const hcInfo = { color: hcColor, piece: hcColor ? hc.piece : null, mode };
         let rec = ENGINE.replay(startMoves, hcInfo);
         let st = ENGINE.status(rec);
         let ended = null;          // { winner: 'w'|'b'|null, reason }
@@ -754,7 +801,7 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
             if (win) {
               const w = players[seatOf(win)], l = players[seatOf(other(win))];
               title = w.name + ' wins!'; color = w.color;
-              sub = r === 'checkmate' ? 'Checkmate.' : l.name + ' resigned.';
+              sub = r === 'checkmate' ? 'Checkmate.' : r === 'race' ? w.name + "'s pawn reached the far end." : l.name + ' resigned.';
               banner.set(w, title);
             } else {
               title = "It's a draw";
@@ -769,7 +816,7 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
             }
             statusEl.textContent = sub;
             statusEl.classList.add('info');
-            if (!celebrated) TD.gameOver({ title, sub, color });
+            if (!celebrated) TD.gameOver({ title, sub, color, questions: mode === 'pawns' ? TD.shuffle(PAWN_DEBRIEF).slice(0, 2) : undefined });
             celebrated = true;
             overBox.classList.remove('hidden');
             TD.store.del(SAVE);
@@ -780,7 +827,7 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
             let msg = note;
             if (!msg && rec.check) msg = 'Check! ' + p.name + ', protect your king.';
             if (!msg && rec.log.length) msg = describe(rec.log[rec.log.length - 1], other(c));
-            if (!msg) msg = 'Tap a piece, then tap where it should go.';
+            if (!msg) msg = mode === 'pawns' ? 'Pawn battle: get a pawn to the far end first. Tap a pawn, then tap where it should go.' : 'Tap a piece, then tap where it should go.';
             statusEl.appendChild(h('span', null, msg));
             if (rec.check || note) statusEl.classList.add(rec.check ? 'alert' : 'info');
             if (st.claim) {
@@ -831,7 +878,8 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
             ask = { text: 'Does ' + who + ' give up this game?', yesLabel: 'Yes, ' + who + ' resigns', yes: () => { ended = { winner: other(c), reason: 'resign' }; TD.beep('done'); paint(); } };
             paintControls();
           } }, '🏳 Resign'));
-          if (hcInfo) extraEl.appendChild(h('span', { class: 'chip' }, 'Head start: ' + players[seatOf(hcInfo.color)].name + ' has no ' + NAME[hcInfo.piece]));
+          if (hcInfo.color && HC_LABEL[hcInfo.piece]) extraEl.appendChild(h('span', { class: 'chip' }, 'Head start: ' + players[seatOf(hcInfo.color)].name + ' plays without ' + HC_LABEL[hcInfo.piece]));
+          if (mode === 'pawns') extraEl.appendChild(h('span', { class: 'chip' }, 'Pawn battle: first pawn to the far end wins'));
         }
 
         function tap(sq) {
@@ -862,6 +910,7 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
         }
 
         function tryMove(ms) {
+          if (ms[0].promo && mode === 'pawns') { commit(ms.find((m) => m.promo === 'q')); return; }
           if (ms[0].promo) { showPromo(ms); return; }
           checkThenCommit(ms[0]);
         }

@@ -209,7 +209,10 @@ textarea.field { min-height: 110px; resize: vertical; line-height: 1.4; }
 .plan { width: 100%; border-collapse: collapse; }
 .plan td { padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: top; }
 .plan td:first-child { font-weight: 800; white-space: nowrap; color: var(--rail); width: 1%; }
-.plan .break td { color: var(--muted); font-style: italic; }
+.plan .break td { color: #3d5a4a; font-style: italic; background: #e9f2ea; }
+.plan .break td:first-child { color: #3d5a4a; }
+.start-here { margin-top: 8px; }
+.start-here a { font-weight: 800; }
 .plan a { font-weight: 800; }
 details.card summary { font-weight: 800; font-size: 1.15rem; cursor: pointer; list-style: none; }
 details.card summary::-webkit-details-marker { display: none; }

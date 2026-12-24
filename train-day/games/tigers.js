@@ -176,7 +176,7 @@ ${g} .bg-hit{cursor:pointer}
 ${g} .pc{transform-box:fill-box;transform-origin:center}
 ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
 @keyframes tg-pulse{0%,100%{opacity:1}50%{opacity:.45}}
-@media (max-width:520px){ ${g} .bg{gap:7px} ${g} .bg-pl{padding:5px 8px} }
+@media (max-width:520px){ ${g} .bg{gap:6px} ${g} .bg-pl{padding:5px 8px} ${g} .bg-pl .pips{display:none} ${g} .bg-status{font-size:.95rem;min-height:4.05em} ${g} .bg-ctrl .btn{padding:8px 11px} }
 @media (orientation:landscape) and (min-width:900px){
  ${g} .bg{max-width:none;grid-template-columns:auto minmax(260px,1fr);grid-template-areas:"board info" "board banner" "board status" "board ctrl" "board over" "board .";grid-template-rows:auto auto auto auto auto 1fr;align-items:start;column-gap:18px}
  ${g} .bg-info{flex-direction:column}
@@ -252,7 +252,8 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
         <li>Tigers: try to threaten two goats at once. The goats can only save one.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
-      <p>Tigers are easier to learn, so the child can take the tigers first. When the adult plays the tigers, choose "7 goats" on the setup screen, so the adult's tigers must catch 7 goats to win. When the adult plays the goats, choose "3 goats", so the child's tigers win sooner.</p>
+      <p>Tigers are easier to learn, so the child takes the tigers in the first game. When the adult plays the tigers, choose "7 goats" on the setup screen, so the adult's tigers must catch 7 goats to win. When the adult plays the goats, choose "3 goats", so the child's tigers win sooner. When you play again and swap sides, the iPad flips 3 and 7 for you, so the head start stays with the same person. You can change it before you start.</p>
+      <p>Once the child has won as the tigers, the real test is the goats. Goats that work as a team can trap all four tigers, and that is the best win in the game.</p>
       <h3>Where it comes from</h3>
       <p>In Nepal this game is called Bagh-Chal, which means "tiger moves". People play it on wooden and brass boards, or on a board drawn on the ground with pebbles as pieces. Hunt games like it are played all over South Asia. In Tamil Nadu, in the south of India, a cousin called Aadu Puli Attam uses a triangle-shaped board with 3 tigers and 15 goats.</p>
       <h3>Make it yours</h3>
@@ -343,7 +344,7 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
         };
         drawSeg2();
         const extra = h('div', null, h('h3', null, 'The first player has the'), seg,
-          h('p', { class: 'muted small mt mb' }, 'Goats always go first. "Play again" swaps sides.'),
+          h('p', { class: 'muted small mt mb' }, 'Goats always go first. "Play again" swaps sides. First game? Give the child the tigers: they are easier to learn.'),
           h('h3', null, 'Tigers win after catching'), seg2);
         TD.playerSetup(root, { id: ID, min: 2, max: 2, extra }, (ps) => {
           G = replay({ players: ps, goatIdx: side === 'g' ? 0 : 1, need, moves: [] });
@@ -368,9 +369,22 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
         const undoBtn = twoTap('↶ Undo', 'Tap again to undo', undo);
         const hintBtn = h('button', { class: 'btn ghost', onclick: () => { hints = !hints; TD.store.set(ID + ':hints', hints); render(); } });
         const newBtn = twoTap('New game', 'Tap again: new game', () => { TD.store.del(ID + ':game'); setup(); });
+        // Next game's target. A handicap of 3 or 7 belongs to a person, so after the swap it flips (3 <-> 7).
+        let nextNeed = WIN_CAPS * 2 - G.need;
+        const needSeg = h('div', { class: 'seg' });
+        const drawNeed = () => {
+          TD.clear(needSeg);
+          [3, 5, 7].forEach((k) => needSeg.appendChild(h('button', {
+            class: 'seg-btn' + (nextNeed === k ? ' on' : ''), onclick: () => { nextNeed = k; drawNeed(); },
+          }, k + ' goats')));
+        };
+        drawNeed();
+        const nextTiger = G.players[G.goatIdx].name;
         const over = h('div', { class: 'bg-over game-over hidden' },
+          h('p', { class: 'small', style: 'margin:0 0 6px;font-weight:700' }, `Next game ${nextTiger} has the tigers. Tigers win after catching:`),
+          h('div', { class: 'row center mb' }, needSeg),
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => { G = replay({ players: G.players, goatIdx: 1 - G.goatIdx, need: G.need, moves: [] }); save(); drawPlay(); } }, 'Play again (swap sides)'),
+            h('button', { class: 'btn primary big', onclick: () => { G = replay({ players: G.players, goatIdx: 1 - G.goatIdx, need: nextNeed, moves: [] }); TD.store.set(ID + ':need', nextNeed); save(); drawPlay(); } }, 'Play again (swap sides)'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'Change players')));
         root.appendChild(h('div', { class: 'bg' }, info, banner, status,
           h('div', { class: 'bg-board' }, svg),
@@ -447,7 +461,7 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
             if (hints && E.goatsInDanger(s)) parts.push('<span class="warn">A tiger can jump one of your goats. Can you find which one?</span>');
           } else {
             parts.push(sel >= 0 ? 'Tap a dot to move this tiger.' : 'Tap a tiger, then tap where it goes.');
-            if (hints && E.moves(s).some((m) => m.over != null)) parts.push('One of your tigers can jump a goat. Which one?');
+            if (hints && sel < 0 && E.moves(s).some((m) => m.over != null)) parts.push('One of your tigers can jump a goat. Which one?');
           }
         }
         if (s.hand === 0 && s.quiet >= QUIET_WARN) parts.push(`<span class="warn">No capture for ${s.quiet} moves. At ${QUIET_DRAW} it is a draw.</span>`);

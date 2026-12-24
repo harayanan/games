@@ -31,6 +31,28 @@
     ['🐿️', 'Squirrel', 3, 'Where do you think squirrels keep food for the winter?'], ['🛶', 'Canoe or kayak', 3, 'Would you like to paddle here? Where would you go?'], ['🚂', 'Steam train', 3, 'Why do you think some old steam trains still run today?'], ['🎅', 'Someone dressed as Father Christmas', 3, 'Why do you think they are dressed up? Where could they be going?'],
   ];
   const MIX = { 4: [7, 6, 3], 5: [10, 9, 5] };
+  // Spotter challenges: guess a number about the world outside, then count it together. [text, minutes or 0, count text]
+  // Race: the closest guess earns a wild stamp. Team: agree a range (highest at most 2 x lowest + 1); inside it earns one.
+  const CHALLENGES = [
+    ['The next field with animals in it: how many animals are in it?', 0],
+    ['The next train that passes going the other way: how many carriages will it have?', 0],
+    ['How many minutes until the train next stops at a station? Look at a watch or clock now, and check when it stops.', 0, 'When the train stops, look at the clock again. How many minutes was it?'],
+    ['How many bridges will you go under or over in the next 10 minutes?', 10],
+    ['How many tunnels will you go through before the next station?', 0],
+    ['How many red cars will you see in the next 5 minutes?', 5],
+    ['How many birds will you see in the next 3 minutes? Count each bird, even in a flock if you can.', 3],
+    ['The next big building you pass: how many windows are on the side facing you?', 0],
+    ['How many pylons, wind turbines and tall towers will you see in the next 5 minutes? Count them all.', 5],
+    ['How many people will you see outside in the next 3 minutes?', 3],
+    ['The next station you stop at: how many people are waiting on the platform? Guess as the train slows down.', 0],
+    ['How many rivers or streams will you cross in the next 15 minutes?', 15],
+    ['How many lorries and vans will you see in the next 5 minutes?', 5],
+    ['The next town or village: how many church towers or spires can you see?', 0],
+    ['How many level crossings will you pass in the next 15 minutes?', 15],
+    ['The next water you see: how many boats are on it?', 0],
+    ['How many houses with solar panels will you see in the next 5 minutes?', 5],
+    ['How many horses, cows and sheep will you see in the next 5 minutes? Count every animal.', 5],
+  ];
   const KEY = 'spotter:state';
 
   function makeCard(size) {
@@ -97,15 +119,24 @@
   .game-spotter .sp-confetti { position:fixed; inset:0; pointer-events:none; z-index:120; overflow:hidden; }
   .game-spotter .sp-confetti i { position:absolute; top:-40px; font-style:normal; font-size:28px; animation:sp-fall linear forwards; }
   @keyframes sp-fall { to { transform:translateY(110vh) rotate(540deg); } }
+  .game-spotter .sp-chal { max-width:640px; margin:10px auto 0; background:#fffaf0; border:2px solid #e0c98a; border-radius:16px; padding:12px 14px; box-shadow:0 3px 0 #e0c98a; }
+  .game-spotter .sp-chal h3 { margin:0 0 6px; font-size:1.05rem; }
+  .game-spotter .sp-chal .q { font-weight:800; font-size:1.1rem; line-height:1.35; }
+  .game-spotter .sp-chal .clock { font-size:1.6rem; font-weight:800; font-variant-numeric:tabular-nums; text-align:center; margin:6px 0; }
+  .game-spotter .sp-chal .sp-who .btn { opacity:.6; }
+  .game-spotter .sp-chal .sp-who .btn.on { opacity:1; outline:3px solid var(--ink); outline-offset:2px; }
+  .game-spotter .sp-cell.wildable { animation:sp-glow 1.4s ease-in-out infinite; }
+  @keyframes sp-glow { 50% { box-shadow:0 0 0 3px #f2b632, 0 0 12px rgba(242,182,50,.8); } }
   .rd-spotter { display:block; width:100%; max-width:340px; height:auto; margin:10px auto; }
   @media (max-width:520px) { .game-spotter .sp-tab { min-height:48px; font-size:.95rem; } }`;
 
   const COACH = [
     'Which squares on your card could you see in a town? Which only in the countryside?',
     'Which squares are you closest to a line with? What do you need to spot next?',
-    'Which side of the train has more things from your card right now?',
     'What could you see coming next: a station, a river, a town? Which squares might that give you?',
     'Is there a square you have stopped looking for? Look again.',
+    'You have a wild stamp. Which square is hardest to see? Which one would finish a line?',
+    'Before you guess a number: what do you already know? How many did you see last time?',
   ];
 
   TD.register({
@@ -122,6 +153,7 @@
       'What did you spot out of the window that was not on any card?',
       'Which Wonder question did you want to know more about?',
       'What would you put on a card for a train ride at home?',
+      'In the challenges, whose guesses were closest? How did they work out their guess?',
     ],
     blurb: 'Bingo with the window. Spot a cow, a castle or a rainbow and mark it on your card.',
     rules: `
@@ -172,6 +204,13 @@
         <li>Look out of both sides of the train if you can see across.</li>
         <li>Snow, castles and hot-air balloons depend on the country. That is part of the luck.</li>
       </ul>
+      <h3>Spotter challenges</h3>
+      <p>Tap <b>Challenge</b> for a guessing job, like "How many carriages will the next train have?" Everyone guesses first, then you count together out of the window.</p>
+      <ul>
+        <li><b>Race:</b> say your guesses out loud before anyone counts. The closest guess earns a <b>wild stamp</b>. If two guesses are equally close, both earn one.</li>
+        <li><b>Team:</b> agree a range together, a lowest and a highest number. Double the lowest and add one: the highest can be no more than that. So 5 to 11 is fine, 5 to 20 is not, and 0 to 1 is fine. If the real count is inside your range, the team earns a wild stamp.</li>
+        <li>A wild stamp goes on any empty square, without spotting it. Choose carefully: a rare ★★ square, or the one that finishes a line?</li>
+      </ul>
       <h3>Wonder questions</h3>
       <p>Every time you stamp a square, the iPad asks a Wonder question about it, like "Why are wind turbines often on hills?" Talk about it, or ask a parent what they think. There is no right answer to look up.</p>
       <h3>For a younger player</h3>
@@ -192,6 +231,12 @@
       let size = TD.store.get('spotter:size', 5);
       const save = () => TD.store.set(KEY, st);
       const timeouts = [], extras = [];
+      const chDeck = TD.deck('spotter:challenge', CHALLENGES);
+      let wildMode = false, chIv = null;
+      const WILD = -3, WILD_C = '#c9911a';
+      const stamped = (m) => m >= 0 || m === WILD;
+      const slot = () => (st.mode === 'race' ? st.tab : 0);
+      const wildLeft = () => (st.wild && st.wild[slot()]) || 0;
 
       function setup() {
         TD.clear(root);
@@ -208,7 +253,7 @@
           h('p', { class: 'muted small' }, 'Your cards are saved. You can play other games and come back all day.'));
         TD.playerSetup(root, { id: 'spotter', min: 2, max: 3, extra, startLabel: 'Make the cards' }, (players) => {
           const n = mode === 'race' ? players.length : 1;
-          st = { mode, size, players, cards: Array.from({ length: n }, () => makeCard(size)), tab: 0 };
+          st = { mode, size, players, cards: Array.from({ length: n }, () => makeCard(size)), tab: 0, wild: Array(n).fill(0), ch: null };
           save();
           play();
         });
@@ -271,9 +316,9 @@
         if (multi) {
           root.appendChild(h('div', { class: 'sp-tabs' }, st.players.map((p, i) => {
             const c = st.cards[i];
-            const got = c.marks.filter((m) => m >= 0).length;
+            const got = c.marks.filter(stamped).length;
             return h('button', { class: 'sp-tab' + (i === st.tab ? ' on' : ''), style: '--pc:' + p.color,
-              onclick: () => { st.tab = i; save(); TD.beep('tick'); play(); } },
+              onclick: () => { st.tab = i; wildMode = false; save(); TD.beep('tick'); play(); } },
               p.name, h('small', null, got + ' spotted' + (c.lines.length ? ' · ' + c.lines.length + ' line' + (c.lines.length > 1 ? 's' : '') : '')));
           })));
         }
@@ -289,21 +334,21 @@
             return;
           }
           const m = card.marks[i];
-          const mc = m >= 0 ? st.players[m].color : null;
+          const mc = m >= 0 ? st.players[m].color : m === WILD ? WILD_C : null;
           const btn = h('button', {
-            class: 'sp-cell' + (m >= 0 ? ' marked' : '') + (inLine.has(i) ? ' inline' : ''),
+            class: 'sp-cell' + (stamped(m) ? ' marked' : '') + (inLine.has(i) ? ' inline' : '') + (wildMode && m === -1 ? ' wildable' : ''),
             style: mc ? '--mc:' + mc : null,
-            'aria-label': cell.l + (m >= 0 ? ', spotted' : ''),
+            'aria-label': cell.l + (m >= 0 ? ', spotted' : m === WILD ? ', wild stamp' : ''),
             onclick: () => tap(i),
           },
           cell.t > 1 ? h('span', { class: 'tier' }, cell.t === 3 ? '★★' : '★') : null,
           h('span', { class: 'e' }, cell.e), h('span', { class: 'l' }, cell.l),
-          m >= 0 ? h('span', { class: 'sp-stamp' + (i === play.justMarked ? ' new' : '') }, '✓') : null);
+          stamped(m) ? h('span', { class: 'sp-stamp' + (i === play.justMarked ? ' new' : '') }, m === WILD ? '★' : '✓') : null);
           grid.appendChild(btn);
         });
         play.justMarked = -1;
 
-        const got = card.marks.filter((m) => m >= 0).length;
+        const got = card.marks.filter(stamped).length;
         const total = card.cells.filter(Boolean).length;
         root.appendChild(h('div', { class: 'sp-ticket', style: '--pc:' + color },
           h('div', { class: 'sp-head' }, h('span', null, '🔭 ' + (owner ? owner.name + "'s card" : 'Team card')),
@@ -311,7 +356,8 @@
           grid));
 
         let status;
-        if (card.full) status = '🎉 Full card! ' + (multi ? (st.dayWinner === owner.name ? owner.name + ' wins the day.' : st.dayWinner + ' was first to a full card.') : 'Every square spotted.');
+        if (wildMode) status = '⭐ Tap an empty square for your wild stamp. Which is hardest to see? Which finishes a line?';
+        else if (card.full) status = '🎉 Full card! ' + (multi ? (st.dayWinner === owner.name ? owner.name + ' wins the day.' : st.dayWinner + ' was first to a full card.') : 'Every square spotted.');
         else if (card.lines.length) status = '⭐ Lines: ' + card.lines.length + '. Keep going for a full card.';
         else status = 'Fill a row, a column or a diagonal to make a line.';
         root.appendChild(h('div', { class: 'sp-status' }, status));
@@ -323,9 +369,90 @@
           const counts = st.players.map((p) => card.marks.filter((m) => m === p.index).length);
           root.appendChild(h('p', { class: 'center muted small' }, st.players.map((p, i) => p.name + ' spotted ' + counts[i]).join(' · ')));
         }
+        if (st.ch) root.appendChild(challengePanel());
+        const w = wildLeft();
         root.appendChild(h('div', { class: 'row center mt' },
-          h('button', { class: 'btn sun', onclick: finishDay }, 'Finish for today'),
+          w && !card.full ? h('button', { class: 'btn sun', onclick: () => { wildMode = !wildMode; TD.beep('tick'); play(); } },
+            wildMode ? 'Cancel wild stamp' : '⭐ Use a wild stamp (' + w + ')') : null,
+          st.ch ? null : h('button', { class: 'btn primary', onclick: newChallenge }, '🎯 Challenge'),
+          h('button', { class: w ? 'btn ghost' : 'btn sun', onclick: finishDay }, 'Finish for today'),
           h('button', { class: 'btn ghost', onclick: askNew }, 'New cards')));
+      }
+
+      // ---------- spotter challenges: guess, then count out of the window; good guessing earns a wild stamp
+      function newChallenge() {
+        const i = CHALLENGES.indexOf(chDeck.next());
+        st.ch = { i, phase: 'guess', end: 0, rang: false, picks: [] };
+        save(); TD.beep('tick'); play();
+        const el = root.querySelector('.sp-chal');
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+      function endChallenge(winners) {
+        if (chIv) { clearInterval(chIv); chIv = null; }
+        if (!st.wild) st.wild = Array(st.cards.length).fill(0);
+        winners.forEach((k) => { st.wild[k] = (st.wild[k] || 0) + 1; });
+        st.ch = null; save();
+        TD.beep(winners.length ? 'good' : 'tick');
+        if (winners.length) {
+          const names = st.mode === 'race' ? winners.map((k) => st.players[k].name).join(' and ') : 'The team';
+          TD.celebrate(names + (winners.length > 1 || st.mode !== 'race' ? ' earn' : ' earns') + ' a wild stamp', 'Put it on any empty square. Choose carefully.', WILD_C);
+        }
+        play();
+      }
+      function challengePanel() {
+        if (chIv) { clearInterval(chIv); chIv = null; }
+        const c = st.ch;
+        const [q, mins, countText] = CHALLENGES[c.i] || CHALLENGES[0];
+        const race = st.mode === 'race';
+        const box = h('div', { class: 'sp-chal' }, h('h3', null, '🎯 Spotter challenge'), h('div', { class: 'q' }, q));
+        if (c.phase === 'guess') {
+          box.appendChild(h('p', { class: 'small mt' }, race
+            ? 'Everyone says a guess out loud before you count. Write the guesses down so nobody can change theirs.'
+            : 'Agree a range together: a lowest and a highest number. Double the lowest and add one: the highest can be no more than that. Write it down.'));
+          box.appendChild(h('div', { class: 'row center mt' },
+            h('button', { class: 'btn primary', onclick: () => {
+              c.phase = 'count'; if (mins) c.end = Date.now() + mins * 60000; save(); TD.beep('good'); play();
+            } }, mins ? 'Guesses made: start the ' + mins + '-minute count' : 'Guesses made: count now'),
+            h('button', { class: 'btn ghost', onclick: () => endChallenge([]) }, 'Skip')));
+          return box;
+        }
+        if (mins) {
+          const clock = h('div', { class: 'clock' });
+          const tick = () => {
+            const left = Math.max(0, Math.round((c.end - Date.now()) / 1000));
+            clock.textContent = left ? '⏱️ ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' left' : '⏱️ Time is up. Stop counting.';
+            if (!left && !c.rang) { c.rang = true; save(); TD.beep('done'); }
+            if (!left && chIv) { clearInterval(chIv); chIv = null; }
+          };
+          tick();
+          if (Date.now() < c.end) chIv = setInterval(tick, 1000);
+          box.appendChild(clock);
+        }
+        box.appendChild(h('p', { class: 'small' }, countText || 'Count together. Point and say each one out loud, so everyone agrees on the number.'));
+        if (race) {
+          const pick = h('div', { class: 'sp-who mt' });
+          const give = h('button', { class: 'btn primary' });
+          const draw = () => {
+            TD.clear(pick);
+            st.players.forEach((p, k) => pick.appendChild(h('button', {
+              class: 'btn' + (c.picks.includes(k) ? ' on' : ''), style: '--pc:' + p.color,
+              onclick: () => { c.picks = c.picks.includes(k) ? c.picks.filter((x) => x !== k) : c.picks.concat(k); save(); TD.beep('tick'); draw(); },
+            }, p.name)));
+            give.disabled = !c.picks.length;
+            give.textContent = c.picks.length ? 'Give the wild stamp' + (c.picks.length > 1 ? 's' : '') : 'Tap who was closest';
+          };
+          give.onclick = () => endChallenge(c.picks.slice());
+          draw();
+          box.appendChild(h('p', { class: 'small mt' }, h('b', null, 'Who guessed closest? '), 'Tap one name, or two if they were equally close.'));
+          box.appendChild(pick);
+          box.appendChild(h('div', { class: 'row center mt' }, give, h('button', { class: 'btn ghost', onclick: () => endChallenge([]) }, 'Skip')));
+        } else {
+          box.appendChild(h('p', { class: 'small mt' }, h('b', null, 'Was the real count inside your range?')));
+          box.appendChild(h('div', { class: 'row center mt' },
+            h('button', { class: 'btn primary', onclick: () => endChallenge([0]) }, 'Yes, inside'),
+            h('button', { class: 'btn ghost', onclick: () => endChallenge([]) }, 'No, not this time')));
+        }
+        return box;
       }
 
       function mark(i, who) {
@@ -344,10 +471,22 @@
         const multi = st.mode === 'race';
         const card = st.cards[multi ? st.tab : 0];
         const cell = card.cells[i];
-        if (card.marks[i] >= 0) {
+        if (wildMode && card.marks[i] === -1 && wildLeft()) {
+          wildMode = false;
+          st.wild[slot()]--;
+          card.marks[i] = WILD;
+          save(); TD.beep('good');
+          play.justMarked = i;
+          const owner = multi ? st.players[st.tab] : null;
+          checkWins(card, owner ? owner.color : WILD_C, owner ? owner.name : 'The team');
+          play();
+          return;
+        }
+        if (stamped(card.marks[i])) {
           const s = sheet(h('div', { class: 'big-e' }, cell.e), h('h2', null, 'Take the stamp off "' + cell.l + '"?'),
             h('div', { class: 'row center' },
               h('button', { class: 'btn primary big', onclick: () => {
+                if (card.marks[i] === WILD) { if (!st.wild) st.wild = Array(st.cards.length).fill(0); st.wild[slot()]++; }
                 card.marks[i] = -1;
                 // A removed stamp can break lines; recount them.
                 card.lines = card.lines.filter((k) => k.split(',').every((x) => card.marks[+x] !== -1));
@@ -369,7 +508,7 @@
       // The train has arrived (or you have had enough): end with the Talk-about-it card even if no card is full.
       function finishDay() {
         const total = st.cards[0].cells.filter(Boolean).length;
-        const spotted = (c) => c.marks.filter((m) => m >= 0).length;
+        const spotted = (c) => c.marks.filter(stamped).length;
         let title, sub, color = '#1f4e5f';
         if (st.mode === 'race') {
           const score = st.cards.map((c, i) => ({ i, l: c.lines.length, n: spotted(c), full: c.full }));
@@ -394,12 +533,12 @@
         const s = sheet(h('div', { class: 'big-e' }, '🔭'), h('h2', null, 'Start new cards?'),
           h('p', { class: 'muted' }, 'The cards you have now will be cleared.'),
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => { s.remove(); TD.store.del(KEY); st = null; setup(); } }, 'Yes, new cards'),
+            h('button', { class: 'btn primary big', onclick: () => { s.remove(); if (chIv) { clearInterval(chIv); chIv = null; } wildMode = false; TD.store.del(KEY); st = null; setup(); } }, 'Yes, new cards'),
             h('button', { class: 'btn ghost big', onclick: () => s.remove() }, 'Keep playing')));
       }
 
       if (st && st.cards && st.players) play(); else setup();
-      return () => { timeouts.forEach(clearTimeout); extras.forEach((x) => x.remove()); };
+      return () => { if (chIv) clearInterval(chIv); timeouts.forEach(clearTimeout); extras.forEach((x) => x.remove()); };
     },
   });
 })();

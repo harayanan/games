@@ -182,7 +182,7 @@
       <li>In Advanced, ask: which box changes the answer the most?</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
-    <p>The child starts with 3 points. Say it out loud at the start, so everyone knows.</p>
+    <p>On the setup screen, pick <b>Head start for player 1: 3 points</b> and type the child's name first. She starts the game with 3 points, and everyone can see it on the scoreboard.</p>
     <h3>The maths inside</h3>
     <p>Place value: each box to the left is worth 10 times more than the box to its right. And chance: there are 10 digits, so the chance that the next digit is bigger than 6 is 3 in 10 (7, 8 or 9). Good players mix both ideas on every spin.</p>
     <h3>Fun fact</h3>
@@ -225,6 +225,7 @@
       const SAVE = 'digitdash:game';
       let level = TD.store.get('digitdash:level', 'medium');
       let mode = TD.store.get('digitdash:mode', 'screen');
+      let head = TD.store.get('digitdash:head', 0);
       const rejectFor = (lv) => TD.store.get('digitdash:reject:' + lv, lv === 'advanced');
       const timers = [];
       const later = (fn, ms) => { timers.push(setTimeout(fn, ms)); };
@@ -271,7 +272,10 @@
           rejWrap,
           h('div', null, h('h3', null, 'Where do you write?'),
             seg([['screen', 'On the iPad'], ['paper', 'On paper']], mode, (v) => { mode = v; TD.store.set('digitdash:mode', v); }),
-            h('p', { class: 'muted small mt' }, 'On the iPad, it keeps score. On paper, everyone copies the boxes, the iPad only spins and shows the best answer.')));
+            h('p', { class: 'muted small mt' }, 'On the iPad, it keeps score. On paper, everyone copies the boxes, the iPad only spins and shows the best answer.')),
+          h('div', null, h('h3', null, 'Head start for player 1'),
+            seg([[0, 'None'], [3, '3 points']], head, (v) => { head = v; TD.store.set('digitdash:head', v); }),
+            h('p', { class: 'muted small mt' }, 'A handicap for grown-ups: type the child\'s name first and she starts with 3 points.')));
         TD.playerSetup(root, { id: 'digitdash', min: 2, max: 3, extra }, (ps) => play(ps, null));
       }
 
@@ -289,8 +293,9 @@
         TD.clear(root);
         let D = saved;
         if (!D) {
-          D = { players, level, mode, reject: rejectFor(level), goals: ORDER[level].slice(), round: 0, starter: 0,
-            scores: players.map(() => 0), results: [], over: false };
+          D = { players, level, mode, reject: rejectFor(level), goals: ORDER[level].slice(), round: 0, starter: 0, head,
+            // The head start follows the person typed first (p.index 0), even after Play again rotates the seats.
+            scores: players.map((p, i) => ((p.index != null ? p.index : i) === 0 ? head : 0)), results: [], over: false };
           startRound(D);
         }
         D.players = players;

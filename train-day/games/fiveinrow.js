@@ -263,7 +263,7 @@
       }
       function newSetup() {
         TD.clear(root);
-        setupCount = Math.min(3, Math.max(2, TD.store.get('count:' + ID, 2)));
+        setupCount = Math.min(3, Math.max(2, TD.store.get('count:' + ID, 3))); // same default as TD.playerSetup
         const extra = buildExtra();
         const wrap = TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => {
           start(ps, { N: opt.N, k: ps.length, target: opt.target, exact: opt.exact, head: opt.head }, []);

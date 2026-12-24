@@ -48,11 +48,23 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
     if (g.coach < 3) fail(g.id, 'coach questions: ' + g.coach);
     if (g.debrief < 3) fail(g.id, 'debrief questions: ' + g.debrief);
   }
-  // hooks scan
+  // hooks scan: look for reward-loop phrasing, not for the nouns. Real coins on the table ("play with coins",
+  // "a coin triangle") and doors in a story ("unlock the door") are fine; "earn coins", "streak", "unlock levels" are not.
+  const HOOKS = [
+    /\b(earn|earns|earned|earning|win|wins|won|collect|collects|collected|spend|spends|bonus|free|daily)\s+(\d+\s+|more\s+|extra\s+|bonus\s+)?(coins?|gems?|tokens?)\b/i,
+    /\b(coins?|gems?|tokens?)\s+(earned|collected|balance|rewards?|bonus|shop|store|to spend)\b/i,
+    /\bstreaks?\b/i,
+    /\bdaily\s+(rewards?|bonus(es)?|challenges?|login|spins?|chests?)\b/i,
+    /\bunlock(s|ed|ing)?\s+(a\s+|the\s+next\s+|new\s+|more\s+|all\s+|your\s+)?(levels?|games?|modes?|rewards?|items?|characters?|skins?|worlds?|stages?|badges?|prizes?)\b/i,
+    /\bunlockables?\b/i,
+    /\b(loot|prize|mystery|reward)\s+(box|boxes|chest|chests)\b/i,
+    /\bleaderboards?\b/i,
+  ];
   for (const f of fs.readdirSync('games')) {
     const src = fs.readFileSync(path.join('games', f), 'utf8');
-    if (/\b(coins?|gems?|daily reward|unlock(ed|able)?|streak)\b/i.test(src.replace(/\/\/.*$/gm, '')))
-      warn.push(`${f}: mentions coins/gems/unlock/streak — check it is not a hook`);
+    const code = src.replace(/\/\/.*$/gm, '');
+    const hit = HOOKS.map((re) => code.match(re)).find(Boolean);
+    if (hit) warn.push(`${f}: "${hit[0]}" — check it is not a hook`);
     if (!/TD\.gameOver\(/.test(src)) warn.push(`${f}: never calls TD.gameOver`);
   }
   await ctx0.close();

@@ -140,6 +140,7 @@
     'A question that rules out only one thing is a weak question. Can you find a stronger one?',
     'Build on a yes: if it is an animal, what is the next big split?',
     'What would a "sometimes" answer tell you?',
+    'Which pictures are hard to mark Yes or No for this question? Is there a clearer question?',
   ];
   const TIPS = [
     'Start big. "Is it alive?" or "Is it bigger than me?" splits things roughly in half.',
@@ -182,6 +183,7 @@
       'Was there a question that told you almost nothing? What would have been better?',
       'When did you know you were close?',
       'Answerers: which question was hardest to answer with yes or no?',
+      'Was there a picture the team argued about? Who changed their mind, and why?',
     ],
     rules: `
       <h3>What you need</h3>
@@ -191,6 +193,7 @@
       <h3>Setting up</h3>
       <ul>
         <li>Choose <b>A person holds the card</b> or <b>The iPad holds the card</b>.</li>
+        <li>When the iPad holds the card, choose 20 questions, or 10 for a harder game.</li>
         <li>Type everyone's name and tap <b>Start</b>.</li>
       </ul>
       <h3>On your turn (a person holds the card)</h3>
@@ -203,27 +206,29 @@
       </ol>
       <h3>On your turn (the iPad holds the card)</h3>
       <ol>
-        <li>The iPad picks a secret thing from the pictures on the screen.</li>
-        <li>Take turns: tap <b>Ask a question</b> and choose one. The iPad answers.</li>
-        <li>Watch the pictures. Things that no longer match fade out.</li>
+        <li>The iPad picks a secret thing from the pictures on the screen. You are one team.</li>
+        <li>Take turns asking. Tap <b>Our own question</b> and say a yes-or-no question out loud, like "Is it soft?"</li>
+        <li>Together, tap every picture where the answer is Yes. Tap a picture twice for Sometimes. Then tap <b>Ask the iPad</b>. It answers about its secret thing, using your marks.</li>
+        <li>Stuck for a question? Tap <b>Question list</b> and choose one. The iPad answers it.</li>
+        <li>Things that no longer match fade out.</li>
         <li>When you think you know, tap <b>Make a guess</b>. A wrong guess uses up a question.</li>
       </ol>
       <h3>How to win</h3>
-      <p>A person holds the card: the guesser gets 1 point. If nobody guesses in 20 questions, the answerer gets 1 point. The iPad holds the card: you all win together if you find it within 20 questions.</p>
+      <p>A person holds the card: the guesser gets 1 point. If nobody guesses in 20 questions, the answerer gets 1 point. The iPad holds the card: you all win together if you find it within 20 questions (or 10, if you chose 10 at the start).</p>
       <h3>Example</h3>
       ${DIAGRAM}
       <p class="small">There are 16 possible things. The family asks "Is it an animal?" The answer is No. Now only 8 things are left: half of them are gone with one question. A question like "Is it a cat?" would only have ruled out one thing.</p>
       <h3>"Sometimes"</h3>
       <p>Some questions have no clear yes or no. Is an apple red? Some are, some are green. Then the answer is <b>Sometimes</b>. A "sometimes" still tells you something: it rules out everything that is always yes or always no.</p>
       <h3>Tips</h3>
-      <ul>${TIPS.map((t) => '<li>' + TD.esc(t) + '</li>').join('')}<li>Tap 🧢 at the top of the screen for a thinking question to ask out loud. They are also listed at the end of these rules.</li></ul>
+      <ul>${TIPS.map((t) => '<li>' + TD.esc(t) + '</li>').join('')}<li>Your own question: mark carefully. The iPad answers using your marks, so a wrong mark gives you a wrong answer.</li><li>Tap 🧢 at the top of the screen for a thinking question to ask out loud. They are also listed at the end of these rules.</li></ul>
       <h3>Playing an adult vs a child</h3>
-      <p>A grown-up may only name a thing ("Is it a cat?") after question 10. A child can name a thing at any time.</p>
+      <p>A grown-up may only name a thing ("Is it a cat?") after question 10. A child can name a thing at any time.</p><p>When the iPad holds the card you are one team, so there is no handicap. Let the child make up the question and mark the pictures. Grown-ups check the marks and ask "Why?" when they disagree.</p>
       <h3>Fun fact</h3>
       <p>With 20 yes-or-no questions that each cut the choices exactly in half, you could find one thing out of more than a million (1,048,576).</p>
       <h3>Make it yours</h3>
       <ul>
-        <li>Allow only 10 questions. Do you need better questions?</li>
+        <li>Allow only 10 questions. When the iPad holds the card there is a button for this. Do you need better questions?</li>
         <li>The answerer picks their own secret thing instead of using a card.</li>
       </ul>`,
     _items: ITEMS,
@@ -234,7 +239,8 @@
       if (!document.getElementById('css-twenty')) {
         document.head.appendChild(h('style', { id: 'css-twenty' }, `
 .game-twenty .tw-layout { display:grid; gap:14px; }
-@media (min-width: 760px) { .game-twenty .tw-layout { grid-template-columns: 1fr 1fr; align-items:start; } }
+@media (min-width: 760px) { .game-twenty .tw-layout { grid-template-columns: 1fr 1fr; align-items:start; }
+  .game-twenty .tw-marklayout { grid-template-columns: minmax(250px, 1fr) 2fr; } }
 .game-twenty .tw-card { position:relative; border-radius:22px; min-height:220px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
   padding:52px 18px 22px; background:var(--paper); border:3px solid var(--ink); box-shadow:0 6px 0 var(--ink), 0 12px 20px rgba(0,0,0,.12); overflow:hidden; animation: tw-flip .4s ease-out; }
 .game-twenty .tw-card .band { position:absolute; left:0; right:0; top:0; height:40px; color:#fff; font-weight:800; letter-spacing:.08em; text-transform:uppercase; font-size:.85rem;
@@ -264,6 +270,20 @@
 .game-twenty .tw-it .e { font-size:1.6rem; line-height:1.2; display:block; }
 .game-twenty .tw-it .n { font-size:.66rem; font-weight:800; display:block; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .game-twenty .tw-it.out { opacity:.18; transform:scale(.88); filter:grayscale(1); }
+.game-twenty button.tw-mk { position:relative; font:inherit; color:inherit; cursor:pointer; box-shadow:0 3px 0 var(--line); padding:4px 2px; }
+.game-twenty .tw-mk .mk { position:absolute; top:2px; right:2px; font-size:.8rem; line-height:1; }
+.game-twenty .tw-mk.y { border-color:#2a9d8f; background:#dff3ec; box-shadow:0 3px 0 #2a9d8f; }
+.game-twenty .tw-mk.s { border-color:#d09a12; background:#fdf0cc; box-shadow:0 3px 0 #d09a12; }
+.game-twenty .tw-markbar { position:sticky; bottom:0; z-index:5; margin-top:12px; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); background:var(--paper);
+  border:2px solid var(--line); border-radius:18px; box-shadow:0 -6px 16px rgba(0,0,0,.08); display:grid; gap:8px; text-align:center; }
+.game-twenty .tw-mcount { font-weight:800; font-size:1.05rem; font-variant-numeric: tabular-nums; }
+.game-twenty .tw-markbar .tw-actions { flex-wrap:wrap; }
+.game-twenty .tw-markbar .sm { display:none; }
+@media (max-width: 520px) {
+  .game-twenty .tw-markbar { padding:8px 8px calc(8px + env(safe-area-inset-bottom)); gap:6px; margin-top:8px; }
+  .game-twenty .tw-markbar .lg { display:none; } .game-twenty .tw-markbar .sm { display:inline; }
+  .game-twenty .tw-markbar .tw-actions { flex-wrap:nowrap; gap:6px; } .game-twenty .tw-markbar .btn { min-height:46px; padding:6px 8px; }
+}
 .game-twenty .tw-last { border-radius:16px; padding:12px 14px; background:var(--paper); border:2px solid var(--line); animation: tw-pop .3s ease-out; }
 .game-twenty .tw-last .a { font-size:1.6rem; font-weight:800; }
 .game-twenty .tw-bar { height:12px; border-radius:6px; background:#ece4d5; overflow:hidden; margin-top:8px; }
@@ -297,6 +317,8 @@
       let mode = TD.store.get('twenty:mode', 'person');
       let cat = TD.store.get('twenty:cat', 'Mixed');
       let turnsEach = TD.store.get('twenty:turns', 1);
+      let maxQ = TD.store.get('twenty:maxq', 20);
+      const SAVE = 'twenty:save';
       const closeSheets = () => document.querySelectorAll('.tw-sheet').forEach((n) => n.remove());
 
       const extra = h('div', { class: 'stack' });
@@ -312,7 +334,9 @@
           extra.appendChild(h('div', null, h('h3', null, 'Turns as answerer'),
             seg([[1, 'Each answers once'], [2, 'Each answers twice']], turnsEach, (v) => { turnsEach = v; TD.store.set('twenty:turns', v); })));
         } else {
-          extra.appendChild(h('p', { class: 'small muted' }, 'You play as a team against the iPad. Take turns choosing questions. Watch how many things are still possible after each answer.'));
+          extra.appendChild(h('div', null, h('h3', null, 'Questions allowed'),
+            seg([[20, '20 questions'], [10, '10 questions (harder)']], maxQ, (v) => { maxQ = v; TD.store.set('twenty:maxq', v); })));
+          extra.appendChild(h('p', { class: 'small muted' }, 'You play as a team against the iPad. Take turns asking. Make up your own questions or pick one from a list. Watch how many things are still possible after each answer.'));
         }
       }
       drawExtra();
@@ -327,10 +351,15 @@
         h('button', { class: 'btn ghost', onclick: setup }, 'Change players'));
 
       // ================= Mode A: a person holds the card =================
-      function person(players) {
-        const deck = TD.deck('twenty-' + cat, allCards(cat));
-        const G = { scores: players.map(() => 0), turn: 0, total: players.length * turnsEach };
-        intro();
+      // Saved state (SAVE key): { mode:'person', players, cat, scores, turn, total, play: { ai, card, log } or null }
+      function person(players, saved) {
+        const pcat = saved ? saved.cat : cat;
+        const deck = TD.deck('twenty-' + pcat, allCards(pcat));
+        const G = saved ? { scores: saved.scores, turn: saved.turn, total: saved.total }
+          : { scores: players.map(() => 0), turn: 0, total: players.length * turnsEach };
+        const save = (play) => TD.store.set(SAVE, { mode: 'person', players, cat: pcat, scores: G.scores, turn: G.turn, total: G.total, play: play || null });
+        if (saved && saved.play) play(saved.play.ai, saved.play.card, saved.play.log);
+        else intro();
 
         function head(active, text, p) {
           TD.clear(root);
@@ -343,6 +372,7 @@
 
         function intro() {
           if (G.turn >= G.total) return over();
+          save();
           const ai = G.turn % players.length, a = players[ai];
           head(ai, a.name + ' holds the card', a);
           root.appendChild(h('div', { class: 'tw-layout' },
@@ -360,12 +390,13 @@
               h('button', { class: 'btn primary big wide', onclick: () => play(ai, c) }, 'Hide card and start'),
               h('button', { class: 'btn ghost', onclick: () => show(ai, deck.next()) }, "I don't know this one: new card"))));
         }
-        function play(ai, c) {
+        function play(ai, c, log) {
           const a = players[ai];
-          const R = { log: [] };
+          const R = { log: log || [] };
           const others = players.filter((_, i) => i !== ai);
           const draw = () => {
             const n = R.log.length;
+            save({ ai, card: c, log: R.log });
             head(ai, n >= 20 ? 'That was question 20' : others.map((p) => p.name).join(' and ') + ' ask. ' + a.name + ' answers.', a);
             const pips = h('div', { class: 'tw-pips' });
             for (let i = 0; i < 20; i++) pips.appendChild(h('i', { class: R.log[i] || '' }));
@@ -416,6 +447,7 @@
             else if (n >= 20) { G.scores[ai]++; msg = 'Nobody guessed it in 20 questions. +1 point for ' + a.name + '.'; }
             else msg = 'Nobody guessed it this time. No points.';
             G.turn++;
+            save();
             head(-1, 'The card was…', null);
             root.appendChild(h('div', { class: 'tw-layout' }, face(c),
               h('div', { class: 'card stack center' }, h('p', { style: 'font-weight:800;font-size:1.15rem' }, msg),
@@ -425,6 +457,7 @@
           draw();
         }
         function over() {
+          TD.store.del(SAVE);
           head(-1, 'Game over', null);
           const best = Math.max(...G.scores);
           const win = players.filter((_, i) => G.scores[i] === best);
@@ -435,32 +468,112 @@
       }
 
       // ================= Mode B: the iPad holds the card =================
-      function ipad(players) {
-        const secret = TD.deck('twenty-ipad', ITEMS).next();
-        const B = { asked: [], alive: ITEMS.slice(), turn: 0, last: null, guesses: [], hint: 0, done: false };
+      // Saved state (SAVE key): { mode:'ipad', players, maxQ, secret: word, asked:[{k?, q, ans, own?}], guesses:[word],
+      //   alive:[word], turn, last }. Items are stored by word and looked up again on resume.
+      const byW = (w) => ITEMS.find((it) => it.w === w);
+      function ipad(players, saved) {
+        const secret = saved ? byW(saved.secret) : TD.deck('twenty-ipad', ITEMS).next();
+        const B = saved
+          ? { asked: saved.asked, guesses: saved.guesses.map(byW), alive: saved.alive.map(byW), turn: saved.turn, last: saved.last, maxQ: saved.maxQ || 20, hint: 0, mark: null }
+          : { asked: [], guesses: [], alive: ITEMS.slice(), turn: 0, last: null, maxQ, hint: 0, mark: null };
+        if (B.last && B.last.guess) B.last.guess = byW(B.last.guess.w || B.last.guess);
         const used = () => B.asked.length + B.guesses.length;
+        const save = () => TD.store.set(SAVE, { mode: 'ipad', players, maxQ: B.maxQ, secret: secret.w, asked: B.asked,
+          guesses: B.guesses.map((x) => x.w), alive: B.alive.map((x) => x.w), turn: B.turn,
+          last: B.last && B.last.guess ? { guess: { w: B.last.guess.w } } : B.last });
+        save();
         draw();
 
+        function counterCard() {
+          const n = used();
+          return h('div', { class: 'card center' },
+            h('div', { class: 'tw-count' }, h('div', { class: 'tw-num' }, String(n)), h('div', { class: 'tw-of' }, 'of ' + B.maxQ, h('br'), 'questions')),
+            h('div', { style: 'font-weight:800;margin-top:6px' }, 'Still possible: ' + B.alive.length + ' of ' + ITEMS.length),
+            h('div', { class: 'tw-bar' }, h('i', { style: 'width:' + (100 * B.alive.length / ITEMS.length) + '%' })));
+        }
+
         function draw() {
+          closeSheets();
+          if (B.mark) return drawMark();
           TD.clear(root);
           const p = players[B.turn];
           const b = TD.turnBanner(); b.set(p, p.name + "'s turn to ask"); root.appendChild(b);
           const n = used();
-          const left = h('div', { class: 'stack' });
-          left.appendChild(h('div', { class: 'card center' },
-            h('div', { class: 'tw-count' }, h('div', { class: 'tw-num' }, String(n)), h('div', { class: 'tw-of' }, 'of 20', h('br'), 'questions')),
-            h('div', { style: 'font-weight:800;margin-top:6px' }, 'Still possible: ' + B.alive.length + ' of ' + ITEMS.length),
-            h('div', { class: 'tw-bar' }, h('i', { style: 'width:' + (100 * B.alive.length / ITEMS.length) + '%' }))));
+          const left = h('div', { class: 'stack' }, counterCard());
           if (B.last) left.appendChild(lastPanel());
-          else left.appendChild(h('div', { class: 'tw-tip' }, h('span', null, '💡'), h('span', null, 'The iPad has picked one of these things. Pick questions that fade out about half of them.')));
+          else left.appendChild(h('div', { class: 'tw-tip' }, h('span', null, '💡'), h('span', null, 'The iPad has picked one of these things. Think of a yes-or-no question that would fade out about half of them.')));
           left.appendChild(h('div', { class: 'tw-actions' },
-            h('button', { class: 'btn primary big', onclick: askSheet }, '❔ Ask a question'),
-            h('button', { class: 'btn sun big', onclick: guessSheet }, '🎯 Make a guess')));
+            h('button', { class: 'btn primary big', onclick: startMark }, '✍️ Our own question'),
+            h('button', { class: 'btn ghost big', onclick: askSheet }, '📋 Question list')));
+          left.appendChild(h('button', { class: 'btn sun big wide', onclick: guessSheet }, '🎯 Make a guess'));
           if (B.alive.length === 1) left.appendChild(h('p', { class: 'center', style: 'font-weight:800' }, 'Only one thing is left. Make your guess.'));
-          else if (n === 19) left.appendChild(h('p', { class: 'center', style: 'font-weight:800' }, 'One question left. Use it for your guess.'));
+          else if (n === B.maxQ - 1) left.appendChild(h('p', { class: 'center', style: 'font-weight:800' }, 'One question left. Use it for your guess.'));
           const field = h('div', { class: 'tw-field', 'aria-label': 'Possible things' }, ITEMS.map((it) =>
             h('div', { class: 'tw-it' + (B.alive.includes(it) ? '' : ' out'), title: it.w }, h('span', { class: 'e' }, it.e), h('span', { class: 'n' }, it.w))));
           root.appendChild(h('div', { class: 'tw-layout' }, left, h('div', { class: 'card' }, field)));
+        }
+
+        // ----- our own question: the team marks which pictures would get Yes (or Sometimes) -----
+        function startMark() { B.mark = { m: {}, text: '' }; draw(); }
+        function drawMark() {
+          TD.clear(root);
+          const p = players[B.turn], M = B.mark;
+          const b = TD.turnBanner(); b.set(p, p.name + ' asks your own question'); root.appendChild(b);
+          const input = h('input', { class: 'field', value: M.text, maxLength: 60, placeholder: 'Type your question (you can skip this)', 'aria-label': 'Your question' });
+          input.addEventListener('input', () => { M.text = input.value; });
+          const left = h('div', { class: 'stack' },
+            h('div', { class: 'card stack' },
+              h('h3', null, '1. Say your question out loud'),
+              h('p', { class: 'small muted' }, 'Any yes-or-no question, like "Is it soft?" or "Would it fit in a school bag?"'),
+              input,
+              h('h3', null, '2. Mark the pictures'),
+              h('p', { class: 'small' }, 'Talk it over. Tap every bright picture where the answer is ', h('b', null, 'Yes'), '. Tap it again for ', h('b', null, 'Sometimes'), '. Leave the ', h('b', null, 'No'), ' pictures alone.'),
+              h('p', { class: 'small muted' }, '3. Tap Ask the iPad. It answers about its secret thing, using your marks.')));
+          const cells = [];
+          const field = h('div', { class: 'tw-field', 'aria-label': 'Mark the pictures' }, ITEMS.map((it) => {
+            if (!B.alive.includes(it)) return h('div', { class: 'tw-it out', title: it.w }, h('span', { class: 'e' }, it.e), h('span', { class: 'n' }, it.w));
+            const el = h('button', { class: 'tw-it tw-mk', 'aria-label': it.w, onclick: () => { M.m[it.w] = M.m[it.w] === 'y' ? 's' : M.m[it.w] === 's' ? undefined : 'y'; TD.beep('tick'); paint(); } },
+              h('span', { class: 'e' }, it.e), h('span', { class: 'n' }, it.w), h('span', { class: 'mk' }));
+            cells.push([it, el]);
+            return el;
+          }));
+          const counts = h('div', { class: 'tw-mcount' });
+          const askBtn = h('button', { class: 'btn primary', onclick: askOwn }, h('span', { class: 'lg' }, '❔ Ask the iPad'), h('span', { class: 'sm' }, '❔ Ask'));
+          const note = h('div', { class: 'small muted' });
+          const bar = h('div', { class: 'tw-markbar' }, counts,
+            h('div', { class: 'tw-actions' },
+              h('button', { class: 'btn ghost', onclick: () => { B.alive.forEach((it) => { const v = M.m[it.w]; M.m[it.w] = v === 'y' ? undefined : v === 's' ? 's' : 'y'; }); paint(); } }, h('span', { class: 'lg' }, '⇄ Swap Yes and No'), h('span', { class: 'sm' }, '⇄ Swap')),
+              h('button', { class: 'btn ghost', onclick: () => { B.mark = null; draw(); } }, 'Cancel'),
+              askBtn), note);
+          function paint() {
+            const c = { y: 0, s: 0, n: 0 };
+            cells.forEach(([it, el]) => {
+              const v = M.m[it.w] || 'n'; c[v]++;
+              el.classList.toggle('y', v === 'y'); el.classList.toggle('s', v === 's');
+              el.lastChild.textContent = v === 'y' ? '✅' : v === 's' ? '〰️' : '';
+            });
+            TD.clear(counts);
+            counts.append(h('span', { class: 'lg' }, '✅ Yes ' + c.y + '  ·  〰️ Sometimes ' + c.s + '  ·  ❌ No ' + c.n),
+              h('span', { class: 'sm' }, '✅ ' + c.y + '  ·  〰️ ' + c.s + '  ·  ❌ ' + c.n));
+            const allSame = Math.max(c.y, c.s, c.n) === B.alive.length;
+            askBtn.disabled = allSame;
+            note.textContent = allSame
+              ? (c.n === B.alive.length ? 'Mark the pictures where the answer is Yes.' : 'Every picture has the same answer, so this question would tell you nothing.')
+              : Math.max(c.y, c.n, c.s) <= Math.ceil(B.alive.length / 2) + 1 ? 'Close to half and half. A strong question.' : 'One answer would leave most pictures in. Is there a stronger question?';
+          }
+          paint();
+          root.appendChild(h('div', { class: 'tw-layout tw-marklayout' }, left, h('div', { class: 'card' }, field)));
+          root.appendChild(bar);
+        }
+        function askOwn() {
+          const M = B.mark;
+          if (used() >= B.maxQ) return;
+          const sp = { y: 0, n: 0, s: 0 };
+          B.alive.forEach((it) => sp[M.m[it.w] || 'n']++);
+          const ans = M.m[secret.w] || 'n';
+          const q = M.text.trim() ? '“' + M.text.trim() + '”' : 'Your own question';
+          B.mark = null;
+          record({ q, ans, own: true, yes: B.alive.filter((it) => M.m[it.w] === 'y').map((it) => it.w) }, sp, (it) => (M.m[it.w] || 'n') === ans);
         }
 
         function split(k, pool) {
@@ -512,23 +625,27 @@
           const hintBox = h('div', { class: 'tw-tip mb' }, h('span', null, '🧢'), h('span', null,
             B.hint === 0 ? 'Need a hint? Tap the button below.' : B.hint === 1 ? 'Look at the pictures that are still bright. Which question would fade out about half of them?' : 'The highlighted question splits the field most evenly.'));
           const hintBtn = B.hint < 2 ? h('button', { class: 'btn ghost mb', onclick: () => { B.hint++; askSheet(); } }, B.hint === 0 ? 'Give me a hint question' : 'Show me the best question') : null;
-          sheet(players[B.turn].name + ', choose a question', h('div', null, hintBox, hintBtn, list));
+          sheet(players[B.turn].name + ', choose a question', h('div', null,
+            h('p', { class: 'small muted mb' }, 'These are ideas to help. Your own questions work too: close this and tap Our own question.'),
+            hintBox, hintBtn, list));
           const b = list.querySelector('.best');
           if (b && b.scrollIntoView) b.scrollIntoView({ block: 'center' });
         }
         function ask(k, q) {
+          if (used() >= B.maxQ) return;
+          record({ k, q, ans: secret.a[k] }, split(k), (it) => it.a[k] === secret.a[k]);
+        }
+        function record(entry, sp, keep) {
           closeSheets();
-          if (used() >= 20) return;
-          const ans = secret.a[k];
           const before = B.alive.length;
-          const sp = split(k);
-          B.asked.push({ k, ans });
-          B.alive = B.alive.filter((it) => it.a[k] === ans);
-          B.last = { q, ans, before, after: B.alive.length, split: sp };
+          B.asked.push(entry);
+          B.alive = B.alive.filter(keep);
+          B.last = { q: entry.q, ans: entry.ans, before, after: B.alive.length, split: sp };
           B.hint = 0;
           B.turn = (B.turn + 1) % players.length;
-          TD.beep(ans === 'y' ? 'good' : ans === 'n' ? 'bad' : 'tick');
-          if (used() >= 20) return finish(false);
+          TD.beep(entry.ans === 'y' ? 'good' : entry.ans === 'n' ? 'bad' : 'tick');
+          if (used() >= B.maxQ) return finish(false);
+          save();
           draw();
         }
         function guessSheet() {
@@ -543,28 +660,44 @@
           B.last = { guess: it };
           B.turn = (B.turn + 1) % players.length;
           TD.beep('bad');
-          if (used() >= 20) return finish(false);
+          if (used() >= B.maxQ) return finish(false);
+          save();
           draw();
         }
         function finish(won) {
-          B.done = true;
+          TD.store.del(SAVE);
           const n = used() + (won ? 1 : 0);
           TD.clear(root);
           const b = TD.turnBanner(); b.set(null, won ? 'Found it' : 'The iPad wins this time'); root.appendChild(b);
           const msg = won ? 'You found it in ' + n + (n === 1 ? ' question!' : ' questions!') : 'Out of questions.';
-          const trail = h('ol', { class: 'small', style: 'padding-left:22px' }, B.asked.map((x) => h('li', null, QS.find((q) => q[0] === x.k)[1] + ' ', h('b', { style: 'color:' + ANS[x.ans][1] }, ANS[x.ans][0]))));
+          const trail = h('ol', { class: 'small', style: 'padding-left:22px' }, B.asked.map((x) => h('li', null, x.q + ' ', h('b', { style: 'color:' + ANS[x.ans][1] }, ANS[x.ans][0]))));
           root.appendChild(h('div', { class: 'tw-layout' },
             h('div', { class: 'tw-card' }, h('div', { class: 'band', style: 'background-color:#1f4e5f' }, "The iPad's secret"),
               h('div', { class: 'art' }, secret.e), h('div', { class: 'word' }, secret.w)),
             h('div', { class: 'card stack' }, h('h2', null, msg),
               h('p', { class: 'muted' }, won ? 'Look at your questions. Which one cut out the most things?' : 'Look at your questions. Which one would you swap for a better split?'),
               B.asked.length ? trail : null,
-              againRow(players, ipad))));
+              h('p', { class: 'tw-tip' }, h('span', null, '🔢'), h('span', null, 'Something to think about: there are ' + ITEMS.length + ' things. If every question cut the field exactly in half, how many questions would leave just one? (Try it: ' + ITEMS.length + ', then about 28, then…)')),
+              againRow(players, (ps) => ipad(ps)))));
           TD.gameOver({ title: msg, sub: won ? 'It was the ' + secret.w + ' ' + secret.e : 'It was the ' + secret.w + ' ' + secret.e + '. Try questions that split the field in half.', color: won ? '#2a9d8f' : '#1f4e5f' });
         }
       }
 
-      setup();
+      // Resume a game in progress, if there is one.
+      const saved = TD.store.get(SAVE, null);
+      if (saved && saved.players && (saved.mode === 'person' ? saved.scores : saved.secret && byW(saved.secret))) {
+        TD.clear(root);
+        const what = saved.mode === 'person'
+          ? 'A person holds the card. Round ' + Math.min(saved.turn + 1, saved.total) + ' of ' + saved.total + '. ' + saved.players.map((p, i) => p.name + ' ' + saved.scores[i]).join(' · ')
+          : 'The iPad holds the card. ' + (saved.asked.length + saved.guesses.length) + ' of ' + (saved.maxQ || 20) + ' questions used, ' + saved.alive.length + ' things still possible.';
+        root.appendChild(h('div', { class: 'setup card center' },
+          h('h2', null, 'Continue your game?'),
+          h('p', null, what),
+          h('button', { class: 'btn primary big', onclick: () => (saved.mode === 'person' ? person(saved.players, saved) : ipad(saved.players, saved)) }, 'Continue'),
+          h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game')));
+      } else {
+        setup();
+      }
       return closeSheets;
     },
   });

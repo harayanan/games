@@ -54,23 +54,27 @@
     </ul>
     <h3>How to win</h3>
     <p>As soon as your score plus your turn total reaches the target, you win. You do not need to bank.</p>
+    <h3>Everyone else: call it</h3>
+    <p>When it is not your turn, you still play. Before each roll, call out <b>"Roll!"</b> or <b>"Bank!"</b>. The player decides, but they have to listen. Who called it right?</p>
     <h3>Example</h3>
     ${RULES_SVG}
     <h3>Tips</h3>
     <ul>
-      <li>A simple plan: keep rolling until your turn total is 20 or more, then bank.</li>
-      <li>If someone is close to winning and you are far behind, take more risks.</li>
-      <li>Turn on the <b>Thinking panel</b> to see your chance of losing on the next roll.</li>
+      <li>Pick a <b>bank number</b> before your turn: "I will bank when my turn total reaches ___". Stick to it, and see how it goes.</li>
+      <li>Some players bank at 10. Some keep going to 30. Which works better? After the game, the iPad shows what everyone banked. Compare.</li>
+      <li>Should your bank number change when someone is close to winning? When you are close?</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
     <p>The adult agrees to bank as soon as their turn total reaches 15. The child can roll as long as they like.</p>
     <h3>The maths inside</h3>
-    <p>With one die, each roll has a 1 in 6 chance of being a 1. The other five faces add up to 2 + 3 + 4 + 5 + 6 = 20. So one more roll gains 20 ÷ 6 points on average, but loses your turn total (call it T) 1 time in 6. The average change is (20 − T) ÷ 6. That is more than zero while T is under 20, which is where the "bank at 20" idea comes from.</p>
-    <p>With two dice, 11 of the 36 ways the dice can land contain a 1. The Thinking panel works out the same kind of average for you.</p>
+    <p>With one die, each roll has a 1 in 6 chance of being a 1. So the more you have collected this turn, the more one unlucky roll costs. There is a turn total where one more roll stops being worth it on average. Can you find it?</p>
     <h3>Test a plan</h3>
-    <p>Open the Thinking panel. Pick a bank number, like 20. The panel tells you what your plan says on every roll. Then try the experiment: the iPad plays 5,000 pretend games by itself with your plan, and counts how many turns it takes to reach the target. Guess first which bank number is fastest, then test a few.</p>
+    <p>Open the Thinking panel. Pick a bank number, like 10. The panel tells you what your plan says on every roll. Then try the experiment: the iPad plays 5,000 pretend games by itself with your plan, and counts how many turns it takes to reach the target. Guess first which bank number is fastest, then test a few. Can you explain the pattern?</p>
+    <details><summary><b>For grown-ups (spoiler)</b></summary>
+    <p>The faces 2 to 6 add up to 20. One more roll gains 20 ÷ 6 points on average, but loses your turn total (call it T) 1 time in 6. The average change is (20 − T) ÷ 6, which is more than zero while T is under 20. So "bank at 20" is a good simple plan. With two dice, 11 of the 36 ways the dice can land contain a 1, and the Thinking panel works out the same kind of average.</p>
+    <p>Near the end of the game, the plan changes. A common improvement: if you need fewer than 20 points to win, keep rolling until you reach the target. If someone else is about to win, roll for more than 20.</p></details>
     <h3>Fun fact</h3>
-    <p>Mathematicians have used computers to find the very best way to play Pig. The best plan changes near the end of the game, depending on who is ahead. "Bank at 20" is a good simple plan, but not the best one.</p>
+    <p>Mathematicians have used computers to find the very best way to play Pig. The best plan changes near the end of the game, depending on who is ahead. A single bank number is a good simple plan, but not the best one.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>Change the bad number: a 6 loses the turn instead of a 1. Does the best bank number change?</li>
@@ -79,9 +83,18 @@
 
   // ---------- pure game logic (exposed for tests) ----------
   function newState(players, level, target, starter) {
-    return { players, level, target, starter, turn: starter, scores: players.map(() => 0), tt: 0, rolls: [], must: false, hist: [], over: false, winner: -1 };
+    return { players, level, target, starter, turn: starter, scores: players.map(() => 0), tt: 0, rolls: [], must: false, hist: [], over: false, winner: -1,
+      stats: players.map(() => ({ banks: [], lost: [] })) };
   }
   function endTurn(S, result, pts) {
+    // Per-player record for the end-of-game summary: what each player banked, and what they lost to a 1.
+    if (!S.stats) S.stats = S.players.map(() => ({ banks: [], lost: [] }));
+    const st = S.stats[S.turn];
+    if (st) {
+      if (result === 'bank') st.banks.push(pts);
+      else if (result === 'bust' || result === 'wipe') st.lost.push(S.tt);
+      if (result === 'wipe') st.wipes = (st.wipes || 0) + 1;
+    }
     S.hist.push({ p: S.turn, rolls: S.rolls, result, pts });
     if (S.hist.length > 40) S.hist.shift();
     S.rolls = []; S.tt = 0; S.must = false;
@@ -220,7 +233,7 @@
         const S = saved || newState(players, level, target, starter);
         S.players = players;
         const two = S.level === 'advanced';
-        let busy = false;
+        let busy = false, showAvg = false;
         const save = () => (S.over ? TD.store.del(SAVE) : TD.store.set(SAVE, S));
 
         // --- dice (CSS 3D cubes) ---
@@ -269,7 +282,8 @@
         const thinkBtn = h('button', { class: 'btn ghost pg-think-btn', onclick: () => { think = !think; TD.store.set('pig:think', think); paint(); } });
         const thinkPanel = h('div', { class: 'pg-think' });
         const hist = h('div', { class: 'pg-hist' });
-        const over = h('div', { class: 'game-over hidden mt' },
+        const sumBox = h('div', { class: 'card pg-sum' });
+        const over = h('div', { class: 'game-over hidden mt' }, sumBox,
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => { TD.store.del(SAVE); play(players.slice(1).concat(players[0]), 0, null); } }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
@@ -380,20 +394,32 @@
           const why = two
             ? `25 of the 36 ways to land have no 1. Together they add up to 200 points. 10 ways lose your turn total (${T}). 1 way (double 1s) also loses your score (${Sc}). Average change = (200 − 11 × ${T} − ${Sc}) ÷ 36.`
             : `The faces 2 to 6 add up to 20. A 1 loses your turn total (${T}). Average change = (20 − ${T}) ÷ 6.`;
+          const need = S.target - Sc - T;
           TD.clear(thinkPanel);
           thinkPanel.appendChild(h('div', { class: 'pg-think-grid' },
             h('div', { class: 'pg-stat' }, h('span', null, 'Chance of losing your turn total on the next roll'),
               h('b', null, `${o.bust[0]} in ${o.bust[1]}`), h('small', null, 'about ' + pct(o.bust[0], o.bust[1]) + '%')),
             o.wipe ? h('div', { class: 'pg-stat' }, h('span', null, 'Chance of double 1s (score back to 0)'),
               h('b', null, `${o.wipe[0]} in ${o.wipe[1]}`), h('small', null, 'about ' + pct(o.wipe[0], o.wipe[1]) + '%')) : null,
-            h('div', { class: 'pg-stat' }, h('span', null, 'Average change from one more roll'),
-              h('b', { class: o.num > 0 ? 'pos' : o.num < 0 ? 'neg' : '' }, fmt1(o.num, o.den)), h('small', null, 'points'))));
-          thinkPanel.appendChild(h('div', { class: 'pg-meter' },
-            h('div', { class: 'pg-meter-fill', style: `width:${fillW}%` }),
-            h('div', { class: 'pg-meter-even', style: `left:${evenX}%` }),
-            h('div', { class: 'pg-meter-lab', style: `left:${evenX}%` }, 'break-even ' + (Number.isInteger(o.even) ? o.even : o.even.toFixed(1)))));
-          thinkPanel.appendChild(h('p', { class: 'pg-verdict' }, verdict + (S.must ? ' (You rolled doubles, so you must roll anyway.)' : '')));
-          thinkPanel.appendChild(h('p', { class: 'muted small' }, why));
+            h('div', { class: 'pg-stat' }, h('span', null, 'Points you still need to reach ' + S.target),
+              h('b', null, String(need)), h('small', null, T ? 'counting this turn' : 'this turn has not started'))));
+          // The average gain is the answer to "roll or bank?", so it waits behind a tap (question first).
+          if (!showAvg) {
+            thinkPanel.appendChild(h('div', { class: 'pg-ask' },
+              h('p', { class: 'pg-verdict' }, T ? `Turn total ${T}. Roll or bank? Decide first, and say why.` : 'Roll to start your turn.'),
+              h('button', { class: 'btn ghost', onclick: () => { showAvg = true; paintThink(); } }, 'Check the maths: average gain from one more roll')));
+          } else {
+            thinkPanel.appendChild(h('div', { class: 'pg-think-grid mt' },
+              h('div', { class: 'pg-stat' }, h('span', null, 'Average change from one more roll'),
+                h('b', { class: o.num > 0 ? 'pos' : o.num < 0 ? 'neg' : '' }, fmt1(o.num, o.den)), h('small', null, 'points'))));
+            thinkPanel.appendChild(h('div', { class: 'pg-meter' },
+              h('div', { class: 'pg-meter-fill', style: `width:${fillW}%` }),
+              h('div', { class: 'pg-meter-even', style: `left:${evenX}%` }),
+              h('div', { class: 'pg-meter-lab', style: `left:${evenX}%` }, 'break-even ' + (Number.isInteger(o.even) ? o.even : o.even.toFixed(1)))));
+            thinkPanel.appendChild(h('p', { class: 'pg-verdict' }, verdict + (S.must ? ' (You rolled doubles, so you must roll anyway.)' : '')));
+            thinkPanel.appendChild(h('p', { class: 'muted small' }, why + ' This average ignores the race: near the end, what you need to win matters too.'));
+            thinkPanel.appendChild(h('button', { class: 'btn ghost', onclick: () => { showAvg = false; paintThink(); } }, 'Hide the average'));
+          }
           // Your plan: a bank number to test.
           const says = S.must ? 'roll (doubles)' : T >= plan ? 'bank now' : 'keep rolling';
           thinkPanel.appendChild(h('div', { class: 'pg-plan' },
@@ -435,6 +461,25 @@
           hist.appendChild(list);
         }
 
+        // End of game: what everyone banked and lost, so the table can compare plans.
+        function paintSummary() {
+          TD.clear(sumBox);
+          if (!S.stats) { sumBox.classList.add('hidden'); return; }
+          const list = (a) => a.length <= 1 ? String(a[0]) : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+          sumBox.appendChild(h('h3', null, 'How everyone played'));
+          players.forEach((p, i) => {
+            const st = S.stats[i] || { banks: [], lost: [] };
+            const parts = [];
+            parts.push(st.banks.length ? 'banked ' + list(st.banks) + '.' : 'never banked.');
+            const lost = st.lost.filter((x) => x > 0);
+            if (lost.length) parts.push('Lost ' + list(lost) + ' to a 1.');
+            if (st.wipes) parts.push('Double 1s sent the score back to 0' + (st.wipes > 1 ? ' ' + st.wipes + ' times.' : '.'));
+            if (i === S.winner) { const last = S.hist[S.hist.length - 1]; if (last && last.result === 'win') parts.push('Won on a turn of ' + last.pts + '.'); }
+            sumBox.appendChild(h('div', { class: 'pg-sum-row', style: '--pc:' + p.color }, h('b', null, p.name), ' ' + parts.join(' ')));
+          });
+          sumBox.appendChild(h('p', { class: 'small muted' }, 'Who banked big totals, and who banked small ones? Who lost the most to a 1? Which plan would you use next game?'));
+        }
+
         function paint() {
           bar.update(S.scores, S.over ? -1 : S.turn);
           ttNum.textContent = S.tt;
@@ -443,6 +488,7 @@
             const w = players[S.winner];
             banner.set(w, w.name + ' wins with ' + S.scores[S.winner] + ' points!');
             over.classList.remove('hidden');
+            paintSummary();
           } else {
             const p = players[S.turn];
             banner.set(p, p.name + "'s turn" + (S.tt ? ' · turn total ' + S.tt : ''));
@@ -452,7 +498,7 @@
             chips.appendChild(h('span', { class: 'muted small' }, 'This turn:'));
             S.rolls.forEach((r) => chips.appendChild(h('span', { class: pairCls }, miniDice(r))));
           } else if (!S.over) {
-            chips.appendChild(h('span', { class: 'muted small' }, 'Tap Roll to start your turn.'));
+            chips.appendChild(h('span', { class: 'muted small' }, 'Tap Roll to start your turn. Everyone else: before each roll, call out "Roll!" or "Bank!"'));
           }
           paintTrack();
           paintButtons();
@@ -539,6 +585,11 @@
 .game-pig .pg-meter-even { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; background: var(--ink); border-radius: 2px; }
 .game-pig .pg-meter-lab { position: absolute; top: 18px; transform: translateX(-50%); font-size: .8rem; font-weight: 800; white-space: nowrap; color: var(--ink); }
 .game-pig .pg-verdict { font-weight: 800; margin-bottom: 4px; }
+.game-pig .pg-ask { margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.game-pig .pg-sum { margin: 0 auto 12px; max-width: 640px; text-align: left; }
+.game-pig .pg-sum h3 { margin-bottom: 6px; }
+.game-pig .pg-sum-row { border-left: 6px solid var(--pc); padding: 4px 10px; margin-bottom: 6px; line-height: 1.35; }
+.game-pig .pg-sum-row b { color: var(--pc); }
 .game-pig .pg-plan { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1.5px dashed var(--line); }
 .game-pig .pg-plan-lab { font-weight: 800; }
 .game-pig .pg-pm { min-width: 44px; padding: 0 10px; }

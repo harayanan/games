@@ -87,6 +87,7 @@
       <li>Turn on the diamonds. Where two diamonds cross, the treasure could be there.</li>
       <li>Try a first guess in a corner, then in the middle. Which one leaves fewer places to check?</li>
       <li>Stuck? The Hint button asks you a question first. Tap again to see every place that still fits.</li>
+      <li>When the iPad hides, everyone uses everyone's clues. A guess that misses can hand the treasure to the next player. Is there a guess that might win now and still leaves them guessing?</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
     <p>The child may use the Hint button and the adult may not. For a bigger handicap, the adult skips their first turn on each treasure.</p>
@@ -118,6 +119,7 @@
       'Is there a part of the map you can rule out? Why?',
       'What shape do all the places at the same distance make?',
       'Hider: where would be hardest to find? Why?',
+      'Everyone shares the clues. If you miss here, will the next player know exactly where to dig?',
     ],
     debrief: [
       'Which clue helped you most? Why?',

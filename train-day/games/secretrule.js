@@ -138,6 +138,7 @@
 
   const COACH = [
     'What is your idea right now? Say it out loud.',
+    'Before you test: what do you predict, and why?',
     'Which set would get ❌ if your idea is right? Test that one.',
     'What do all the ✅ sets have in common?',
     'Is there a ❌ set that is almost the same as a ✅ set? What is different?',
@@ -168,8 +169,8 @@
       <ol>
         <li>Look at the example. The iPad shows three numbers that fit its rule.</li>
         <li>Tap the number pad to make your own three numbers (0 to 100).</li>
-        <li>Tap <b>Test it</b>. The iPad says ✅ fits or ❌ doesn't fit.</li>
-        <li>Think: what could the rule be? Say your idea out loud.</li>
+        <li>Say your idea out loud. Then <b>predict</b>: will your set fit? Tap <b>I think ✅</b> or <b>I think ❌</b>.</li>
+        <li>The iPad says ✅ fits or ❌ doesn't fit. If it is not what you predicted, that is a <b>surprise</b> 😮. A surprise means your idea is wrong somewhere, so change it.</li>
         <li>The next player takes a turn.</li>
       </ol>
       <h3>How to win</h3>
@@ -189,11 +190,12 @@
       </ol>
       <h3>Example</h3>
       ${DIAGRAM}
-      <p class="small">The example is 2, 4, 6. Shakti thinks the rule is "add 2 each time". She tests 6, 4, 2 and gets ❌, so the order matters. Then she tests 1, 2, 50 and gets ✅. So the rule is not "add 2". She tests 3, 9, 70 and gets ✅ again. Now she thinks the rule is "the numbers go up". To check, she tries sets she thinks will get ❌, like 5, 5, 5 or 1, 50, 2.</p>
+      <p class="small">The example is 2, 4, 6. Shakti thinks the rule is "add 2 each time". She tests 6, 4, 2, predicts ❌ and gets ❌, so the order matters. Then she tests 1, 2, 50 and predicts ❌, because it does not add 2. It gets ✅. That is a surprise, so the rule is not "add 2". She tests 3, 9, 70 and gets ✅ again. Now she thinks the rule is "the numbers go up". To check, she tries sets she thinks will get ❌, like 5, 5, 5 or 1, 50, 2.</p>
       <h3>Tips</h3>
       <ul>
         <li>Tap 🧢 at the top of the screen for a thinking question to ask out loud. They are also listed at the end of these rules.</li>
         <li>Try a set you think will get ❌. That tells you more than another ✅.</li>
+        <li>Surprises are good news. Each one shows you which idea to drop.</li>
         <li>Change one number at a time to see what matters.</li>
         <li>Try odd ones: 0, 100, or the same number twice.</li>
       </ul>
@@ -210,6 +212,7 @@
     coach: COACH,
     debrief: [
       'Which test told you the most? Why that one?',
+      'Which surprise taught you the most?',
       'Did anyone have an idea that turned out wrong? Which test showed it?',
       'Was there a rule you were sure about too early?',
       'Rule Makers: what makes a rule fair, not too easy and not impossible?',
@@ -245,6 +248,7 @@
 .game-secretrule .sr-pad .btn { min-height:54px; font-size:1.45rem; padding:6px; }
 .game-secretrule .sr-pad .btn.k-sm { font-size:1rem; }
 .game-secretrule .sr-result { border-radius:18px; padding:12px; display:flex; align-items:center; justify-content:center; gap:12px; font-weight:800; font-size:1.15rem; animation: sr-pop .3s ease-out; }
+.game-secretrule .sr-result { flex-wrap:wrap; }
 .game-secretrule .sr-result.fit { background:#dff3ec; color:#145c41; border:2px solid #8fd1bb; }
 .game-secretrule .sr-result.nofit { background:#fde3d8; color:#8a2d0e; border:2px solid #f0a98b; }
 .game-secretrule .sr-tip { background:#fff8e3; border:2px dashed #d9b14a; border-radius:16px; padding:10px 14px; font-weight:700; display:flex; gap:10px; align-items:flex-start; }
@@ -261,6 +265,12 @@
 .game-secretrule .sr-actions { display:flex; gap:10px; flex-wrap:wrap; }
 .game-secretrule .sr-actions .btn { flex:1; }
 .game-secretrule .sr-check .sr-tiles { margin:14px 0; }
+.game-secretrule .sr-predict { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.game-secretrule .sr-predict .btn { white-space:nowrap; padding-left:8px; padding-right:8px; }
+.game-secretrule .sr-predict .yes { background:#dff3ec; border-color:#2a9d8f; color:#145c41; box-shadow:0 4px 0 #2a9d8f; }
+.game-secretrule .sr-predict .no { background:#fde3d8; border-color:#e4572e; color:#8a2d0e; box-shadow:0 4px 0 #e4572e; }
+.game-secretrule .sr-pred { font-size:.85rem; padding:2px 8px; border-radius:99px; background:rgba(255,255,255,.7); }
+.game-secretrule .sr-pred.surprise { background:#23303a; color:#fff; }
 .game-secretrule .sr-feedback { font-weight:800; font-size:1.15rem; margin:8px 0; }
 .game-secretrule .sr-rulecard { border-radius:20px; padding:22px 18px; text-align:center; background:linear-gradient(160deg,#fff6dc,#fde7b0); border:3px solid #d9a52a;
   box-shadow:0 6px 0 #b9860f; font-size:1.45rem; font-weight:800; animation: sr-flip .45s ease-out; }
@@ -307,6 +317,7 @@
       let style = TD.store.get('secretrule:style', 'coop');
       let rounds = TD.store.get('secretrule:rounds', 3);
       let makerTurns = TD.store.get('secretrule:makerTurns', 1);
+      const SAVE = 'secretrule:save';
 
       const extra = h('div', { class: 'stack' });
       const seg = (opts, cur, set) => h('div', { class: 'seg' }, opts.map(([v, label]) =>
@@ -343,12 +354,18 @@
         h('button', { class: 'btn ghost', onclick: setup }, 'Change players'));
 
       // ================= Mode A: the iPad has a rule =================
-      function startIpad(players) {
+      // Saved after every step (SAVE key): { mode:'ipad', players, level, style, rounds, scores, round, results, R }
+      // with R.rule stored as the rule's id.
+      function startIpad(players, saved) {
+        if (saved) { level = saved.level; style = saved.style; rounds = saved.rounds; }
         const lvName = LEVELS.find((x) => x[0] === level)[1];
         const deck = TD.deck('secretrule-' + level, RULES.filter((x) => x.lv === level));
-        const G = { scores: players.map(() => 0), round: 0, results: [], R: null };
+        const G = saved
+          ? { scores: saved.scores, round: saved.round, results: saved.results, R: Object.assign({}, saved.R, { rule: RULES.find((x) => x.id === saved.R.rule), fresh: false }) }
+          : { scores: players.map(() => 0), round: 0, results: [], R: null };
+        const save = () => TD.store.set(SAVE, { mode: 'ipad', players, level, style, rounds, scores: G.scores, round: G.round, results: G.results,
+          R: Object.assign({}, G.R, { rule: G.R.rule.id, fresh: false }) });
         let entryEl = null;
-        newRound();
 
         function newRound() {
           const rule = deck.next();
@@ -359,6 +376,7 @@
 
         function draw() {
           const R = G.R, p = players[R.turn];
+          save();
           TD.clear(root);
           if (style === 'race') { const sb = TD.scorebar(players); sb.update(G.scores, R.revealed ? -1 : R.turn); root.appendChild(sb); }
           const banner = TD.turnBanner();
@@ -371,9 +389,11 @@
           left.appendChild(h('div', { class: 'sr-clue' }, h('div', { class: 'lbl' }, 'This set fits the rule'),
             h('div', { class: 'sr-tiles' }, R.example.map((n) => h('div', { class: 'sr-tile' }, String(n))), h('span', { class: 'sr-badge' }, '✅'))));
           if (R.last && !R.revealed && !R.check) {
+            const surprise = R.last.pred != null && R.last.pred !== R.last.fit;
             left.appendChild(h('div', { class: 'sr-result ' + (R.last.fit ? 'fit' : 'nofit') },
               h('span', null, fmtSet(R.last.t)), h('span', { class: 'sr-badge' }, R.last.fit ? '✅' : '❌'),
-              h('span', null, R.last.fit ? 'fits' : "doesn't fit")));
+              h('span', null, R.last.fit ? 'fits' : "doesn't fit"),
+              R.last.pred != null ? h('span', { class: 'sr-pred' + (surprise ? ' surprise' : '') }, surprise ? '😮 Surprise' : 'As you expected') : null));
           }
           if (R.revealed) left.appendChild(revealPanel());
           else if (R.check) left.appendChild(checkPanel());
@@ -397,10 +417,14 @@
           'A ✅ means your idea might be right. A surprise ❌ means it is wrong.',
           'Try the numbers in a different order.',
         ];
+        if (saved) draw(); else newRound(); // after TIPS exists
         function tip() {
           const R = G.R, tests = R.log.filter((x) => x.kind === 'test');
-          if (!tests.length) return 'Start with any set. Then try one you think will get ❌. That tells you more.';
+          if (!tests.length) return 'Say what you think the rule is. Then predict: will your set fit? Test it.';
+          const lt = tests[tests.length - 1];
+          if (lt.pred != null && lt.pred !== lt.fit) return 'A surprise. Something in your idea is wrong. What is different about this set?';
           const last3 = tests.slice(-3);
+          if (last3.length === 3 && last3.every((x) => x.pred === true && x.fit)) return 'You keep predicting ✅ and getting ✅. Try a set you expect to get ❌. Does it?';
           if (last3.length === 3 && last3.every((x) => x.fit)) return 'Three ✅ in a row. Try a set you think will get ❌. That tells you more.';
           if (tests.length >= 2 && !tests.some((x) => !x.fit)) return 'No ❌ yet. Try a set you think will get ❌. That tells you more.';
           return TIPS[tests.length % TIPS.length];
@@ -414,6 +438,7 @@
             h('span', { class: 'who', style: 'background:' + (x.who >= 0 ? players[x.who].color : '#ccc') }),
             h('span', { class: 'n' }, fmtSet(x.t)),
             x.kind === 'check' ? h('span', { class: 'k' }, '🔎 check') : null,
+            x.pred != null && x.pred !== x.fit ? h('span', { class: 'k', title: 'Surprise: the prediction was wrong' }, '😮') : null,
             h('span', null, x.fit ? '✅' : '❌'))));
           box.appendChild(h('div', { class: 'sr-row yes' }, h('span', { class: 'who', style: 'background:#1f4e5f' }),
             h('span', { class: 'n' }, fmtSet(R.example)), h('span', { class: 'k' }, 'example'), h('span', null, '✅')));
@@ -434,7 +459,10 @@
           return h('div', { class: 'card sr-entry' },
             h('div', { class: 'small muted' }, p.name + ', make three numbers from 0 to 100'),
             slots, pad,
-            h('button', { class: 'btn primary big wide', disabled: !full, onclick: doTest }, '🧪 Test it'));
+            h('div', { class: 'small', style: 'font-weight:800;margin-bottom:6px' }, 'Will it fit? Predict, then test:'),
+            h('div', { class: 'sr-predict' },
+              h('button', { class: 'btn big yes', disabled: !full, onclick: () => doTest(true) }, 'I think ✅'),
+              h('button', { class: 'btn big no', disabled: !full, onclick: () => doTest(false) }, 'I think ❌')));
         }
         function redrawEntry() { const n = entryPanel(); entryEl.replaceWith(n); entryEl = n; }
         function typeDigit(d) {
@@ -454,14 +482,14 @@
           R.entry[R.slot] = R.entry[R.slot].slice(0, -1);
           redrawEntry();
         }
-        function doTest() {
+        function doTest(pred) {
           const R = G.R;
           if (!R.entry.every((v) => v !== '')) return;
           const t = R.entry.map(Number);
           const fit = !!R.rule.test(...t);
           R.tests++;
-          R.log.push({ t, fit, who: R.turn, kind: 'test' });
-          R.last = { t, fit };
+          R.log.push({ t, fit, pred, who: R.turn, kind: 'test' });
+          R.last = { t, fit, pred };
           R.fresh = true;
           R.entry = ['', '', '']; R.slot = 0;
           R.turn = (R.turn + 1) % players.length;
@@ -521,7 +549,8 @@
           const R = G.R;
           const wrap = h('div', { class: 'stack' });
           wrap.appendChild(h('div', { class: 'sr-rulecard' }, h('span', { class: 'tag' }, 'The rule was'), R.rule.text));
-          wrap.appendChild(h('p', { class: 'center muted' }, 'You used ' + R.tests + (R.tests === 1 ? ' test.' : ' tests.')));
+          const sur = R.log.filter((x) => x.kind === 'test' && x.pred != null && x.pred !== x.fit).length;
+          wrap.appendChild(h('p', { class: 'center muted' }, 'You used ' + R.tests + (R.tests === 1 ? ' test' : ' tests') + ' and had ' + sur + (sur === 1 ? ' surprise.' : ' surprises.') + ' Which surprise taught you the most?'));
           if (R.judged == null) {
             wrap.appendChild(h('h3', { class: 'center' }, style === 'race' ? 'Who said it correctly?' : 'Did you get it?'));
             const btns = h('div', { class: 'row center' });
@@ -557,6 +586,7 @@
         }
 
         function over() {
+          TD.store.del(SAVE);
           TD.clear(root);
           const cracked = G.results.filter((x) => x.cracked);
           const list = h('ul', { class: 'sr-results' }, G.results.map((x) => h('li', null,
@@ -584,11 +614,16 @@
       }
 
       // ================= Mode B: a person has a rule =================
-      function startPerson(players) {
+      // Saved (SAVE key): { mode:'person', players, scores, turnNo, total, cur: { rule, marks } or null }.
+      // A reload during testing comes back to the same rule and tally; the 5-minute clock starts again.
+      function startPerson(players, saved) {
         const decks = {};
         Object.keys(TYPES).forEach((k) => { decks[k] = TD.deck('secretrule-ideas-' + k, IDEAS.filter((x) => x.type === k)); });
-        const G = { scores: players.map(() => 0), turnNo: 0, total: players.length * makerTurns };
-        nextMaker();
+        const G = saved ? { scores: saved.scores, turnNo: saved.turnNo, total: saved.total }
+          : { scores: players.map(() => 0), turnNo: 0, total: players.length * makerTurns };
+        const save = (cur) => TD.store.set(SAVE, { mode: 'person', players, scores: G.scores, turnNo: G.turnNo, total: G.total, cur: cur || null });
+        if (saved && saved.cur) play(players[G.turnNo % players.length], saved.cur.rule, saved.cur.marks);
+        else nextMaker();
 
         function header(maker, text) {
           const sb = TD.scorebar(players); sb.update(G.scores, maker ? players.indexOf(maker) : -1); root.appendChild(sb);
@@ -598,6 +633,7 @@
         function nextMaker() {
           stopTimer();
           if (G.turnNo >= G.total) return over();
+          save();
           const maker = players[G.turnNo % players.length];
           TD.clear(root);
           header(maker, maker.name + ' is the Rule Maker');
@@ -645,9 +681,9 @@
               h('button', { class: 'btn ghost', onclick: () => pick(maker) }, 'Choose again'))));
         }
 
-        function play(maker, rule) {
+        function play(maker, rule, marks) {
           stopTimer();
-          const R = { marks: [] };
+          const R = { marks: marks || [] };
           TD.clear(root);
           header(maker, maker.name + ' is the Rule Maker');
           const [icon] = TYPES[rule.type] || ['💭'];
@@ -660,6 +696,7 @@
             TD.clear(strip);
             R.marks.forEach((x) => strip.appendChild(h('span', null, x ? '✅' : '❌')));
             status.textContent = R.marks.length ? 'Tests so far: ' + R.marks.length : 'No tests yet.';
+            save({ rule, marks: R.marks });
           };
           const mark = (v) => { R.marks.push(v); TD.beep(v ? 'good' : 'bad'); paint(); if (!timer.running() && R.marks.length === 1) timer.start(); };
           timer = TD.timer({ seconds: 300, label: 'Time to crack it', small: true, onDone: () => { status.textContent = "Time's up. One last guess each, then show the rule."; } });
@@ -709,6 +746,7 @@
           header(null, guesser >= 0 ? players[guesser].name + ' cracked it' : 'The rule is out');
           const n = R.marks.length;
           G.turnNo++;
+          save();
           const last = G.turnNo >= G.total;
           root.appendChild(h('div', { class: 'stack' },
             h('div', { class: 'sr-rulecard' }, h('span', { class: 'tag' }, maker.name + "'s rule"), rule.text),
@@ -719,6 +757,7 @@
         }
 
         function over() {
+          TD.store.del(SAVE);
           TD.clear(root);
           const sb = TD.scorebar(players); sb.update(G.scores, -1); root.appendChild(sb);
           const best = Math.max(...G.scores);
@@ -731,7 +770,22 @@
         }
       }
 
-      setup();
+      // Resume a game in progress, if there is one.
+      const saved = TD.store.get(SAVE, null);
+      if (saved && saved.players && (saved.mode === 'person' || (saved.R && RULES.some((x) => x.id === saved.R.rule)))) {
+        TD.clear(root);
+        const sc = saved.players.map((p, i) => p.name + ' ' + saved.scores[i]).join(' · ');
+        const what = saved.mode === 'person'
+          ? 'A person has a rule. Round ' + Math.min(saved.turnNo + 1, saved.total) + ' of ' + saved.total + '. ' + sc
+          : 'The iPad has a rule. Rule ' + (saved.round + 1) + ' of ' + saved.rounds + ', ' + saved.R.tests + (saved.R.tests === 1 ? ' test' : ' tests') + ' so far.' + (saved.style === 'race' ? ' ' + sc : '');
+        root.appendChild(h('div', { class: 'setup card center' },
+          h('h2', null, 'Continue your game?'),
+          h('p', null, what),
+          h('button', { class: 'btn primary big', onclick: () => (saved.mode === 'person' ? startPerson(saved.players, saved) : startIpad(saved.players, saved)) }, 'Continue'),
+          h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game')));
+      } else {
+        setup();
+      }
       return stopTimer;
     },
   });

@@ -29,12 +29,14 @@
   }
   const count = (b, c) => b.reduce((a, v) => a + (v === c), 0);
 
-  // cfg: { corners: 0|1|2, goal: 'most'|'fewest' }
+  // cfg: { corners: 0..4, goal: 'most'|'fewest' }
   function init(cfg) {
     const b = Array(N * N).fill(EMPTY);
     b[27] = WHITE; b[36] = WHITE; b[28] = BLACK; b[35] = BLACK;
     if (cfg.corners >= 1) b[0] = BLACK;
     if (cfg.corners >= 2) b[63] = BLACK;
+    if (cfg.corners >= 3) b[7] = BLACK;
+    if (cfg.corners >= 4) b[56] = BLACK;
     return { b, turn: BLACK, phase: 'play', last: -1, flipped: [], passed: 0, moveNo: 0, winner: 0, goal: cfg.goal || 'most' };
   }
   // Returns new state, or null if illegal. Handles automatic passing and game end.
@@ -181,7 +183,7 @@
       <li>Turn on <b>Count flips</b> to see how many discs each move would flip. Is the biggest flip always the best move?</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
-    <p>Give the child a head start: she plays black and starts with one or two corner discs already placed (choose it on the setup screen). Remove one head-start corner each time she wins.</p>
+    <p>Give the child a head start: she plays black and starts with 1 to 4 corner discs already placed (choose it on the setup screen, and put her name first). Against a beginner, start with 4 corners. Take away one head-start corner each time she wins, and add one back each time she loses.</p>
     <h3>Where it comes from</h3>
     <p>Reversi was invented in England in the 1880s. The board has 60 empty squares at the start, so a game can never last more than 60 moves.</p>
     <h3>Make it yours</h3>
@@ -225,7 +227,7 @@
           box.appendChild(h('h3', null, 'Who wins'));
           box.appendChild(segRow([['most', 'Most discs'], ['fewest', 'Fewest discs']], opt.goal, (v) => { opt.goal = v; saveOpt(); draw(); }));
           box.appendChild(h('h3', null, 'Head-start corners for black'));
-          box.appendChild(segRow([[0, 'None'], [1, '1 corner'], [2, '2 corners']], opt.corners, (v) => { opt.corners = v; saveOpt(); draw(); }));
+          box.appendChild(segRow([[0, 'None'], [1, '1'], [2, '2'], [3, '3'], [4, '4 corners']], opt.corners, (v) => { opt.corners = v; saveOpt(); draw(); }));
           box.appendChild(h('p', { class: 'small muted' }, 'The first name plays black and goes first.'));
         };
         draw();
