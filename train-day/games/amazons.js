@@ -144,7 +144,7 @@
       <li>Now tap a square to shoot an arrow. The arrow starts where your amazon landed. It flies the same way an amazon moves.</li>
       <li>The arrow's square is now <b>burnt</b>. Nobody can stand on it or pass over it.</li>
     </ol>
-    <p>Changed your mind? Tap "Move it back" before you shoot.</p>
+    <p>Changed your mind? Tap "Move it back" before you shoot. After the arrow, tap <b>↶ Take back</b> twice.</p>
     <h3>How to win</h3>
     <p class="win">If none of your amazons can move on your turn, you lose.</p>
     <h3>Pictures</h3>
@@ -159,6 +159,12 @@
       <li>Near the end, the board splits into rooms. The iPad tells you when. Nobody can get into the other side's rooms after that.</li>
       <li>Then count the empty squares in each room. More squares usually wins.</li>
       <li>Tap <b>📏 Who has more room?</b> to check your thinking. First say your guess out loud. Tap again to see the count. It is a guess, not the score.</li>
+    </ul>
+    <h3>Sitting and helping</h3>
+    <ul>
+      <li><b>Face to face</b> (on the setup screen): lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.</li>
+      <li><b>👀 Show moves</b> can be on for everyone, for one player, or for nobody. Tap it to switch.</li>
+      <li>First game? Tick <b>👋 Show me how</b> on the setup screen for a guided first turn.</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
     <p>Use the Full 10×10 board. Each player has 4 amazons there. The adult picks one amazon at the start and never moves it. Say which one out loud. Or the child may take back one move each game.</p>
@@ -229,12 +235,15 @@
       transform: `rotate(-30 ${x - r * 0.3} ${y - r * 0.38})` }, g);
     return g;
   }
-  // Gentle animations (Web Animations API; silently skipped where missing).
+  // Gentle animations (Web Animations API; silently skipped where missing, or when the iPad asks for less motion).
+  const still = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   function slide(el, pts, ms) { // pts: offsets [[dx,dy],...] ending at [0,0]
+    if (still()) return;
     try { if (el.animate) el.animate(pts.map(([x, y]) => ({ transform: `translate(${x}px,${y}px)` })), { duration: ms, easing: 'ease-in-out' }); } catch (e) { /* ignore */ }
   }
   function popIn(el, ms, delay) {
     try {
+      if (still()) return;
       el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
       if (el.animate) el.animate([{ transform: 'scale(0.2)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: ms, delay: delay || 0, easing: 'ease-out', fill: 'backwards' });
     } catch (e) { /* ignore */ }
@@ -242,7 +251,7 @@
   function fadeAway(el, ms) {
     try {
       el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
-      if (!el.animate) { el.remove(); return; }
+      if (!el.animate || still()) { el.remove(); return; }
       const a = el.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.4)', opacity: 0 }], { duration: ms, easing: 'ease-in', fill: 'forwards' });
       a.onfinish = () => el.remove();
     } catch (e) { el.remove(); }
@@ -270,8 +279,18 @@ ${p} .controls .btn{min-height:44px;padding:8px 14px}
 ${p} .tg.on{background:var(--leaf);border-color:#1d7368;color:#fff;box-shadow:0 3px 0 #1d7368}
 ${p} .game-over h3{margin-top:6px}
 ${p} .pc{pointer-events:none}
+${p} .gd-ask{display:flex;align-items:center;gap:10px;font-weight:700;min-height:44px;cursor:pointer;margin-top:10px}
+${p} .gd-cb{width:24px;height:24px;accent-color:var(--leaf);flex:none}
+/* Face to face: the far player's banner and status sit at the top edge, turned to face them; the near
+   player's banner and status move below the board, next to them */
+${p} .far{grid-area:far;width:100%;max-width:860px;transform:rotate(180deg)}
+${p} .lay.face{grid-template-areas:"far" "board" "top" "bot"}
+${p} .lay.face .bsvg{width:min(calc(100vw - 32px),calc((100dvh - ${chrome + 110}px) * ${aspect}),860px)}
 @media (orientation:landscape) and (min-width:900px){
  ${p} .lay{grid-template-columns:auto 300px;grid-template-rows:auto 1fr;grid-template-areas:"board top" "board bot";align-items:start;justify-items:stretch;gap:0 18px}
+ ${p} .lay.face{grid-template-rows:auto auto 1fr;grid-template-areas:"board far" "board top" "board bot"}
+ ${p} .lay.face .far{margin-bottom:10px}
+ ${p} .lay.face .bsvg{width:min(calc(min(100vw,980px) - 352px),calc((100dvh - 104px) * ${aspect}),700px)}
  ${p} .bsvg{width:min(calc(min(100vw,980px) - 352px),calc((100vh - 104px) * ${aspect}),700px)}
  @supports (height:100dvh){${p} .bsvg{width:min(calc(min(100vw,980px) - 352px),calc((100dvh - 104px) * ${aspect}),700px)}}
  ${p} .status{text-align:left;justify-content:flex-start;align-items:flex-start;min-height:5.4em}
@@ -289,7 +308,37 @@ ${more || ''}`;
     const { h } = TD;
     const SAVE = G.id + ':game';
     let showMoves = TD.store.get(G.id + ':show', true);
+    // Show moves can be on for one player only: 'all', 'none' or a player's name. Older versions kept on/off.
+    let showFor = TD.store.get(G.id + ':aid', showMoves ? 'all' : 'none');
+    let face = TD.store.get(G.id + ':face', true);
     const timers = [];
+    // Guided first turn: offered the first time; "Show me how" on the setup screen asks for it again.
+    let guideAsk = false, guideCard = null;
+    const guideBox = () => {
+      const cb = h('input', { type: 'checkbox', class: 'gd-cb' });
+      cb.checked = guideAsk;
+      cb.addEventListener('change', () => { guideAsk = cb.checked; });
+      return h('label', { class: 'gd-ask' }, cb, h('span', null, '👋 Show me how: start with a guided turn'));
+    };
+    const offerGuide = (steps) => {
+      if (guideCard) { guideCard.remove(); guideCard = null; }
+      if (!TD.guide) return;
+      const run = () => TD.guide(steps(), { id: G.id });
+      if (guideAsk) { guideAsk = false; setTimeout(run, 300); } else guideCard = TD.offerGuide(G.id, run);
+    };
+    const endGuide = () => { if (guideCard) guideCard.remove(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
+    const faceBox = () => {
+      const seg = h('div', { class: 'seg' });
+      const draw = () => {
+        TD.clear(seg);
+        [[true, 'Face to face'], [false, 'Side by side']].forEach(([v, label]) => seg.appendChild(h('button', {
+          class: 'seg-btn' + (face === v ? ' on' : ''), onclick: () => { face = v; TD.store.set(G.id + ':face', v); draw(); },
+        }, label)));
+      };
+      draw();
+      return h('div', null, h('h3', { class: 'mt' }, 'How are you sitting?'), seg,
+        h('p', { class: 'muted small mt' }, 'Face to face: lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.'));
+    };
 
     function setup() {
       TD.clear(root);
@@ -298,14 +347,15 @@ ${more || ''}`;
         root.appendChild(h('div', { class: 'setup card' },
           h('h2', null, 'A game is waiting'),
           h('p', null, saved.players.map((p) => p.name).join(' vs ') + '. ' + (G.savedLine ? G.savedLine(saved.state, saved.players) : '')),
-          h('button', { class: 'btn primary big', onclick: () => play(saved.players, saved.state, saved.hist || []) }, 'Continue'),
+          h('button', { class: 'btn primary big', onclick: () => play(saved.players, saved.state, saved.hist || [], false, saved.face) }, 'Continue'),
           h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); fresh(); } }, 'New game')));
       } else fresh();
     }
     function fresh() {
       TD.clear(root);
-      TD.playerSetup(root, { id: G.id, min: G.min, max: G.max, extra: G.extra ? G.extra() : null },
-        (ps) => play(ps, G.init(ps.length), []));
+      const extra = h('div', null, G.extra ? G.extra() : null, G.face ? faceBox() : null, guideBox());
+      TD.playerSetup(root, { id: G.id, min: G.min, max: G.max, extra },
+        (ps) => play(ps, G.init(ps.length), [], true));
     }
     function twoTap(label, armedLabel, fn) {
       let armed = false, t = null;
@@ -319,27 +369,33 @@ ${more || ''}`;
       return b;
     }
 
-    function play(players, state0, hist0) {
+    function play(players, state0, hist0, isNew, face0) {
       TD.clear(root);
+      const sitFace = !!G.face && players.length === 2 && (face0 == null ? face : !!face0);
+      const aidOpts = ['all'].concat(players.map((p) => p.name), ['none']);
+      if (!aidOpts.includes(showFor)) showFor = 'all';
       const cur = { state: state0, hist: hist0 };
-      let result = null;
+      let result = null, announced = false; // announced: TD.gameOver shown once per game, even after undo
       const banner = TD.turnBanner();
       const statusEl = h('div', { class: 'status', 'aria-live': 'polite' });
       const bar = G.score ? TD.scorebar(players) : null;
       const extraCtl = h('span', { style: 'display:contents' });
-      const undoBtn = twoTap('↶ Undo', 'Tap again to undo', undo);
-      const showBtn = h('button', { class: 'btn ghost tg', onclick: () => { showMoves = !showMoves; TD.store.set(G.id + ':show', showMoves); paint(); } });
+      const undoBtn = twoTap('↶ Take back', 'Tap again to take back', undo);
+      // Show moves for everyone, for one player, or for nobody
+      const showBtn = h('button', { class: 'btn ghost tg', onclick: () => { showFor = aidOpts[(aidOpts.indexOf(showFor) + 1) % aidOpts.length]; TD.store.set(G.id + ':aid', showFor); paint(); } });
+      // face to face: a copy of the banner and status for the player at the top, turned to face them
+      const far = sitFace ? { banner: TD.turnBanner(), status: h('div', { class: 'status' }) } : null;
       const newBtn = twoTap('New game', 'Tap again: new game', () => { TD.store.del(SAVE); fresh(); });
       const overEl = h('div', { class: 'game-over hidden' },
         h('div', { class: 'row center' },
-          h('button', { class: 'btn primary big', onclick: () => play(players.slice(1).concat(players[0]), G.init(players.length), []) }, 'Play again'),
+          h('button', { class: 'btn primary big', onclick: () => play(players.slice(1).concat(players[0]), G.init(players.length), [], true, sitFace) }, 'Play again'),
           h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); fresh(); } }, 'Change players')),
         h('p', { class: 'muted small mt' }, 'Play again lets the next player start.'));
 
       const ctx = {
         players,
         get state() { return cur.state; },
-        show: () => showMoves,
+        show: () => showFor === 'all' || (!!players[cur.state.turn] && showFor === players[cur.state.turn].name),
         over: () => !!result,
         extraCtl,
         paint: () => paint(),
@@ -349,14 +405,15 @@ ${more || ''}`;
           result = computeResult();
           save();
           paint();
-          if (result) {
+          if (result && !announced) {
+            announced = true;
             const w = result.winner;
             const t = setTimeout(() => {
               if (w != null) TD.gameOver({ title: players[w].name + ' wins!', sub: result.why, color: players[w].color });
               else TD.gameOver({ title: 'A draw', sub: result.why, color: '#6b7780' });
             }, 450);
             timers.push(t);
-          } else TD.beep(sound || 'tick');
+          } else if (!result) TD.beep(sound || 'tick');
         },
       };
       const board = G.board(ctx);
@@ -380,7 +437,7 @@ ${more || ''}`;
       }
       function save() {
         if (result) TD.store.del(SAVE);
-        else TD.store.set(SAVE, { players, state: cur.state, hist: cur.hist });
+        else TD.store.set(SAVE, { players, state: cur.state, hist: cur.hist, face: sitFace });
       }
       function undo() {
         if (!cur.hist.length) return;
@@ -405,22 +462,28 @@ ${more || ''}`;
         overEl.classList.toggle('hidden', !result);
         undoBtn.disabled = !cur.hist.length;
         newBtn.classList.toggle('hidden', !!result);
-        showBtn.textContent = showMoves ? '👀 Show moves: on' : '👀 Show moves: off';
-        showBtn.classList.toggle('on', showMoves);
+        showBtn.textContent = '👀 Show moves: ' + (showFor === 'all' ? 'everyone' : showFor === 'none' ? 'nobody' : showFor);
+        showBtn.classList.toggle('on', showFor !== 'none');
         board.render();
+        if (far) {
+          far.banner.textContent = banner.textContent; far.banner.style.cssText = banner.style.cssText;
+          far.status.textContent = statusEl.textContent;
+        }
       }
 
-      root.appendChild(h('div', { class: 'lay' },
+      root.appendChild(h('div', { class: 'lay' + (far ? ' face' : '') },
+        far ? h('div', { class: 'far' }, far.banner, far.status) : null,
         h('div', { class: 'top' }, bar, banner, statusEl),
         h('div', { class: 'bw' }, board.el),
         h('div', { class: 'bot' }, h('div', { class: 'row controls' }, extraCtl, undoBtn, showBtn, newBtn), overEl)));
       result = computeResult();
       save();
       paint();
+      if (isNew && !result && G.guide) offerGuide(() => G.guide(ctx, board));
     }
 
     setup();
-    return () => { timers.forEach(clearTimeout); };
+    return () => { timers.forEach(clearTimeout); endGuide(); };
   }
 
   // ---------- board UI ----------
@@ -475,7 +538,10 @@ ${more || ''}`;
         msg = 'Amazons move straight or on a slant. They can’t pass anything. Tap ' + dotted() + '.';
         TD.beep('bad'); ctx.paint(); return;
       }
-      msg = 'Tap one of your own amazons first.';
+      if (b[i] === ARROW) msg = 'That square is burnt. Tap one of your own amazons.';
+      else if (b[i]) msg = 'That amazon is ' + ctx.players[b[i] - 1].name + '’s. Tap one of your own.';
+      else msg = 'That square is empty. Tap one of your own amazons first.';
+      TD.beep('bad');
       ctx.paint();
     }
 
@@ -563,6 +629,8 @@ ${more || ''}`;
         if (els[z]) popIn(els[z], 320, 120);
       }
       anim = null;
+      // one clear square per cell on top, so the guided turn has something to point at (taps still go to the svg)
+      for (let i = 0; i < n * n; i++) { const [x, y] = xy(i); S('rect', { x: x - CW / 2, y: y - CW / 2, width: CW, height: CW, fill: 'transparent', 'data-cell': i }, svg); }
       back.classList.toggle('hidden', phase !== 'arrow');
       roomBtn.classList.toggle('hidden', phase !== 'pick' || ctx.over());
       roomBtn.textContent = room === 0 ? '📏 Who has more room?' : room === 1 ? '📏 Show me the count' : '📏 Hide the count';
@@ -605,6 +673,27 @@ ${more || ''}`;
     },
     savedLine(st, players) { return st.n + '×' + st.n + ' board. ' + players[st.turn].name + ' is next.'; },
     board: makeBoard,
+    face: true,
+    // The guided turn: pick an amazon, move it like a queen, shoot an arrow, then the goal.
+    guide(ctx) {
+      const st = ctx.state, n = st.n, me = st.turn + 1, P = ctx.players;
+      const cell = (i) => () => document.querySelector('.game-amazons [data-cell="' + i + '"]');
+      const mine = [];
+      for (let i = 0; i < n * n; i++) if (st.b[i] === me && E.canMove(st.b, n, i)) mine.push(i);
+      const from = mine[0];
+      // a move straight up the board (towards the middle) if there is one, else the first legal move
+      const reach = E.reach(st.b, n, from);
+      const to = reach.find((k) => k === from - 2 * n) ?? reach.find((k) => k % n === from % n) ?? reach[0];
+      const w = E.moved(st.b, from, to);
+      const shots = E.reach(w, n, to).filter((k) => k !== from);
+      const arrow = shots.find((k) => k === to - n) ?? shots[0];
+      return [
+        { target: cell(from), text: P[st.turn].name + ' goes first. Tap this amazon.' },
+        { target: cell(to), text: 'Amazons move like a chess queen: straight or on a slant, as far as you like. Tap the glowing square.' },
+        { target: cell(arrow), text: 'Now shoot an arrow from there. It flies the same way and burns the square it lands on. Tap the glowing square.' },
+        { target: () => document.querySelector('.game-amazons .bsvg'), next: true, text: 'Burnt squares block everyone. The last player who can still move wins. Your go, ' + P[1 - st.turn].name + '.' },
+      ];
+    },
   };
 
   TD.register({

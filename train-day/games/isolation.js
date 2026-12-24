@@ -124,6 +124,23 @@
   .game-isolation .iso-ctrl .btn { padding: 7px 9px; font-size: .86rem; }
   .game-isolation .iso-chip { font-size: .82rem; padding: 2px 8px; }
 }
+/* Face to face: the far player's banner and status sit above the board, turned to face them; the near player's
+   sit below the board. */
+.game-isolation .iso-far { display: none; }
+.game-isolation .td-lay.face > .iso-far { display: block; transform: rotate(180deg); margin-bottom: 8px; }
+.game-isolation .iso-far .turn { margin-bottom: 4px; }
+@media not all and (orientation: landscape) and (min-width: 900px) {
+  .game-isolation .td-lay.face > .iso-far { order: -1; }
+  .game-isolation .td-lay.face > .td-board { order: 0; }
+  .game-isolation .td-lay.face > .td-side { order: 1; margin-top: 8px; }
+  .game-isolation .td-lay.face > .td-bot { order: 2; }
+}
+@media (orientation: landscape) and (min-width: 900px) {
+  .game-isolation .td-lay.face { grid-template-rows: auto auto 1fr; grid-template-areas: "board far" "board side" "board bot"; }
+  .game-isolation .td-lay.face > .iso-far { grid-area: far; }
+}
+.game-isolation .iso-gd { display: flex; align-items: center; gap: 10px; font-weight: 700; min-height: 44px; cursor: pointer; margin-top: 10px; }
+.game-isolation .iso-gd input { width: 24px; height: 24px; accent-color: var(--leaf); flex: none; }
 svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; max-width: 280px; height: auto; margin: 10px auto 2px; }
 .rdc-isolation { font-size: .9rem; color: var(--muted); text-align: center; margin-bottom: 10px; }
 `;
@@ -222,8 +239,10 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
       </ul>
       <h3>Fun fact</h3>
       <p>A knight can visit all 64 squares of a chessboard, each one once. This puzzle is called a <b>knight's tour</b>. People have solved it for over a thousand years.</p>
-      <h3>Undo and saving</h3>
-      <p>Tap Undo twice to take back the last move. If you close the app, tap Continue next time.</p>`,
+      <h3>Sitting and first game</h3>
+      <p><b>Face to face</b> (2 players, on the setup screen): lay the iPad flat between you. The top player's banner is turned to face them. First game? Tick <b>👋 Show me how</b> for a guided turn.</p>
+      <h3>Take back and saving</h3>
+      <p>Tap <b>↶ Take back</b> twice to take back the last move. If you close the app, tap Continue next time.</p>`,
 
     engine: { compute, legal, starts, sizeFor },
 
@@ -231,7 +250,12 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
       const { h } = TD;
       injectCSS();
       let onResize = null;
-      const unbind = () => { if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
+      let face = TD.store.get(ID + ':face', true), guideAsk = false, guideCard = null;
+      const unbind = () => {
+        if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
+        if (guideCard) { guideCard.remove(); guideCard = null; }
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
       let showMoves = TD.store.get(SHOW, true);
       let mode = TD.store.get(ID + ':mode', 'knight');
 
@@ -267,21 +291,37 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
               : 'The orange player moves like a queen, everyone else like a knight. A head start for a young player.';
         };
         drawSeg();
+        const faceSeg = h('div', { class: 'seg' });
+        const drawFace = () => {
+          TD.clear(faceSeg);
+          [[true, 'Face to face'], [false, 'Side by side']].forEach(([v, l]) => faceSeg.appendChild(h('button', {
+            class: 'seg-btn' + (face === v ? ' on' : ''), onclick: () => { face = v; TD.store.set(ID + ':face', v); drawFace(); },
+          }, l)));
+        };
+        drawFace();
+        const gd = h('input', { type: 'checkbox' });
+        gd.checked = guideAsk;
+        gd.addEventListener('change', () => { guideAsk = gd.checked; });
         const extra = h('div', null,
           h('p', { class: 'small muted' }, '2 players: 7 by 7 board. 3 players: 8 by 8 board.'),
-          h('h3', { class: 'mt' }, 'How pieces move'), seg, note);
+          h('h3', { class: 'mt' }, 'How pieces move'), seg, note,
+          h('h3', { class: 'mt' }, 'How are you sitting?'), faceSeg,
+          h('p', { class: 'small muted' }, 'Face to face (2 players): lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.'),
+          h('label', { class: 'iso-gd' }, gd, h('span', null, '👋 Show me how: start with a guided turn')));
         TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => {
           TD.store.del(SAVE);
-          play({ players: ps, mode, moves: [] });
+          play({ players: ps, mode, moves: [], face: ps.length === 2 && face }, true);
         });
       }
 
-      function play(game) {
+      function play(game, isNew) {
         unbind();
         TD.clear(root);
+        window.scrollTo(0, 0);
         const players = game.players, gmode = game.mode || 'knight';
+        const sitFace = players.length === 2 && !!game.face;
         const moves = game.moves.slice();
-        const saveObj = () => ({ players, mode: gmode, moves });
+        const saveObj = () => ({ players, mode: gmode, moves, face: sitFace });
         let st = compute(saveObj()), celebrated = st.over, ended = false, msg = '';
         const save = () => TD.store.set(SAVE, saveObj());
         const N = st.N, S = 100, P = 22, W = N * S + 2 * P;
@@ -347,11 +387,14 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
         const ctrl = h('div', { class: 'iso-ctrl' });
         const over = h('div', { class: 'game-over hidden mt' },
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => play({ players: players.slice(1).concat(players[0]), mode: gmode, moves: [] }) }, 'Play again'),
+            h('button', { class: 'btn primary big', onclick: () => play({ players: players.slice(1).concat(players[0]), mode: gmode, moves: [], face: sitFace }) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
         // Stacked on a phone and in portrait; on a landscape iPad the board sits left at full height (style.css .td-lay).
         wrap.classList.add('td-board');
-        root.appendChild(h('div', { class: 'td-lay iso-lay' },
+        // face to face: a copy of the banner and status for the player at the top, turned to face them
+        const farBanner = TD.turnBanner(), farStatus = h('div', { class: 'iso-status' });
+        root.appendChild(h('div', { class: 'td-lay iso-lay' + (sitFace ? ' face' : '') },
+          sitFace ? h('div', { class: 'iso-far' }, farBanner, farStatus) : null,
           h('div', { class: 'td-side' }, banner, chips, status),
           wrap,
           h('div', { class: 'td-bot' }, ctrl, over)));
@@ -364,7 +407,7 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
           ctrl.appendChild(h('button', {
             class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: !moves.length,
             onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
-          }, armed === 'undo' ? 'Tap again to undo' : '↶ Undo'));
+          }, armed === 'undo' ? 'Tap again to take back' : '↶ Take back'));
           ctrl.appendChild(h('button', {
             class: 'btn ghost tgl' + (showMoves ? ' on' : ''), 'aria-pressed': String(showMoves),
             onclick: () => { showMoves = !showMoves; TD.store.set(SHOW, showMoves); paint(); },
@@ -380,7 +423,8 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
           const top = svg.getBoundingClientRect().top + window.scrollY;
           const side = matchMedia('(orientation: landscape) and (min-width: 900px)').matches;
           const lay = wrap.parentNode;
-          const maxH = window.innerHeight - top - (side ? 16 : ctrl.offsetHeight + 22);
+          const below = sitFace && !side ? lay.querySelector('.td-side').offsetHeight + 8 : 0;
+          const maxH = window.innerHeight - top - (side ? 16 : ctrl.offsetHeight + 22 + below);
           const maxW = side ? lay.clientWidth - 322 : wrap.clientWidth;
           const w = Math.floor(Math.max(260, Math.min(maxW, maxH, 760)));
           svg.style.width = w + 'px';
@@ -426,7 +470,8 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
             const w = players[st.winner];
             banner.set(w, w.name + ' wins!');
             text = text || (newOuts.length ? outNames(newOuts) + (newOuts.length > 1 ? ' have' : ' has') + ' no moves left. ' : '') + w.name + ' is the last one able to move.';
-            if (!celebrated) end(w.name + ' wins!', 'The last one able to move.', w.color);
+            const lost = st.outs.map((o) => players[o.seat].name);
+            if (!celebrated) end(w.name + ' wins!', (lost.length ? lost.join(' and ') + ' ran out of moves. ' : '') + w.name + ' is the last one able to move, after ' + moves.length + ' moves.', w.color);
             celebrated = true;
             TD.store.del(SAVE);
             over.classList.remove('hidden');
@@ -448,6 +493,7 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
             }
           }
           status.textContent = text;
+          if (sitFace) { farBanner.textContent = banner.textContent; farBanner.style.cssText = banner.style.cssText; farStatus.textContent = text; }
           paintCtrl();
         }
 
@@ -490,6 +536,20 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
         paint();
         layout();
         requestAnimationFrame(() => { layout(); pieceEls.forEach((g) => g.classList.add('iso-piece')); });
+        // Guided first turn: move once, see the hole, then the goal.
+        if (isNew && !st.over && st.options.length) {
+          const from0 = st.pos[st.mover], to0 = st.options[Math.floor(st.options.length / 2)];
+          const cell = (i) => () => root.querySelector('.iso-cell[data-i="' + i + '"]');
+          const first = players[st.mover].name, second = players[(st.mover + 1) % players.length].name;
+          const steps = () => [
+            { target: cell(to0), text: queenOf(st.mover) ? first + ' goes first. Your queen slides in a straight line. Tap the glowing square.'
+              : first + ' goes first. Your knight jumps in an L: two squares one way, then one to the side. Tap the glowing square.' },
+            { target: cell(from0), next: true, text: 'The square you left fell away. It is a hole now. Nobody can land on it.' },
+            { target: () => svg, next: true, text: 'Run out of moves and you are out. The last one who can move wins. Your go, ' + second + '.' },
+          ];
+          if (guideAsk) { guideAsk = false; setTimeout(() => TD.guide(steps(), { id: ID }), 300); }
+          else guideCard = TD.offerGuide(ID, () => { guideCard = null; TD.guide(steps(), { id: ID }); }) || null;
+        }
       }
 
       setup();

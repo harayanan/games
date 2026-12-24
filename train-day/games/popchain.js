@@ -258,12 +258,19 @@
         }, label)));
       };
       drawCalls();
+      let guideAsk = false, guideCard = null;
+      const gd = h('input', { type: 'checkbox', style: 'width:24px;height:24px;accent-color:var(--leaf);flex:none' });
+      gd.addEventListener('change', () => { guideAsk = gd.checked; });
+      const endGuide = () => { if (guideCard) { guideCard.remove(); guideCard = null; } const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       const extra = h('div', null, h('h3', null, 'Board size'), sizes,
         h('h3', { class: 'mt' }, 'Before a pop'), calls,
-        h('p', { class: 'muted small' }, 'Call your pops: when your tap will make a square pop, the iPad waits. Say which squares will turn your colour, then tap again and watch.'));
+        h('p', { class: 'muted small' }, 'Call your pops: when your tap will make a square pop, the iPad waits. Say which squares will turn your colour, then tap again and watch.'),
+        h('label', { style: 'display:flex;align-items:center;gap:10px;font-weight:700;min-height:44px;cursor:pointer;margin-top:10px' }, gd, h('span', null, '👋 Show me how: start with a guided turn')));
 
       function setup() {
         unbindResize();
+        endGuide();
+        gd.checked = guideAsk;
         TD.clear(root);
         const saved = TD.store.get(SAVE, null);
         if (saved && saved.players && SIZES[saved.size] && Array.isArray(saved.owner)) {
@@ -341,7 +348,7 @@
           ctrl.appendChild(h('button', {
             class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: busy || !hist.length,
             onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
-          }, armed === 'undo' ? 'Tap again to undo' : '↶ Undo'));
+          }, armed === 'undo' ? 'Tap again to take back' : '↶ Take back'));
           if (!over) ctrl.appendChild(h('button', {
             class: 'btn ghost' + (armed === 'new' ? ' armed' : ''), disabled: busy,
             onclick: () => (armed === 'new' ? (disarm(), TD.store.del(SAVE), setup()) : arm('new')),
@@ -545,14 +552,14 @@
           if (out.length) { TD.beep('bad'); say((msg.textContent ? msg.textContent + ' ' : '') + out.join(' and ') + (out.length > 1 ? ' are' : ' is') + ' out.', 'stay'); }
           const left = alive.map((a, i) => (a ? i : -1)).filter((i) => i >= 0);
           busy = false; grid.classList.remove('busy'); grid.dataset.busy = '0';
-          if (left.length === 1) { finish(left[0]); paintCtrl(); return; }
+          if (left.length === 1) { finish(left[0], out); paintCtrl(); return; }
           do { turn = (turn + 1) % P; } while (!alive[turn]);
           paintStatus();
           persist();
           paintCtrl();
         }
 
-        function finish(w) {
+        function finish(w, outNow) {
           over = true;
           TD.store.del(SAVE);
           const p = players[w];
@@ -561,7 +568,8 @@
           banner.set(p, p.name + ' wins!');
           frame.style.setProperty('--pc', p.color);
           const orbs = counts()[w];
-          TD.gameOver({ title: p.name + ' wins!', sub: 'Last player with orbs on the board, with ' + orbs + ' orbs. Everyone else: next time, look for wobbling squares next to yours before you tap.', color: p.color });
+          const why = outNow && outNow.length ? p.name + "'s last chain took every square from " + outNow.join(' and ') + '. ' : '';
+          TD.gameOver({ title: p.name + ' wins!', sub: why + p.name + ' is the last player with orbs on the board: ' + orbs + ' orbs. Everyone else: next time, look for wobbling squares next to yours before you tap.', color: p.color });
           over_.classList.remove('hidden');
         }
 
@@ -569,10 +577,22 @@
         paintCtrl();
         layout();
         requestAnimationFrame(layout);
+        // Guided first turn: one orb in a corner, then the pop rule and the goal.
+        if (!saved) {
+          endGuide();
+          const steps = () => [
+            { target: () => cellEls[0], text: players[0].name + ' goes first. Tap this corner square to put down an orb.' },
+            { target: () => cellEls[0], next: true, text: 'A full square pops. A corner holds 2 orbs, an edge 3, a middle square 4. Then its orbs jump next door and turn your colour.' },
+            { target: () => frame, next: true, text: 'Take every square from the others to win. Your go, ' + players[1].name + '.' },
+          ];
+          if (guideAsk) { guideAsk = false; setTimeout(() => TD.guide(steps(), { id: ID }), 300); }
+          else guideCard = TD.offerGuide(ID, () => { guideCard = null; TD.guide(steps(), { id: ID }); }) || null;
+        }
       }
 
       setup();
       return () => {
+        endGuide();
         dead = true;
         timers.forEach((t) => clearTimeout(t));
         timers.clear();

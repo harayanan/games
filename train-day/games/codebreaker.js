@@ -104,6 +104,8 @@ TD.register({
     const KEY = 'codebreaker:game', OKEY = 'codebreaker:opts';
     let S = null;
     let alive = true;
+    let guideAsk = false, guideCard = null;
+    const endGuide = () => { if (guideCard) { guideCard.remove(); guideCard = null; } const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
     const opts = Object.assign({ mode: 'ipad', style: 'team', len: 4 }, TD.store.get(OKEY, {}));
     injectCss();
 
@@ -132,6 +134,7 @@ TD.register({
     // ---------- setup ----------
     function setup() {
       alive = true;
+      endGuide();
       TD.clear(root);
       const saved = TD.store.get(KEY, null);
       if (saved && saved.v === 1 && (saved.phase === 'enter' || saved.phase === 'break' || saved.phase === 'roundover') && Array.isArray(saved.players)) {
@@ -162,6 +165,10 @@ TD.register({
         }
         extra.appendChild(h('h3', { class: 'mt' }, 'Code length'));
         extra.appendChild(seg([[3, '3 digits (easier)'], [4, '4 digits']], 'len'));
+        const gd = h('input', { type: 'checkbox', style: 'width:24px;height:24px;accent-color:var(--leaf);flex:none' });
+        gd.checked = guideAsk;
+        gd.addEventListener('change', () => { guideAsk = gd.checked; });
+        extra.appendChild(h('label', { style: 'display:flex;align-items:center;gap:10px;font-weight:700;min-height:44px;cursor:pointer;margin-top:10px' }, gd, h('span', null, '👋 Show me how: start with a guided first guess')));
       };
       drawOpts();
       TD.playerSetup(root, { id: 'codebreaker', min: 2, max: 3, title: "Who's breaking codes?", extra }, startNew);
@@ -341,7 +348,7 @@ TD.register({
             if (!undoArmed) { undoArmed = true; paint(); return; }
             S.guesses.pop(); S.turn = last.p; undoArmed = false; msg = 'Took back ' + P(last.p).name + "'s guess " + spaced(last.g) + '.';
             save(); paint();
-          } }, undoArmed ? 'Tap again to undo' : '↩ Undo') : null,
+          } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null,
           h('button', { class: 'btn ghost', onclick: () => {
             if (!giveArmed) { giveArmed = true; paint(); return; }
             S.phase = 'gaveup'; save(); TD.beep('bad'); endRound();
@@ -350,6 +357,19 @@ TD.register({
         // log
         play.appendChild(logPanel(false));
         root.appendChild(play);
+      }
+      // Guided first guess: tap the digits, press Guess, then read the two clues.
+      if (!S.guesses.length && S.phase === 'break') {
+        const digits = '1234'.slice(0, S.len).split('');
+        const keyBtn = (d) => () => [...root.querySelectorAll('.cb-key')].find((b) => b.textContent === d);
+        const steps = () => digits.map((d, i) => ({ target: keyBtn(d), wait: 250,
+          text: i === 0 ? 'A guess is ' + S.len + ' different digits. Tap ' + d + '.' : 'Tap ' + d + '.' }))
+          .concat([
+            { target: () => root.querySelector('.cb-key.go'), text: 'Now tap Guess.' },
+            { target: () => root.querySelector('.cb-log'), next: true, text: '🎯 counts right digits in the right place. 🔄 counts right digits in the wrong place. Use them to plan the next guess. Your go.' },
+          ]);
+        if (guideAsk) { guideAsk = false; setTimeout(() => TD.guide(steps(), { id: 'codebreaker' }), 300); }
+        else guideCard = TD.offerGuide('codebreaker', () => { guideCard = null; TD.guide(steps(), { id: 'codebreaker' }); }) || null;
       }
 
       function fitAnswer(cand) {
@@ -616,6 +636,6 @@ TD.register({
     }
 
     setup();
-    return () => { alive = false; };
+    return () => { alive = false; endGuide(); };
   },
 });

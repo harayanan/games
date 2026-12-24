@@ -73,8 +73,10 @@ TD.register({
     <p>Change one rule. A middle box is worth 2 points. Or you only go again if you close two boxes. Is it better?</p>
     <h3>Fun fact</h3>
     <p>Édouard Lucas, a French mathematician, wrote about this game in 1889. Mathematicians still study the chains at the end.</p>
-    <h3>Undo and saving</h3>
-    <p>Tap Undo twice to take back the last line. If you close the app, tap Continue next time.</p>`,
+    <h3>Sitting and first game</h3>
+    <p><b>Face to face</b> (2 players, on the setup screen): lay the iPad flat between you. The top player's banner is turned to face them. First game? Tick <b>👋 Show me how</b> for a guided turn.</p>
+    <h3>Take back and saving</h3>
+    <p>Tap <b>↶ Take back</b> twice to take back the last line. If you close the app, tap Continue next time.</p>`,
 
   mount(root) {
     const { h } = TD;
@@ -103,7 +105,24 @@ TD.register({
   .game-dots .dots-lay .game-over { text-align: left; }
   .game-dots .dots-lay .game-over .row { justify-content: flex-start; }
 }
-.game-dots .dots-resume { max-width: 520px; margin: 0 auto 14px; }`));
+.game-dots .dots-resume { max-width: 520px; margin: 0 auto 14px; }
+/* Face to face: the far player's banner and status sit above the board, turned to face them. */
+.game-dots .dots-far { display: none; }
+.game-dots .td-lay.face > .dots-far { display: block; transform: rotate(180deg); margin-bottom: 8px; }
+.game-dots .dots-far .turn { margin-bottom: 4px; }
+.game-dots .dots-gd { display: flex; align-items: center; gap: 10px; font-weight: 700; min-height: 44px; cursor: pointer; margin-top: 10px; }
+.game-dots .dots-gd input { width: 24px; height: 24px; accent-color: var(--leaf); flex: none; }
+@media not all and (orientation: landscape) and (min-width: 900px) {
+  .game-dots .td-lay.face > .dots-far { order: -1; }
+  .game-dots .td-lay.face > .td-board { order: 0; }
+  .game-dots .td-lay.face > .td-side { order: 1; margin-top: 8px; }
+  .game-dots .td-lay.face > .td-bot { order: 2; }
+  .game-dots .td-lay.face .board-svg { width: min(92vw, calc(100dvh - 450px), 720px); }
+}
+@media (orientation: landscape) and (min-width: 900px) {
+  .game-dots .td-lay.face { grid-template-rows: auto auto 1fr; grid-template-areas: "board far" "board side" "board bot"; }
+  .game-dots .td-lay.face > .dots-far { grid-area: far; }
+}`));
     }
     const sizes = h('div', { class: 'seg' });
     const drawSizes = () => {
@@ -112,7 +131,22 @@ TD.register({
         sizes.appendChild(h('button', { class: 'seg-btn' + (n === size ? ' on' : ''), onclick: () => { size = n; TD.store.set('dots:size', n); drawSizes(); } }, label)));
     };
     drawSizes();
-    const extra = h('div', null, h('h3', null, 'Board size'), sizes);
+    let face = TD.store.get('dots:face', true), guideAsk = false, guideCard = null;
+    const faceSeg = h('div', { class: 'seg' });
+    const drawFace = () => {
+      TD.clear(faceSeg);
+      [[true, 'Face to face'], [false, 'Side by side']].forEach(([v, l]) => faceSeg.appendChild(h('button', {
+        class: 'seg-btn' + (face === v ? ' on' : ''), onclick: () => { face = v; TD.store.set('dots:face', v); drawFace(); },
+      }, l)));
+    };
+    drawFace();
+    const gd = h('input', { type: 'checkbox' });
+    gd.addEventListener('change', () => { guideAsk = gd.checked; });
+    const extra = h('div', null, h('h3', null, 'Board size'), sizes,
+      h('h3', { class: 'mt' }, 'How are you sitting?'), faceSeg,
+      h('p', { class: 'small muted' }, 'Face to face (2 players): lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.'),
+      h('label', { class: 'dots-gd' }, gd, h('span', null, '👋 Show me how: start with a guided turn')));
+    const endGuide = () => { if (guideCard) { guideCard.remove(); guideCard = null; } const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
 
     // The whole game is the list of lines drawn: [kind, r, c]. Everything else is worked out from it,
     // so Undo and Continue can never get out of step.
@@ -147,6 +181,7 @@ TD.register({
     };
 
     const setup = () => {
+      endGuide();
       TD.clear(root);
       const saved = loadSaved();
       if (saved) {
@@ -157,14 +192,18 @@ TD.register({
             h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
       }
-      TD.playerSetup(root, { id: 'dots', min: 2, max: 3, extra }, (ps) => { TD.store.del(SAVE); play({ players: ps, size, moves: [] }); });
+      gd.checked = guideAsk;
+      TD.playerSetup(root, { id: 'dots', min: 2, max: 3, extra }, (ps) => { TD.store.del(SAVE); play({ players: ps, size, moves: [], face: ps.length === 2 && face }, true); });
     };
 
-    function play(game) {
+    function play(game, isNew) {
+      endGuide();
       TD.clear(root);
+      window.scrollTo(0, 0);
       const players = game.players, N = game.size;
+      const sitFace = players.length === 2 && !!game.face;
       const moves = game.moves.slice();
-      const gameObj = () => ({ players, size: N, moves });
+      const gameObj = () => ({ players, size: N, moves, face: sitFace });
       let st = compute(gameObj()), celebrated = st.over, msg = '';
       let pending = null; // a line that would give a box away, waiting for a second tap ("Warn me")
       // "Warn me" is a per-player choice, remembered by name. It starts on for Shakti.
@@ -209,7 +248,7 @@ TD.register({
       } }
       const mkLine = (kind, r, c, x1, y1, x2, y2) => {
         const vis = el('line', { x1, y1, x2, y2, stroke: '#e6dfd2', 'stroke-width': 8, 'stroke-linecap': 'round', 'pointer-events': 'none' });
-        const hit = el('line', { x1, y1, x2, y2, stroke: 'transparent', 'stroke-width': 44, 'stroke-linecap': 'butt', style: 'cursor:pointer', class: 'dots-hit' });
+        const hit = el('line', { x1, y1, x2, y2, stroke: 'transparent', 'stroke-width': 44, 'stroke-linecap': 'butt', style: 'cursor:pointer', class: 'dots-hit', 'data-k': kind + r + '-' + c });
         hit.addEventListener('click', () => move(kind, r, c));
         svg.appendChild(vis); svg.appendChild(hit);
         (lineEls[kind][r] = lineEls[kind][r] || [])[c] = vis;
@@ -230,7 +269,7 @@ TD.register({
         ctrl.appendChild(h('button', {
           class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: !moves.length,
           onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
-        }, armed === 'undo' ? 'Tap again to undo' : '↶ Undo'));
+        }, armed === 'undo' ? 'Tap again to take back' : '↶ Take back'));
         if (!st.over) {
           const p = players[st.turn], on = warnOn(p);
           ctrl.appendChild(h('button', {
@@ -247,7 +286,7 @@ TD.register({
       function move(kind, r, c) {
         if (st.over) return;
         const arr = kind === 'h' ? st.H : st.V;
-        if (arr[r][c] >= 0) return;
+        if (arr[r][c] >= 0) { msg = 'That line is already drawn. Tap an empty gap between two dots.'; TD.beep('bad'); paint(); return; }
         if (armed) disarm();
         const same = pending && pending[0] === kind && pending[1] === r && pending[2] === c;
         pending = null;
@@ -320,32 +359,50 @@ TD.register({
           banner.set(winners.length > 1 ? null : winners[0], title + '!');
           text = 'Every line is drawn. ' + players.map((p, i) => p.name + ' ' + st.scores[i]).join(', ') + '.';
           if (!celebrated) {
-            const t = setTimeout(() => TD.gameOver({ title: title + '!', sub: best + ' boxes', color: winners[0].color }), 350);
+            const tally = players.map((p, i) => p.name + ' ' + st.scores[i]).join(', ');
+            const sub = winners.length > 1 ? 'Every line is drawn. ' + best + ' boxes each. ' + tally + '.'
+              : 'Every line is drawn. ' + winners[0].name + ' has the most boxes: ' + tally + '.';
+            const t = setTimeout(() => TD.gameOver({ title: title + '!', sub, color: winners[0].color }), 350);
             timers.push(t);
           }
           celebrated = true;
           over.classList.remove('hidden');
         }
         status.textContent = text;
+        if (sitFace) { farBanner.textContent = banner.textContent; farBanner.style.cssText = banner.style.cssText; farStatus.textContent = text; }
         paintCtrl();
       }
 
       const over = h('div', { class: 'game-over hidden mt' },
         h('div', { class: 'row center' },
-          h('button', { class: 'btn primary big', onclick: () => play({ players: players.slice(1).concat(players[0]), size: N, moves: [] }) }, 'Play again'),
+          h('button', { class: 'btn primary big', onclick: () => play({ players: players.slice(1).concat(players[0]), size: N, moves: [], face: sitFace }) }, 'Play again'),
           h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')),
         h('p', { class: 'muted small mt' }, 'Play again lets the next player start.'));
 
       // Stacked on a phone and in portrait; beside the board on a landscape iPad (style.css .td-lay).
-      root.appendChild(h('div', { class: 'td-lay dots-lay' },
+      // face to face: a copy of the banner and status for the player at the top, turned to face them
+      const farBanner = TD.turnBanner(), farStatus = h('div', { class: 'dots-status' });
+      root.appendChild(h('div', { class: 'td-lay dots-lay' + (sitFace ? ' face' : '') },
+        sitFace ? h('div', { class: 'dots-far' }, farBanner, farStatus) : null,
         h('div', { class: 'td-side' }, bar, banner, status),
         h('div', { class: 'board-wrap td-board' }, svg),
         h('div', { class: 'td-bot' }, ctrl, over)));
       save();
       paint();
+      // Guided first turn: draw one line, then the box rule and the goal.
+      if (isNew && !moves.length) {
+        const k = 'h' + Math.floor(N / 2) + '-' + Math.floor((N - 1) / 2);
+        const steps = () => [
+          { target: () => root.querySelector('.dots-hit[data-k="' + k + '"]'), text: players[0].name + ' goes first. Tap the glowing gap to draw a line between two dots.' },
+          { target: () => svg, next: true, text: 'Draw the 4th side of a box and the box is yours. Then you go again.' },
+          { target: () => svg, next: true, text: 'Careful with a 3rd side: the next player can close that box. Most boxes wins. Your go, ' + players[1].name + '.' },
+        ];
+        if (guideAsk) { guideAsk = false; setTimeout(() => TD.guide(steps(), { id: 'dots' }), 300); }
+        else guideCard = TD.offerGuide('dots', () => { guideCard = null; TD.guide(steps(), { id: 'dots' }); }) || null;
+      }
     }
 
     setup();
-    return () => { timers.forEach(clearTimeout); };
+    return () => { timers.forEach(clearTimeout); endGuide(); };
   },
 });

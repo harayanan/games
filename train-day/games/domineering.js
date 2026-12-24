@@ -79,6 +79,23 @@
 .game-domineering .dm-opt p { margin-bottom: 6px; }
 .game-domineering .dm-count b { color: color-mix(in srgb, var(--pc) 78%, black); }
 .game-domineering .btn.tgl.on { border-color: var(--rail); box-shadow: 0 3px 0 var(--rail); }
+/* Face to face: the far player's banner and status sit above the board, turned to face them; the near player's
+   sit below the board. */
+.game-domineering .dm-far { display: none; }
+.game-domineering .td-lay.face > .dm-far { display: block; transform: rotate(180deg); margin-bottom: 8px; }
+.game-domineering .dm-far .turn { margin-bottom: 4px; }
+@media not all and (orientation: landscape) and (min-width: 900px) {
+  .game-domineering .td-lay.face > .dm-far { order: -1; }
+  .game-domineering .td-lay.face > .td-board { order: 0; }
+  .game-domineering .td-lay.face > .td-side { order: 1; margin-top: 8px; }
+  .game-domineering .td-lay.face > .td-bot { order: 2; }
+}
+@media (orientation: landscape) and (min-width: 900px) {
+  .game-domineering .td-lay.face { grid-template-rows: auto auto 1fr; grid-template-areas: "board far" "board side" "board bot"; }
+  .game-domineering .td-lay.face > .dm-far { grid-area: far; }
+}
+.game-domineering .dm-gd { display: flex; align-items: center; gap: 10px; font-weight: 700; min-height: 44px; cursor: pointer; margin-top: 10px; }
+.game-domineering .dm-gd input { width: 24px; height: 24px; accent-color: var(--leaf); flex: none; }
 @media (orientation: landscape) and (min-width: 900px) {
   .game-domineering .dm-lay .turn { font-size: 1.1rem; }
   .game-domineering .dm-chips, .game-domineering .dm-counts { justify-content: flex-start; }
@@ -187,8 +204,10 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
       </ul>
       <h3>Fun fact</h3>
       <p>Göran Andersson invented Domineering around 1973. Mathematicians love it. The board splits into small parts, and each part is a little game. They add these little games like numbers.</p>
-      <h3>Undo and saving</h3>
-      <p>Tap Undo twice to take back the last domino. If you close the app, tap Continue next time.</p>`,
+      <h3>Sitting and first game</h3>
+      <p><b>Face to face</b> (on the setup screen): lay the iPad flat between you. The top player's banner is turned to face them. Dominoes look the same way round from both sides. First game? Tick <b>👋 Show me how</b> for a guided turn.</p>
+      <h3>Take back and saving</h3>
+      <p>Tap <b>↶ Take back</b> twice to take back the last domino. If you close the app, tap Continue next time.</p>`,
 
     engine: { compute, legal, moverOf },
 
@@ -196,7 +215,12 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
       const { h } = TD;
       injectCSS();
       let onResize = null;
-      const unbind = () => { if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
+      let face = TD.store.get(ID + ':face', true), guideAsk = false, guideCard = null;
+      const unbind = () => {
+        if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
+        if (guideCard) { guideCard.remove(); guideCard = null; }
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
       let showMoves = TD.store.get(SHOW, true);
       let size = TD.store.get(ID + ':size', 6);
       let hs = TD.store.get(ID + ':hs', -1);
@@ -233,25 +257,41 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
           }, v >= 0 ? h('span', { class: 'dot', style: 'width:14px;height:14px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[v] }) : null, l || 'Player ' + (v + 1))));
         };
         drawOpts();
+        const faceSeg = h('div', { class: 'seg' });
+        const drawFace = () => {
+          TD.clear(faceSeg);
+          [[true, 'Face to face'], [false, 'Side by side']].forEach(([v, l]) => faceSeg.appendChild(h('button', {
+            class: 'seg-btn' + (face === v ? ' on' : ''), onclick: () => { face = v; TD.store.set(ID + ':face', v); drawFace(); },
+          }, l)));
+        };
+        drawFace();
+        const gd = h('input', { type: 'checkbox' });
+        gd.checked = guideAsk;
+        gd.addEventListener('change', () => { guideAsk = gd.checked; });
         const extra = h('div', { class: 'dm-opt' },
           h('p', { class: 'small muted' }, 'The first player places up and down ↕. The second places side to side ↔.'),
           h('h3', null, 'Board'), sizeSeg,
           h('h3', { class: 'mt' }, 'Head start'),
-          h('p', { class: 'small muted' }, 'The player you pick places two dominoes on their first turn.'), hsSeg);
+          h('p', { class: 'small muted' }, 'The player you pick places two dominoes on their first turn.'), hsSeg,
+          h('h3', { class: 'mt' }, 'How are you sitting?'), faceSeg,
+          h('p', { class: 'small muted' }, 'Face to face: lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.'),
+          h('label', { class: 'dm-gd' }, gd, h('span', null, '👋 Show me how: start with a guided turn')));
         TD.playerSetup(root, { id: ID, min: 2, max: 2, extra }, (ps) => {
           TD.store.del(SAVE);
-          play({ players: ps, size, hs, moves: [] });
+          play({ players: ps, size, hs, moves: [], face }, true);
         });
         root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { names[i] = inp.value.trim(); drawOpts(); }));
       }
 
-      function play(game) {
+      function play(game, isNew) {
         unbind();
         TD.clear(root);
+        window.scrollTo(0, 0);
         const { players, size: N } = game;
         const hsSlot = game.hs == null ? -1 : game.hs;
+        const sitFace = !!game.face;
         const moves = game.moves.slice();
-        const saveObj = () => ({ players, size: N, hs: hsSlot, moves });
+        const saveObj = () => ({ players, size: N, hs: hsSlot, moves, face: sitFace });
         let st = compute(saveObj()), celebrated = st.over, ended = false, preview = null, msg = '';
         const save = () => TD.store.set(SAVE, saveObj());
 
@@ -323,11 +363,14 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
         const ctrl = h('div', { class: 'dm-ctrl' });
         const over = h('div', { class: 'game-over hidden mt' },
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => play({ players: players.slice(1).concat(players[0]), size: N, hs: hsSlot, moves: [] }) }, 'Play again'),
+            h('button', { class: 'btn primary big', onclick: () => play({ players: players.slice(1).concat(players[0]), size: N, hs: hsSlot, moves: [], face: sitFace }) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
         // Stacked on a phone and in portrait; on a landscape iPad the board sits left at full height (style.css .td-lay).
         wrap.classList.add('td-board');
-        root.appendChild(h('div', { class: 'td-lay dm-lay' },
+        // face to face: a copy of the banner and status for the player at the top, turned to face them
+        const farBanner = TD.turnBanner(), farStatus = h('div', { class: 'dm-status' });
+        root.appendChild(h('div', { class: 'td-lay dm-lay' + (sitFace ? ' face' : '') },
+          sitFace ? h('div', { class: 'dm-far' }, farBanner, farStatus) : null,
           h('div', { class: 'td-side' }, banner, counts, status),
           wrap,
           h('div', { class: 'td-bot' }, ctrl, over)));
@@ -340,7 +383,7 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
           ctrl.appendChild(h('button', {
             class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: !moves.length,
             onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
-          }, armed === 'undo' ? 'Tap again to undo' : '↶ Undo'));
+          }, armed === 'undo' ? 'Tap again to take back' : '↶ Take back'));
           ctrl.appendChild(h('button', {
             class: 'btn ghost tgl' + (showMoves ? ' on' : ''), 'aria-pressed': String(showMoves),
             onclick: () => { showMoves = !showMoves; TD.store.set(SHOW, showMoves); paint(); },
@@ -356,7 +399,8 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
           const top = svg.getBoundingClientRect().top + window.scrollY;
           const side = matchMedia('(orientation: landscape) and (min-width: 900px)').matches;
           const lay = wrap.parentNode;
-          const maxH = window.innerHeight - top - (side ? 16 : ctrl.offsetHeight + 22);
+          const below = sitFace && !side ? lay.querySelector('.td-side').offsetHeight + 8 : 0;
+          const maxH = window.innerHeight - top - (side ? 16 : ctrl.offsetHeight + 22 + below);
           const maxW = side ? lay.clientWidth - 322 : wrap.clientWidth;
           const w = Math.floor(Math.max(260, Math.min(maxW, maxH, 760)));
           svg.style.width = w + 'px';
@@ -379,7 +423,7 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
             const w = players[st.winner], l = players[st.loser];
             banner.set(w, w.name + ' wins!');
             text = l.name + ' has no room for ' + ART[st.loser] + ' ' + DIR[st.loser] + ' domino.';
-            if (!celebrated) end(w.name + ' wins!', l.name + ' ran out of room.', w.color);
+            if (!celebrated) end(w.name + ' wins!', l.name + ' had no room left for ' + ART[st.loser] + ' ' + DIR[st.loser] + ' domino. ' + w.name + ' placed the last one, after ' + moves.length + ' dominoes.', w.color);
             celebrated = true;
             TD.store.del(SAVE);
             over.classList.remove('hidden');
@@ -408,6 +452,7 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
             if (!text) text = first2 ? 'Head start: you place two dominoes in a row. Tap an empty square.' : second2 ? 'Head start: now place your second domino. Tap an empty square.' : 'Tap an empty square to try a domino there.';
           }
           status.textContent = text;
+          if (sitFace) { farBanner.textContent = banner.textContent; farBanner.style.cssText = banner.style.cssText; farStatus.textContent = text; }
           paintCtrl();
         }
 
@@ -460,6 +505,18 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
         paint();
         layout();
         requestAnimationFrame(layout);
+        // Guided first turn: try a square, put the domino down, then the goal.
+        if (isNew && !st.over) {
+          const seat = st.mover, r0 = Math.floor(N / 2) - 1, c0 = Math.floor(N / 2) - 1;
+          const cell = () => root.querySelector('.dm-cell[data-r="' + r0 + '"][data-c="' + c0 + '"]');
+          const steps = () => [
+            { target: cell, text: players[seat].name + ' places ' + DIR[seat] + ' ' + ARROW[seat] + '. Tap the glowing square.' },
+            { target: cell, text: 'A see-through domino shows where it would go. Tap it again to put it down.' },
+            { target: () => svg, next: true, text: players[1 - seat].name + ' places ' + DIR[1 - seat] + ' ' + ARROW[1 - seat] + '. If you have no room on your turn, you lose. Your go, ' + players[1 - seat].name + '.' },
+          ];
+          if (guideAsk) { guideAsk = false; setTimeout(() => TD.guide(steps(), { id: ID }), 300); }
+          else guideCard = TD.offerGuide(ID, () => { guideCard = null; TD.guide(steps(), { id: ID }); }) || null;
+        }
       }
 
       setup();
