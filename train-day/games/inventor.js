@@ -39,7 +39,7 @@
     ],
     rules: `
     <h3>Goal</h3>
-    <p>Make up a new game. Then play it together and make it better.</p>
+    <p class="goal">Make up a new game. Then play it together and make it better.</p>
     <h3>What you need</h3>
     <p>Paper and a pencil. Maybe a deck of cards or a few coins. Two or three players.</p>
     <h3>What to do</h3>
@@ -51,7 +51,7 @@
       <li><b>Fix one thing.</b> Tap what went wrong. Change one rule. Save your game.</li>
     </ol>
     <h3>How it ends</h3>
-    <p>Nobody wins. You end up with a new game that has your name on it.</p>
+    <p class="win">Nobody wins. You end up with a new game that has your name on it.</p>
     <h3>Example</h3>
     <div class="rd-inventor">
       <svg viewBox="0 0 330 140" role="img" aria-label="An example kit: a deck of cards, collect a set, and something happens when the train stops">
@@ -129,6 +129,7 @@
   .game-inventor .inv-flip { perspective: 900px; height: 190px; }
   .game-inventor .inv-inner { position: relative; width: 100%; height: 100%; transition: transform .6s; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; }
   .game-inventor .inv-flip.up .inv-inner { transform: rotateY(180deg); }
+  @media (prefers-reduced-motion: reduce) { .game-inventor .inv-inner { transition: none; } }
   .game-inventor .inv-face { position: absolute; inset: 0; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 14px; backface-visibility: hidden; -webkit-backface-visibility: hidden; border: 3px solid var(--ink); box-shadow: 0 5px 0 var(--ink); }
   .game-inventor .inv-back { background: repeating-linear-gradient(45deg, var(--kc) 0 12px, color-mix(in srgb, var(--kc) 80%, white) 12px 24px); color: #fff; }
   .game-inventor .inv-back b { font-size: 1.1rem; letter-spacing: .08em; text-shadow: 0 1px 2px rgba(0,0,0,.3); }
@@ -449,6 +450,11 @@
         el.addEventListener('input', () => { draft.rules[key] = el.value; saveDraft(); });
         return h('label', { class: 'inv-blank' }, h('span', null, label), el);
       }
+      // Round 5 motion (td-fx). Each effect shows its end state at once with reduced motion or without td-fx.
+      const fxOn = () => !!(TD.fx && !TD.fx.still());
+      const sfx = (n) => { if (TD.sound) TD.sound(n); };
+      // Not allowed yet: the empty field gives a small shake, and the reason shows below.
+      const nope = (el) => { if (TD.fx && el) TD.fx.shake(el.closest('.inv-blank') || el, { sound: 'nope' }); else sfx('nope'); };
       const goStep = (n) => { draft.maxStep = Math.max(draft.maxStep, n); stepView(n); };
 
       function stepView(n) {
@@ -487,8 +493,9 @@
               draft.kit[k] = v;
               if (k === 'materials') { draft.goal = draft.goal && fits(v, draft.goal) ? draft.goal : null; draft.goalOpts = pickGoals(); }
               saveDraft(); paintRe();
+              sfx('page');
+              if (!fxOn()) { t.textContent = v; return; }
               flip.classList.remove('up');
-              TD.beep('tick');
               setTimeout(() => { t.textContent = v; flip.classList.add('up'); }, 450);
             };
             slots[k] = { flip, re };
@@ -511,14 +518,17 @@
         const nextBtn = h('button', { class: 'btn primary big' + (draft.dealt ? '' : ' hidden'), onclick: () => goStep(2) }, 'Next: pick the goal ›');
         dealBtn.onclick = () => {
           dealBtn.classList.add('hidden');
-          keys().forEach((k, i) => setTimeout(() => { slots[k].flip.classList.add('up'); TD.beep('tick'); }, 200 + i * 300));
+          // The cards turn over one after another (all at once with reduced motion).
+          const gap = fxOn() ? 300 : 0, lead = fxOn() ? 200 : 0;
+          keys().forEach((k, i) => setTimeout(() => { if (slots[k].flip.isConnected) { slots[k].flip.classList.add('up'); sfx('page'); } }, lead + i * gap));
           setTimeout(() => {
             draft.dealt = true; saveDraft();
+            if (!nextBtn.isConnected) return;
             keys().forEach((k) => slots[k].re.classList.remove('hidden'));
             nextBtn.classList.remove('hidden');
             root.querySelector('.inv-do').textContent = 'Your game is made from these cards. Don’t like one? Tap Re-deal.';
-            TD.beep('good');
-          }, 200 + keys().length * 300 + 300);
+            if (TD.fx) TD.fx.land(nextBtn);
+          }, lead + keys().length * gap + (fxOn() ? 300 : 0));
         };
         root.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: home }, '‹ Back'), dealBtn, nextBtn));
         if (!draft.dealt) tour.start([
@@ -539,7 +549,11 @@
           TD.clear(list);
           draft.goalOpts.forEach((g) => list.appendChild(h('button', {
             class: 'inv-goal-opt' + (draft.goal === g ? ' on' : ''),
-            onclick: () => { draft.goal = g; saveDraft(); TD.beep('tick'); draw(); },
+            onclick: () => {
+              draft.goal = g; saveDraft(); draw();
+              const on = list.querySelector('.inv-goal-opt.on .e');
+              if (on && TD.fx) TD.fx.pop(on, { scale: 1.35, sound: 'tap' });
+            },
           }, h('span', { class: 'e' }, draft.goal === g ? '✓' : '🏁'), g)));
           if (nextBtn) nextBtn.disabled = !draft.goal;
         };
@@ -570,7 +584,12 @@
         root.appendChild(msg);
         nextRow('Next: play it once ›', () => {
           const left = ['start', 'turn', 'win'].filter((k) => !(draft.rules[k] || '').trim()).map((k) => ({ start: '1', turn: '2', win: '3' })[k]);
-          if (left.length) { msg.style.color = 'var(--coral)'; msg.textContent = 'Fill in rule' + (left.length > 1 ? 's ' + left.slice(0, -1).join(', ') + ' and ' + left[left.length - 1] : ' ' + left[0]) + ' first.'; TD.beep('bad'); return; }
+          if (left.length) {
+            msg.style.color = 'var(--coral)'; msg.textContent = 'Fill in rule' + (left.length > 1 ? 's ' + left.slice(0, -1).join(', ') + ' and ' + left[left.length - 1] : ' ' + left[0]) + ' first.';
+            const first = ['start', 'turn', 'win'].find((k) => !(draft.rules[k] || '').trim());
+            nope(root.querySelector('[data-k=' + first + ']'));
+            return;
+          }
           goStep(4);
         }, () => stepView(2));
         root.appendChild(exampleFold(false));
@@ -639,7 +658,7 @@
 
       function saveGame(msg) {
         const r = draft.rules;
-        if (!(r.name || '').trim()) { msg.style.color = 'var(--coral)'; msg.textContent = 'Give your game a name first.'; const el = root.querySelector('[data-k=name]'); if (el) el.focus(); return; }
+        if (!(r.name || '').trim()) { msg.style.color = 'var(--coral)'; msg.textContent = 'Give your game a name first.'; const el = root.querySelector('[data-k=name]'); if (el) { el.focus(); nope(el); } return; }
         const now = Date.now();
         const p = PROBLEMS.find((x) => x[0] === draft.problem);
         const g = { id: 'g' + now.toString(36) + TD.rand(1000), created: now, updated: now,
@@ -653,6 +672,7 @@
         lib.push(g); saveLib();
         draft = null; TD.store.del('inventor:draft');
         readView(g.id);
+        // Making a game together has no winner, so no tally.
         TD.gameOver({ title: 'Saved to the library', sub: g.name + ', by ' + g.by, color: '#2a9d8f' });
       }
 

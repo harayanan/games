@@ -4,7 +4,9 @@
 // prefers-reduced-motion is set, or while TD.fx.skip() runs. Nothing here stores play history.
 //
 //   TD.fx.move(el, toEl | {x, y}, opts)       slide; opts.into reparents (FLIP); opts.from flies in from an old spot
-//   TD.fx.arc(el | token, from, to, opts)     curved hop (seeds, shells)
+//   TD.fx.arc(el | token, from, to, opts)     curved hop (seeds, shells). A token with `html` loses its round
+//                                            background: the html must carry its own. With a CSS transform
+//                                            animation running on el, set animation:none first.
 //   TD.fx.pop / land / capture / shake / glowLine / unglow / burst / count
 //   TD.fx.sequence([...]), TD.fx.wait(ms), TD.fx.skip()
 //   TD.fx.drag(el, { targets, legal, onHover, onDrop, onCancel, bounds })

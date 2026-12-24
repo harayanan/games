@@ -453,20 +453,23 @@
         return s;
       }
 
-      function confetti() {
-        const box = h('div', { class: 'sp-confetti' });
-        const pieces = ['🎉', '⭐', '🚆', '🔭', '🌈', '✨'];
-        for (let i = 0; i < 40; i++) {
-          box.appendChild(h('i', { style: `left:${Math.random() * 100}%;animation-duration:${2 + Math.random() * 2.5}s;animation-delay:${Math.random() * 1.2}s` }, TD.pick(pieces)));
-        }
-        // Lives on body (inside a .game-spotter wrapper for the scoped CSS) so card redraws don't remove it.
-        const wrap = h('div', { class: 'game-spotter' }, box);
-        document.body.appendChild(wrap);
-        extras.push(wrap);
-        timeouts.push(setTimeout(() => wrap.remove(), 6000));
-      }
+      // Round 5 motion (td-fx): a stamp flies from the spotter's name to the square, the count rolls on, and a new
+      // line or a full card lights up on the card itself. No pop-up screens for lines.
+      const fxOn = () => !!(TD.fx && !TD.fx.still());
+      const sfx = (n) => { if (TD.sound) TD.sound(n); };
+      // A pause, instant with reduced motion.
+      const pause = (ms) => (TD.fx && !TD.fx.still() && window.gsap ? new Promise((res) => window.gsap.to({}, { duration: ms / 1000, onComplete: res })) : Promise.resolve());
+      // Squares light up one after another (step ms apart) and each gives a small pop. About 0.5 s for a line.
+      const lightUp = (els, color, step) => Promise.all(els.map((el, k) => pause(k * step).then(() => {
+        if (!el.isConnected) return null;
+        el.classList.add('td-fx-glow'); el.style.setProperty('--td-glow', color);
+        return TD.fx.pop(el, { scale: 1.1 });
+      })));
+      let flash = null; // a one-off status line shown by the next play()
+      let endT = 0;     // counts end-of-game timers, so a later repaint can cancel a pending end card
 
-      function checkWins(card, ownerColor, who) {
+      // What a new stamp did: { line: [cells] } for a new line, { full, firstFull } for a full card, or null.
+      function checkWins(card, who) {
         const lines = allLines(st.size);
         const done = (i) => card.marks[i] !== -1;
         let newLine = null;
@@ -480,18 +483,50 @@
           const firstFull = st.mode === 'race' && !st.dayWinner;
           if (firstFull) st.dayWinner = who;
           save();
-          confetti();
-          if (st.mode !== 'race') TD.gameOver({ title: 'You filled the whole card!', sub: 'Every square spotted. Well done, team.', color: ownerColor });
-          else if (firstFull) TD.gameOver({ title: who + ' filled the whole card!', sub: 'The first full card. ' + who + ' wins the day.', color: ownerColor });
-          else TD.celebrate(who + ' filled the whole card too', st.dayWinner + ' was first, but every square is spotted.', ownerColor);
-          return;
+          return { full: true, firstFull };
         }
         if (newLine) {
           save();
           const first = st.mode === 'race' && st.cards.filter((c) => c.lines.length).length === 1 && card.lines.length === 1;
-          TD.celebrate(st.mode === 'race' ? who + ' has a line!' : 'A line!',
-            first ? 'First line of the day. Now go for a full card.' : 'Lines so far: ' + card.lines.length + '. Keep going for a full card.', ownerColor);
+          flash = '⭐ ' + (st.mode === 'race' ? who + ' has a line! ' : 'A line! ') + (first ? 'First line of the day. Now go for a full card.' : 'Lines so far: ' + card.lines.length + '. Keep going for a full card.');
+          return { line: newLine };
         }
+        return null;
+      }
+
+      // After play() has drawn the card: the new stamp arrives, the count rolls, and lines light up.
+      function showStamp(i, ev, color, who, from) {
+        const grid = root.querySelector('.sp-grid');
+        const cellEl = grid && grid.children[i];
+        const stamp = cellEl && cellEl.querySelector('.sp-stamp');
+        const head = root.querySelector('.sp-head span:last-child');
+        const card = st.cards[st.mode === 'race' ? st.tab : 0];
+        const got = card.marks.filter(stamped).length, total = card.cells.filter(Boolean).length;
+        const fmt = (v) => '✓ ' + Math.round(v) + ' of ' + total;
+        const arrive = stamp && from && TD.fx
+          ? (stamp.classList.remove('new'), TD.fx.move(stamp, null, { from, duration: 0.4 }).then(() => TD.fx.pop(cellEl, { scale: 1.08, sound: 'place' })))
+          : (sfx('place'), null);
+        const steps = [arrive, head && TD.fx ? TD.fx.count(head, got - 1, got, { format: fmt }) : null];
+        Promise.all(steps).then(() => {
+          if (!ev || !grid.isConnected || !TD.fx) return null;
+          if (ev.line) { sfx('chime'); return lightUp(ev.line.map((k) => grid.children[k]), color, 70); }
+          if (ev.full) {
+            sfx('win-soft');
+            TD.fx.burst(grid, color, { n: 14, spread: 90 });
+            return lightUp(Array.from(grid.children), color, 25);
+          }
+          return null;
+        }).then(() => {
+          if (!ev || !ev.full) return;
+          const n = ++endT;
+          (fxOn() ? pause(500) : Promise.resolve()).then(() => {
+            if (n !== endT || !grid.isConnected) return;
+            const race = st.mode === 'race';
+            if (!race) TD.gameOver({ title: 'You filled the whole card!', sub: 'Every square spotted. Well done, team.', color });
+            else if (ev.firstFull) TD.gameOver({ title: who + ' filled the whole card!', sub: 'The first full card. ' + who + ' wins the day.', color,
+              winner: st.players.find((p) => p.name === who) || who, players: st.players });
+          });
+        });
       }
 
       function play() {
@@ -547,9 +582,11 @@
 
         let status;
         if (wildMode) status = '⭐ Tap an empty square for your wild stamp. Which is hardest to see? Which finishes a line?';
+        else if (flash) status = flash;
         else if (card.full) status = '🎉 Full card! ' + (multi ? (st.dayWinner === owner.name ? owner.name + ' wins the day.' : st.dayWinner + ' was first to a full card.') : 'Every square spotted.');
         else if (card.lines.length) status = '⭐ Lines: ' + card.lines.length + '. Keep going for a full card.';
         else status = 'Fill a row, a column or a diagonal to make a line.';
+        flash = null;
         side.appendChild(h('div', { class: 'sp-status' }, status));
         if (st.wonder && st.wonder.card === (multi ? st.tab : 0)) {
           side.appendChild(h('div', { class: 'sp-wonder' }, h('span', { class: 'we' }, st.wonder.e),
@@ -563,7 +600,7 @@
         if (st.ch) side.appendChild(challengePanel());
         const w = wildLeft();
         side.appendChild(h('div', { class: 'row center mt sp-btns' },
-          w && !card.full ? h('button', { class: 'btn sun', onclick: () => { wildMode = !wildMode; TD.beep('tick'); play(); } },
+          w && !card.full ? h('button', { class: 'btn sun sp-wildbtn', onclick: () => { wildMode = !wildMode; TD.beep('tick'); play(); } },
             wildMode ? 'Cancel wild stamp' : '⭐ Use a wild stamp (' + w + ')') : null,
           st.ch ? null : h('button', { class: 'btn primary', onclick: newChallenge }, '🎯 Challenge'),
           h('button', { class: w ? 'btn ghost' : 'btn sun', onclick: finishDay }, 'Finish for today'),
@@ -591,12 +628,14 @@
         if (!st.wild) st.wild = Array(st.cards.length).fill(0);
         winners.forEach((k) => { st.wild[k] = (st.wild[k] || 0) + 1; });
         st.ch = null; save();
-        TD.beep(winners.length ? 'good' : 'tick');
         if (winners.length) {
           const names = st.mode === 'race' ? winners.map((k) => st.players[k].name).join(' and ') : 'The team';
-          TD.celebrate(names + (winners.length > 1 || st.mode !== 'race' ? ' earn' : ' earns') + ' a wild stamp', 'Put it on any empty square. Choose carefully.', WILD_C);
+          flash = '⭐ ' + names + (winners.length > 1 || st.mode !== 'race' ? ' earn' : ' earns') + ' a wild stamp. Put it on any empty square. Choose carefully.';
         }
         play();
+        // The wild stamp arrives on its button, where it will be used.
+        const wb = root.querySelector('.sp-wildbtn');
+        if (winners.length && wb && TD.fx) TD.fx.pop(wb, { scale: 1.15, sound: 'chime' });
       }
       function challengePanel() {
         if (chIv) { clearInterval(chIv); chIv = null; }
@@ -655,16 +694,16 @@
         return box;
       }
 
-      function mark(i, who) {
+      function mark(i, who, from) {
         const card = st.cards[st.mode === 'race' ? st.tab : 0];
         card.marks[i] = who.index;
         const cell = card.cells[i];
         st.wonder = cell.w ? { e: cell.e, w: cell.w, card: st.mode === 'race' ? st.tab : 0 } : null;
         save();
-        TD.beep('good');
         play.justMarked = i;
-        checkWins(card, who.color, who.name);
+        const ev = checkWins(card, who.name);
         play();
+        showStamp(i, ev, who.color, who.name, from);
       }
 
       function tap(i) {
@@ -675,11 +714,14 @@
           wildMode = false;
           st.wild[slot()]--;
           card.marks[i] = WILD;
-          save(); TD.beep('good');
+          save();
           play.justMarked = i;
           const owner = multi ? st.players[st.tab] : null;
-          checkWins(card, owner ? owner.color : WILD_C, owner ? owner.name : 'The team');
+          const wb = root.querySelector('.sp-wildbtn');
+          const from = wb && fxOn() ? TD.fx.where(wb) : null;
+          const ev = checkWins(card, owner ? owner.name : 'The team');
           play();
+          showStamp(i, ev, owner ? owner.color : WILD_C, owner ? owner.name : 'The team', from);
           return;
         }
         if (stamped(card.marks[i])) {
@@ -692,7 +734,11 @@
                 card.lines = card.lines.filter((k) => k.split(',').every((x) => card.marks[+x] !== -1));
                 if (card.full && st.mode === 'race' && st.dayWinner === st.players[st.tab].name) st.dayWinner = null;
                 card.full = false;
-                save(); s.remove(); TD.beep('bad'); play();
+                endT++;
+                save(); s.remove();
+                const old = root.querySelectorAll('.sp-grid')[0];
+                const stampEl = old && old.children[i] && old.children[i].querySelector('.sp-stamp');
+                (stampEl && TD.fx ? TD.fx.capture(stampEl, null, { sound: 'tap' }) : Promise.resolve()).then(() => play());
               } }, 'Yes, take it off'),
               h('button', { class: 'btn ghost big', onclick: () => s.remove() }, 'Keep it')));
           return;
@@ -701,7 +747,7 @@
         const s = sheet(h('div', { class: 'big-e' }, cell.e), h('h2', null, 'Who spotted "' + cell.l + '"?'),
           h('p', { class: 'muted' }, 'Did someone else see it too?'),
           h('div', { class: 'sp-who' }, st.players.map((p) =>
-            h('button', { class: 'btn big', style: '--pc:' + p.color, onclick: () => { s.remove(); mark(i, p); } }, p.name))),
+            h('button', { class: 'btn big', style: '--pc:' + p.color, onclick: (e) => { const from = fxOn() ? TD.fx.where(e.currentTarget) : null; s.remove(); mark(i, p, from); } }, p.name))),
           h('button', { class: 'btn ghost', onclick: () => s.remove() }, 'Cancel'));
       }
 
@@ -709,14 +755,14 @@
       function finishDay() {
         const total = st.cards[0].cells.filter(Boolean).length;
         const spotted = (c) => c.marks.filter(stamped).length;
-        let title, sub, color = '#1f4e5f';
+        let title, sub, color = '#1f4e5f', winner;
         if (st.mode === 'race') {
           const score = st.cards.map((c, i) => ({ i, l: c.lines.length, n: spotted(c), full: c.full }));
           const best = score.slice().sort((a, b) => (b.full - a.full) || (b.l - a.l) || (b.n - a.n))[0];
           const tied = score.filter((x) => x.full === best.full && x.l === best.l && x.n === best.n);
-          if (st.dayWinner) { title = st.dayWinner + ' wins the day'; color = (st.players.find((p) => p.name === st.dayWinner) || {}).color || color; }
-          else if (tied.length > 1) title = 'A tie between ' + tied.map((x) => st.players[x.i].name).join(' and ');
-          else { title = st.players[best.i].name + ' wins the day'; color = st.players[best.i].color; }
+          if (st.dayWinner) { title = st.dayWinner + ' wins the day'; color = (st.players.find((p) => p.name === st.dayWinner) || {}).color || color; winner = st.players.find((p) => p.name === st.dayWinner) || st.dayWinner; }
+          else if (tied.length > 1) { title = 'A tie between ' + tied.map((x) => st.players[x.i].name).join(' and '); winner = tied.map((x) => st.players[x.i]); }
+          else { title = st.players[best.i].name + ' wins the day'; color = st.players[best.i].color; winner = st.players[best.i]; }
           sub = st.players.map((p, i) => p.name + ': ' + score[i].n + ' of ' + total + (score[i].l ? ', ' + score[i].l + ' line' + (score[i].l > 1 ? 's' : '') : '')).join(' · ') + '. Most lines wins, then most squares.';
         } else {
           title = 'Window Spotter done for today';
@@ -727,7 +773,8 @@
         const s = sheet(h('div', { class: 'big-e' }, '🔭'), h('h2', null, 'Finish for today?'),
           h('p', { class: 'muted' }, 'You will see the result and two questions to talk about. Your cards stay saved.'),
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => { s.remove(); TD.gameOver({ title, sub, color }); } }, 'Yes, finish'),
+            // Team play is cooperative: no winner, so no tally. Race passes the winner for today's tally.
+            h('button', { class: 'btn primary big', onclick: () => { s.remove(); TD.gameOver(st.mode === 'race' ? { title, sub, color, winner, players: st.players } : { title, sub, color }); } }, 'Yes, finish'),
             h('button', { class: 'btn ghost big', onclick: () => s.remove() }, 'Keep playing')));
       }
 

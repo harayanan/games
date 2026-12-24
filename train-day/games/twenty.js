@@ -278,7 +278,7 @@
     ],
     rules: `
       <h3>Goal</h3>
-      <p>Find the secret thing. Ask yes-or-no questions, 20 at most.</p>
+      <p class="goal">Find the secret thing. Ask yes-or-no questions, 20 at most.</p>
       <h3>What you need</h3>
       <p>Just the iPad. At the start, choose who holds the secret: a person or the iPad.</p>
       <h3>When a person holds the card</h3>
@@ -298,7 +298,7 @@
         <li>Think you know? Tap <b>Make a guess</b>. A wrong guess uses a question.</li>
       </ol>
       <h3>How to win</h3>
-      <p>Person mode: the guesser scores 1 point. If nobody guesses in 20, the answerer scores. iPad mode: find it in time and you all win.</p>
+      <p class="win">Person mode: the guesser scores 1 point. If nobody guesses in 20, the answerer scores. iPad mode: find it in time and you all win.</p>
       ${DIAGRAM}
       <p class="small">16 things are left. "Is it an animal?" No. Now only 8 are left. One good question cut them in half.</p>
       <hr style="border:0;border-top:2px solid #e4dccd;margin:20px 0">
@@ -488,6 +488,34 @@
       let pset = TD.store.get('twenty:set', 'mixed');
       if (!SETS[pset]) pset = 'mixed';
       const SAVE = 'twenty:save';
+      // Round 5 motion (td-fx). Each effect shows its end state at once with reduced motion or without td-fx.
+      const fxOn = () => !!(TD.fx && !TD.fx.still());
+      const sfx = (n) => { if (TD.sound) TD.sound(n); };
+      // A pause, instant with reduced motion.
+      const pause = (ms) => (fxOn() && window.gsap ? new Promise((res) => window.gsap.to({}, { duration: ms / 1000, onComplete: res })) : Promise.resolve());
+      // Turn a card over in place: el turns edge-on, next takes its place and turns face-on (about 0.4 s).
+      function flipCard(el, next) {
+        const g = window.gsap;
+        if (!el || !el.parentNode) return Promise.resolve(next);
+        next.style.animation = 'none';
+        if (!g || !fxOn()) { el.replaceWith(next); return Promise.resolve(next); }
+        el.style.animation = 'none';
+        sfx('page');
+        return new Promise((res) => {
+          g.to(el, { rotationY: 90, duration: 0.18, ease: 'power1.in', transformPerspective: 900, onComplete: () => {
+            if (!el.parentNode) return res(next);
+            el.replaceWith(next);
+            g.fromTo(next, { rotationY: -90, transformPerspective: 900 }, { rotationY: 0, duration: 0.22, ease: 'power2.out', clearProps: 'transform', onComplete: () => res(next) });
+          } });
+        });
+      }
+      // Roll the scorebar numbers that changed, with a small pop on each changed cell.
+      const rollScores = (sb, before, after) => Promise.all(after.map((v, i) => {
+        const c = sb && sb.querySelectorAll('.pscore')[i], b = c && c.querySelector('b');
+        if (!b || before[i] === v) return null;
+        if (!TD.fx) { b.textContent = String(v); return null; }
+        return Promise.all([TD.fx.count(b, before[i], v), TD.fx.pop(c, { scale: 1.08 })]);
+      }));
       const closeSheets = () => document.querySelectorAll('.tw-sheet').forEach((n) => n.remove());
 
       const extra = h('div', { class: 'stack' });
@@ -592,14 +620,14 @@
             if (n < 20) {
               right.appendChild(h('p', { class: 'small muted center' }, a.name + ': say the answer, then tap it.'));
               right.appendChild(h('div', { class: 'tw-answers' },
-                h('button', { class: 'btn tw-yes', onclick: () => tap('y') }, h('b', null, '✅'), 'Yes'),
-                h('button', { class: 'btn tw-no', onclick: () => tap('n') }, h('b', null, '❌'), 'No'),
-                h('button', { class: 'btn tw-some', onclick: () => tap('s') }, h('b', null, '〰️'), 'Sometimes')));
+                h('button', { class: 'btn tw-yes', onclick: (e) => tap('y', e) }, h('b', null, '✅'), 'Yes'),
+                h('button', { class: 'btn tw-no', onclick: (e) => tap('n', e) }, h('b', null, '❌'), 'No'),
+                h('button', { class: 'btn tw-some', onclick: (e) => tap('s', e) }, h('b', null, '〰️'), 'Sometimes')));
             } else {
               right.appendChild(h('div', { class: 'card center' }, h('h3', null, 'No questions left'), h('p', null, 'Did the last question guess it? If not, ' + a.name + ' wins the round.')));
             }
             right.appendChild(h('div', { class: 'tw-actions' },
-              h('button', { class: 'btn ghost', disabled: !n, onclick: () => { R.log.pop(); draw(); } }, '↶ Take back'),
+              h('button', { class: 'btn ghost', disabled: !n, onclick: () => { R.log.pop(); draw(); const num = root.querySelector('.tw-num'); if (TD.fx && num) TD.fx.count(num, R.log.length + 1, R.log.length); } }, '↶ Take back'),
               h('button', { class: 'btn ghost', onclick: () => TD.passTo(a, 'Only ' + a.name + ' looks.').then(peek) }, '👀 Peek')));
             right.appendChild(h('div', { class: 'tw-actions' },
               h('button', { class: 'btn primary', onclick: guessed }, '🙋 Someone guessed it'),
@@ -610,7 +638,16 @@
               { target: () => root.querySelector('.tw-actions + .tw-actions .btn.primary'), text: 'When someone names the thing, tap here. Your go.', next: true },
             ]);
           };
-          const tap = (k) => { if (R.log.length >= 20) return; R.log.push(k); TD.beep(k === 'y' ? 'good' : k === 'n' ? 'bad' : 'tick'); draw(); };
+          // The answer's colour flies from the button into its pip, and the question count rolls on.
+          const tap = (k, e) => {
+            if (R.log.length >= 20) return;
+            const from = e && fxOn() ? TD.fx.where(e.currentTarget) : null;
+            R.log.push(k); draw();
+            const n = R.log.length, pip = root.querySelectorAll('.tw-pips i')[n - 1], num = root.querySelector('.tw-num');
+            if (!TD.fx) return;
+            if (pip) (from ? TD.fx.move(pip, null, { from, duration: 0.34 }) : Promise.resolve()).then(() => TD.fx.pop(pip, { scale: 1.3, sound: k === 'n' ? 'tap' : 'pop' }));
+            if (num) TD.fx.count(num, n - 1, n);
+          };
           const peek = () => {
             const cov = h('div', { class: 'pass-cover', style: '--pc:' + a.color },
               h('div', { class: 'pass-in' }, h('div', { class: 'pass-emoji' }, c.e), h('h2', null, c.w),
@@ -626,17 +663,23 @@
           };
           const end = (gi) => {
             const n = R.log.length;
+            const before = G.scores.slice();
             let msg;
-            if (gi >= 0) { G.scores[gi]++; msg = players[gi].name + ' guessed it in ' + n + (n === 1 ? ' question.' : ' questions.') + ' +1 point.'; TD.beep('good'); }
-            else if (n >= 20) { G.scores[ai]++; msg = 'Nobody guessed it in 20 questions. +1 point for ' + a.name + '.'; }
+            if (gi >= 0) { G.scores[gi]++; msg = players[gi].name + ' guessed it in ' + n + (n === 1 ? ' question.' : ' questions.') + ' +1 point.'; sfx('chime'); }
+            else if (n >= 20) { G.scores[ai]++; msg = 'Nobody guessed it in 20 questions. +1 point for ' + a.name + '.'; sfx('chime'); }
             else msg = 'Nobody guessed it this time. No points.';
             G.turn++;
             save();
+            // The secret card turns over where everyone can see it, and the point rolls onto the scorebar.
             head(-1, 'The card was…', null);
-            root.appendChild(h('div', { class: 'tw-layout' }, face(c),
-              h('div', { class: 'card stack center' }, h('p', { style: 'font-weight:800;font-size:1.15rem' }, msg),
-                h('p', { class: 'muted' }, 'Which question helped the most?'),
-                h('button', { class: 'btn primary big wide', onclick: intro }, G.turn >= G.total ? 'See results' : 'Next round ›'))));
+            const sb = root.querySelector('.scorebar');
+            if (sb) sb.update(before, -1);
+            const back = h('div', { class: 'tw-card tw-back' }, h('div', { class: 'ring' }, '❓'), h('b', null, 'The card was…'));
+            const side = h('div', { class: 'card stack center' }, h('p', { style: 'font-weight:800;font-size:1.15rem' }, msg),
+              h('p', { class: 'muted' }, 'Which question helped the most?'),
+              h('button', { class: 'btn primary big wide', onclick: () => { if (TD.fx) TD.fx.skip(); intro(); } }, G.turn >= G.total ? 'See results' : 'Next round ›'));
+            root.appendChild(h('div', { class: 'tw-layout' }, back, side));
+            flipCard(back, face(c)).then(() => rollScores(sb, before, G.scores));
           };
           draw();
         }
@@ -647,7 +690,20 @@
           const win = players.filter((_, i) => G.scores[i] === best);
           const msg = best === 0 ? 'Nobody scored this time' : win.length > 1 ? 'A tie: ' + andList(win.map((p) => p.name)) : win[0].name + ' wins!';
           root.appendChild(h('div', { class: 'card game-over' }, h('h2', null, msg), againRow(players, person)));
-          TD.gameOver({ title: msg, sub: 'Points: ' + players.map((p, i) => ({ p, s: G.scores[i] })).sort((a, b) => b.s - a.s).map((x) => x.p.name + ' ' + x.s).join(' · ') + '. A right guess scores 1. So does a card nobody guesses in 20.', color: win.length === 1 && best > 0 ? win[0].color : null });
+          // The winner's score lights up first; the end card follows.
+          const cells = root.querySelectorAll('.scorebar .pscore');
+          const lit = best > 0 ? players.map((p, i) => (G.scores[i] === best ? cells[i] : null)).filter(Boolean) : [];
+          if (TD.fx && lit.length) { TD.fx.glowLine(lit, win.length === 1 ? win[0].color : null, { sound: 'win-soft' }); if (win.length === 1) TD.fx.burst(lit[0], win[0].color); }
+          const here = root.querySelector('.game-over');
+          // The buttons wait for the end card, so a quick second tap cannot start a new game under it.
+          const btns = Array.from(root.querySelectorAll('button'));
+          if (lit.length && fxOn()) btns.forEach((x) => { x.disabled = true; });
+          (lit.length ? pause(900) : Promise.resolve()).then(() => {
+            btns.forEach((x) => { x.disabled = false; });
+            if (!here.isConnected) return;
+            TD.gameOver({ title: msg, sub: 'Points: ' + players.map((p, i) => ({ p, s: G.scores[i] })).sort((a, b) => b.s - a.s).map((x) => x.p.name + ' ' + x.s).join(' · ') + '. A right guess scores 1. So does a card nobody guesses in 20.',
+              color: win.length === 1 && best > 0 ? win[0].color : null, winner: best > 0 ? (win.length === 1 ? win[0] : win) : null, players });
+          });
         }
       }
 
@@ -675,7 +731,7 @@
           const n = used();
           return h('div', { class: 'card center' },
             h('div', { class: 'tw-count' }, h('div', { class: 'tw-num' }, String(n)), h('div', { class: 'tw-of' }, 'of ' + B.maxQ, h('br'), 'questions')),
-            h('div', { style: 'font-weight:800;margin-top:6px' }, 'Still possible: ' + B.alive.length + ' of ' + ITEMS.length),
+            h('div', { class: 'tw-left', style: 'font-weight:800;margin-top:6px' }, 'Still possible: ' + B.alive.length + ' of ' + ITEMS.length),
             h('div', { class: 'tw-bar' }, h('i', { style: 'width:' + (100 * B.alive.length / ITEMS.length) + '%' })));
         }
 
@@ -843,11 +899,22 @@
           B.last = { q: entry.q, ans: entry.ans, before, after: B.alive.length, split: sp };
           B.hint = 0;
           B.turn = (B.turn + 1) % players.length;
-          TD.beep(entry.ans === 'y' ? 'good' : entry.ans === 'n' ? 'bad' : 'tick');
           if (used() >= B.maxQ) return finish(false);
           save();
           draw();
           window.scrollTo(0, 0);
+          rollCounts(before);
+        }
+        // The question count goes up and "Still possible" counts down while the ruled-out pictures fade.
+        function rollCounts(before) {
+          if (!TD.fx) return;
+          sfx('page');
+          const num = root.querySelector('.tw-side .tw-num');
+          if (num) TD.fx.count(num, used() - 1, used());
+          const left = root.querySelector('.tw-side .tw-left');
+          if (left) TD.fx.count(left, before, B.alive.length, { format: (v) => 'Still possible: ' + Math.round(v) + ' of ' + ITEMS.length });
+          const last = root.querySelector('.tw-last');
+          if (last) TD.fx.land(last);
         }
         function guessSheet() {
           const grid = h('div', { class: 'tw-guess' }, B.alive.map((it) => h('button', { class: 'btn ghost', onclick: () => guess(it) }, h('span', null, it.e), it.w)));
@@ -855,17 +922,35 @@
         }
         function guess(it) {
           closeSheets();
-          if (it === secret) return finish(true);
+          if (it === secret) return found();
+          const before = B.alive.length;
           B.guesses.push(it);
           B.alive = B.alive.filter((x) => x !== it);
           B.justOut = [it.w];
           B.last = { guess: it };
           B.turn = (B.turn + 1) % players.length;
-          TD.beep('bad');
           if (used() >= B.maxQ) return finish(false);
           save();
           draw();
           window.scrollTo(0, 0);
+          // Not this one: the picture gives a small shake as it fades out.
+          const el = Array.from(root.querySelectorAll('.tw-field .tw-it')).find((x) => x.title === it.w);
+          if (el && TD.fx) TD.fx.shake(el, { sound: 'nope' });
+          rollCounts(before);
+        }
+        // Found it: the picture lights up in the field first, then the reveal page and the end card.
+        let finding = false;
+        function found() {
+          if (finding) return;
+          const el = Array.from(root.querySelectorAll('.tw-field .tw-it')).find((x) => x.title === secret.w);
+          if (!el || !TD.fx || !fxOn()) return finish(true);
+          finding = true;
+          TD.store.del(SAVE);
+          root.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+          el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          TD.fx.glowLine([el], '#2a9d8f', { sound: 'win-soft' });
+          TD.fx.burst(el, '#2a9d8f');
+          pause(900).then(() => { finding = false; if (el.isConnected) finish(true); });
         }
         function finish(won) {
           TD.store.del(SAVE);
@@ -884,6 +969,7 @@
               B.asked.length ? trail : null,
               h('p', { class: 'tw-tip' }, h('span', null, '🔢'), h('span', null, 'Something to think about: there are ' + ITEMS.length + ' things. If every question cut the field exactly in half, how many questions would leave just one? (Try it: ' + ITEMS.length + ', then about ' + Math.round(ITEMS.length / 2) + ', then…)')),
               againRow(players, (ps) => ipad(ps)))));
+          // The team plays against the iPad's secret: no winner among the players, so no tally.
           TD.gameOver({ title: msg, sub: won ? 'It was the ' + secret.w + ' ' + secret.e : 'It was the ' + secret.w + ' ' + secret.e + '. Try questions that split the field in half.', color: won ? '#2a9d8f' : '#1f4e5f' });
         }
       }

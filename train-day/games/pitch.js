@@ -27,7 +27,7 @@ TD.register({
   ],
   rules: `
     <h3>Goal</h3>
-    <p>Invent something that fixes a problem. Then explain it well.</p>
+    <p class="goal">Invent something that fixes a problem. Then explain it well.</p>
     <h3>What you need</h3>
     <p>A pencil and paper each. Two or three players.</p>
     <p>On the first screen, type the names. Choose the sketch time and how to vote.</p>
@@ -40,7 +40,7 @@ TD.register({
       <li>Pass your sketch to the left. Add one thing that makes it better.</li>
     </ol>
     <h3>How to win</h3>
-    <p>Each vote is one point. Most points wins when you tap Finish game.</p>
+    <p class="win">Each vote is one point. Most points wins when you tap Finish game.</p>
     <h3>Example</h3>
     <div class="rd-pitch">
       <svg viewBox="0 0 340 190" role="img" aria-label="A sketch of an invention with labels">
@@ -376,6 +376,11 @@ TD.register({
       { id: 'buy', icon: '🛒', label: "I'd buy it", c: '#c9911a' },
     ];
     const deck = TD.deck('pitch', PROBLEMS);
+    // Round 5 motion (td-fx). Each effect shows its end state at once with reduced motion or without td-fx.
+    const fxOn = () => !!(TD.fx && !TD.fx.still());
+    const sfx = (n) => { if (TD.sound) TD.sound(n); };
+    // A pause, instant with reduced motion.
+    const pause = (ms) => (fxOn() && window.gsap ? new Promise((res) => window.gsap.to({}, { duration: ms / 1000, onComplete: res })) : Promise.resolve());
     const medal = (a, small) => h('span', { class: 'pc-medal' + (small ? ' sm' : ''), style: '--mc:' + a.c, title: a.label }, h('i', null, a.icon));
     const awardById = (id) => AWARDS.find((a) => a.id === id);
     let timers = [];
@@ -559,18 +564,26 @@ TD.register({
         const done = h('button', { class: 'btn primary big wide mt' }, 'Done');
         const list = h('div');
         let picks;
+        let why = null; // the reason line under the awards when a tap is not allowed
         if (others.length === 1) {
           // Two players: choose the 3 awards that best fit the other invention.
           const other = others[0];
           const chosen = new Set();
           root.appendChild(h('p', { class: 'center mb' }, 'Pick the 3 awards that fit ', h('b', null, other.name + "'s"), ' invention best.'));
+          why = h('p', { class: 'small center', style: 'min-height:1.4em;margin:6px 0 0;font-weight:700;color:#8a2d0e' });
           const draw = () => {
             TD.clear(list);
             AWARDS.forEach((a) => list.appendChild(h('button', {
               class: 'pitch-toggle' + (chosen.has(a.id) ? ' on' : ''),
               onclick: () => {
-                if (chosen.has(a.id)) chosen.delete(a.id); else if (chosen.size < 3) chosen.add(a.id);
-                TD.beep('tick'); draw();
+                const was = chosen.has(a.id);
+                if (was) chosen.delete(a.id);
+                else if (chosen.size < 3) chosen.add(a.id);
+                else { const b = list.querySelectorAll('.pitch-toggle')[AWARDS.indexOf(a)]; if (TD.fx && b) TD.fx.shake(b, { sound: 'nope' }); why.textContent = 'You have picked 3. Untick one to change it.'; return; }
+                why.textContent = '';
+                draw();
+                const tick = list.querySelectorAll('.pitch-toggle .pc-tick')[AWARDS.indexOf(a)];
+                if (!was && tick && TD.fx) TD.fx.pop(tick, { scale: 1.3, sound: 'tap' });
               },
             }, h('span', { class: 'pc-tick' }, chosen.has(a.id) ? '✓' : ''), medal(a), a.label)));
             done.disabled = chosen.size !== 3;
@@ -588,7 +601,11 @@ TD.register({
               h('div', { class: 'row' }, others.map((o) => h('button', {
                 class: 'pitch-pick' + (choice[a.id] === o.index ? ' on' : ''),
                 style: '--pc:' + o.color,
-                onclick: () => { choice[a.id] = o.index; TD.beep('tick'); draw(); },
+                onclick: () => {
+                  choice[a.id] = o.index; draw();
+                  const on = list.querySelectorAll('.pitch-award')[AWARDS.indexOf(a)].querySelector('.pitch-pick.on');
+                  if (on && TD.fx) TD.fx.pop(on, { scale: 1.1, sound: 'tap' });
+                },
               }, o.name))))));
             const left = AWARDS.filter((a) => choice[a.id] == null).length;
             done.disabled = left > 0;
@@ -598,6 +615,7 @@ TD.register({
           picks = () => AWARDS.map((a) => ({ voter: vi, award: a.id, to: choice[a.id] }));
         }
         root.appendChild(list);
+        if (why) root.appendChild(why);
         root.appendChild(done);
         done.onclick = () => resolve(picks());
       });
@@ -606,6 +624,7 @@ TD.register({
     function results(problem, votes) {
       TD.clear(root);
       const n = G.players.length;
+      const before = G.tally.slice();
       const round = G.players.map(() => 0);
       votes.forEach((v) => { round[v.to]++; G.tally[v.to]++; });
       const rows = AWARDS.map((a) => {
@@ -639,7 +658,20 @@ TD.register({
       root.appendChild(h('div', { class: 'row center mt' },
         h('button', { class: 'btn primary big', onclick: newRound }, 'Next problem ›'),
         h('button', { class: 'btn ghost', onclick: finish }, 'Finish game')));
-      TD.beep('done');
+      // The awards are read out one at a time: each row lands, its medal pops onto the winner, then the points roll on.
+      if (!TD.fx) return;
+      const resRows = Array.from(awardsCard.querySelectorAll('.pitch-res'));
+      const nums = Array.from(root.querySelectorAll('.pitch-tally td[data-i]'));
+      if (fxOn()) resRows.forEach((r) => { r.style.opacity = '0'; });
+      if (fxOn()) nums.forEach((td) => { td.textContent = String(before[+td.dataset.i]); });
+      TD.fx.sequence([
+        ...resRows.map((r, k) => () => pause(k ? 110 : 0).then(() => {
+          r.style.opacity = '';
+          const won = !r.classList.contains('split');
+          return Promise.all([TD.fx.land(r, { sound: won ? 'place' : null }), won ? TD.fx.pop(r.querySelector('.pc-medal'), { scale: 1.25 }) : null]);
+        })),
+        () => Promise.all(nums.map((td) => TD.fx.count(td, before[+td.dataset.i], G.tally[+td.dataset.i]))),
+      ]);
     }
 
     function tallyCard(title) {
@@ -649,7 +681,7 @@ TD.register({
       order.forEach((p) => tbody.appendChild(h('tr', null,
         h('td', null, who(p)),
         h('td', { class: 'pitch-badges' }, G.badges[p.index].map((id) => awardById(id)).filter(Boolean).map((a) => medal(a, true))),
-        duo ? null : h('td', { style: 'color:' + p.color }, String(G.tally[p.index])))));
+        duo ? null : h('td', { style: 'color:' + p.color, 'data-i': p.index }, String(G.tally[p.index])))));
       return h('div', { class: 'card mt' }, h('h3', null, '📊 ' + (duo ? 'Medals so far' : title)), h('table', { class: 'pitch-tally' }, tbody),
         h('p', { class: 'muted small mt' }, duo ? 'With two players you always give each other three awards, so the points stay level. Look at which medals each of you has.'
           : 'One point for each vote. A medal means you had the most votes for that award.'));
@@ -662,7 +694,7 @@ TD.register({
       const best = Math.max(...G.tally);
       const winners = G.players.filter((p) => G.tally[p.index] === best);
       const duo = G.players.length === 2;
-      const msg = duo ? 'Two inventors' : winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(' and ') : winners[0].name + ' wins';
+      const msg = duo ? 'Two inventors' : winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(', ').replace(/, (?=[^,]*$)/, ' and ') : winners[0].name + ' wins';
       const played = G.round - 1;
       root.appendChild(h('div', { class: 'game-over' },
         h('h2', null, '💡 ' + msg),
@@ -677,8 +709,20 @@ TD.register({
         } }, 'Play again'),
         h('button', { class: 'btn ghost', onclick: () => { TD.store.del('pitch:game'); G = null; setup(); } }, 'Change players'))));
       TD.store.del('pitch:game');
-      TD.gameOver(duo ? { title: 'Two inventors, ' + played * 2 + ' inventions', sub: 'Which medal are you proudest of?', color: '#c9911a' }
-        : { title: msg + '!', sub: 'Votes: ' + G.players.slice().sort((a, b) => G.tally[b.index] - G.tally[a.index]).map((p) => p.name + ' ' + G.tally[p.index]).join(' · ') + '. One point for each vote.', color: winners[0].color });
+      // Two players give each other three awards, so nobody wins: no tally. With three, the top row lights up first.
+      if (duo) { TD.gameOver({ title: 'Two inventors, ' + played * 2 + ' inventions', sub: 'Which medal are you proudest of?', color: '#c9911a' }); return; }
+      const rowsEl = Array.from(root.querySelectorAll('.pitch-tally tr .pitch-who')).slice(0, winners.length);
+      if (TD.fx && rowsEl.length) { TD.fx.glowLine(rowsEl, winners.length === 1 ? winners[0].color : null, { sound: 'win-soft' }); if (winners.length === 1) TD.fx.burst(rowsEl[0], winners[0].color); }
+      const here = rowsEl[0];
+      const sub = 'Votes: ' + G.players.slice().sort((a, b) => G.tally[b.index] - G.tally[a.index]).map((p) => p.name + ' ' + G.tally[p.index]).join(' · ') + '. One point for each vote.';
+      // The buttons wait for the end card, so a quick second tap on Finish cannot start a new game under it.
+      const btns = Array.from(root.querySelectorAll('button'));
+      if (fxOn()) btns.forEach((x) => { x.disabled = true; });
+      pause(900).then(() => {
+        btns.forEach((x) => { x.disabled = false; });
+        if (here && !here.isConnected) return;
+        TD.gameOver({ title: msg + '!', sub, color: winners[0].color, winner: winners.length === 1 ? winners[0] : winners, players });
+      });
     }
 
     setup();

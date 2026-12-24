@@ -26,7 +26,7 @@ TD.register({
   ],
   rules: `
     <h3>Goal</h3>
-    <p>Write a list of steps so the Robots make a secret picture.</p>
+    <p class="goal">Write a list of steps so the Robots make a secret picture.</p>
     <h3>What you need</h3>
     <p>A pencil and paper each. Sometimes coins, cards or paper to fold.</p>
     <p>One player is the <b>Coder</b>. Everyone else is a <b>Robot</b>. Take turns.</p>
@@ -39,7 +39,7 @@ TD.register({
       <li>Show the target. Does it match? If not, go on a <b>bug hunt</b>.</li>
     </ol>
     <h3>How to win</h3>
-    <p>The Coder gets stars: 3 if it works first time, 2 after a fix, 1 for a try. Most stars wins.</p>
+    <p class="win">The Coder gets stars: 3 if it works first time, 2 after a fix, 1 for a try. Most stars wins.</p>
     <h3>Example</h3>
     <div class="rd-robot">
       <svg viewBox="0 0 340 164" role="img" aria-label="A program and the square it draws">
@@ -146,9 +146,14 @@ TD.register({
 .game-robot .rb-felt { background: radial-gradient(circle at 40% 30%, #3f8f7d, #2b6a5c 75%); border: 6px solid #8a5a2e; box-shadow: inset 0 0 18px rgba(0,0,0,.35), 0 3px 0 #5e3b1b; }
 .game-robot .rb-target { background: linear-gradient(180deg, #fff, #f6fbfc); }
 .game-robot .rb-bot { width: 120px; height: auto; display: block; margin: 0 auto; }
-.game-robot .rb-bot .arm { transform-origin: 50% 0; animation: rb-wave 1.6s ease-in-out infinite; }
+.game-robot .rb-bot .arm { transform-origin: 50% 0; animation: rb-wave 1.6s ease-in-out 2; }
 @keyframes rb-wave { 0%,100% { transform: rotate(0); } 50% { transform: rotate(-18deg); } }
-.game-robot .rb-bot .eye { animation: rb-blink 4s infinite; transform-origin: center; transform-box: fill-box; }
+.game-robot .rb-bot .eye { animation: rb-blink 4s 3; transform-origin: center; transform-box: fill-box; }
+.game-robot .rb-flipin { animation: rb-flip .45s ease-out; }
+@keyframes rb-flip { from { transform: perspective(900px) rotateY(80deg); opacity: .2; } to { transform: none; opacity: 1; } }
+.game-robot .rb-stars { font-size: 2.4rem; display: flex; justify-content: center; gap: 4px; }
+.game-robot .rb-stars span { display: inline-block; }
+@media (prefers-reduced-motion: reduce) { .game-robot * { animation: none !important; } }
 @keyframes rb-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
 .rd-robot svg { width: 100%; max-width: 460px; height: auto; display: block; margin: 8px auto; }
 .game-robot .rb-steps { text-align: left; margin: 10px auto 0; max-width: 560px; padding-left: 24px; }
@@ -392,6 +397,11 @@ TD.register({
     ];
     let writeMin = TD.store.get('robot:write', 4);
     let timers = [];
+    // Round 5 motion (td-fx). Each effect shows its end state at once with reduced motion or without td-fx.
+    const fxOn = () => !!(TD.fx && !TD.fx.still());
+    const sfx = (n) => { if (TD.sound) TD.sound(n); };
+    // A pause, instant with reduced motion.
+    const pause = (ms) => (fxOn() && window.gsap ? new Promise((res) => window.gsap.to({}, { duration: ms / 1000, onComplete: res })) : Promise.resolve());
     const stopTimers = () => { timers.forEach((t) => t.stop()); timers = []; };
     const mkTimer = (o) => { const t = TD.timer(o); timers.push(t); return t; };
     let G = null;
@@ -555,7 +565,10 @@ TD.register({
       stopTimers();
       TD.clear(root);
       root.appendChild(h('div', { class: 'rb-step' }, 'Run ' + st.runs + ' · Compare'));
-      root.appendChild(targetView(ch));
+      const tv = targetView(ch);
+      tv.classList.add('rb-flipin');
+      root.appendChild(tv);
+      sfx('page');
       root.appendChild(h('div', { class: 'card mt center' },
         h('h3', null, 'Does it match the target?'),
         h('p', { class: 'small muted' }, 'Put the Robot’s work next to the target. Wobbly lines are fine. A wrong turn, a wrong size or a missing part is a bug.'),
@@ -597,14 +610,24 @@ TD.register({
         TD.clear(chips);
         BUGS.forEach(([k, label, sub]) => chips.appendChild(h('button', {
           class: 'rb-bug' + (found[k] ? ' on' : ''),
-          onclick: () => { found[k] = (found[k] || 0) + 1; log.push(k); TD.beep('tick'); paint(); },
+          onclick: () => {
+            found[k] = (found[k] || 0) + 1; log.push(k); paint();
+            const chip = chips.children[BUGS.findIndex((b) => b[0] === k)];
+            if (chip && TD.fx) TD.fx.pop(chip, { scale: 1.06, sound: 'tap' });
+          },
         }, h('b', null, label + (found[k] ? ' ×' + found[k] : '')), h('small', null, sub))));
         sum.textContent = total() ? 'Bugs found: ' + total() + '.' : 'Tap the kind of each bug you find.';
         again.disabled = !total();
         again.textContent = total() ? 'Run the fixed program' : 'Name a bug first';
         undo.disabled = !total();
       };
-      const undo = h('button', { class: 'btn ghost', onclick: () => { const k = log.pop(); if (k) { found[k]--; paint(); } } }, '↶ Take back');
+      const undo = h('button', { class: 'btn ghost', onclick: () => {
+        const k = log.pop();
+        if (!k) return;
+        found[k]--; paint();
+        const chip = chips.children[BUGS.findIndex((b) => b[0] === k)];
+        if (chip && TD.fx) TD.fx.pop(chip, { scale: 0.96 });
+      } }, '↶ Take back');
       // The target stays in view: the Coder compares each line against it.
       root.appendChild(h('div', { class: 'rb-hunt' },
         h('div', { class: 'rb-hunt-target' }, targetView(ch)),
@@ -624,16 +647,21 @@ TD.register({
       TD.clear(root);
       const next = G.players[G.coder];
       const msg = works ? (st.runs === 1 ? 'It worked first time' : 'Fixed and working') : 'Good try';
+      const starRow = h('div', { class: 'rb-stars', 'aria-label': stars + ' stars' }, Array.from({ length: stars }, () => h('span', null, '⭐')));
       root.appendChild(h('div', { class: 'prompt' },
-        h('div', { style: 'font-size:2.4rem' }, '⭐'.repeat(stars)),
+        starRow,
         h('div', null, msg),
         h('div', { class: 'sub' }, coder.name + ' gets ' + stars + ' star' + (stars > 1 ? 's' : '') + '. Next Coder: ' + next.name + '. ' +
           G.players.filter((_, i) => i !== G.coder).map((p) => p.name).join(' and ') + (G.players.length > 2 ? ' are the Robots.' : ' is the Robot.'))));
       root.appendChild(h('div', { class: 'row center mt' },
         h('button', { class: 'btn primary big', onclick: roles }, 'Next challenge ›'),
         h('button', { class: 'btn ghost', onclick: scoreCard }, 'Score card')));
-      if (works && st.runs === 1) TD.celebrate(msg + '!', coder.name + ' wrote a bug-free program.', coder.color);
-      else TD.beep('done');
+      // The stars land one by one where they are earned. A bug-free first run gets a soft burst in the Coder's colour.
+      if (!TD.fx) return;
+      const ss = Array.from(starRow.children);
+      if (fxOn()) ss.forEach((x) => { x.style.opacity = '0'; });
+      TD.fx.sequence(ss.map((x, k) => () => pause(k ? 120 : 0).then(() => { x.style.opacity = ''; return TD.fx.land(x, { sound: 'place' }); })))
+        .then(() => { if (works && st.runs === 1 && starRow.isConnected) { TD.fx.burst(starRow, coder.color); sfx('chime'); } });
     }
 
     function scoreCard() {
@@ -645,6 +673,7 @@ TD.register({
       const bar = TD.scorebar(G.players);
       bar.update(totals, -1);
       root.appendChild(bar);
+      if (TD.fx) bar.querySelectorAll('.pscore b').forEach((b, i) => { if (totals[i]) TD.fx.count(b, 0, totals[i]); });
       const tbody = h('tbody');
       G.rounds.forEach((r, i) => {
         const p = G.players[r.coder];
@@ -671,15 +700,25 @@ TD.register({
       root.appendChild(h('p', { class: 'center mt' }, best ? (leaders.length > 1 ? 'Level: ' + leaders.map((p) => p.name).join(' and ') + '.' : leaders[0].name + ' has the most stars.') : ''));
       root.appendChild(h('div', { class: 'row center mt' },
         h('button', { class: 'btn primary big', onclick: roles }, 'Next challenge ›'),
-        h('button', { class: 'btn ghost', onclick: () => {
+        h('button', { class: 'btn ghost', onclick: (e) => {
+          if (e.currentTarget.disabled) return;
+          root.querySelectorAll('button').forEach((b) => { b.disabled = true; });
           const msg = best ? (leaders.length > 1 ? 'A tie: ' + leaders.map((p) => p.name).join(' and ') : leaders[0].name + ' wins') : 'Game over';
           const players = G.players;
           TD.store.del('robot:game');
           G = { players, coder: 1 % players.length, rounds: [] };
           save();
-          roles();
+          // The leader's stars light up on the score card first; then a new card starts and the end card shows.
+          const cells = bar.querySelectorAll('.pscore');
+          const lit = best ? players.map((p, i) => (totals[i] === best ? cells[i] : null)).filter(Boolean) : [];
+          if (TD.fx && lit.length) { TD.fx.glowLine(lit, leaders.length === 1 ? leaders[0].color : null, { sound: 'win-soft' }); if (leaders.length === 1) TD.fx.burst(lit[0], leaders[0].color); }
           const why = players.map((p, i) => ({ p, t: totals[i] })).sort((a, b) => b.t - a.t).map((x) => x.p.name + ' ' + x.t + ' ⭐').join(' · ');
-          TD.gameOver({ title: msg + '!', sub: why + '. A new score card starts with the next Coder.', color: leaders[0].color });
+          (lit.length ? pause(900) : Promise.resolve()).then(() => {
+            if (!bar.isConnected) return;
+            roles();
+            TD.gameOver({ title: msg + '!', sub: why + '. A new score card starts with the next Coder.', color: leaders[0].color,
+              winner: best ? (leaders.length === 1 ? leaders[0] : leaders) : null, players });
+          });
         } }, 'Finish')));
     }
 

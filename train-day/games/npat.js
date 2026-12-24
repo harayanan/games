@@ -47,6 +47,7 @@
   .game-npat .np-tile.tick { animation:np-tick .09s ease-out; }
   @keyframes np-tick { from { transform:translateY(-6px) scale(.96); } to { transform:none; } }
   .game-npat .np-tile.land { animation:np-land .6s cubic-bezier(.2,1.5,.4,1); background:radial-gradient(circle at 30% 25%, rgba(255,255,255,.4), transparent 45%), linear-gradient(160deg, #f2b632, #c98b0b); box-shadow:0 10px 0 #8d6006, 0 22px 30px rgba(0,0,0,.25); }
+  .game-npat .np-tile.land.np-still { animation:none; }
   @keyframes np-land { 0% { transform:perspective(500px) rotateY(90deg) scale(.8); } 100% { transform:none; } }
   .game-npat .np-spinner { font-weight:800; color:var(--muted); }
   .game-npat .np-col { display:flex; flex-direction:column; align-items:center; gap:14px; width:100%; }
@@ -110,7 +111,7 @@
     blurb: 'A letter, a timer, and a race to write a name, a place, an animal and a thing that start with it.',
     rules: `
       <h3>Goal</h3>
-      <p>Write a word for each heading. Every word starts with the same letter.</p>
+      <p class="goal">Write a word for each heading. Every word starts with the same letter.</p>
       <h3>What you need</h3>
       <p>Paper and a pencil for each player. Write the headings across the top: Name, Place, Animal, Thing.</p>
       <h3>Each round</h3>
@@ -122,7 +123,7 @@
         <li>Tap <b>Score this round</b>. Tap 10, 5 or 0 for each word.</li>
       </ol>
       <h3>How to win</h3>
-      <p>10 points if nobody else wrote it. 5 if someone did. 0 for a blank. Most points after the last round wins.</p>
+      <p class="win">10 points if nobody else wrote it. 5 if someone did. 0 for a blank. Most points after the last round wins.</p>
       <svg class="rd-npat" style="display:block;width:100%;max-width:480px;height:auto;margin:10px auto;background:#fffdf8;border:2px solid #e4dccd;border-radius:14px" viewBox="0 0 480 210" role="img" aria-label="Example score sheet for the letter B">
         <rect x="1" y="1" width="478" height="208" rx="16" fill="#fffdf8" stroke="#e4dccd" stroke-width="2"/>
         <g font-size="15" font-weight="800" fill="#66707a" text-anchor="middle">
@@ -212,6 +213,13 @@
         };
       })('npat');
       const { h } = TD;
+      // Round 5 motion (td-fx). Each effect shows its end state at once with reduced motion or without td-fx.
+      const fxOn = () => !!(TD.fx && !TD.fx.still());
+      const sfx = (n) => { if (TD.sound) TD.sound(n); };
+      // A pause, instant with reduced motion.
+      const pause = (ms) => (TD.fx && !TD.fx.still() && window.gsap ? new Promise((res) => window.gsap.to({}, { duration: ms / 1000, onComplete: res })) : Promise.resolve());
+      let landFrom = null; // where the letter tile was when the spin ended, so it can glide to its new place
+      let busy = false;    // true while round totals fly to the scorebar; taps wait
       if (!document.getElementById('css-npat')) document.head.appendChild(h('style', { id: 'css-npat' }, CSS));
 
       let opts = Object.assign({ cats: CLASSIC.slice(), secs: 90, rounds: 3, skipHard: true, noRepeat: true }, TD.store.get('npat:opts', {}));
@@ -296,7 +304,7 @@
 
         const stage = h('div', { class: 'np-stage' });
         root.appendChild(stage);
-        const tile = h('div', { class: 'np-tile' + (game.letter ? ' land' : ' q') }, game.letter || '?');
+        const tile = h('div', { class: 'np-tile' + (game.letter ? ' land' : ' q') + (game.letter && landFrom ? ' np-still' : '') }, game.letter || '?');
         stage.appendChild(h('div', { class: 'np-spinner', style: '--pc:' + spinner.color }, h('b', null, spinner.name), game.letter ? ' spun the letter' : ': tap Spin for a letter'));
         stage.appendChild(tile);
 
@@ -342,6 +350,11 @@
           again,
           h('button', { class: 'btn primary big', onclick: () => { stopAll(); scoreScreen(); } }, 'Score this round')));
         if (started) again.classList.add('hidden');
+        // The letter that was just spun glides from where it stopped to its place beside the headings.
+        if (landFrom) {
+          const from = landFrom; landFrom = null;
+          if (TD.fx) TD.fx.move(tile, null, { from, duration: 0.42 }).then(() => TD.fx.pop(tile, { scale: 1.08, sound: 'chime' }));
+        }
         tour.part('np-letter', [
           { target: () => root.querySelector('.np-tile'), text: 'Every word must start with ' + game.letter + '. One word for each heading.', next: true },
           { target: () => root.querySelector('.timer .btn.primary'), text: 'Now everyone writes. Tap Start when ready.' },
@@ -352,7 +365,8 @@
       function spin(tile) {
         const p = pool();
         const final = TD.pick(p);
-        const steps = 16;
+        // With reduced motion the letter shows at once; otherwise the tile flicks through letters and slows down.
+        const steps = fxOn() ? 16 : 1;
         let i = 0;
         const step = () => {
           i++;
@@ -360,13 +374,15 @@
             game.letter = final;
             if (!game.used.includes(final)) game.used.push(final);
             save();
-            TD.beep('good');
+            tile.textContent = final;
+            landFrom = fxOn() && tile.isConnected ? TD.fx.where(tile) : null;
             roundScreen();
+            if (!landFrom) sfx('chime');
             return;
           }
           tile.textContent = TD.pick(p);
           tile.classList.remove('tick'); void tile.offsetWidth; tile.classList.add('tick');
-          if (i % 2) TD.beep('tick');
+          if (i % 2) sfx('wood-click');
           spinT = setTimeout(step, 50 + i * i * 1.6);
         };
         step();
@@ -397,15 +413,18 @@
           const rows = game.cats.map((k, ci) => {
             const [, label, e] = cat(k);
             const btns = [10, 5, 0].map((v) => h('button', { 'aria-label': label + ' ' + v + ' points', onclick: () => {
-              pts[pi][ci] = v; TD.beep('tick'); paint(); persist();
+              pts[pi][ci] = v; sfx('tap'); paint(); persist();
             } }, String(v)));
             return { btns, el: h('div', { class: 'np-row' }, h('span', { class: 'lab' }, e + ' ' + label), h('span', { class: 'np-pts' }, btns)) };
           });
+          let shown = totalOf(pi);
           const paint = () => {
             rows.forEach((r, ci) => r.btns.forEach((b, bi) => b.classList.toggle('on', pts[pi][ci] === [10, 5, 0][bi])));
-            tot.textContent = String(totalOf(pi));
+            const now = totalOf(pi);
+            if (now !== shown && TD.fx) { TD.fx.count(tot, shown, now, { duration: 0.3 }); TD.fx.pop(tot, { scale: 1.15 }); } else tot.textContent = String(now);
+            shown = now;
           };
-          const all = (v) => { pts[pi] = game.cats.map(() => v); TD.beep('tick'); paint(); persist(); };
+          const all = (v) => { pts[pi] = game.cats.map(() => v); sfx('tap'); paint(); persist(); };
           sheets.appendChild(h('div', { class: 'np-sheet', style: '--pc:' + p.color },
             h('div', { class: 'np-sheet-h' }, h('span', null, p.name), tot),
             rows.map((r) => r.el),
@@ -417,17 +436,31 @@
         root.appendChild(sheets);
         root.appendChild(h('p', { class: 'center muted small mt' }, 'Any square left empty counts as 0.'));
         const lastRound = game.round >= game.rounds;
-        root.appendChild(h('button', { class: 'btn primary big wide mt', onclick: () => {
+        root.appendChild(h('button', { class: 'btn primary big wide mt', onclick: (e) => {
+          if (busy) return;
           const scores = game.players.map((_, i) => totalOf(i));
+          const before = game.totals.slice();
           scores.forEach((s, i) => { game.totals[i] += s; });
           game.history.push({ letter: game.letter, scores });
           game.pending = null;
           game.letter = null;
-          TD.beep('good');
-          if (lastRound) { game.phase = 'done'; save(); finish(); return; }
-          game.round++;
+          if (lastRound) game.phase = 'done'; else game.round++;
           save();
-          roundScreen();
+          // Each sheet's round total flies up to that player's score and the scores roll on. Then the next screen.
+          busy = true;
+          root.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+          if (fxOn()) window.scrollTo(0, 0);
+          const bar = root.querySelector('.scorebar'), cells = bar ? bar.querySelectorAll('.pscore') : [];
+          const tots = root.querySelectorAll('.np-sheet-h .tot');
+          const flights = fxOn() && bar ? game.players.map((p, i) => (scores[i] && tots[i] && cells[i]
+            ? TD.fx.arc({ size: 38, html: '<b style="display:flex;width:100%;height:100%;border-radius:50%;align-items:center;justify-content:center;background:' + p.color + ';color:#fff;font-size:14px">+' + scores[i] + '</b>' }, tots[i], cells[i], { duration: 0.42, sound: 'place' })
+              .then(() => Promise.all([TD.fx.count(cells[i].querySelector('b'), before[i], game.totals[i], { duration: 0.35 }), TD.fx.pop(cells[i], { scale: 1.08 })]))
+            : null)) : [];
+          Promise.all(flights).then(() => (flights.length ? pause(250) : null)).then(() => {
+            busy = false;
+            if (!root.isConnected) return;
+            if (lastRound) finish(); else roundScreen();
+          });
         } }, lastRound ? 'Save and see the winner' : 'Save scores and start round ' + (game.round + 1)));
         root.appendChild(h('div', { class: 'row center mt' },
           h('button', { class: 'btn ghost', onclick: () => { persist(); roundScreen(); } }, 'Back to the letter')));
@@ -461,7 +494,16 @@
             h('button', { class: 'btn ghost', onclick: setup }, 'Change settings'))));
         // Say why: every player's total, highest first.
         const why = g.players.map((p, i) => ({ p, t: g.totals[i] })).sort((a, b) => b.t - a.t).map((x) => x.p.name + ' ' + x.t).join(' · ');
-        TD.gameOver({ title: msg + '!', sub: 'Points: ' + why + ', after ' + g.history.length + ' round' + (g.history.length === 1 ? '' : 's') + '.', color: winners[0].color });
+        // The winning total lights up in the table first; the end card follows.
+        const foot = root.querySelectorAll('.np-table tfoot td');
+        const lit = g.players.map((p, i) => (g.totals[i] === best ? foot[i + 1] : null)).filter(Boolean);
+        if (TD.fx && lit.length) { TD.fx.glowLine(lit, winners.length === 1 ? winners[0].color : null, { sound: 'win-soft' }); if (winners.length === 1) TD.fx.burst(lit[0], winners[0].color); }
+        const here = root.querySelector('.np-table');
+        (TD.fx && lit.length ? pause(900) : Promise.resolve()).then(() => {
+          if (!here.isConnected) return;
+          TD.gameOver({ title: msg + '!', sub: 'Points: ' + why + ', after ' + g.history.length + ' round' + (g.history.length === 1 ? '' : 's') + '.', color: winners[0].color,
+            winner: winners.length === 1 ? winners[0] : winners, players: g.players });
+        });
       }
 
       const saved = TD.store.get(KEY, null);

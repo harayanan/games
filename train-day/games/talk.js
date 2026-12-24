@@ -25,7 +25,7 @@ TD.register({
   ],
   rules: `
     <h3>Goal</h3>
-    <p>Have a good chat. Find out new things about each other.</p>
+    <p class="goal">Have a good chat. Find out new things about each other.</p>
     <h3>What you need</h3>
     <p>Just the people at your table. Type everyone’s names, then tap <b>Draw a question</b>.</p>
     <h3>On your turn</h3>
@@ -37,7 +37,7 @@ TD.register({
       <li>Tap <b>Next question</b>. Someone new answers first.</li>
     </ol>
     <h3>How to win</h3>
-    <p>Nobody wins. No answer is wrong. You can always say “pass”.</p>
+    <p class="win">Nobody wins. No answer is wrong. You can always say “pass”.</p>
     <h3>Example</h3>
     <div class="rd-talk">
       <svg viewBox="0 0 320 170" role="img" aria-label="A question card and the order of answers">
@@ -474,6 +474,10 @@ TD.register({
       root.appendChild(tour.button());
     };
 
+    // Round 5 motion (td-fx): the card that was read slides off to the left, the next one deals in from the deck,
+    // and Back brings the old card back from the left. With reduced motion the card just changes.
+    const fxOn = () => !!(TD.fx && !TD.fx.still() && window.gsap);
+    const sfx = (n) => { if (TD.sound) TD.sound(n); };
     function play(players) {
       TD.clear(root);
       let cat = TD.store.get('talk:cat', 'all');
@@ -542,8 +546,26 @@ TD.register({
           firstEl.appendChild(h('span', null, p.name + ' answers first'));
         }
         paintHeart();
-        if (animate) { promptEl.classList.remove('talk-anim'); void promptEl.offsetWidth; promptEl.classList.add('talk-anim'); }
+        if (animate === 'back') {
+          promptEl.classList.remove('talk-anim');
+          if (fxOn()) gsap.fromTo(promptEl, { x: -Math.min(360, promptEl.offsetWidth * 0.6), rotation: -5, opacity: 0.2 },
+            { x: 0, rotation: 0, opacity: 1, duration: 0.36, ease: 'power2.out', clearProps: 'transform,opacity' });
+        } else if (animate) { promptEl.classList.remove('talk-anim'); void promptEl.offsetWidth; promptEl.classList.add('talk-anim'); }
         backBtn.disabled = history.length < 2;
+      }
+      // A copy of the card on screen slides off to the left and fades: it has been read.
+      function discard() {
+        if (!fxOn() || !card || !promptEl.isConnected) return;
+        const r = promptEl.getBoundingClientRect();
+        const ghost = promptEl.cloneNode(true);
+        ghost.classList.remove('talk-anim');
+        ghost.setAttribute('aria-hidden', 'true');
+        const d = deckEl.getBoundingClientRect();
+        Object.assign(ghost.style, { position: 'absolute', left: (r.left - d.left) + 'px', top: (r.top - d.top) + 'px', width: r.width + 'px', height: r.height + 'px',
+          margin: '0', zIndex: '5', pointerEvents: 'none', animation: 'none' });
+        deckEl.appendChild(ghost);
+        sfx('page');
+        gsap.to(ghost, { x: -Math.min(420, r.width * 0.75), y: 24, rotation: -9, opacity: 0, duration: 0.34, ease: 'power2.in', onComplete: () => ghost.remove() });
       }
 
       function next(catChanged) {
@@ -560,7 +582,7 @@ TD.register({
         history.push({ c, first });
         seen++;
         if (history.length > 50) history.shift();
-        TD.beep('tick');
+        discard();
         show(c, true);
       }
 
@@ -569,7 +591,8 @@ TD.register({
         history.pop();
         const prev = history[history.length - 1];
         first = prev.first;
-        show(prev.c, true);
+        sfx('page');
+        show(prev.c, 'back');
       }
 
       function paintHeart() {
@@ -583,7 +606,7 @@ TD.register({
         q = q || (card && card.q);
         if (!q) return;
         if (isFav(q)) favs = favs.filter((x) => x !== q);
-        else { favs.push(q); TD.beep('good'); heart.classList.add('pop'); setTimeout(() => heart.classList.remove('pop'), 160); }
+        else { favs.push(q); if (TD.fx) TD.fx.pop(heart, { scale: 1.3, sound: 'pop' }); }
         saveFavs();
         paintHeart();
         drawFavs();
@@ -610,7 +633,7 @@ TD.register({
           if (!digPool.length) digPool = TD.shuffle(FOLLOW);
           digEl.textContent = '🔁 ' + digPool.pop();
           digEl.classList.remove('hidden');
-          TD.beep('tick');
+          if (TD.fx) TD.fx.land(digEl, { sound: 'tap' });
         } }, '🔁 Dig deeper'),
         guessSeg(() => { if (card) show(card, false); })));
       root.appendChild(favCard);

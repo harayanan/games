@@ -112,7 +112,7 @@
     ],
     rules: `
       <h3>Goal</h3>
-      <p>Draw a secret word. The others guess it before time runs out.</p>
+      <p class="goal">Draw a secret word. The others guess it before time runs out.</p>
       <h3>What you need</h3>
       <p>A pencil and paper. Each player picks Easy, Medium or Hard words. 3 players score points. 2 players work together for 5 minutes.</p>
       <h3>On your turn</h3>
@@ -124,7 +124,7 @@
         <li>Someone got it? Tap <b>Guessed by</b> and their name. Stuck? Tap <b>Skip</b>.</li>
       </ol>
       <h3>How to win</h3>
-      <p>A right guess gives 1 point to the guesser and 1 to the drawer. Most points wins. With 2 players, beat your last total.</p>
+      <p class="win">A right guess gives 1 point to the guesser and 1 to the drawer. Most points wins. With 2 players, beat your last total.</p>
       ${DIAGRAM}
       <p class="small">Shakti draws "elephant". She draws a big body and a trunk. Appa says "Elephant!" They both get 1 point.</p>
       <hr style="border:0;border-top:2px solid #e4dccd;margin:20px 0">
@@ -159,6 +159,36 @@
   function guessEngine(root, cfg) {
     const { h } = TD;
     const ID = cfg.id;
+    // Round 5 motion (td-fx). Each helper shows its end state at once with reduced motion or without td-fx.
+    const fxOn = () => !!(TD.fx && !TD.fx.still());
+    const sfx = (n) => { if (TD.sound) TD.sound(n); };
+    // A pause, instant with reduced motion.
+    const pause = (ms) => (TD.fx && !TD.fx.still() && window.gsap ? new Promise((res) => window.gsap.to({}, { duration: ms / 1000, onComplete: res })) : Promise.resolve());
+    // Roll the scorebar numbers that changed, with a small pop on each changed cell.
+    const rollScores = (sb, before, after) => Promise.all(after.map((v, i) => {
+      const c = sb && sb.querySelectorAll('.pscore')[i], b = c && c.querySelector('b');
+      if (!b || before[i] === v) return null;
+      if (!TD.fx) { b.textContent = String(v); return null; }
+      return Promise.all([TD.fx.count(b, before[i], v), TD.fx.pop(c, { scale: 1.08 })]);
+    }));
+    // Turn a card over in place: el turns edge-on, next takes its place and turns face-on (about 0.4 s).
+    function flipCard(el, next) {
+      const g = window.gsap;
+      if (!el || !el.parentNode) return Promise.resolve(next);
+      next.style.animation = 'none';
+      if (!g || !fxOn()) { el.replaceWith(next); return Promise.resolve(next); }
+      el.style.animation = 'none';
+      sfx('page');
+      return new Promise((res) => {
+        g.to(el, { rotationY: 90, duration: 0.18, ease: 'power1.in', transformPerspective: 900, onComplete: () => {
+          if (!el.parentNode) return res(next);
+          el.replaceWith(next);
+          g.fromTo(next, { rotationY: -90, transformPerspective: 900 }, { rotationY: 0, duration: 0.22, ease: 'power2.out', clearProps: 'transform', onComplete: () => res(next) });
+        } });
+      });
+    }
+    // The card from the screen before (old, now off the page) turns over into el, which is already in its place.
+    const flipFrom = (old, el) => { if (!old || !el || !el.parentNode || !fxOn()) return Promise.resolve(el); el.replaceWith(old); return flipCard(old, el); };
     // Round 4: a guided first turn, offered once. "👀 Show me how" on the setup screen plays it again.
     // tour.start(steps, next) on the first play screen; tour.part(key, steps, next) on a later screen continues it.
     const tour = (function (id) {
@@ -219,6 +249,8 @@ ${g} .gx-who .btn { min-height:64px; font-size:1.15rem; }
 ${g} .gx-count { font-size:4rem; font-weight:800; line-height:1; color:var(--leaf); }
 ${g} .gx-msg { font-size:1.2rem; font-weight:800; }
 ${g} .gx-seg-note { margin-top:6px; }
+${g} .gx-gain { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin:0; }
+${g} .gx-plus { display:inline-block; background:var(--pc); color:#fff; font-weight:800; border-radius:999px; padding:4px 12px; }
 ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; border-radius:14px; padding:8px 12px; text-align:left; }
 @keyframes gx-flip { from { transform: perspective(800px) rotateY(85deg); opacity:.3; } to { transform:none; opacity:1; } }
 @keyframes gx-deal { from { transform: translateY(-30px) rotate(-4deg); opacity:0; } to { transform:none; opacity:1; } }
@@ -295,10 +327,12 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
         h('div', { class: 'hint' }, sub || 'Secret word'),
         h('div', { class: 'small', style: 'opacity:.85;margin-top:4px' }, 'Only the ' + cfg.role + ': tap to peek'));
       el.onclick = () => {
+        if (el.dataset.turning) return;
+        el.dataset.turning = '1';
         const f = faceCard(item);
-        el.replaceWith(f);
+        flipCard(el, f);
         if (peekT) clearTimeout(peekT);
-        peekT = setTimeout(() => { peekT = null; if (f.isConnected) f.replaceWith(backCard(item, sub)); }, 2500);
+        peekT = setTimeout(() => { peekT = null; if (f.isConnected) flipCard(f, backCard(item, sub)); }, 2500);
       };
       return el;
     }
@@ -364,6 +398,7 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
 
       function playing(di, item) {
         const d = players[di];
+        const old = root.querySelector('.gx-card:not(.gx-back)');
         if (!timer) {
           const t = token;
           timer = TD.timer({ seconds: vsecs, label: d.name + ' is ' + (cfg.verb === 'draw' ? 'drawing' : 'acting'), onDone: () => { if (t === token) timeUp(di, item); } });
@@ -373,43 +408,65 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
         const cur = { item };
         const who = h('div', { class: 'gx-who' }, players.map((p, i) => i === di ? null :
           h('button', { class: 'btn', style: '--pc:' + p.color, onclick: () => guessed(di, i, cur.item) }, '✅ Guessed by ' + p.name)));
+        const back = backCard(item);
         root.appendChild(h('div', { class: 'gx-layout' },
-          h('div', { class: 'stack gx-timer' }, backCard(item), timer),
+          h('div', { class: 'stack gx-timer' }, back, timer),
           h('div', { class: 'stack' }, who,
             h('button', { class: 'btn ghost wide', onclick: () => {
               const t = token;
               TD.passTo(d, 'New word for ' + d.name + '. Everyone else, look away.').then(() => { if (t === token) ready(di, deckFor(lvOf(d)).next(), false); });
             } }, '⏭ Skip (new word)'),
             h('p', { class: 'small muted center' }, ruleLine()))));
+        flipFrom(old, back);
         tour.part('gx-play', [
           { target: () => root.querySelector('.gx-who'), text: 'Everyone else guesses out loud. When someone gets it, tap their name. Your go.', next: true },
         ]);
       }
 
       function guessed(di, gi, item) {
+        const before = G.scores.slice();
         stopAll();
         G.scores[gi]++; G.scores[di]++;
-        TD.beep('good');
+        sfx('chime');
         G.turn++;
         save();
-        result(di, item, players[gi].name + ' guessed it.', '+1 ' + players[gi].name + ', +1 ' + players[di].name,
-          players[gi].name + ', what gave it away? ' + players[di].name + ', what did you ' + cfg.verb + ' first?');
+        result(di, item, players[gi].name + ' guessed it.', [players[gi], players[di]],
+          players[gi].name + ', what gave it away? ' + players[di].name + ', what did you ' + cfg.verb + ' first?', before);
       }
       function timeUp(di, item) {
         document.querySelectorAll('.pass-cover').forEach((n) => n.remove());
         stopAll();
         G.turn++;
         save();
-        result(di, item, "Time's up.", 'No points this turn.',
-          'Everyone: how else could ' + players[di].name + ' have shown "' + item.w + '"? Try one idea each.');
+        sfx('nope');
+        result(di, item, "Time's up.", [],
+          'Everyone: how else could ' + players[di].name + ' have shown "' + item.w + '"? Try one idea each.', G.scores.slice());
       }
-      function result(di, item, title, sub, talk) {
-        head(-1, title, null);
-        root.appendChild(h('div', { class: 'gx-layout' }, faceCard(item),
-          h('div', { class: 'card stack center' },
-            h('div', { class: 'gx-msg' }, title), h('p', null, sub),
-            talk ? h('p', { class: 'gx-talk' }, '💬 ' + talk) : null,
-            h('button', { class: 'btn primary big wide', onclick: intro }, G.turn >= G.total ? 'See results' : 'Next turn ›'))));
+      // The result shows on the same screen: the card turns over to show the word, the points roll up on the
+      // scorebar and the buttons make way for the result. No extra screen.
+      function result(di, item, title, gainers, talk, before) {
+        const sb = root.querySelector('.scorebar'), banner = root.querySelector('.turn'), lay = root.querySelector('.gx-layout');
+        const sub = gainers.length ? h('p', { class: 'gx-gain' }, gainers.map((p) => h('span', { class: 'gx-plus', style: '--pc:' + p.color }, '+1 ' + p.name)))
+          : h('p', null, 'No points this turn.');
+        const side = h('div', { class: 'card stack center' },
+          h('div', { class: 'gx-msg' }, title), sub,
+          talk ? h('p', { class: 'gx-talk' }, '💬 ' + talk) : null,
+          h('button', { class: 'btn primary big wide', onclick: () => { if (TD.fx) TD.fx.skip(); intro(); } }, G.turn >= G.total ? 'See results' : 'Next turn ›'));
+        if (!sb || !banner || !lay || lay.children.length < 2) {
+          head(-1, title, null);
+          root.appendChild(h('div', { class: 'gx-layout' }, faceCard(item), side));
+          return;
+        }
+        banner.set(null, title);
+        sb.update(before, -1);
+        lay.querySelectorAll('.timer').forEach((t) => t.remove());
+        const card = lay.querySelector('.gx-card');
+        if (card && card.classList.contains('gx-back')) flipCard(card, faceCard(item));
+        else if (card && TD.fx) TD.fx.pop(card, { scale: 1.04 });
+        lay.children[1].replaceWith(side);
+        if (TD.fx) TD.fx.land(side);
+        rollScores(sb, before, G.scores);
+        if (TD.fx) sub.querySelectorAll('.gx-plus').forEach((x) => TD.fx.pop(x, { scale: 1.2 }));
       }
       function over() {
         stopAll();
@@ -423,7 +480,16 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => versus(players.slice(1).concat(players[0])) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players'))));
-        TD.gameOver({ title: msg, sub: 'Points: ' + players.map((p, i) => ({ p, s: G.scores[i] })).sort((a, b) => b.s - a.s).map((x) => x.p.name + ' ' + x.s).join(' · ') + '. A right guess scores 1 for the guesser and 1 for the ' + cfg.role + '.', color: win.length === 1 && best > 0 ? win[0].color : null });
+        // The winner's score lights up on the scorebar first; the end card follows.
+        const cells = root.querySelectorAll('.scorebar .pscore');
+        const lit = best > 0 ? players.map((p, i) => (G.scores[i] === best ? cells[i] : null)).filter(Boolean) : [];
+        if (lit.length && TD.fx) { TD.fx.glowLine(lit, win.length === 1 ? win[0].color : null, { sound: 'win-soft' }); if (win.length === 1) TD.fx.burst(lit[0], win[0].color); }
+        const t = token;
+        (lit.length && TD.fx ? pause(900) : Promise.resolve()).then(() => {
+          if (t !== token || !root.isConnected) return;
+          TD.gameOver({ title: msg, sub: 'Points: ' + players.map((p, i) => ({ p, s: G.scores[i] })).sort((a, b) => b.s - a.s).map((x) => x.p.name + ' ' + x.s).join(' · ') + '. A right guess scores 1 for the guesser and 1 for the ' + cfg.role + '.',
+            color: win.length === 1 && best > 0 ? win[0].color : null, winner: best > 0 ? (win.length === 1 ? win[0] : win) : null, players });
+        });
       }
     }
 
@@ -512,15 +578,27 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
       }
       function playing(item) {
         const d = players[C.di], o = players[1 - C.di];
+        const old = root.querySelector('.gx-card:not(.gx-back)');
         head(d.name + ' ' + cfg.verb + 's, ' + o.name + ' guesses', d);
+        const back = backCard(item), count = counter();
+        let gone = false;
+        const gotBtn = h('button', { class: 'btn primary big wide', onclick: () => {
+          if (gone) return;
+          gone = true; gotBtn.disabled = skipBtn.disabled = true;
+          C.got++; C.words.push(item.w); sfx('chime'); C.di = 1 - C.di; readClock(); save();
+          // The word turns over and the count rolls up here, then the iPad goes to the next player.
+          const num = count.querySelector('.gx-count'), card = root.querySelector('.gx-timer .gx-card');
+          const T2 = T;
+          Promise.all([card && card.classList.contains('gx-back') ? flipCard(card, faceCard(item)) : null,
+            TD.fx ? TD.fx.count(num, C.got - 1, C.got) : null, TD.fx ? TD.fx.pop(num, { scale: 1.2 }) : null])
+            .then(() => (fxOn() ? pause(450) : null)).then(() => { if (T2 === token) pass(); });
+        } }, '✅ ' + o.name + ' got it');
+        const skipBtn = h('button', { class: 'btn ghost wide', onclick: () => { if (gone) return; gone = true; C.skipped++; sfx('tap'); readClock(); save(); pass(); } }, '⏭ Skip (same ' + cfg.role + ', new word)');
         root.appendChild(h('div', { class: 'gx-layout' },
-          h('div', { class: 'stack gx-timer' }, backCard(item), timer),
-          h('div', { class: 'stack' }, counter(),
-            h('button', { class: 'btn primary big wide', onclick: () => {
-              C.got++; C.words.push(item.w); TD.beep('good'); C.di = 1 - C.di; readClock(); save(); pass();
-            } }, '✅ ' + o.name + ' got it'),
-            h('button', { class: 'btn ghost wide', onclick: () => { C.skipped++; TD.beep('tick'); readClock(); save(); pass(); } }, '⏭ Skip (same ' + cfg.role + ', new word)'),
+          h('div', { class: 'stack gx-timer' }, back, timer),
+          h('div', { class: 'stack' }, count, gotBtn, skipBtn,
             h('p', { class: 'small muted center' }, ruleLine()))));
+        flipFrom(old, back);
         tour.part('gx-play', [
           { target: () => root.querySelector('.gx-layout > .stack:not(.gx-timer) .btn.primary'), text: 'When ' + o.name + ' guesses it, tap here. Then the iPad goes to ' + o.name + '. Your go.', next: true },
         ]);
@@ -538,6 +616,7 @@ ${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => coop(players.slice(1).concat(players[0])) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players'))));
+        // Two players work together against the clock: no winner, so no tally.
         TD.gameOver({ title: msg, sub: C.skipped ? C.skipped + ' skipped' : 'No skips', color: '#2a9d8f' });
       }
     }

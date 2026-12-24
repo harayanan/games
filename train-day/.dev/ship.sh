@@ -31,4 +31,4 @@ cd $SITE && node scripts/sync-games.mjs >/dev/null && rm -rf public/games/train-
 npx astro build >/dev/null 2>&1
 CLOUDFLARE_API_TOKEN=$(cat /root/.cf-workers-token) npx wrangler deploy 2>&1 | grep -E "Version ID|rror"
 cd $REPO && git worktree remove --force $WT
-sleep 4; curl -s https://shaktinarayanan.com/games/train-day/files.js | grep VERSION
+sleep 40; curl -s https://shaktinarayanan.com/games/train-day/files.js | grep VERSION

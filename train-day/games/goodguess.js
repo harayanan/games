@@ -759,6 +759,7 @@
   @media (min-width:760px) { .game-goodguess .gg-notes.two { grid-template-columns:1fr 1fr; align-items:stretch; } }
   @media (prefers-reduced-motion: reduce) { .game-goodguess * { animation:none !important; transition:none !important; } }
   .game-goodguess .gg-line circle { animation:gg-pop .4s ease-out backwards; }
+  .game-goodguess .gg-line circle:nth-of-type(2) { animation-delay:.08s; } .game-goodguess .gg-line circle:nth-of-type(3) { animation-delay:.16s; }
   @keyframes gg-pop { from { opacity:0; transform:translateY(-14px); } to { opacity:1; transform:none; } }
   @media (max-width:520px) { .game-goodguess .gg-qtext { font-size:1.25rem; padding:16px 14px 6px; } }
   .game-goodguess .gg-res { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; }
@@ -820,7 +821,7 @@
     blurb: 'How tall is Everest? How many poles in 30 seconds? Everyone guesses, the closest scores.',
     rules: `
       <h3>Goal</h3>
-      <p>Guess a number. The closest guess scores the most.</p>
+      <p class="goal">Guess a number. The closest guess scores the most.</p>
       <h3>What you need</h3>
       <p>Paper and a pencil for each player. Choose how many questions and which topics.</p>
       <h3>Each question</h3>
@@ -832,7 +833,7 @@
         <li>Say how you guessed. Then tap <b>Next question</b>.</li>
       </ol>
       <h3>How to win</h3>
-      <p>Closest guess: 2 points. Within 10% of the answer: 1 more point. Most points at the end wins.</p>
+      <p class="win">Closest guess: 2 points. Within 10% of the answer: 1 more point. Most points at the end wins.</p>
       <svg class="rd-goodguess" style="display:block;width:100%;max-width:460px;height:auto;margin:10px auto;background:#fffdf8;border:2px solid #e4dccd;border-radius:14px" viewBox="0 0 460 180" role="img" aria-label="Example number line">
         <line x1="20" y1="90" x2="440" y2="90" stroke="#c9bfae" stroke-width="6" stroke-linecap="round"/>
         <rect x="181" y="78" width="45" height="24" rx="6" fill="#2a9d8f" opacity=".18"/>
@@ -989,6 +990,12 @@
         ask(item);
       }
 
+      // Round 5 motion (td-fx). Each effect shows its end state at once with reduced motion or without td-fx.
+      const fxOn = () => !!(TD.fx && !TD.fx.still());
+      const sfx = (n) => { if (TD.sound) TD.sound(n); };
+      // A pause, instant with reduced motion.
+      const pause = (ms) => (fxOn() && window.gsap ? new Promise((res) => window.gsap.to({}, { duration: ms / 1000, onComplete: res })) : Promise.resolve());
+
       function header(activeIdx) {
         const bar = TD.scorebar(game.players);
         bar.update(game.scores, activeIdx);
@@ -1105,8 +1112,12 @@
         el('line', { x1: L - 20, y1: Y, x2: R + 20, y2: Y, stroke: '#c9bfae', 'stroke-width': 6, 'stroke-linecap': 'round' });
         // answer marker: flag above the line
         const ax = X(answer);
-        el('line', { x1: ax, y1: 30, x2: ax, y2: Y + 14, stroke: '#23303a', 'stroke-width': 4 });
-        el('text', { x: Math.min(R, Math.max(L, ax)), y: 22, 'text-anchor': 'middle', 'font-size': 20, 'font-weight': 800, fill: '#23303a' }, '⭐ ' + fmt(answer, item.year));
+        const flag = document.createElementNS(NS, 'g');
+        flag.setAttribute('class', 'gg-flag');
+        svg.appendChild(flag);
+        [['line', { x1: ax, y1: 30, x2: ax, y2: Y + 14, stroke: '#23303a', 'stroke-width': 4 }],
+          ['text', { x: Math.min(R, Math.max(L, ax)), y: 22, 'text-anchor': 'middle', 'font-size': 20, 'font-weight': 800, fill: '#23303a' }, '⭐ ' + fmt(answer, item.year)]]
+          .forEach(([tag, attrs, text]) => { const e = el(tag, attrs, text); flag.appendChild(e); });
         // guesses: dots on the line, names below, staggered when close
         const order = guesses.map((g, i) => ({ g, i, x: X(g) })).sort((p, q2) => p.x - q2.x);
         let lastX = -1e9, row = 0, maxRow = 0;
@@ -1115,7 +1126,7 @@
           maxRow = Math.max(maxRow, row);
           lastX = o.x;
           const p = game.players[o.i];
-          el('circle', { cx: o.x, cy: Y, r: 13, fill: p.color, stroke: '#fff', 'stroke-width': 3 });
+          el('circle', { cx: o.x, cy: Y, r: 13, fill: p.color, stroke: '#fff', 'stroke-width': 3, 'data-i': o.i });
           const ty = Y + 40 + row * 24;
           if (row) el('line', { x1: o.x, y1: Y + 14, x2: o.x, y2: ty - 16, stroke: p.color, 'stroke-width': 2 });
           el('text', { x: Math.min(R + 20, Math.max(L - 20, o.x)), y: ty, 'text-anchor': o.x < L + 30 ? 'start' : o.x > R - 30 ? 'end' : 'middle', 'font-size': 18, 'font-weight': 800, fill: p.color }, p.name);
@@ -1139,21 +1150,29 @@
         game.asked++;
         game.cur = null;
         save();
-        TD.beep(Math.max(...pts) >= 3 ? 'win' : 'good');
 
+        // The answer appears on the same page, under the question card. The guesses slide from their boxes to
+        // their result cards, the dots drop onto the number line and the closest one gets a ring.
+        const before = game.scores.map((v, i) => v - pts[i]);
+        const qc = root.querySelector('.gg-card');
+        const boxes = fxOn() ? Array.from(root.querySelectorAll('.gg-inputs .gg-in')).map((el) => TD.fx.where(el)) : [];
+        const y0 = window.scrollY;
         TD.clear(root);
-        window.scrollTo(0, 0);
-        root.appendChild(header(-1));
+        const bar = header(-1);
+        bar.update(before, -1);
+        root.appendChild(bar);
         root.appendChild(h('div', { class: 'gg-top' },
           h('span', { class: 'chip' }, 'Question ' + game.asked + ' of ' + game.n),
           h('span', { class: 'chip' }, topicName(item.t))));
-        root.appendChild(h('p', { class: 'center' }, item.q));
-        root.appendChild(h('div', { class: 'gg-answer flip', style: '--tc:' + (TSTYLE[item.t] || ['#1f4e5f'])[0] },
+        if (qc) { qc.classList.remove('deal'); root.appendChild(qc); } else root.appendChild(h('p', { class: 'center' }, item.q));
+        const ansCard = h('div', { class: 'gg-answer flip', style: '--tc:' + (TSTYLE[item.t] || ['#1f4e5f'])[0] },
           h('div', { class: 'muted small' }, item.check ? 'You counted' : 'The answer is'),
           h('div', { class: 'big' }, (item.about ? 'about ' : '') + fmt(answer, item.year)),
-          item.u && !item.year ? h('div', { class: 'u' }, item.u) : null));
-        root.appendChild(numberLine(item, guesses, answer));
-        root.appendChild(h('div', { class: 'gg-res' }, game.players.map((p, i) => {
+          item.u && !item.year ? h('div', { class: 'u' }, item.u) : null);
+        root.appendChild(ansCard);
+        const line = numberLine(item, guesses, answer);
+        root.appendChild(line);
+        const resBox = h('div', { class: 'gg-res' }, game.players.map((p, i) => {
           const why = [];
           if (diffs[i] === best) why.push('closest');
           if (diffs[i] <= tolOf(i) + 1e-9) why.push(item.year ? 'within ' + tolOf(i) + ' years' : isWide(i) ? 'within 25%' : 'within 10%');
@@ -1161,7 +1180,8 @@
             h('div', { class: 'row between' }, h('span', { class: 'nm' }, p.name), h('span', { class: 'pts' }, '+' + pts[i] + (pts[i] === 1 ? ' point' : ' points'))),
             h('div', { class: 'gs' }, fmt(guesses[i], item.year)),
             h('div', { class: 'why' }, diffs[i] === 0 ? 'Exactly right' : (why.length ? why.join(', ') : 'off by ' + fmt(diffs[i]))));
-        })));
+        }));
+        root.appendChild(resBox);
         // "How" and "Wonder" sit side by side on an iPad, so Next question stays near the fold.
         const notes = h('div', { class: 'gg-notes' + (item.w ? ' two' : '') });
         if (item.how) {
@@ -1173,12 +1193,43 @@
         if (item.w) notes.appendChild(h('div', { class: 'gg-wonder' }, h('h3', null, '🔭 Wonder'), h('p', null, item.w)));
         root.appendChild(notes);
         const last = game.asked >= game.n;
-        root.appendChild(h('button', { class: 'btn primary big wide mt', onclick: () => (last ? finish() : nextQuestion()) },
+        root.appendChild(h('button', { class: 'btn primary big wide mt', onclick: () => { if (TD.fx) TD.fx.skip(); if (last) finish(); else nextQuestion(); } },
           last ? 'See the final scores' : 'Next question'));
+        window.scrollTo(0, y0);
+        const closest = diffs.map((d, i) => (d === best ? i : -1)).filter((i) => i >= 0);
+        const dots = Array.from(line.querySelectorAll('circle'));
+        const flag = line.querySelector('.gg-flag');
+        const top = ansCard.getBoundingClientRect().top;
+        if (top < 0 || top > window.innerHeight * 0.55) window.scrollTo({ top: Math.max(0, window.scrollY + top - 90), behavior: fxOn() ? 'smooth' : 'auto' });
+        const cards = Array.from(resBox.children);
+        // The dots land with td-fx, not the CSS drop: a ring drawn while a CSS transform is running sits off-centre.
+        if (TD.fx) dots.forEach((d) => { d.style.animation = 'none'; });
+        TD.fx && TD.fx.sequence([
+          [() => (flag ? TD.fx.land(flag) : null), ...dots.map((d) => () => TD.fx.land(d)),
+            ...cards.map((c, i) => () => (boxes[i] ? TD.fx.move(c, null, { from: boxes[i], duration: 0.42 }) : TD.fx.land(c)))],
+          () => {
+            sfx(Math.max(...pts) >= 3 ? 'chime' : 'pop');
+            const ring = dots.filter((d) => closest.includes(+d.getAttribute('data-i')));
+            return Promise.all([
+              ...ring.map((d) => TD.fx.glowLine([d], game.players[+d.getAttribute('data-i')].color)),
+              rollScores(bar, before, game.scores),
+            ]);
+          },
+        ]);
         tour.part('gg-reveal', [
           { target: () => root.querySelector('.gg-line'), text: 'The star is the answer. Each dot is a guess, in that player\'s colour.', next: true },
           { target: () => root.querySelector('.gg-res'), text: 'Here is why each player got points.', next: true },
         ]);
+      }
+
+      // Roll the scorebar numbers that changed, with a small pop on each changed cell.
+      function rollScores(sb, before, after) {
+        return Promise.all(after.map((v, i) => {
+          const c = sb && sb.querySelectorAll('.pscore')[i], b = c && c.querySelector('b');
+          if (!b || before[i] === v) return null;
+          if (!TD.fx) { b.textContent = String(v); return null; }
+          return Promise.all([TD.fx.count(b, before[i], v), TD.fx.pop(c, { scale: 1.08 })]);
+        }));
       }
 
       function finish() {
@@ -1199,7 +1250,15 @@
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => start(game.players.slice(1).concat(game.players[0])) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change settings'))));
-        TD.gameOver({ title: msg + '!', sub: 'Points: ' + ranked.map(({ p, s }) => p.name + ' ' + s).join(' · ') + '. ' + game.n + ' questions.', color: winners[0].color });
+        // The winning score lights up on the final card first; the end card follows.
+        const lit = Array.from(root.querySelectorAll('.gg-final .pscore')).slice(0, winners.length);
+        if (TD.fx && lit.length) { TD.fx.glowLine(lit, winners.length === 1 ? winners[0].color : null, { sound: 'win-soft' }); if (winners.length === 1) TD.fx.burst(lit[0], winners[0].color); }
+        const here = lit[0];
+        pause(900).then(() => {
+          if (here && !here.isConnected) return;
+          TD.gameOver({ title: msg + '!', sub: 'Points: ' + ranked.map(({ p, s }) => p.name + ' ' + s).join(' · ') + '. ' + game.n + ' questions.', color: winners[0].color,
+            winner: winners.length === 1 ? winners[0] : winners, players: game.players });
+        });
       }
 
       // Resume a game in progress, if there is one.

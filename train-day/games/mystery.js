@@ -391,12 +391,15 @@
       <circle cx="160" cy="163" r="156" fill="#23303a" opacity=".15"/>
       <circle cx="160" cy="160" r="156" fill="url(#mdWo)" stroke="#23303a" stroke-width="3"/>
       <circle cx="160" cy="160" r="112" fill="url(#mdWi)" stroke="#b9860f" stroke-width="2"/>`;
+    let inner = '';
     for (let i = 0; i < 26; i++) {
       const a = (i * 360 / 26 - 90) * Math.PI / 180, b = ((i + 0.5) * 360 / 26 - 90) * Math.PI / 180;
       out += `<line x1="${160 + 58 * Math.cos(b)}" y1="${160 + 58 * Math.sin(b)}" x2="${160 + 156 * Math.cos(b)}" y2="${160 + 156 * Math.sin(b)}" stroke="#23303a" stroke-opacity=".12"/>`;
       out += `<text x="${160 + 135 * Math.cos(a)}" y="${160 + 135 * Math.sin(a)}" class="md-wl-o">${A[i]}</text>`;
-      out += `<text x="${160 + 90 * Math.cos(a)}" y="${160 + 90 * Math.sin(a)}" class="md-wl-i">${A[(i - s + 26) % 26]}</text>`;
+      inner += `<text x="${160 + 90 * Math.cos(a)}" y="${160 + 90 * Math.sin(a)}" class="md-wl-i">${A[(i - s + 26) % 26]}</text>`;
     }
+    // The inner letters sit in one group, so a turn of the wheel can be shown as the ring turning.
+    out += `<g class="md-wi">${inner}</g>`;
     out += `<circle cx="160" cy="160" r="58" fill="#1f4e5f"/><text x="160" y="146" class="md-wl-c1">back</text><text x="160" y="176" class="md-wl-c2">${s}</text></svg>`;
     return out;
   };
@@ -522,9 +525,8 @@
 .game-mystery .md-inrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .game-mystery .md-inrow .field { flex: 1; min-width: 160px; font-size: 1.3rem; font-weight: 800; letter-spacing: .04em; }
 .game-mystery .md-fb { margin-top: 12px; padding: 10px 14px; border-radius: 12px; font-weight: 700; }
-.game-mystery .md-fb.bad { background: #fde9df; color: #8a2d0e; animation: md-shake .35s; }
+.game-mystery .md-fb.bad { background: #fde9df; color: #8a2d0e; }
 .game-mystery .md-fb.good { background: #d8f0e6; color: #145c41; }
-@keyframes md-shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 .game-mystery .md-hints { margin-top: 14px; border-top: 2px dashed var(--line); padding-top: 12px; }
 .game-mystery .md-hint { background: #fff8e3; border: 2px dashed #d9b14a; border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }
 .game-mystery .md-solved { background: linear-gradient(135deg, #e3f4ec, #fff); border-color: var(--leaf); box-shadow: 0 6px 0 var(--leaf); }
@@ -590,7 +592,7 @@
   // ---------------------------------------------------------------- manual
   const RULES = `
 <h3>Goal</h3>
-<p>Find out <b>who</b> took Chef Bell’s Blue Book, <b>how</b> and <b>why</b>.</p>
+<p class="goal">Find out <b>who</b> took Chef Bell’s Blue Book, <b>how</b> and <b>why</b>.</p>
 <h3>What you need</h3>
 <p>A pencil and paper. This is your <b>case notebook</b>. Two or three detectives.</p>
 <p>It takes about an hour. You can stop any time: the game saves.</p>
@@ -603,7 +605,7 @@
 <li>A right answer opens the next chapter.</li>
 </ol>
 <h3>How to win</h3>
-<p>At the end, say who, how, why and the clue that proves it. All four must fit.</p>
+<p class="win">At the end, say who, how, why and the clue that proves it. All four must fit.</p>
 <h3>Example: a secret code</h3>
 <p>In chapter 2 you read a code. Move each letter <b>3 back</b> in the alphabet.</p>
 <svg class="rd-mystery" viewBox="0 0 420 170" role="img" aria-label="Decoding WDUW to TART by moving each letter 3 back">
@@ -718,6 +720,14 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         };
       })('mystery');
       const { h } = TD;
+      // Round 5 motion (td-fx). Each effect shows its end state at once with reduced motion or without td-fx.
+      const fxOn = () => !!(TD.fx && !TD.fx.still());
+      const sfx = (n) => { if (TD.sound) TD.sound(n); };
+      // A pause, instant with reduced motion.
+      const pause = (ms) => (fxOn() && window.gsap ? new Promise((res) => window.gsap.to({}, { duration: ms / 1000, onComplete: res })) : Promise.resolve());
+      // Not allowed or not right: the thing that was tapped gives a small shake, and the reason shows below it.
+      const nope = (el) => { if (TD.fx && el) TD.fx.shake(el, { sound: 'nope' }); else sfx('nope'); };
+      let closing = false; // the accusation is right and the ending is on its way
       if (!document.getElementById('css-mystery')) {
         const s = document.createElement('style');
         s.id = 'css-mystery';
@@ -797,9 +807,25 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
           class: 'md-clue-head',
           onclick: () => {
             if (!st.rev.includes(c.id)) {
-              st.rev.push(c.id); save(); TD.beep('tick');
-              const nc = root.querySelector('.md-nclues'); if (nc) nc.textContent = '🗂️ Clues ' + st.rev.length;
+              st.rev.push(c.id); save();
+              const nc = root.querySelector('.md-nclues');
+              // The other cards make room smoothly (Flip) while this one opens.
+              const grid = card.parentNode;
+              const state = fxOn() && window.Flip && grid ? window.Flip.getState(grid.children) : null;
               card.classList.add('open'); sub.textContent = '';
+              if (state) window.Flip.from(state, { duration: 0.35, ease: 'power2.inOut', absolute: false });
+              sfx('page');
+              // A copy of the clue's picture slides into the clue list at the top, and its count goes up by one.
+              const n = st.rev.length;
+              const icon = card.querySelector('.md-ci');
+              const fly = nc && icon && fxOn()
+                ? TD.fx.arc({ size: 40, html: '<span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;border-radius:12px;background:#fff3d6;font-size:22px;box-shadow:0 2px 4px rgba(0,0,0,.25)">' + c.icon + '</span>' }, icon, nc, { duration: 0.5, sound: 'place' })
+                : Promise.resolve();
+              fly.then(() => {
+                if (!nc || !nc.isConnected) return;
+                nc.textContent = '🗂️ Clues ' + n;
+                if (TD.fx) TD.fx.pop(nc, { scale: 1.12 });
+              });
               onReveal && onReveal();
             } else card.classList.toggle('shut');
           },
@@ -809,12 +835,11 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         return card;
       }
 
-      function feedback(el, msg, good) {
+      function feedback(el, msg, good, tapped) {
         el.className = 'md-fb ' + (good ? 'good' : 'bad');
         el.textContent = msg;
         el.classList.remove('hidden');
-        // restart the shake animation
-        void el.offsetWidth;
+        if (!good) nope(tapped);
       }
 
       function hintBlock(pz, chNo) {
@@ -839,10 +864,14 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
 
       function solve(pz) {
         st.solved[pz.id] = true; save();
-        TD.beep('good');
         rerender();
         const el = root.querySelector('.md-solved');
-        if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: fxOn() ? 'smooth' : 'auto' });
+        // The SOLVED stamp comes down on the puzzle, and the chapter's tab gets its tick.
+        const stamp = el && el.querySelector('.md-stamp');
+        const tab = root.querySelector('.md-nav button.on');
+        if (TD.fx && stamp) pause(250).then(() => TD.fx.land(stamp, { sound: 'chime' })).then(() => tab && TD.fx.pop(tab, { scale: 1.12 }));
+        else sfx('chime');
       }
 
       // ---------- puzzle bodies
@@ -857,7 +886,12 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
               wsvg.innerHTML = wheelSVG(st.wheel);
               label.textContent = 'Outer ring: code letter. Inner ring: real letter. Now D means ' + A[(3 - st.wheel + 26) % 26] + '.';
             };
-            const turn = (d) => { st.wheel = (st.wheel + d + 26) % 26; save(); TD.beep('tick'); paint(); };
+            const turn = (d) => {
+              st.wheel = (st.wheel + d + 26) % 26; save(); paint();
+              sfx('wood-click');
+              const ring = wsvg.querySelector('.md-wi');
+              if (ring && fxOn() && window.gsap) window.gsap.fromTo(ring, { rotation: -d * 360 / 26, svgOrigin: '160 160' }, { rotation: 0, svgOrigin: '160 160', duration: 0.24, ease: 'power2.out' });
+            };
             paint();
             box.appendChild(h('div', { class: 'md-wheel' }, wsvg, label,
               h('div', { class: 'row center' },
@@ -872,7 +906,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
           const check = () => {
             const r = pz.check(inp.value);
             if (r === true) solve(pz, chNo);
-            else { TD.beep('bad'); feedback(fb, r, false); }
+            else feedback(fb, r, false, inp);
           };
           inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') check(); });
           box.appendChild(h('div', { class: 'md-inrow' }, inp, pz.unit ? h('b', null, pz.unit) : null,
@@ -905,16 +939,16 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
             box.appendChild(row);
           });
           box.appendChild(h('div', { class: 'row mt' }, h('button', {
-            class: 'btn primary', onclick: () => {
+            class: 'btn primary', onclick: (e) => {
+              const btn = e.currentTarget;
               const filled = [1, 2, 4, 5, 6].filter((n) => st.map[n]).length;
-              if (filled < 5) { TD.beep('bad'); feedback(fb, 'Choose a name for every compartment first. ' + filled + ' of 5 done.', false); return; }
+              if (filled < 5) { feedback(fb, 'Choose a name for every compartment first. ' + filled + ' of 5 done.', false, btn); return; }
               const right = [1, 2, 4, 5, 6].filter((n) => st.map[n] === MAP_ANS[n]).length;
               if (right === 5) { solve(pz, chNo); return; }
               // Point to the first thing a passenger said that this map breaks, instead of a score to guess against.
-              TD.beep('bad');
               const at = (id) => +Object.keys(st.map).find((k) => st.map[k] === id);
               const broken = MAP_SAID.find(([, ok]) => !ok(at));
-              feedback(fb, broken ? broken[2] : 'Go through what each person told Mr Hart, one at a time.', false);
+              feedback(fb, broken ? broken[2] : 'Go through what each person told Mr Hart, one at a time.', false, btn);
             },
           }, 'Check the map')));
         } else if (pz.type === 'alibi') {
@@ -947,13 +981,13 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
             box.appendChild(h('div', { class: 'md-alibi' }, h('div', { class: 'md-alibi-who' }, h('span', null, em), h('b', null, nm)), opts));
           });
           box.appendChild(h('div', { class: 'row mt' }, h('button', {
-            class: 'btn primary', onclick: () => {
+            class: 'btn primary', onclick: (e) => {
+              const btn = e.currentTarget;
               const left = pz.people.filter(([pid]) => !st.alibi[pid]).length;
-              if (left) { TD.beep('bad'); feedback(fb, 'Choose a clue, or “Nothing proves it”, for every person. ' + (3 - left) + ' of 3 done.', false); return; }
+              if (left) { feedback(fb, 'Choose a clue, or “Nothing proves it”, for every person. ' + (3 - left) + ' of 3 done.', false, btn); return; }
               const bad = pz.people.find(([pid]) => !pz.right[pid].includes(st.alibi[pid]));
               if (!bad) { solve(pz, chNo); return; }
-              TD.beep('bad');
-              feedback(fb, WHY[bad[0]][st.alibi[bad[0]]], false);
+              feedback(fb, WHY[bad[0]][st.alibi[bad[0]]], false, btn);
             },
           }, 'Check')));
         }
@@ -1039,16 +1073,27 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
           card.appendChild(h('div', { class: 'md-acc-g' }, h('h3', null, g.q), opts));
         });
         card.appendChild(h('div', { class: 'row mt' }, h('button', {
-          class: 'btn primary big', onclick: () => {
+          class: 'btn primary big', onclick: (e) => {
+            const btn = e.currentTarget;
+            if (closing) return;
             const missing = ACC.groups.filter((g) => !st.acc[g.key]);
-            if (missing.length) { TD.beep('bad'); feedback(fb, 'Choose an answer for who, how, why and the proof.', false); fb.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+            if (missing.length) { feedback(fb, 'Choose an answer for who, how, why and the proof.', false, btn); fb.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
             const wrong = ACC.groups.filter((g) => st.acc[g.key] !== g.right);
             if (!wrong.length) {
-              st.done = true; save(); go('end');
-              TD.gameOver({ title: 'Case closed', sub: 'The Blue Book is back with Chef Bell.', color: '#1f4e5f' });
+              // The four right answers light up on the page first; then the ending.
+              st.done = true; save();
+              closing = true;
+              const picked = Array.from(card.querySelectorAll('.md-opt.on'));
+              if (TD.fx) { TD.fx.glowLine(picked, '#2a9d8f', { sound: 'win-soft' }); TD.fx.burst(btn, '#2a9d8f'); }
+              pause(900).then(() => {
+                closing = false;
+                if (!card.isConnected) return;
+                go('end');
+                TD.gameOver({ title: 'Case closed', sub: 'The Blue Book is back with Chef Bell.', color: '#1f4e5f' });
+              });
               return;
             }
-            TD.beep('bad');
+            nope(btn);
             fb.className = 'md-fb bad';
             TD.clear(fb);
             const n = ACC.groups.length;
