@@ -472,11 +472,7 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
         ui = { wrap, cards, banner, status, svg, layer, undoBtn, hintBtn, nearAid, newBtn, over, far, own };
         render();
         if (fresh) offerGuide(guideSteps);
-        // Face to face, the "First time?" card would cover the far player's buttons: it sits over the board instead.
-        if (guideCard && own) {
-          const r = svg.getBoundingClientRect();
-          guideCard.style.top = Math.max(70, Math.round(r.top + r.height / 2 - guideCard.offsetHeight / 2)) + 'px';
-        }
+        // Face to face, TD.offerGuide centres the "First time?" card on the board (the far block is .bg-far).
       }
       // Show moves for one player: on or off. Kept in the same setting as the cycling button ('all', a name, 'none').
       const aidHas = (k) => hintsFor === 'all' || hintsFor === G.players[k].name;
@@ -490,19 +486,13 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
       }
 
       // A guide step for one player. Face to face, a step for the player at the top turns its bubble to face them.
-      // TD.guide has no option for this yet (asked for as `facing: 'far'`), so the step's target turns the bubble.
-      const forP = (pl, target) => {
-        const far = !!(G.face && !narrow() && pl === G.players[1]);
-        return () => {
-          if (!TD.guide.facing) { const b = document.querySelector('.td-guide-bubble'); if (b) b.style.rotate = far ? '180deg' : ''; }
-          return target();
-        };
-      };
+      // TD.guide turns the bubble itself for steps marked facing: 'far' (TD.guide.facing is true).
+      const forP = (pl, target) => target;
       // The guided turn: place a goat, move a tiger, then the two ways to win.
       function guideSteps() {
         const gp = sideP('g'), tp = sideP('t');
         const hit = (p) => () => ui && ui.layer.querySelector('[data-hit="' + p + '"]');
-        const far = (pl) => (G.face && pl === G.players[1] ? 'far' : 'near');
+        const far = (pl) => (G.face && !narrow() && pl === G.players[1] ? 'far' : 'near'); // the phone layout has no turned side
         return [
           { target: forP(gp, hit(12)), facing: far(gp), text: gp.name + ' has the goats 🐐. Goats go first. Tap the middle point to put a goat there.' },
           { target: forP(tp, hit(0)), facing: far(tp), text: tp.name + ', your go with the tigers 🐯. Tap this tiger.' },

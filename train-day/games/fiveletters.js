@@ -492,7 +492,7 @@ TD.register({
         const race = S.mode === 'race' ? { winner: solved ? P(last.p) : null, players: S.players } : {};
         if (!solved) card = () => TD.gameOver(Object.assign({ title: 'The word was ' + up(S.secret), sub: gave ? 'You stopped after ' + n + ' guesses.' : 'All ' + S.rows + ' rows were used. Which clue was hardest to use?', color: '#1f4e5f' }, race));
         else if (S.mode === 'race') card = () => TD.gameOver(Object.assign({ title: P(last.p).name + ' found it!', sub: P(last.p).name + ' typed ' + up(S.secret) + ' first, on guess ' + n + ' of the shared board.', color: P(last.p).color }, race));
-        else card = () => TD.gameOver({ title: 'Found together in ' + n + ' guess' + (n === 1 ? '' : 'es'), sub: 'The word was ' + up(S.secret) + '. ' + (S.rows - n) + ' row' + (S.rows - n === 1 ? '' : 's') + ' to spare. ' + trailText(), color: '#2a9d8f' });
+        else card = () => TD.gameOver({ title: 'Found together in ' + n + ' guess' + (n === 1 ? '' : 'es'), sub: 'The word was ' + up(S.secret) + '. ' + (S.rows - n) + ' row' + (S.rows - n === 1 ? '' : 's') + ' to spare. ' + trailText(), color: '#2a9d8f', coop: true });
       }
       save();
       const board = renderEnd();

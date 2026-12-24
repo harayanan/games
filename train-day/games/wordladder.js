@@ -608,7 +608,7 @@
           const sub = (n < S.target ? 'Shorter than the iPad\'s ladder of ' + S.target + '. How did you find it?'
             : n === S.target ? 'Right on the target of ' + S.target + '.'
               : 'The target was ' + S.target + '. Which step could you skip?') + (S.mode === 'make' && S.predict ? ' ' + predictLine(n) : '');
-          card = () => TD.gameOver({ title: 'You reached ' + U(S.goal) + ' in ' + n + ' steps', sub, color: '#2a9d8f' });
+          card = () => TD.gameOver({ title: 'You reached ' + U(S.goal) + ' in ' + n + ' steps', sub, color: '#2a9d8f', coop: true });
         }
         if (fresh == null || S.gaveUp) { card(); return; }
         // On the board first: the last rung slides in, then every finished ladder's goal rung lights up.

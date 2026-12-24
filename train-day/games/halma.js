@@ -876,9 +876,10 @@ ${more || ''}`;
       const [from, to] = all[Math.floor(all.length / 2)];
       const cell = (i) => () => document.querySelector('.game-halma [data-cell="' + i + '"]');
       return [
-        { target: cell(from), text: P[st.turn].name + ' goes first. Tap this peg.' },
-        { target: cell(to), text: 'A peg steps to a hole next door. Tap the glowing hole.' },
-        { target: () => document.querySelector('.game-halma .bsvg'), next: true, text: 'A peg can also hop over one peg, any colour, into the hole behind. Hops can chain. Fill the point shaded in your colour to win. Your go, ' + P[(st.turn + 1) % P.length].name + '.' },
+        { target: cell(from), facing: ctx.flipFor(st.turn) ? 'far' : undefined, text: P[st.turn].name + ' goes first. Tap this peg.' },
+        { target: cell(to), facing: ctx.flipFor(st.turn) ? 'far' : undefined, text: 'A peg steps to a hole next door. Tap the glowing hole.' },
+        // the last step hands over to the next player: face to face, it faces them
+        { target: () => document.querySelector('.game-halma .bsvg'), next: true, facing: ctx.flipFor((st.turn + 1) % P.length) ? 'far' : undefined, text: 'A peg can also hop over one peg, any colour, into the hole behind. Hops can chain. Fill the point shaded in your colour to win. Your go, ' + P[(st.turn + 1) % P.length].name + '.' },
       ];
     },
   };

@@ -855,11 +855,15 @@ ${more || ''}`;
       const at = () => (board && board.at ? board.at() : {});
       return [
         { target: cell(from), until: () => at().phase === 'dest' && at().sel === from, text: P[st.turn].name + ' goes first. Tap this amazon.' },
-        { target: cell(to), until: () => at().phase === 'arrow' && at().to === to, text: 'Amazons move like a chess queen: straight or on a slant, as far as you like. Tap the glowing square.' },
-        { target: cell(arrow), until: () => ctx.state.b[arrow] === ARROW,
+        // avoid: TD.guide keeps the bubble off the squares the step talks about (its own placement, not the guess above)
+        { target: cell(to), avoid: [cell(from)], until: () => at().phase === 'arrow' && at().to === to, text: 'Amazons move like a chess queen: straight or on a slant, as far as you like. Tap the glowing square.' },
+        { target: cell(arrow), avoid: [cell(from), cell(to)], until: () => ctx.state.b[arrow] === ARROW,
           text: nearOpp === 1 ? 'Now shoot an arrow from there, next to ' + opp + '’s amazon. It burns that square and takes space from ' + opp + '. Tap the glowing square.'
             : 'Now shoot an arrow from there. It flies the same way and burns the square it lands on. Tap the glowing square.' },
-        { target: () => document.querySelector('.game-amazons .bsvg'), next: true, text: 'Burnt squares block everyone. The last player who can still move wins. Your go, ' + opp + '.' },
+        // The last step points at the burnt square it talks about (a board-sized target left the bubble over the board
+        // in landscape), keeps clear of the amazons of the player it hands over to and, face to face, faces them.
+        { target: cell(arrow), next: true, avoid: [cell(to)].concat(oppAt.map(cell)), facing: ctx.farName && ctx.farName === opp ? 'far' : undefined,
+          text: 'Burnt squares block everyone. The last player who can still move wins. Your go, ' + opp + '.' },
       ];
     },
   };

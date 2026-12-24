@@ -262,6 +262,8 @@
 
       function setup() {
         stopAll();
+        // Names typed but not started yet survive a tap on an option (each option redraws the setup screen).
+        { const all = TD.names(); root.querySelectorAll('.setup .name-input').forEach((inp, i) => { if (inp.value.trim()) all[i] = inp.value.trim(); }); TD.saveNames(all); }
         TD.clear(root);
         const saved = TD.store.get(SAVE, null);
         if (saved && saved.players && saved.hist && LEVELS[saved.level]) {
@@ -272,18 +274,23 @@
               h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
         }
+        // Line to win: the buttons carry the names as they are typed (playerSetup's onCount).
+        const hcBox = h('div');
+        const paintHc = (live) => {
+          const nm = TD.names().slice(); (live || []).forEach((n, i) => { nm[i] = n; });
+          const cur = hcap && hcap.name != null ? ([0, 1].find((i) => nm[i] === hcap.name) ?? ([0, 1].includes(hcap.seat) ? hcap.seat : -1)) : -1;
+          TD.clear(hcBox);
+          hcBox.append(h('h3', null, 'Line to win'),
+            seg([[-1, 'Four for both'], [1, nm[1] + ' needs five'], [0, nm[0] + ' needs five']], cur, (v) => { hcap = v < 0 ? { name: null, seat: -1 } : { name: nm[v], seat: v }; TD.store.set('productfour:hcap2', hcap); paintHc(live); }),
+            h('p', { class: 'muted small mt' }, cur < 0 ? 'Both players need four in a row.' : 'Head start: ' + nm[cur] + ' needs five in a row. ' + nm[1 - cur] + ' needs four.'));
+        };
+        paintHc();
         const extra = h('div', { class: 'stack' },
           h('div', null, h('h3', null, 'Level'),
             seg([['medium', 'Medium'], ['advanced', 'Advanced']], level, (v) => { level = v; TD.store.set('productfour:level', v); setup(); }),
             h('p', { class: 'muted small mt' }, LEVELS[level].desc)),
-          (() => {
-            const nm = TD.names();
-            const cur = hcap && hcap.name != null ? ([0, 1].find((i) => nm[i] === hcap.name) ?? ([0, 1].includes(hcap.seat) ? hcap.seat : -1)) : -1;
-            return h('div', null, h('h3', null, 'Line to win'),
-              seg([[-1, 'Four for both'], [1, nm[1] + ' needs five'], [0, nm[0] + ' needs five']], cur, (v) => { hcap = v < 0 ? { name: null, seat: -1 } : { name: nm[v], seat: v }; TD.store.set('productfour:hcap2', hcap); setup(); }),
-              h('p', { class: 'muted small mt' }, cur < 0 ? 'Both players need four in a row.' : 'Head start: ' + nm[cur] + ' needs five in a row. ' + nm[1 - cur] + ' needs four.'));
-          })());
-        const wrap = TD.playerSetup(root, { id: 'productfour', min: 2, max: 2, extra }, (ps) => {
+          hcBox);
+        const wrap = TD.playerSetup(root, { id: 'productfour', min: 2, max: 2, extra, onCount: (n, names) => paintHc(names) }, (ps) => {
           const need = [4, 4];
           if (hcap && hcap.name != null) { const i = ps.findIndex((p) => p.name === hcap.name); const k = i >= 0 ? i : hcap.seat; if (k === 0 || k === 1) need[k] = 5; }
           play({ level, players: ps, starter: 0, hist: [], need });

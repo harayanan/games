@@ -560,11 +560,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         ui = { wrap, cards, banner, status, svg, layer, undoBtn, hintBtn, nearAid, newBtn, showMeBtn, over, far, own };
         render();
         if (fresh) offerGuide(guideSteps);
-        // Face to face, the "First time?" card would cover the far player's buttons: it sits over the board instead.
-        if (guideCard && own) {
-          const r = svg.getBoundingClientRect();
-          guideCard.style.top = Math.max(70, Math.round(r.top + r.height / 2 - guideCard.offsetHeight / 2)) + 'px';
-        }
+        // Face to face, TD.offerGuide centres the "First time?" card on the board (the far block is .bg-far).
       }
       // Show moves for one player: on or off. Kept in the same setting as the cycling button ('all', a name, 'none').
       const aidHas = (k) => hintsFor === 'all' || hintsFor === G.players[k].name;
@@ -578,18 +574,12 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
       }
 
       // A guide step for one player. Face to face, a step for the player at the top turns its bubble to face them.
-      // TD.guide has no option for this yet (asked for as `facing: 'far'`), so the step's target turns the bubble.
-      const forP = (pl, target) => {
-        const far = !!(G.face && !narrow() && pl === G.players[1]);
-        return () => {
-          if (!TD.guide.facing) { const b = document.querySelector('.td-guide-bubble'); if (b) b.style.rotate = far ? '180deg' : ''; }
-          return target();
-        };
-      };
+      // TD.guide turns the bubble itself for steps marked facing: 'far' (TD.guide.facing is true).
+      const forP = (pl, target) => target;
       // The guided turn: the attackers' first slide, the defenders' first slide, then where the king wins.
       function guideSteps() {
         const s = cur(), ap = sideP('a'), dp = sideP('d');
-        const far = (pl) => (G.face && pl === G.players[1] ? 'far' : 'near');
+        const far = (pl) => (G.face && !narrow() && pl === G.players[1] ? 'far' : 'near'); // the phone layout has no turned side
         const ms = E.moves(s);
         // a slide of two or more squares shows that pieces go as far as they like
         const m = ms.find((x) => Math.abs(x.to - x.from) >= 2 && Math.abs(x.to - x.from) < G.n) || ms[0];

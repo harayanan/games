@@ -510,7 +510,7 @@
         if (S.mode === 'team') {
           const hit = S.found.length >= S.target;
           card = () => TD.gameOver({ title: hit ? 'Target reached: ' + S.found.length + ' words' : S.found.length + ' of ' + S.target + ' words',
-            sub: hit ? 'You found them together. Look at the missed words: which ones were close?' : 'Look at the missed words. Which ones could you have found?', color: '#2a9d8f' });
+            sub: hit ? 'You found them together. Look at the missed words: which ones were close?' : 'Look at the missed words. Which ones could you have found?', color: '#2a9d8f', coop: true });
           if (hit) lit = [root.querySelector('.wb-over .wb-found')].filter(Boolean);
         } else {
           const best = Math.max(...S.scores);

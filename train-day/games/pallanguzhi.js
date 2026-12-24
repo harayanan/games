@@ -932,11 +932,7 @@
       render();
       startTurn();
       if (!saved && !over && mineOK()) offerGuide(guideSteps);
-      // Face to face, the "First time?" card would cover the far player's buttons: it sits over the board instead.
-      if (guideCard && split()) {
-        const r = svg.getBoundingClientRect();
-        guideCard.style.top = Math.max(70, Math.round(r.top + r.height / 2 - guideCard.offsetHeight / 2)) + 'px';
-      }
+      // Face to face, TD.offerGuide centres the "First time?" card on the board (the far block is .pz-far).
       function mineOK() { return S.pits.slice(S.turn * 7, S.turn * 7 + 7).some((n) => n > 0); }
     }
 

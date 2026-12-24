@@ -529,7 +529,6 @@
         alive = true; viewId++;
         TD.clear(root); top();
         const saved = TD.store.get(KEY, null);
-        if (!offered && !(saved && saved.v === 1 && saved.mode)) { offered = true; TD.offerGuide('mirrorart', () => quick()); }
         const hero = h('div', { class: 'card center ma-hero' },
           h('div', { class: 'ma-hero-pic', html: gridSvg({ n: 12, cells: seedDesign('star', 12), lines: { v: 1, h: 1 }, small: true, label: 'A star tile with two mirror lines' }) }),
           h('h2', null, 'Mirror Art'),
@@ -538,6 +537,8 @@
           h('p', { class: 'muted small' }, 'One minute. The iPad shows you how mirrors work.'));
         if (note) hero.appendChild(h('p', { class: 'ma-note' }, note));
         root.appendChild(hero);
+        // After the card is on the page, so the offer finds the Try button (data-quick) and glows it instead.
+        if (!offered && !(saved && saved.v === 1 && saved.mode)) { offered = true; TD.offerGuide('mirrorart', () => quick()); }
         if (saved && saved.v === 1 && saved.mode) {
           const what = { pen: 'Mirror pen', half: 'Finish my half', turns: 'Take turns', puzzle: 'Pattern puzzles', make: 'Make your own' }[saved.mode];
           root.appendChild(h('div', { class: 'card ma-resume' },

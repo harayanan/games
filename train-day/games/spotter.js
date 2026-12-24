@@ -495,6 +495,8 @@
         return decks[r] || (decks[r] = TD.deck(r === 'any' ? 'spotter:challenge' : 'spotter:challenge:' + r, routeOf(st).challenges));
       };
       let wildMode = false, chIv = null;
+      // The challenge clock (a TD.timer counting to a saved end time). stopCh() stops it, so it never rings after the page changes.
+      const stopCh = () => { if (chIv) { chIv.stop(); chIv = null; } };
       let ownMode = false;  // choosing a square to swap for her own thing
       let showFin = false;  // wild mode: "Which finish a line?" was tapped
       let pressT = 0, pressed = false; // a held square shows what to look for
@@ -602,7 +604,7 @@
           (fxOn() ? pause(500) : Promise.resolve()).then(() => {
             if (n !== endT || !grid.isConnected) return;
             const race = st.mode === 'race';
-            if (!race) TD.gameOver({ title: 'You filled the whole card!', sub: 'Every square spotted. Well done, team.', color });
+            if (!race) TD.gameOver({ title: 'You filled the whole card!', sub: 'Every square spotted. Well done, team.', color, coop: true });
             else if (ev.firstFull) TD.gameOver({ title: who + ' filled the whole card!', sub: 'The first full card. ' + who + ' wins the day.', color,
               winner: st.players.find((p) => p.name === who) || who, players: st.players });
           });
@@ -672,7 +674,7 @@
         // "↻ Face me" turns this card round for the person across the table; remembered per card owner by name.
         const faceKey = owner ? owner.name : 'team';
         const faced = !!(st.face && st.face[faceKey]);
-        const ticket = h('div', { class: 'sp-ticket' + (faced ? ' faced' : ''), style: '--pc:' + color },
+        const ticket = h('div', { class: 'sp-ticket' + (faced ? ' faced' : ''), style: '--pc:' + color, 'data-turn-card': '' },
           h('div', { class: 'sp-head' }, h('span', null, '🔭 ' + (owner ? owner.name + "'s card" : 'Team card')),
             h('button', { class: 'sp-face', 'aria-label': 'Turn the card round', onclick: () => {
               st.face = Object.assign({}, st.face, { [faceKey]: !(st.face && st.face[faceKey]) }); save();
@@ -730,7 +732,7 @@
         if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       }
       function endChallenge(winners, msg) {
-        if (chIv) { clearInterval(chIv); chIv = null; }
+        stopCh();
         if (!st.wild) st.wild = Array(st.cards.length).fill(0);
         winners.forEach((k) => { st.wild[k] = (st.wild[k] || 0) + 1; });
         st.ch = null; save();
@@ -748,7 +750,7 @@
       // versions (no c.g or c.lo) still end with the old "who was closest?" buttons.
       const num = (v) => { const n = parseInt(String(v == null ? '' : v).replace(/[^0-9]/g, ''), 10); return Number.isFinite(n) ? n : null; };
       function challengePanel() {
-        if (chIv) { clearInterval(chIv); chIv = null; }
+        stopCh();
         const c = st.ch;
         const list = routeOf(st).challenges;
         const [q, mins, countText] = list[c.i] || list[0];
@@ -812,20 +814,17 @@
           };
         };
         if (mins) {
-          const clock = h('div', { class: 'clock' });
-          const tick = () => {
-            const left = Math.max(0, Math.round((c.end - Date.now()) / 1000));
-            clock.textContent = left ? '⏱️ ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' left' : '⏱️ Time is up. Stop counting.';
-            if (!left && !c.rang) { c.rang = true; save(); TD.beep('done'); }
-            if (!left) { if (chIv) { clearInterval(chIv); chIv = null; } showCheck(); if (early) early.remove(); }
-          };
+          // The shared clock, counted to the saved end time (so it survives leaving the page): it keeps going under
+          // How to play, and at the end it rings the 🔔 bell (on even when game sounds are off) and shows the wash.
           const early = typed ? h('button', { class: 'btn ghost', onclick: () => { early.remove(); showCheck(); } }, 'We have counted') : null;
+          stopCh();
+          const clock = TD.timer({ endsAt: c.end, total: mins * 60, controls: 'none', small: true, label: '⏱️ Counting time', doneText: 'Stop counting',
+            onDone: () => { if (!c.rang) { c.rang = true; save(); } chIv = null; showCheck(); if (early) early.remove(); } });
+          chIv = clock;
           box.appendChild(clock);
           box.appendChild(h('p', { class: 'small' }, countText || 'Count together. Point and say each one out loud, so everyone agrees on the number.'));
           if (early) box.appendChild(h('div', { class: 'row center' }, early));
           box.appendChild(checkBox);
-          tick();
-          if (Date.now() < c.end) chIv = setInterval(tick, 1000);
         } else {
           box.appendChild(h('p', { class: 'small' }, countText || 'Count together. Point and say each one out loud, so everyone agrees on the number.'));
           box.appendChild(checkBox);
@@ -1026,7 +1025,7 @@
           h('p', { class: 'muted' }, 'You will see the result and two questions to talk about. Your cards stay saved.'),
           h('div', { class: 'row center' },
             // Team play is cooperative: no winner, so no tally. Race passes the winner for today's tally.
-            h('button', { class: 'btn primary big', onclick: () => { s.remove(); TD.gameOver(st.mode === 'race' ? { title, sub, color, winner, players: st.players } : { title, sub, color }); } }, 'Yes, finish'),
+            h('button', { class: 'btn primary big', onclick: () => { s.remove(); TD.gameOver(st.mode === 'race' ? { title, sub, color, winner, players: st.players } : { title, sub, color, coop: true }); } }, 'Yes, finish'),
             h('button', { class: 'btn ghost big', onclick: () => s.remove() }, 'Keep playing')));
       }
 
@@ -1034,12 +1033,12 @@
         const s = sheet(h('div', { class: 'big-e' }, '🔭'), h('h2', null, 'Start new cards?'),
           h('p', { class: 'muted' }, 'The cards you have now will be cleared.'),
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => { s.remove(); if (chIv) { clearInterval(chIv); chIv = null; } wildMode = false; ownMode = false; TD.store.del(KEY); st = null; setup(); } }, 'Yes, new cards'),
+            h('button', { class: 'btn primary big', onclick: () => { s.remove(); stopCh(); wildMode = false; ownMode = false; TD.store.del(KEY); st = null; setup(); } }, 'Yes, new cards'),
             h('button', { class: 'btn ghost big', onclick: () => s.remove() }, 'Keep playing')));
       }
 
       if (st && st.cards && st.players) play(); else setup();
-      return () => { if (chIv) clearInterval(chIv); clearTimeout(pressT); timeouts.forEach(clearTimeout); extras.forEach((x) => x.remove()); tour.stop(); };
+      return () => { stopCh(); clearTimeout(pressT); timeouts.forEach(clearTimeout); extras.forEach((x) => x.remove()); tour.stop(); };
     },
   });
 })();

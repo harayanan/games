@@ -922,7 +922,7 @@
         if (!g) return home();
         TD.clear(root);
         top();
-        const book = h('article', { class: 'inv-book' },
+        const book = h('article', { class: 'inv-book', 'data-turn-card': '' }, // turned only for reading: not face to face
           h('div', { class: 'inv-crest', html: CREST }),
           h('h1', null, g.name || 'Untitled game'),
           h('div', { class: 'by' }, 'A game by ' + (g.by || '?') + (g.date ? ' · ' + g.date : '')),

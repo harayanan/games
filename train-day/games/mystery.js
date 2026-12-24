@@ -435,11 +435,26 @@
 .game-mystery .md-part p { font-size: 1.12rem; line-height: 1.6; }
 .game-mystery .md-reader { display: inline-block; font-size: .8rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; padding: 2px 10px; border-radius: 99px; background: #dcecf0; color: var(--rail-dark); margin-bottom: 6px; }
 .game-mystery .md-part.k .md-reader { background: #fde3d8; color: #8a2d0e; }
-.game-mystery .md-sec { display: flex; align-items: baseline; gap: 10px; margin: 22px 0 10px; }
+.game-mystery .md-story { margin-top: 10px; }
+.game-mystery .md-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.game-mystery .md-tabs-k { font-size: .8rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-right: 2px; }
+.game-mystery .md-tab { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 14px 4px 6px; border-radius: 99px; border: 2px solid var(--line); background: var(--paper); font: inherit; font-weight: 800; font-size: .95rem; color: var(--rail-dark); }
+.game-mystery .md-tab-n { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: #dcecf0; font-size: .85rem; }
+.game-mystery .md-tab.k { color: #8a2d0e; } .game-mystery .md-tab.k .md-tab-n { background: #fde3d8; }
+.game-mystery .md-tab.on { background: var(--rail); border-color: var(--rail); color: #fff; }
+.game-mystery .md-tab.k.on { background: var(--coral); border-color: var(--coral); }
+.game-mystery .md-tab.on .md-tab-n { background: rgba(255,255,255,.25); }
+.game-mystery .md-next { margin-left: auto; min-height: 44px; }
+.game-mystery .md-next.gone { visibility: hidden; }
+.game-mystery .md-stack { display: grid; margin-top: 6px; }
+.game-mystery .md-stack > .md-part { grid-area: 1 / 1; margin-top: 0; }
+.game-mystery .md-stack > .md-part.off { visibility: hidden; }
+@media (max-width: 520px) { .game-mystery .md-tabs-k { display: none; } .game-mystery .md-tab { padding-right: 10px; } }
+.game-mystery .md-sec { display: flex; align-items: baseline; gap: 10px; margin: 16px 0 10px; }
 .game-mystery .md-sec h3 { margin: 0; font-size: 1.25rem; }
-.game-mystery .md-clues { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.game-mystery .md-clues { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .game-mystery .md-clue { border-radius: 16px; perspective: 900px; }
-.game-mystery .md-clue-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 12px 14px; border: 0; text-align: left; border-radius: 16px; color: #fff;
+.game-mystery .md-clue-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 66px; padding: 9px 14px; border: 0; text-align: left; border-radius: 16px; color: #fff;
   background: radial-gradient(circle at 20% 20%, rgba(255,255,255,.12) 0 2px, transparent 3px) 0 0/18px 18px, linear-gradient(135deg, #2f6f84, #163a47); box-shadow: 0 4px 0 #0f2a33; transition: transform .15s; }
 .game-mystery .md-clue-head:active { transform: translateY(3px); box-shadow: 0 1px 0 #0f2a33; }
 .game-mystery .md-ci { font-size: 1.9rem; width: 48px; height: 48px; border-radius: 50%; background: rgba(255,255,255,.14); border: 2px solid #f2b632; display: inline-flex; align-items: center; justify-content: center; flex: none; }
@@ -520,8 +535,8 @@
 .game-mystery .md-pz { margin-top: 18px; background: var(--paper); border: 3px solid var(--ink); border-radius: 20px; padding: 18px; box-shadow: 0 6px 0 var(--ink); }
 .game-mystery .md-pz h3 { font-size: 1.25rem; }
 .game-mystery .md-pz .md-q { font-size: 1.15rem; font-weight: 700; margin: 6px 0 12px; }
-.game-mystery .md-lock { text-align: center; padding: 18px; border: 3px dashed var(--line); border-radius: 20px; margin-top: 18px; color: var(--muted); }
-.game-mystery .md-lock b { display: block; font-size: 2.2rem; }
+.game-mystery .md-lock { display: flex; align-items: center; justify-content: center; gap: 10px; text-align: left; padding: 10px 16px; border: 3px dashed var(--line); border-radius: 20px; margin-top: 12px; color: var(--muted); }
+.game-mystery .md-lock b { display: block; flex: none; font-size: 1.8rem; }
 .game-mystery .md-inrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .game-mystery .md-inrow .field { flex: 1; min-width: 160px; font-size: 1.3rem; font-weight: 800; letter-spacing: .04em; }
 .game-mystery .md-fb { margin-top: 12px; padding: 10px 14px; border-radius: 12px; font-weight: 700; }
@@ -800,6 +815,31 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         let pn = 0;
         return parts.map(([r, ps]) => h('div', { class: 'md-part ' + r },
           h('div', { class: 'md-reader' }, reader(r, r === 'k' ? 0 : pn++)), ps.map((p) => h('p', { html: p }))));
+      };
+      // A chapter's story, one reader's part at a time, so the clues and the puzzle stay on the same screen. The tabs
+      // name the readers in order; "Next: Shakti reads ›" moves on. All parts share one grid cell, so the box is as
+      // tall as the longest part and nothing below it moves. The open part is remembered per chapter (this visit).
+      const partAt = {};
+      const story = (parts, key) => {
+        let pn = 0;
+        const who = parts.map(([r]) => (r === 'k' ? kid : grown[(pn++) % 2]));
+        const cards = parts.map(([r, ps], i) => h('div', { class: 'md-part ' + r, id: 'md-part-' + key + '-' + i, role: 'tabpanel' }, ps.map((p) => h('p', { html: p }))));
+        const tabs = parts.map(([r], i) => h('button', { type: 'button', class: 'md-tab ' + r, role: 'tab', 'aria-controls': 'md-part-' + key + '-' + i, onclick: () => show(i) },
+          h('span', { class: 'md-tab-n' }, String(i + 1)), who[i]));
+        const next = h('button', { type: 'button', class: 'btn ghost md-next', onclick: () => show(Math.min(at + 1, parts.length - 1)) });
+        let at = Math.min(partAt[key] || 0, parts.length - 1);
+        function show(i) {
+          at = i; partAt[key] = i;
+          cards.forEach((c, k) => { c.classList.toggle('off', k !== i); c.setAttribute('aria-hidden', String(k !== i)); });
+          tabs.forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-selected', String(k === i)); });
+          const last = i >= parts.length - 1;
+          next.textContent = last ? '' : 'Next: ' + who[i + 1] + ' reads ›';
+          next.classList.toggle('gone', last);
+        }
+        show(at);
+        return h('div', { class: 'md-story' },
+          h('div', { class: 'md-tabs', role: 'tablist', 'aria-label': 'Who reads' }, h('span', { class: 'md-tabs-k' }, '📖 Read aloud'), tabs, next),
+          h('div', { class: 'md-stack' }, cards));
       };
 
       // ---------- title
@@ -1091,7 +1131,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         }
         if (found < chap.clues.length) {
           holder.appendChild(h('div', { class: 'md-lock' }, h('b', null, '🔒'),
-            'Tap every clue card above to open the puzzle. ', h('strong', null, found + ' of ' + chap.clues.length + ' found.')));
+            h('span', null, 'Tap every clue card above to open the puzzle. ', h('strong', null, found + ' of ' + chap.clues.length + ' found.'))));
           return;
         }
         const fb = h('div', { class: 'md-fb hidden', role: 'status' });
@@ -1112,7 +1152,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         // Wide screens: story and clues on the left, notebook and puzzle beside them on the right.
         const left = h('div', { class: 'md-left' }), right = h('div', { class: 'md-right' });
         root.appendChild(h('div', { class: 'md-cols' }, left, right));
-        scene(chap.scene).forEach((e) => left.appendChild(e));
+        left.appendChild(story(chap.scene, 'ch' + n));
         const count = h('span', { class: 'muted small' });
         // Once every clue is open, the count line points to the puzzle and takes you there.
         const paintCount = () => {
@@ -1134,7 +1174,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         right.appendChild(holder);
         puzzlePanel(chap, n, holder);
         tour.start([
-          { target: () => root.querySelector('.md-part'), text: 'Take turns reading out loud. The label says who reads each part.', next: true },
+          { target: () => root.querySelector('.md-story'), text: 'Take turns reading out loud. The tabs say who reads each part. Tap Next when a part is done.', next: true },
           { target: () => root.querySelector('.md-clue:not(.open) .md-clue-head') || root.querySelector('.md-clue-head'), text: 'Tap a clue card to turn it over. Read it out loud.' },
           { target: () => root.querySelector('.md-nb'), text: 'Write what you find in your case notebook, on paper.', next: true },
           { target: () => root.querySelector('.md-lock, .md-pz'), text: 'Open every clue card. Then solve the puzzle to open the next chapter. Your go.', next: true },
@@ -1147,7 +1187,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         root.appendChild(h('div', { class: 'md-chhead' },
           h('div', { class: 'md-ticket' }, h('small', null, 'FINAL'), h('b', null, '⚖️')),
           h('div', null, h('div', { class: 'small', style: 'opacity:.8' }, 'The end of the line'), h('h2', null, ACC.title))));
-        scene(ACC.scene).forEach((e) => root.appendChild(e));
+        root.appendChild(story(ACC.scene, 'acc'));
         root.appendChild(h('div', { class: 'md-nb' }, h('h3', null, '📓 Case notebook'), h('p', { html: ACC.notebook })));
         const fb = h('div', { class: 'md-fb hidden', role: 'status' });
         const card = h('div', { class: 'md-pz' });

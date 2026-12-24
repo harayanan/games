@@ -363,25 +363,23 @@
         stage.classList.add('np-split');
         stage.append(leftCol, rightCol);
         rightCol.appendChild(cats);
-        const up = h('div', { class: 'np-timeup hidden' }, "⏰ Time's up. Pencils down.");
         let started = false;
         const again = h('button', { class: 'btn ghost', onclick: () => {
           game.used = game.used.filter((l) => l !== game.letter);
           game.letter = null; save(); roundScreen();
         } }, 'Different letter');
-        timerEl = TD.timer({ seconds: game.secs, label: 'Ready? Tap Start, then everyone writes', onStart: () => {
+        // The clock rings its own bell and shows "⏰ Pencils down"; the mirror copy faces the far side of the table.
+        timerEl = TD.timer({ seconds: game.secs, doneText: 'Pencils down', mirror: true, label: 'Ready? Tap Start, then everyone writes', onStart: () => {
           started = true; again.classList.add('hidden');
           const lb = timerEl && timerEl.querySelector('.timer-label'); if (lb) lb.textContent = 'Writing time';
         },
           onDone: () => {
-            up.classList.remove('hidden');
             pencilsDown(tile);
             tour.part('np-timeup', [
               { target: () => root.querySelector('.np-col .btn.primary.big'), text: 'Time is up. Read your words out loud, then tap Score this round. Your go.', next: true },
             ], 'np-score');
           } });
         rightCol.appendChild(h('div', { style: 'width:100%' }, timerEl));
-        rightCol.appendChild(up);
         rightCol.appendChild(h('div', { class: 'row center' },
           again,
           h('button', { class: 'btn primary big', onclick: () => { stopAll(); tour.jump('np-timeup', 'np-score'); scoreScreen(); } }, 'Score this round')));
@@ -429,8 +427,7 @@
       function pencilsDown(tile) {
         if (!tile || !tile.isConnected) return;
         const card = h('span', { class: 'np-down', role: 'status' }, h('b', null, '✏️'), 'Pencils down');
-        tile.appendChild(card);
-        sfx('chime');
+        tile.appendChild(card); // no sound of its own: the clock's bell rings
         if (downT) clearTimeout(downT);
         downT = setTimeout(() => { downT = null; card.remove(); }, 2200);
       }
@@ -539,20 +536,16 @@
         const lastRound = game.round >= game.rounds;
         const saveLabel = lastRound ? 'Save and see the winner' : 'Save scores and start round ' + (game.round + 1);
         const saveBtn = h('button', { class: 'btn primary big wide mt np-save' }, saveLabel);
-        // An empty square is often a slip, not a blank word: the first tap names it, a second tap saves anyway.
-        let armed = 0;
-        const disarm = () => { clearTimeout(armed); armed = 0; saveBtn.textContent = saveLabel; saveBtn.classList.remove('armed'); };
-        saveBtn.onclick = () => {
-          if (busy) return;
+        // An empty square is often a slip, not a blank word: the first tap names it, a second tap saves anyway
+        // (TD.confirmTap with `when`: no empty square, no confirm).
+        const firstEmpty = () => {
           let empty = null;
           game.players.forEach((p, pi) => game.cats.forEach((k, ci) => { if (!empty && pts[pi][ci] == null) empty = p.name + "'s " + cat(k)[1]; }));
-          if (empty && !armed) {
-            saveBtn.textContent = empty + ' is empty. Tap again to count it as 0.';
-            saveBtn.classList.add('armed'); TD.beep('tick');
-            armed = setTimeout(() => { if (saveBtn.isConnected) disarm(); }, 4000);
-            return;
-          }
-          disarm();
+          return empty;
+        };
+        TD.confirmTap(saveBtn, '', () => saveRound(), { ms: 4000, when: () => { const e = !busy && firstEmpty(); return e ? e + ' is empty. Tap again to count it as 0.' : false; } });
+        const saveRound = () => {
+          if (busy) return;
           const scores = game.players.map((_, i) => totalOf(i));
           const before = game.totals.slice();
           scores.forEach((s, i) => { game.totals[i] += s; });

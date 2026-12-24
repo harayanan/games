@@ -784,11 +784,13 @@
         const nine = S.mode === 'nine', a = players[S.turn], b = players[1 - S.turn];
         const [p1, p2] = nine ? [9, 13] : [1, 7];
         const hit = (i) => () => hitLayer.querySelector('[data-i="' + i + '"]');
+        // Face to face, a step for the player at the top (players[1]) turns its bubble to face them.
+        const fc = (p) => (far && !narrow() && p === players[1] ? 'far' : undefined);
         return [
-          { target: hit(p1), text: a.name + ': tap an empty point to place a piece.' },
-          { target: () => svg, next: true, text: nine ? "Three of your pieces in a row on one line make a mill. Then you take one of the other player's pieces." : 'Three of your pieces in a row on one line win the game.' },
-          { target: hit(p2), text: 'Now ' + b.name + "'s go. Tap this empty point." },
-          { target: () => svg, next: true, text: 'When all ' + B.pieces + ' are placed, slide them along a line to the next empty point. You can also drag them. Your go, ' + a.name + '.' },
+          { target: hit(p1), facing: fc(a), text: a.name + ': tap an empty point to place a piece.' },
+          { target: () => svg, next: true, facing: fc(a), text: nine ? "Three of your pieces in a row on one line make a mill. Then you take one of the other player's pieces." : 'Three of your pieces in a row on one line win the game.' },
+          { target: hit(p2), facing: fc(b), text: 'Now ' + b.name + "'s go. Tap this empty point." },
+          { target: () => svg, next: true, facing: fc(a), text: 'When all ' + B.pieces + ' are placed, slide them along a line to the next empty point. You can also drag them. Your go, ' + a.name + '.' },
         ];
       }
 

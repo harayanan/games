@@ -571,7 +571,7 @@ TD.register({
       const coder = G.players[G.coder];
       const secs = leftSaved > 0 ? leftSaved : writeMin * 60;
       keepCur('write', ch, null, secs);
-      await TD.passTo(coder, 'Robots, look away now. Only ' + coder.name + ' sees the target.');
+      await TD.passTo(coder, 'Robots, look away now. Only ' + coder.name + ' sees the target.', { button: "I'm " + coder.name + ', show me the target' });
       if (!G || !root.isConnected) return;
       TD.clear(root);
       // The target shows for 8 seconds (longer while the guide talks about it), then turns face down.
@@ -602,7 +602,7 @@ TD.register({
       ivs.push(() => { window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); window.removeEventListener('blur', up); });
       paint();
       root.appendChild(h('div', { class: 'rb-step' }, 'Secret target · for ' + coder.name + ' only'));
-      const t = mkTimer({ seconds: secs, label: secs < writeMin * 60 ? 'Write the program (time left)' : 'Write the program', small: true });
+      const t = mkTimer({ seconds: secs, total: Math.max(secs, writeMin * 60), doneText: 'Pens down', label: secs < writeMin * 60 ? 'Write the program (time left)' : 'Write the program', small: true });
       const ready = h('button', { class: 'btn primary big rb-ready', onclick: () => run(cur, { runs: 1, firstBugs: null }) }, 'My program is ready');
       const coachList = TD.get('robot').coach;
       let ci = TD.rand(coachList.length);

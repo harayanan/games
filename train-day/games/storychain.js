@@ -468,7 +468,6 @@
       function home() {
         TD.clear(root); top();
         if (st && st.phase === 'guide') { st = null; TD.store.del('storychain:game'); }
-        if (!st && !offered) { offered = true; TD.offerGuide('storychain', () => guideStart()); }
         const hero = h('div', { class: 'sc-hero', 'aria-hidden': 'true' },
           [GUIDE_CARDS[0], GUIDE_CARDS[1], GUIDE_CARDS[2]].map((ci, i) => { const e = cardEl(ci, { sm: true }); e.style.transform = 'rotate(' + [-9, 0, 9][i] + 'deg) translateY(' + [8, 0, 8][i] + 'px)'; return e; }));
         const card = h('div', { class: 'card center' }, hero,
@@ -482,6 +481,8 @@
           card.appendChild(h('p', { class: 'small muted mt' }, 'Three cards, about two minutes. It shows you how.'));
         }
         root.appendChild(card);
+        // After the card is on the page, so the offer finds the Try button (data-quick) and glows it instead.
+        if (!st && !offered) { offered = true; TD.offerGuide('storychain', () => guideStart()); }
         let chosen = TD.store.get('storychain:mode', 'chain');
         const modes = h('div', { class: 'sc-modes' });
         const drawModes = () => {

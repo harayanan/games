@@ -27,7 +27,8 @@
 //                                   ({ key, extra, pass }: the sitting choice, passed as onStart(players, { face, seat })),
 //                                   defaultCount, onCount(count, names) on every redraw and keystroke, face (same
 //                                   as seating, plus note and minWidth: below it Face to face is greyed).
-//   TD.gameOver opts: again (a function: Play again on the card and its peek bar), coop (co-op wording), emoji,
+//   TD.gameOver opts: again (a function: Play again on the card and its peek bar; left out, it taps the page's own
+//                                   "Play again" button if there is one; false: none), coop (co-op wording), emoji,
 //                                   lost (a co-op "next time"), settings (filters debrief items { q, when(settings) }),
 //                                   peekLabel, face (false: no turned strip for the far player).
 //   TD.guide steps: far: true (or facing: 'far', or rot: 180) turns the bubble to the far player; target may return an
@@ -1045,7 +1046,8 @@
   //                   this game ("Today: Shakti 2 · Appa 1"). Games that leave it out show no tally and the co-op
   //                   wording.
   //         players,  optional: everyone in this game, so players with no wins yet show as 0.
-  //         again,    optional function: "Play again" on the card and on its peek bar.
+  //         again,    optional function: "Play again" on the card and on its peek bar. Left out, the card's Play
+  //                   again taps the game's own "Play again" button when the page shows one; false: none.
   //         coop, lost, emoji, settings, peekLabel, face } (see the top of this file)
   // Face to face, a strip at the top faces the far player with the title and tally.
   // streakN counts games of the same game in a row; boardRun counts pass-the-iPad games in a row of any kind.
@@ -1085,7 +1087,8 @@
     // The game's own questions first; general ones only fill gaps. opts.questions overrides both.
     const own = TD.shuffle(TD.ask(g.debrief || [], opts.settings));
     const generic = TD.shuffle(TD.DEBRIEF.filter((x) => !/winner/i.test(x) || !(coop || draw)));
-    const qs = (opts.questions ? TD.ask(opts.questions, opts.settings) : own.concat(generic)).slice(0, 2);
+    // A draw or a co-op game has no winner: no question asks about one, also in a list the game passed in.
+    const qs = (opts.questions ? TD.ask(opts.questions, opts.settings) : own.concat(generic)).filter((x) => !(coop || draw) || !/\bwinner\b/i.test(x)).slice(0, 2);
     let sugg = nudgeFor.has(g.id) ? TD.get(nudgeFor.get(g.id)) : null;
     if (!sugg) {
       const table = TD.games.filter((x) => x.kind === 'table' && x.id !== g.id);
@@ -1102,7 +1105,15 @@
     const rows = tallyOn ? (tallies.get(g.id) || []).slice().sort((a, b) => b.n - a.n) : [];
     const match = streakN === 3 && rows.length >= 2 && rows[0].n > rows[1].n ? 'Three games: ' + rows.map((r) => r.name + ' ' + r.n).join(', ') + '. ' : '';
     const peekLabel = opts.peekLabel || (g.kind === 'table' ? '👀 Look back at the game' : '👀 See the whole board');
-    const again = typeof opts.again === 'function' ? () => { ov.remove(); if (TD.fx && TD.fx.skip) TD.fx.skip(); opts.again(); } : null;
+    // Play again: opts.again (a function). A game that leaves it out but shows its own "Play again" button on the page
+    // gets a card Play again that taps that button; it shows once the button is there. opts.again: false turns it off.
+    const pageAgain = () => {
+      const bs = Array.from(document.querySelectorAll('main#app button, main#app a.btn')).filter((b) => b.offsetWidth && !b.disabled && /^\s*play again\b/i.test(b.textContent || ''));
+      return bs.length ? bs[bs.length - 1] : null;
+    };
+    const autoAgain = typeof opts.again !== 'function' && opts.again !== false;
+    const againFn = typeof opts.again === 'function' ? opts.again : autoAgain ? () => { const b = pageAgain(); if (b) b.click(); } : null;
+    const again = againFn ? () => { ov.remove(); if (TD.fx && TD.fx.skip) TD.fx.skip(); againFn(); } : null;
     const peek = (e) => { e.preventDefault(); ov.classList.add('peek'); };
     // Face to face the card comes in two halves: the top half, turned for the far player, holds the title and
     // question 1; the bottom half holds the tally, question 2, Done and the peek.
@@ -1143,6 +1154,16 @@
           qs.length > 1 ? h('div', { class: 'td-over-far-q' }, h('span', { class: 'td-over-far-k' }, '💬 Talk about it'), h('p', null, '1. ' + qs[0])) : null)), ov.firstChild);
     }
     document.body.appendChild(ov);
+    if (autoAgain) {
+      const showAgain = () => {
+        if (!ov.isConnected) return;
+        const on = !!pageAgain();
+        ov.querySelectorAll('.td-again').forEach((a) => { a.style.display = on ? '' : 'none'; });
+        ov.classList.toggle('has-again', on);
+      };
+      showAgain();
+      [150, 600, 1500, 3000].forEach((ms) => setTimeout(showAgain, ms));
+    }
     const done = ov.querySelector('.celebrate-in .btn.big');
     if (done && document.activeElement && document.activeElement !== document.body) done.focus({ preventScroll: true });
     try { window.dispatchEvent(new CustomEvent('td:gameover', { detail: { id: g.id } })); } catch (e) { /* old browser */ }
@@ -1388,13 +1409,22 @@
     const a = anchor ? unionRect(listOf(typeof anchor === 'function' ? anchor() : anchor)) : null;
     // A turned block for the far player (a far row of pits or buttons) sits above the board: centre the card on the
     // board instead, so it reads from either side and covers neither player's controls.
-    const farBlock = !a && W > 520 && document.querySelector('main .bg-far, main .pz-far, main .ow-far, main .mo-far, main .far, main .td-far');
+    const farBlock = !a && W > 520 && document.querySelector('main .bg-far, main .pz-far, main .ow-far, main .mo-far, main .far, main .td-far, main [data-far]');
     const board = farBlock ? TD.boardRect() : null;
     if (a) { x = clamp((a.left + a.right - w) / 2, 12, W - 12 - w); y = clamp((a.top + a.bottom - ch) / 2, top0, H - 10 - ch); }
     else if (board) { x = clamp((board.left + board.right - w) / 2, 12, W - 12 - w); y = clamp((board.top + board.bottom - ch) / 2, Math.max(70, top0), H - 10 - ch); }
     else {
       const face = TD.faceToFace();
-      const sp = TD.freeSpot(w, ch, { prefer: 'bottom', region: face ? { top: Math.max(top0, H / 2) } : null, skip: [card] });
+      let sp = TD.freeSpot(w, ch, { prefer: 'bottom', region: face ? { top: Math.max(top0, H / 2) } : null, skip: [card] });
+      // Landscape: if the best spot still covers the board and there is a band of 300 px or more beside it, the card
+      // goes in that band, narrowed to fit.
+      const bd = !face && W > H ? TD.boardRect() : null;
+      const band = bd ? W - bd.right - 24 : 0;
+      if (bd && band >= 300 && overlap({ left: sp.x, top: sp.y, right: sp.x + w, bottom: sp.y + ch }, bd) > 0) {
+        const cw = Math.min(w, band);
+        card.style.width = cw + 'px';
+        sp = TD.freeSpot(cw, card.offsetHeight, { prefer: 'bottom', region: { left: bd.right + 12 }, skip: [card] });
+      }
       x = sp.x; y = sp.y;
     }
     card.style.left = Math.round(x) + 'px'; card.style.top = Math.round(y) + 'px';

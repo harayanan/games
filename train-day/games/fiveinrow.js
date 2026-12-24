@@ -175,7 +175,7 @@
   TD.register({
     id: ID,
     title: 'Five in a Row',
-    icon: '⭕',
+    icon: '🖐️',
     kind: 'board',
     players: '2–3',
     time: '10 min',

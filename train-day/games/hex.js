@@ -392,7 +392,10 @@
         const availW = Math.max(240, root.clientWidth || window.innerWidth - 32);
         // Height left under the board's top edge, less the controls: lets the tall (portrait) board use the width.
         const topY = svg.isConnected ? svg.getBoundingClientRect().top + window.scrollY : 0;
-        const availH = Math.max(240, topY > 0 ? window.innerHeight - topY - Math.max(controls.offsetHeight, 56) - 34 : window.innerHeight - 290 - (farEl ? 92 : 0));
+        // (less the page's own bottom padding, so the Take back row ends on the screen: no page scroll)
+        const mainEl = document.querySelector('main#app');
+        const padB = mainEl ? parseFloat(getComputedStyle(mainEl).paddingBottom) || 0 : 0;
+        const availH = Math.max(240, topY > 0 ? window.innerHeight - topY - Math.max(controls.offsetHeight, 56) - 38 - padB : window.innerHeight - 290 - (farEl ? 92 : 0));
         const fitStd = Math.min(availW / bw, availH / bh);
         const fitTall = Math.min(availW / bh, availH / bw);
         const tall = fitTall > fitStd;

@@ -554,7 +554,7 @@ TD.register({
       const heart = h('button', { class: 'talk-heart', 'aria-label': 'Save to favourites', onclick: () => toggleFav() });
       const bandTxt = h('div', { class: 'tk-btxt' }, whoEl, tagEl);
       const promptEl = h('div', { class: 'tk-qcard' }, heart, h('div', { class: 'talk-band' }, emojiEl, bandTxt), h('div', { class: 'talk-body' }, qEl, subEl, digEl));
-      const deckEl = h('div', { class: 'talk-deck' }, promptEl);
+      const deckEl = h('div', { class: 'talk-deck', 'data-turn-card': '' }, promptEl); // turned only for reading: not face to face
       const bestEl = h('div', { class: 'tk-best hidden' });
       const backBtn = h('button', { class: 'btn ghost big', onclick: () => back() }, '‹ Back');
       const nextBtn = h('button', { class: 'btn primary big', onclick: () => next() }, h('span', { class: 'tk-long' }, 'Next question'), h('span', { class: 'tk-short' }, 'Next'));

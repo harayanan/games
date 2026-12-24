@@ -324,6 +324,8 @@
 
       function setup() {
         stopAll();
+        // Names typed but not started yet survive a tap on an option (each option redraws the setup screen).
+        { const all = TD.names(); root.querySelectorAll('.setup .name-input').forEach((inp, i) => { if (inp.value.trim()) all[i] = inp.value.trim(); }); TD.saveNames(all); }
         TD.clear(root);
         const saved = TD.store.get(SAVE, null);
         if (saved && saved.players && saved.hist && LEVELS[saved.level]) {
@@ -334,6 +336,18 @@
               h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
         }
+        // Head start: the buttons carry the names as they are typed (playerSetup's onCount).
+        const hsBox = h('div');
+        const paintHs = (live) => {
+          const nm = TD.names().slice(); (live || []).forEach((n, i) => { nm[i] = n; });
+          const seats = vsAI ? [0] : [0, 1];
+          const cur = hs && hs.name != null ? (seats.find((i) => nm[i] === hs.name) ?? (seats.includes(hs.seat) ? hs.seat : -1)) : -1;
+          TD.clear(hsBox);
+          hsBox.append(h('h3', null, 'Head start'),
+            seg([[-1, 'Nobody']].concat(seats.map((i) => [i, nm[i]])), cur, (v) => { hs = v < 0 ? { name: null, seat: -1 } : { name: nm[v], seat: v }; TD.store.set('fifteen:hs', hs); paintHs(live); }),
+            h('p', { class: 'muted small mt' }, cur < 0 ? 'Everyone takes one number a turn.' : nm[cur] + ' takes two numbers on the first turn.'));
+        };
+        paintHs();
         const extra = h('div', { class: 'stack' },
           h('div', null, h('h3', null, 'Level'),
             seg([['medium', 'Medium'], ['advanced', 'Advanced']], level, (v) => { level = v; TD.store.set('fifteen:level', v); setup(); }),
@@ -345,17 +359,11 @@
             seg([['beginner', 'Beginner'], ['expert', 'Expert']], aiLevel, (v) => { aiLevel = v; TD.store.set('fifteen:aiLevel', v); setup(); }),
             h('p', { class: 'muted small mt' }, aiLevel === 'beginner' ? 'The iPad always takes a win it can see, but it sometimes slips. You can beat it.'
               : level === 'medium' ? 'The iPad never makes a mistake. Aim for a draw.' : 'The iPad plays well, but you can beat it.')) : null,
-          (() => {
-            const nm = TD.names(), seats = vsAI ? [0] : [0, 1];
-            const cur = hs && hs.name != null ? (seats.find((i) => nm[i] === hs.name) ?? (seats.includes(hs.seat) ? hs.seat : -1)) : -1;
-            return h('div', null, h('h3', null, 'Head start'),
-              seg([[-1, 'Nobody']].concat(seats.map((i) => [i, nm[i]])), cur, (v) => { hs = v < 0 ? { name: null, seat: -1 } : { name: nm[v], seat: v }; TD.store.set('fifteen:hs', hs); setup(); }),
-              h('p', { class: 'muted small mt' }, cur < 0 ? 'Everyone takes one number a turn.' : nm[cur] + ' takes two numbers on the first turn.'));
-          })(),
+          hsBox,
           vsAI ? null : h('div', null, h('h3', null, 'How are you sitting?'),
             seg([[true, 'Face to face'], [false, 'Side by side']], face, (v) => { face = v; TD.store.set('fifteen:face', v); setup(); }),
             h('p', { class: 'muted small mt' }, face ? 'Lay the iPad flat between you. The second name gets the top tray, turned to face them.' : 'Both players look at the iPad from the same side.')));
-        const wrap = TD.playerSetup(root, { id: 'fifteen', min: vsAI ? 1 : 2, max: vsAI ? 1 : 2, extra, title: vsAI ? 'Who is playing the iPad?' : "Who's playing?" }, (ps) => {
+        const wrap = TD.playerSetup(root, { id: 'fifteen', min: vsAI ? 1 : 2, max: vsAI ? 1 : 2, extra, onCount: (n, names) => paintHs(names), title: vsAI ? 'Who is playing the iPad?' : "Who's playing?" }, (ps) => {
           const players = vsAI ? [ps[0], { name: 'iPad', color: TD.COLORS[1], index: 1 }] : ps;
           // Head start by name; if the names were changed, by seat.
           let hsName = null;

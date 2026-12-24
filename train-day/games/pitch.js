@@ -530,7 +530,7 @@ TD.register({
       root.appendChild(stepLabel('Sketch'));
       root.appendChild(miniProblem(problem));
       root.appendChild(h('p', { class: 'center mt mb' }, 'Everyone draws an invention on paper. Give it a name. Add labels and arrows.'));
-      const t = mkTimer({ seconds: secs, label: leftSaved > 0 ? 'Sketch time (time left)' : 'Sketch time' });
+      const t = mkTimer({ seconds: secs, total: Math.max(secs, sketchMin * 60), doneText: 'Pencils down', label: leftSaved > 0 ? 'Sketch time (time left)' : 'Sketch time' });
       root.appendChild(t);
       watchLeft(t);
       const coachList = TD.get('pitch').coach;
@@ -564,7 +564,8 @@ TD.register({
       root.appendChild(banner);
       root.appendChild(h('p', { class: 'center mb' }, 'Show your sketch. Say what it is, how it works and who would use it.'));
       // The minute starts with the screen, like the sketch time: the pitcher is holding a sketch, not the iPad.
-      const t = mkTimer({ seconds: 60, label: 'One minute', small: true });
+      // mirror: a read-only copy of the clock turned for the listeners across the table
+      const t = mkTimer({ seconds: 60, label: 'One minute', small: true, mirror: true, doneText: 'Pitch over' });
       root.appendChild(t);
       // Optional: the invention's name, so the ballot can say "Appa · Soap Glove".
       const nm = h('input', { class: 'name-input pc-inv', maxLength: 24, placeholder: 'Invention name (optional), like Soap Glove', 'aria-label': p.name + '’s invention name', value: G.cur.inv[p.index] || '' });

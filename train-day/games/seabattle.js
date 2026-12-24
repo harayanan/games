@@ -784,12 +784,7 @@ TD.register({
         { target: () => root.querySelector(scope + ' .sb-btnrow'), next: true, text: PLACE_TEXT[3] },
       ];
     };
-    // The offer card sits under the turn banner, not over it (pass the iPad).
-    const offerBelow = (banner) => {
-      if (!offerCard || !banner) return;
-      const b = banner.getBoundingClientRect();
-      if (b.bottom > 0) offerCard.style.top = Math.round(b.bottom + 8) + 'px';
-    };
+    // The offer card is placed by TD.offerGuide: clear of the turn banner (weighed as an obstacle) and of the sea.
 
     function renderPlace() {
       TD.clear(root);
@@ -826,7 +821,7 @@ TD.register({
         goTurn();
       }
       paint();
-      if (pi === 0 && !draft.some(Boolean)) { maybeGuide(G_PLACE, () => placeSteps('.sb-place', pl, draft)); offerBelow(banner); }
+      if (pi === 0 && !draft.some(Boolean)) maybeGuide(G_PLACE, () => placeSteps('.sb-place', pl, draft));
     }
 
     // ---------- face to face: two players, the iPad flat between them, no passing ----------
@@ -1148,8 +1143,8 @@ TD.register({
         if (TD.fx) { snd('chime'); TD.fx.burst(wh, P(i).color, { n: 14, spread: 90 }); }
         ffTimers.push(setTimeout(() => {
           if (!alive || !FF) return;
+          // Face to face, TD.gameOver turns its top half for the far player itself.
           TD.gameOver({ title: P(i).name + ' wins!', sub: P(i).name + ' sank ' + tp.name + "'s last boat, the " + fin.ship + ', at ' + fin.at + '. Shots fired: ' + S.players.map((p, j) => p.name + ' ' + stats(j).shots).join(', ') + '.', color: P(i).color, winner: P(i), players: S.players });
-          faceCard(i);
         }, still() ? 400 : 1100));
         return;
       }
@@ -1163,15 +1158,6 @@ TD.register({
         if (row && TD.fx) TD.fx.shake(row, { px: 6 });
         if (res === 'sunk') { popSunk(FF.halves[0].half, si); popSunk(FF.halves[1].half, si); sinkFx(FF.halves[i].half.querySelector('.ff-sea'), opp, si); }
       }
-    }
-    // The end card faces the winner: turned 180° when the far player wins (portrait), ±90° toward the winner in
-    // landscape. (Shared fix wanted: a turned copy of the card for each half.)
-    function faceCard(w) {
-      const card = document.querySelector('.celebrate.td-over .celebrate-in');
-      if (!card || !FF) return;
-      const land = matchMedia('(min-aspect-ratio: 5/4)').matches;
-      const deg = land ? (w === 0 ? 90 : -90) : (w === 1 ? 180 : 0);
-      if (deg) card.style.rotate = deg + 'deg';
     }
     function ffTakeBack() {
       const e = S.log[S.log.length - 1];
@@ -1425,7 +1411,6 @@ TD.register({
           { target: () => root.querySelector('.sb-resline'), next: true, text: 'Splash means water. Hit means a boat. Sunk means every square of that boat is hit. The mark stays on the sea.' },
           { target: () => root.querySelector('.sb-next'), text: 'Tap Done, pass on. Then the next player fires. Your go comes round again.' },
         ]);
-        offerBelow(banner);
       }
     }
 

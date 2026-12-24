@@ -507,7 +507,7 @@ TD.register({
       const farBanner = TD.turnBanner(), farStatus = h('div', { class: 'dots-status' });
       const farScore = h('div', { class: 'dots-fscore' }), farCtrl = h('div', { class: 'dots-fctrl' });
       root.appendChild(h('div', { class: 'td-lay dots-lay' + (sitFace ? ' face' : '') },
-        sitFace ? h('div', { class: 'dots-far' }, farBanner, farStatus, h('div', { class: 'dots-frow' }, farScore, farCtrl)) : null,
+        sitFace ? h('div', { class: 'dots-far', 'data-far': '' }, farBanner, farStatus, h('div', { class: 'dots-frow' }, farScore, farCtrl)) : null,
         h('div', { class: 'td-side' }, bar, banner, status),
         h('div', { class: 'board-wrap td-board' }, svg),
         h('div', { class: 'td-bot' }, ctrl)));
@@ -522,13 +522,8 @@ TD.register({
           { target: () => svg, next: true, text: 'Careful with a 3rd side: the next player can close that box. Most boxes wins. Your go, ' + players[(first + 1) % players.length].name + '.' },
         ];
         if (guideAsk) { guideAsk = false; setTimeout(() => TD.guide(steps(), { id: 'dots' }), 300); }
+        // Face to face, TD.offerGuide centres the card on the board (it finds the far block by data-far).
         else guideCard = TD.offerGuide('dots', () => { guideCard = null; TD.guide(steps(), { id: 'dots' }); }) || null;
-        // Face to face: the card sits over the board's centre, not over the far player's banner.
-        if (guideCard && sitFace) requestAnimationFrame(() => {
-          if (!guideCard || !guideCard.isConnected) return;
-          const r = svg.getBoundingClientRect();
-          guideCard.style.top = Math.max(70, Math.round(r.top + r.height / 2 - guideCard.offsetHeight / 2)) + 'px';
-        });
       }
     }
 

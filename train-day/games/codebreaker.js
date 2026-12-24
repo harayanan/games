@@ -584,7 +584,7 @@ TD.register({
       const race = S.style === 'race' ? { winner: solved ? P(last.p) : null, players: S.players } : {};
       if (!solved) TD.gameOver(Object.assign({ title: 'The code was ' + spaced(S.secret), sub: 'After ' + n + ' guesses. Look back at the log: which clue was the hardest to use?', color: '#1f4e5f' }, race));
       else if (S.style === 'race') TD.gameOver(Object.assign({ title: P(last.p).name + ' cracked it!', sub: 'The code was ' + spaced(S.secret) + ', found on guess ' + n + '.', color: P(last.p).color }, race));
-      else TD.gameOver({ title: 'Cracked in ' + n + ' guesses', sub: 'The code was ' + spaced(S.secret) + '. ' + P(last.p).name + ' made the last guess.', color: '#2a9d8f' });
+      else TD.gameOver({ title: 'Cracked in ' + n + ' guesses', sub: 'The code was ' + spaced(S.secret) + '. ' + P(last.p).name + ' made the last guess.', color: '#2a9d8f', coop: true });
     }
 
     function finalOver() {

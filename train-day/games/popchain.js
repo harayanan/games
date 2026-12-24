@@ -387,7 +387,7 @@
         const msg = h('div', { class: 'pc-msg' });
         // Face to face: a copy of the banner, orb counts and message for the player at the top, turned to face them.
         const farBanner = TD.turnBanner(), farMsg = h('div', { class: 'pc-msg' }), farScore = h('div', { class: 'pc-fscore' });
-        const far = h('div', { class: 'pc-far' }, farScore, farBanner, farMsg);
+        const far = h('div', { class: 'pc-far', 'data-far': '' }, farScore, farBanner, farMsg);
         const cellEls = [];
         for (let i = 0; i < N; i++) {
           const el = h('button', { class: 'pc-cell', 'aria-label': 'square', onclick: () => tap(i) });
@@ -762,13 +762,8 @@
             { target: () => frame, next: true, text: 'Take every square from the others to win. Your go, ' + players[(turn + 1) % P].name + '.' },
           ];
           if (guideAsk) { guideAsk = false; setTimeout(() => TD.guide(steps(), { id: ID }), 300); }
+          // Face to face, TD.offerGuide centres the card on the board (it finds the far block by data-far).
           else guideCard = TD.offerGuide(ID, () => { guideCard = null; TD.guide(steps(), { id: ID }); }) || null;
-          // Face to face: the card sits over the board's centre, not over the far player's banner.
-          if (guideCard && sitFace) requestAnimationFrame(() => {
-            if (!guideCard || !guideCard.isConnected) return;
-            const r = frame.getBoundingClientRect();
-            guideCard.style.top = Math.max(70, Math.round(r.top + r.height / 2 - guideCard.offsetHeight / 2)) + 'px';
-          });
         }
       }
 

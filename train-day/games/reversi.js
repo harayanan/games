@@ -157,7 +157,7 @@
   TD.register({
     id: ID,
     title: 'Reversi',
-    icon: '⚫',
+    icon: '🌗',
     kind: 'board',
     players: '2',
     time: '15 min',

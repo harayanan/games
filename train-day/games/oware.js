@@ -949,11 +949,7 @@
         render();
         startTurn();
         if (!saved && !over && legalMoves(S.pits, S.turn).length) offerGuide(guideSteps);
-        // Face to face, the "First time?" card would cover the far player's buttons: it sits over the board instead.
-        if (guideCard && split()) {
-          const r = svg.getBoundingClientRect();
-          guideCard.style.top = Math.max(70, Math.round(r.top + r.height / 2 - guideCard.offsetHeight / 2)) + 'px';
-        }
+        // Face to face, TD.offerGuide centres the "First time?" card on the board (the far block is .ow-far).
       }
 
       setup();

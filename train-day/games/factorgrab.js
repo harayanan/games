@@ -146,7 +146,7 @@
   TD.register({
     id: 'factorgrab',
     title: 'Factor Grab',
-    icon: '🧮',
+    icon: '➗',
     kind: 'board',
     players: '2 (or 1 vs iPad)',
     time: '15 min',
@@ -253,6 +253,8 @@
 
       function setup() {
         stopAll();
+        // Names typed but not started yet survive a tap on an option (each option redraws the setup screen).
+        { const all = TD.names(); root.querySelectorAll('.setup .name-input').forEach((inp, i) => { if (inp.value.trim()) all[i] = inp.value.trim(); }); TD.saveNames(all); }
         TD.clear(root);
         const saved = TD.store.get(SAVE, null);
         if (saved && saved.players && saved.hist && saved.N) {
@@ -263,6 +265,18 @@
               h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
         }
+        // Head start: the buttons carry the names as they are typed (playerSetup's onCount).
+        const hsBox = h('div');
+        const paintHs = (live) => {
+          const nm = TD.names().slice(); (live || []).forEach((n, i) => { nm[i] = n; });
+          const seats = vsAI ? [0] : [0, 1];
+          const cur = hs && hs.name != null ? (seats.find((i) => nm[i] === hs.name) ?? (seats.includes(hs.seat) ? hs.seat : -1)) : -1;
+          TD.clear(hsBox);
+          hsBox.append(h('h3', null, 'Head start'),
+            seg([[-1, 'Nobody']].concat(seats.map((i) => [i, nm[i]])), cur, (v) => { hs = v < 0 ? { name: null, seat: -1 } : { name: nm[v], seat: v }; TD.store.set('factorgrab:hs', hs); paintHs(live); }),
+            h('p', { class: 'muted small mt' }, cur < 0 ? 'Every take gives its factors away.' : nm[cur] + '\'s first take gives nothing away. Its factors stay on the board.'));
+        };
+        paintHs();
         const extra = h('div', { class: 'stack' },
           h('div', null, h('h3', null, 'Level'),
             seg([['medium', 'Medium'], ['advanced', 'Advanced']], level, (v) => { level = v; TD.store.set('factorgrab:level', v); setup(); }),
@@ -274,14 +288,8 @@
           vsAI ? null : h('div', null, h('h3', null, 'How are you sitting?'),
             seg([[true, 'Face to face'], [false, 'Side by side']], face, (v) => { face = v; TD.store.set('factorgrab:face', v); setup(); }),
             h('p', { class: 'muted small mt' }, face ? 'Lay the iPad flat between you. The second name gets the top panel, turned to face them. The numbers turn to face whoever\'s turn it is.' : 'Both players look at the iPad from the same side.')),
-          (() => {
-            const nm = TD.names(), seats = vsAI ? [0] : [0, 1];
-            const cur = hs && hs.name != null ? (seats.find((i) => nm[i] === hs.name) ?? (seats.includes(hs.seat) ? hs.seat : -1)) : -1;
-            return h('div', null, h('h3', null, 'Head start'),
-              seg([[-1, 'Nobody']].concat(seats.map((i) => [i, nm[i]])), cur, (v) => { hs = v < 0 ? { name: null, seat: -1 } : { name: nm[v], seat: v }; TD.store.set('factorgrab:hs', hs); setup(); }),
-              h('p', { class: 'muted small mt' }, cur < 0 ? 'Every take gives its factors away.' : nm[cur] + '\'s first take gives nothing away. Its factors stay on the board.'));
-          })());
-        const wrap = TD.playerSetup(root, { id: 'factorgrab', min: vsAI ? 1 : 2, max: vsAI ? 1 : 2, extra, title: vsAI ? 'Who is playing the iPad?' : "Who's playing?" }, (ps) => {
+          hsBox);
+        const wrap = TD.playerSetup(root, { id: 'factorgrab', min: vsAI ? 1 : 2, max: vsAI ? 1 : 2, extra, onCount: (n, names) => paintHs(names), title: vsAI ? 'Who is playing the iPad?' : "Who's playing?" }, (ps) => {
           const players = vsAI ? [ps[0], { name: 'iPad', color: TD.COLORS[1], index: 1 }] : ps;
           let hsName = null;
           if (hs && hs.name != null) { const p = ps.find((x) => x.name === hs.name) || ps[hs.seat]; if (p) hsName = p.name; }

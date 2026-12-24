@@ -1101,7 +1101,8 @@
         const tools = h('div', { class: 'gg-tools mt' });
         root.appendChild(tools);
         if (item.timer) {
-          const t = TD.timer({ seconds: item.timer, label: 'Count until the time runs out', onDone: () => real.focus() });
+          // wall: the count is out of the window, so the clock keeps going under How to play; mirror faces the far side.
+          const t = TD.timer({ seconds: item.timer, label: 'Count until the time runs out', doneText: 'Stop counting', mirror: true, wall: true, onDone: () => real.focus() });
           timers.add(t.stop);
           tools.appendChild(t);
         } else if (item.watch) {

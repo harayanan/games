@@ -143,7 +143,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
   TD.register({
     id: ID,
     title: 'Drop Four',
-    icon: '🔴',
+    icon: '🟡',
     kind: 'board',
     players: '2–3',
     time: '10 min',

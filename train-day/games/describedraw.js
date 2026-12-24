@@ -435,9 +435,10 @@
         else {
           card.appendChild(h('div', { class: 'row center' }, h('button', { class: 'btn primary big', 'data-quick': '', onclick: guideStart }, '▶ Try a quick one')));
           card.appendChild(h('p', { class: 'small muted mt' }, 'Two shapes, about two minutes. Have paper and a pencil ready.'));
-          if (!offered) { offered = true; TD.offerGuide('describedraw', () => guideStart()); }
         }
         root.appendChild(card);
+        // After the card is on the page, so the offer finds the Try button (data-quick) and glows it instead.
+        if (!st && !offered) { offered = true; TD.offerGuide('describedraw', () => guideStart()); }
         const box = getBox();
         if (box.length) root.appendChild(h('div', { class: 'card dd-boxhome' },
           h('div', { class: 'mini', 'aria-hidden': 'true', onclick: () => boxView() }, box.slice(-3).reverse().map((x) => svgEl(picSvg(x.pic, x.n || 3, { grid: 'faint' })))),

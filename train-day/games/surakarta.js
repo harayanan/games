@@ -489,11 +489,7 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         ui = { wrap, cards, banner, status, svg, layer, fx, undoBtn, hintBtn, nearAid, stopBtn, newBtn, showMeBtn, over, far, own };
         render();
         if (fresh) offerGuide(guideSteps);
-        // Face to face, the "First time?" card would cover the far player's buttons: it sits over the board instead.
-        if (guideCard && own) {
-          const r = svg.getBoundingClientRect();
-          guideCard.style.top = Math.max(70, Math.round(r.top + r.height / 2 - guideCard.offsetHeight / 2)) + 'px';
-        }
+        // Face to face, TD.offerGuide centres the "First time?" card on the board (the far block is .bg-far).
       }
       // Show moves for one player: on or off. Kept in the same setting as the cycling button ('all', a name, 'none').
       const aidHas = (k) => hintsFor === 'all' || hintsFor === G.players[k].name;
@@ -508,21 +504,15 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
       }
 
       // A guide step for one player. Face to face, a step for the player at the top turns its bubble to face them.
-      // TD.guide has no option for this yet (asked for as `facing: 'far'`), so the step's target turns the bubble.
-      const forP = (pl, target) => {
-        const far = !!(G.face && !narrow() && pl === G.players[1]);
-        return () => {
-          if (!TD.guide.facing) { const b = document.querySelector('.td-guide-bubble'); if (b) b.style.rotate = far ? '180deg' : ''; }
-          return target();
-        };
-      };
+      // TD.guide turns the bubble itself for steps marked facing: 'far' (TD.guide.facing is true).
+      const forP = (pl, target) => target;
       // The guided turn: one step, then how a capture travels round a loop.
       function guideSteps() {
         const s = cur(), me = G.players[s.turn], other = G.players[1 - s.turn];
         const steps = E.moves(s).filter((m) => !m.cap);
         const m = steps[Math.floor(steps.length / 2)];
         const hit = (p) => () => ui && ui.layer.querySelector('[data-hit="' + p + '"]');
-        const far = (pl) => (G.face && pl === G.players[1] ? 'far' : 'near');
+        const far = (pl) => (G.face && !narrow() && pl === G.players[1] ? 'far' : 'near'); // the phone layout has no turned side
         return [
           { target: forP(me, hit(m.from)), facing: far(me), text: me.name + ' goes first. Tap this piece.' },
           { target: forP(me, hit(m.to)), facing: far(me), text: 'A piece steps to any point next to it, even on the slant. Tap the glowing point.' },

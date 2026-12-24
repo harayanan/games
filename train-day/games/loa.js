@@ -754,9 +754,10 @@ ${more || ''}`;
       const m = few[Math.floor(few.length / 2)];
       const cell = (i) => () => document.querySelector('.game-loa [data-cell="' + i + '"]');
       return [
-        { target: cell(m.from), text: P[st.turn].name + ' goes first. Tap this piece.' },
-        { target: cell(m.to), text: 'Count every piece on its line, both colours. It moves exactly that far. Tap the glowing square.' },
-        { target: () => document.querySelector('.game-loa .bsvg'), next: true, text: 'You may jump your own pieces, but never the other player\'s. Join all your pieces into one group to win. Your go, ' + P[1 - st.turn].name + '.' },
+        { target: cell(m.from), facing: ctx.flipFor(st.turn) ? 'far' : undefined, text: P[st.turn].name + ' goes first. Tap this piece.' },
+        { target: cell(m.to), facing: ctx.flipFor(st.turn) ? 'far' : undefined, text: 'Count every piece on its line, both colours. It moves exactly that far. Tap the glowing square.' },
+        // the last step hands over to the next player: face to face, it faces them
+        { target: () => document.querySelector('.game-loa .bsvg'), next: true, facing: ctx.flipFor(1 - st.turn) ? 'far' : undefined, text: 'You may jump your own pieces, but never the other player\'s. Join all your pieces into one group to win. Your go, ' + P[1 - st.turn].name + '.' },
       ];
     },
   };

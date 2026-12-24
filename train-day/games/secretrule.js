@@ -204,7 +204,7 @@
   TD.register({
     id: 'secretrule',
     title: 'Secret Rule',
-    icon: '🔍',
+    icon: '🧪',
     kind: 'table',
     players: '2–3',
     time: '20 min',
@@ -957,7 +957,7 @@
             R.marks.pop();
             if (last && fxOn()) TD.fx.capture(last, null, { remove: true, sound: 'tap' }).then(paint); else paint();
           };
-          timer = TD.timer({ seconds: 300, label: 'Time to crack it', small: true, onDone: () => { status.textContent = "Time's up. One last guess each, then show the rule."; } });
+          timer = TD.timer({ seconds: 300, label: 'Time to crack it', small: true, controls: 'pause', doneText: "Time's up: one last guess each", onDone: () => { status.textContent = "Time's up. One last guess each, then show the rule."; } });
           timer.classList.add('sr-ptimer'); // no Reset (it would hand out extra time); one line on a phone
           const show = confirmTap(h('button', { class: 'btn ghost' }, '🔓 Show the rule'), 'Sure? Tap again to show it', () => reveal(maker, rule, R, -1));
           root.appendChild(h('div', { class: 'sr-layout' },
