@@ -171,69 +171,57 @@
       'Was the player who was ahead halfway through the winner at the end? Why or why not?',
     ],
     rules: `
-      <h3>What you need</h3>
-      <p>This iPad or phone and 2 or 3 players. Nothing else.</p>
       <h3>Goal</h3>
-      <p>Be the last player who still has orbs on the board.</p>
-      <h3>Special words</h3>
-      <ul>
-        <li><b>Orb</b>: a shiny ball in your colour.</li>
-        <li><b>Hole</b>: a dark dip in a square where an orb can sit.</li>
-        <li><b>Pop</b>: what a square does when its last hole is filled.</li>
-      </ul>
-      <figure class="rd-popchain">${DIAG_HOLES}
-        <figcaption>A square has one hole for each square next to it. Corners have 2, edges have 3, middle squares have 4. A square with one hole left wobbles.</figcaption></figure>
+      <p class="goal">Be the last player with orbs on the board.</p>
       <h3>Setting up</h3>
-      <ol>
-        <li>Pick 2 or 3 players and type the names. Each player gets a colour.</li>
-        <li>Pick a board. Small is quicker. Large takes longer and has bigger chains.</li>
-        <li>Pick <b>Call your pops</b> (the usual game) or <b>Just tap</b>.</li>
-        <li>Tap Start. The first name on the list goes first.</li>
-      </ol>
+      <p>2 or 3 players share this iPad. Pick a board and tap Start. Small is quicker. Keep <b>Call your pops</b> on.</p>
+      <p>An <b>orb</b> is a shiny ball in your colour. Each square has dark <b>holes</b> for orbs.</p>
+      <figure class="rd-popchain">${DIAG_HOLES}
+        <figcaption>Corners have 2 holes. Edges have 3. Middle squares have 4. A square with one hole left wobbles.</figcaption></figure>
       <h3>On your turn</h3>
       <ol>
-        <li>Check the colour around the board. It shows whose turn it is.</li>
-        <li>Tap an empty square or one of your own squares. One orb drops into a hole.</li>
-        <li>You can't tap a square that has another player's colour.</li>
-        <li>If you filled the last hole, the square pops (see below).</li>
-        <li><b>Call your pops:</b> if your tap will make a square pop, the iPad waits and the square gets a bright ring. Point to the squares you think will turn your colour and say it out loud. Then tap the square again and watch. Changed your mind? Tap a different square.</li>
-        <li>When the pops stop, the iPad says how many squares you took. Was your call right? Then pass the iPad to the next player.</li>
+        <li>Tap an empty square or one of your own. One orb drops in.</li>
+        <li>You can't tap another player's square.</li>
+        <li>Filled the last hole? The square <b>pops</b>. The iPad waits first.</li>
+        <li>Point to the squares that will turn your colour. Say it out loud. Then tap the square again.</li>
+        <li>Watch the pops. Was your call right? Pass the iPad on.</li>
       </ol>
       <h3>What a pop does</h3>
       <ol>
         <li>The full square empties.</li>
-        <li>One orb flies to each square next to it: up, down, left and right. Not corner to corner.</li>
-        <li>Each square that gets an orb turns your colour, with every orb already in it. You have taken it.</li>
-        <li>If one of those squares is now full, it pops too. This is a <b>chain</b>. It keeps going until no square is full.</li>
+        <li>One orb flies to each square next to it: up, down, left and right.</li>
+        <li>Each of those squares turns your colour, with all its orbs.</li>
+        <li>Is one of them full now? It pops too. This is a <b>chain</b>.</li>
       </ol>
       <h3>How to win</h3>
-      <p>Once everyone has had a turn, a player with no orbs left is out. The last player with orbs on the board wins.</p>
-      <h3>Example</h3>
+      <p class="win">No orbs left after everyone has had a turn? You are out. The last player left wins.</p>
+      <h3>Picture</h3>
       <figure class="rd-popchain">${DIAG_POP}
-        <figcaption>Orange has 1 orb in a corner, so the corner has 1 hole left and wobbles. Orange taps it. The second orb fills it and it pops. One orb goes right and one goes down. The green square on the right turns orange. Its old orb turns orange too, so it now has 2 orbs and wobbles. The empty square below gets 1 orange orb.</figcaption></figure>
+        <figcaption>Orange taps the wobbling corner. It pops. One orb goes right and one goes down. The green square on the right turns orange, with both its orbs. The empty square below gets one orange orb.</figcaption></figure>
+      <hr>
       <h3>Tips</h3>
       <ul>
         <li>Look for wobbling squares. One more orb makes them pop.</li>
-        <li>When your square is next to someone else's, count the holes left in each. Whoever can pop first takes the other square. Who is that, and is it your turn?</li>
-        <li>If your wobbling square is next to someone else's wobbling square, pop yours first. Theirs fills up and pops for you, and the chain carries on in your colour.</li>
-        <li>Be careful about filling a square next to an opponent's wobbling square. They can pop and take it.</li>
-        <li>Corners only need 2 orbs. They are good places to start.</li>
-        <li>Big chains often happen near the end, so a player who is behind can still win.</li>
+        <li>Your square is next to someone else's. Count the holes left in each. Who can pop first?</li>
+        <li>Two wobbling squares side by side? Pop yours first. The chain carries on in your colour.</li>
+        <li>Careful next to someone's wobbling square. They can pop and take yours.</li>
+        <li>Corners need only 2 orbs. They are good places to start.</li>
+        <li>Big chains come near the end. A player who is behind can still win.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
       <ul>
-        <li>Use the small board for the first games. The child goes first.</li>
-        <li>Before each of the child's turns, the adult can point to one wobbling square and ask: "What happens if this pops?"</li>
-        <li>For a bigger head start, the adult does not pop into the child's squares during the adult's first 5 turns.</li>
+        <li>Use the small board first. The child goes first.</li>
+        <li>Before her turn, the adult points to a wobbling square. "What happens if this pops?"</li>
+        <li>For more help, the adult doesn't pop into her squares for 5 turns.</li>
+      </ul>
+      <h3>Make it yours</h3>
+      <p>Try a house rule. Play a game, then decide together if it is better.</p>
+      <ul>
+        <li><b>Corner start:</b> everyone's first orb goes in a corner.</li>
+        <li><b>Bonus call:</b> keep a tally on paper. A call that is exactly right scores a point. Does the best caller also win?</li>
       </ul>
       <h3>Fun fact</h3>
-      <p>When one thing sets off the next, and that sets off the next, it is called a chain reaction. A row of falling dominoes is one.</p>
-      <h3>Make it yours</h3>
-      <p>Try one of these house rules, play a game, then decide together if it made the game better.</p>
-      <ul>
-        <li><b>Corner start:</b> everyone's first orb must go in a corner.</li>
-        <li><b>Bonus call:</b> keep a tally on paper. Each time someone calls a pop exactly right, they get a point. At the end, does the best caller also win the game?</li>
-      </ul>`,
+      <p>One thing sets off the next, and that sets off the next. That is a chain reaction. A row of falling dominoes is one.</p>`,
 
     mount(root) {
       const { h } = TD;
@@ -366,7 +354,7 @@
           called = -1; took = [];
           if (over) { over = false; over_.classList.add('hidden'); delete grid.dataset.winner; }
           TD.beep('tick');
-          say('Took back the last turn.');
+          say('Took back the last turn. ' + players[turn].name + ', tap a square.');
           paintAll();
           persist();
           paintCtrl();
@@ -426,6 +414,13 @@
             frame.style.setProperty('--pc', p.color);
           }
           grid.dataset.turn = String(turn);
+          hint();
+        }
+        // When nothing else is being said, the line under the board says what to tap, so the first glance is clear.
+        function hint() {
+          if (msg.textContent || busy || over || dead) return;
+          msg.textContent = moved[turn] ? 'Tap an empty square or one of your own to add an orb.' : 'Tap any empty square to put down your first orb.';
+          msg.classList.remove('ask');
         }
         function paintAll() { for (let i = 0; i < N; i++) paintCell(i); paintStatus(); }
 
@@ -462,7 +457,7 @@
           msg.classList.toggle('ask', mode === 'ask');
           if (msgTimer) { clearTimeout(msgTimer); timers.delete(msgTimer); msgTimer = null; }
           if (mode) return;
-          msgTimer = setTimeout(() => { timers.delete(msgTimer); msg.textContent = ''; }, 4500);
+          msgTimer = setTimeout(() => { timers.delete(msgTimer); msg.textContent = ''; hint(); }, 4500);
           timers.add(msgTimer);
         }
         const unCall = () => { const c = called; called = -1; if (c >= 0) paintCell(c); };
@@ -472,7 +467,7 @@
           if (owner[i] >= 0 && owner[i] !== turn) {
             flash(cellEls[i], 'nope', 320);
             TD.beep('bad');
-            say("That square belongs to " + players[owner[i]].name + '.');
+            say("That square belongs to " + players[owner[i]].name + '. Tap an empty square or one of yours.');
             return;
           }
           if (armed) disarm();

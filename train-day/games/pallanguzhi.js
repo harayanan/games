@@ -71,51 +71,52 @@
 
   const RULES = `
     <style>.rules-body svg.rd-pallanguzhi, svg.rd-pallanguzhi { display: block; width: 100%; max-width: 480px; height: auto; margin: 10px auto; }</style>
-    <p>Pallanguzhi (say "pal-lan-GOO-zhee") is a seed game from South India. You sow seeds round a wooden board and try to collect more seeds than the other player.</p>
-    <h3>What you need</h3>
-    <p>Two players and this iPad. Lay it flat between you, or sit side by side.</p>
+    <p>Pallanguzhi (say "pal-lan-GOO-zhee") is a seed game from South India.</p>
     <h3>Goal</h3>
-    <p>Have more seeds in your store than the other player when the game ends.</p>
-    <h3>Setting up</h3>
-    <p>The board has two rows of 7 pits. A pit is a little hollow that holds seeds. The row nearest you is yours. Each player also has a long store, where the seeds you win go. The iPad puts 5 seeds in every pit (or 6, if you choose).</p>
-    ${boardPic}
+    <p class="goal">Win more seeds than the other player.</p>
+    <h3>Setup</h3>
+    <p>Each player has a row of 7 pits and a long store. The row nearest you is yours. Every pit starts with 5 seeds.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Tap a pit in your row that has seeds. With <b>Count first</b> on, the iPad asks where your last seed will land. Count with your finger, then tap the same pit again to play. To check your count, tap <b>Check my count</b>. You pick up all the seeds in the pit.</li>
-      <li>Drop one seed into each pit, one at a time, starting with the next pit. Go anticlockwise: to the right along your row, then right to left along the other row, and round again. Seeds never go into a store. This dropping is called sowing.</li>
-      <li>When your last seed drops, look at the <b>next</b> pit. If it has seeds, pick them all up and keep sowing.</li>
-      <li>If the next pit is empty, you win all the seeds in the pit after it. They go to your store and your turn ends.</li>
-      <li>If the next pit and the pit after it are both empty, your turn ends and you win nothing.</li>
+      <li>Tap a pit in your row. Count where its last seed will land. Then tap the same pit again.</li>
+      <li>The seeds go round the board, one in each pit. They go right along your row, then back along the other row.</li>
+      <li>When the last seed drops, look at the next pit. Does it have seeds? Pick them up and keep going.</li>
+      <li>Is the next pit empty? Then you win all the seeds in the pit after it. Your turn ends.</li>
+      <li>Are the next two pits both empty? Your turn ends, and you win nothing.</li>
     </ol>
-    <p><b>Pasu</b> (say "PAH-soo"): while you sow, any pit that gets to exactly 4 seeds is emptied at once. The 4 seeds go to the player whose row that pit is in, even if it is not their turn.</p>
+    <p><b>Pasu</b> (say "PAH-soo"): a pit that gets exactly 4 seeds is emptied at once. The 4 seeds go to the player whose row it is in.</p>
     <h3>How to win</h3>
-    <p>The game ends when it is your turn and your row is empty. The other player keeps the seeds still in their row. Then count the stores. Most seeds wins. A tie is possible.</p>
-    <h3>Example</h3>
-    <p>This is part of the board. You pick up the 2 seeds in pit A.</p>
+    <p class="win">The game ends when your row is empty on your turn. The other player keeps the seeds in their row. The most seeds wins.</p>
+    ${boardPic}
+    <h3>A tiny example</h3>
+    <p>You pick up the 2 seeds in pit A.</p>
     ${sowPic}
     <ol>
-      <li>You drop one seed in B and one in C. Your last seed landed in C.</li>
-      <li>The next pit, D, has 1 seed. You pick it up and drop it in E.</li>
-      <li>The next pit, F, is empty. So you win the 3 seeds in G, the pit after it.</li>
+      <li>One seed goes in B. One goes in C.</li>
+      <li>The next pit, D, has 1 seed. Pick it up. Drop it in E.</li>
+      <li>The next pit, F, is empty. So you win the 3 seeds in G.</li>
     </ol>
     ${pasuPic}
+    <hr>
     <h3>Tips</h3>
     <ul>
-      <li>Before you tap, count along with your finger. Where will your last seed land? Is the pit after that empty?</li>
-      <li>A pit with 3 seeds is risky. One more seed makes it 4, and pasu gives those seeds to the owner of the row.</li>
-      <li>Look at the other player's side too. A move that leaves an empty pit just before a big pile can give them a big win next turn.</li>
-      <li>"Check my count" only tells you about the first lap. If you keep sowing after that, follow the seeds yourself. The dashed ring marks where the last turn started.</li>
-      <li>When you can count fast, turn Count first off. Then one tap sows.</li>
+      <li>Count with your finger before you tap. Is the pit after your last seed empty?</li>
+      <li>A pit with 3 seeds is risky. One more seed makes pasu.</li>
+      <li>Look at the other row too. Don't leave an empty pit just before a big pile.</li>
+      <li>Check my count only tells you about the first trip round. After that, follow the seeds yourself.</li>
+      <li>The dashed ring shows where the last turn started.</li>
+      <li>Count fast? Turn Count first off. Then one tap plays.</li>
+      <li>The "In hand" sign shows how many seeds are left to drop. In a hurry? Tap <b>Skip to the end</b>.</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>The adult says out loud where their last seed will land before they tap, and never uses Check my count. The child may use it. Or the child may undo one move per game and try again.</p>
+    <h3>Head start for the child</h3>
+    <p>The adult says out loud where their last seed will land, before they tap. The adult never uses Check my count. The child may use it. Or the child may undo one move per game.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Play several rounds. In the next round, each player fills the pits in their row with 5 seeds from their store, starting from the left. A pit they cannot fill stays empty. Keep going until someone cannot fill a single pit. Keep the tally on paper.</li>
-      <li>Try a different pasu number, like 3 or 5, using real seeds or coins on the table. Does the game get better or worse?</li>
+      <li>Play several rounds. Each new round, fill your pits with 5 seeds from your store, from the left. A pit you cannot fill stays empty. Stop when someone cannot fill one pit. Keep score on paper.</li>
+      <li>Try pasu at 3 or 5 with real seeds or coins. Is the game better or worse?</li>
     </ul>
-    <h3>Fun fact</h3>
-    <p>Pallanguzhi belongs to the mancala family of "sowing" games, which are played all over Africa and Asia. In South India families often play with tamarind seeds, cowrie shells or shiny red manjadi seeds, on a wooden board that folds shut.</p>`;
+    <h3>Where it comes from</h3>
+    <p>Pallanguzhi is one of the mancala games. These are "sowing" games played all over Africa and Asia. In South India, families play with tamarind seeds, cowrie shells or shiny red manjadi seeds. The wooden board often folds shut like a box.</p>`;
 
   TD.register({
   id: 'pallanguzhi',
@@ -146,7 +147,9 @@
     const { h } = TD;
     const NS = 'http://www.w3.org/2000/svg';
     const SAVE = 'pallanguzhi:game';
-    const SPEEDS = { slow: { seed: 250, pick: 450, cap: 700 }, fast: { seed: 70, pick: 160, cap: 300 }, instant: { seed: 0, pick: 0, cap: 0 } };
+    // seed = one seed's trip (the hand glides to the next pit, then the seed drops in); pick = picking up; cap = a win or pasu
+    const SPEEDS = { slow: { seed: 300, pick: 420, cap: 700 }, fast: { seed: 120, pick: 160, cap: 320 }, instant: { seed: 0, pick: 0, cap: 0 } };
+    const still = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     let token = { dead: false };
     let seeds = TD.store.get('pallanguzhi:seeds', 5);
     let face = TD.store.get('pallanguzhi:face', true);
@@ -156,6 +159,8 @@
     if (!document.getElementById('css-pallanguzhi')) {
       document.head.appendChild(h('style', { id: 'css-pallanguzhi' }, `
 .game-pallanguzhi .pz-play { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+/* iPad upright, lying flat between two players: centre the board so both ends of the table get the same space */
+@media (orientation: portrait) and (min-width: 600px) { .game-pallanguzhi .pz-play { min-height: calc(100dvh - 170px); justify-content: center; } }
 .game-pallanguzhi .pz-status { --pc: #888; width: 100%; max-width: 980px; min-height: 74px; display: flex; align-items: center; justify-content: center;
   gap: 8px; text-align: center; font-weight: 800; font-size: 1.1rem; border-radius: 14px; padding: 8px 14px;
   background: #efe5d3; color: #5a3a1c; border: 3px solid transparent; line-height: 1.25; }
@@ -292,8 +297,15 @@
         g.addEventListener('click', () => tap(i));
         pitEls.push({ g, ring, dots, big, badge, x, y, last });
       }
-      const handPill = el('rect', { x: 300, y: 186, width: 140, height: 28, rx: 14, fill: '#fff6e6', stroke: '#6e4020', 'stroke-width': 2, visibility: 'hidden' }, svg);
-      const handText = el('text', { x: 370, y: 207, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 800, fill: '#3d220d' }, svg);
+      // The hand: a pill on the line between the rows. While sowing it glides to the next pit and a seed drops in.
+      const HAND_Y = 200;
+      const handG = el('g', { 'pointer-events': 'none', visibility: 'hidden' }, svg);
+      el('rect', { x: -62, y: -15, width: 124, height: 30, rx: 15, fill: '#fff6e6', stroke: '#6e4020', 'stroke-width': 2.5 }, handG);
+      const handText = el('text', { x: 0, y: 7, 'text-anchor': 'middle', 'font-size': 19, 'font-weight': 800, fill: '#3d220d' }, handG);
+      const flyG = el('g', { 'pointer-events': 'none' }, svg);
+      let handX = W / 2;
+      const placeHand = (x) => { handX = x; handG.setAttribute('transform', `translate(${x.toFixed(1)},${HAND_Y})`); };
+      placeHand(handX);
 
       const seedPos = (k, n) => {
         if (n === 1) return [0, 0];
@@ -301,15 +313,45 @@
         const rad = 29 * Math.sqrt((k + 0.5) / Math.max(n, 7));
         return [Math.cos(ang) * rad, Math.sin(ang) * rad];
       };
+      // one seed: soft shadow down-right, glossy highlight up-left (light from the top left, as on every board)
+      const drawSeed = (g, x, y, c, rot) => {
+        el('ellipse', { cx: x + 1.2, cy: y + 2, rx: 8.4, ry: 7.2, fill: '#000', 'fill-opacity': 0.28 }, g);
+        el('ellipse', { cx: x, cy: y, rx: 8.4, ry: 7.2, fill: c, stroke: '#3a1a08', 'stroke-width': 1.2, transform: `rotate(${rot} ${x} ${y})` }, g);
+        el('ellipse', { cx: x - 2.6, cy: y - 2.6, rx: 2.6, ry: 1.8, fill: '#fff', 'fill-opacity': 0.42, transform: `rotate(-30 ${x - 2.6} ${y - 2.6})` }, g);
+      };
       const drawSeeds = (g, n, cx, cy, salt) => {
         TD.clear(g);
         for (let k = 0; k < n; k++) {
           const [dx, dy] = seedPos(k, n);
-          const c = seedColors[(k * 7 + salt * 3) % seedColors.length];
-          el('ellipse', { cx: cx + dx, cy: cy + dy, rx: 7, ry: 6, fill: c, stroke: '#3a1a08', 'stroke-width': 1.2, transform: `rotate(${(k * 47 + salt * 19) % 180} ${cx + dx} ${cy + dy})` }, g);
-          el('circle', { cx: cx + dx - 2, cy: cy + dy - 2, r: 1.8, fill: '#fff', 'fill-opacity': 0.35 }, g);
+          drawSeed(g, cx + dx, cy + dy, seedColors[(k * 7 + salt * 3) % seedColors.length], (k * 47 + salt * 19) % 180);
         }
       };
+      // One step of sowing: the hand glides above pit j, then a seed drops from it into the pit.
+      // Resolves after `ms` (rejects if the game was left); skipped motion still waits, so the pace stays the same.
+      const sowStep = (j, ms) => new Promise((res, rej) => {
+        const t = token, P = pitEls[j], x0 = handX;
+        if (ms < 60 || still()) { placeHand(P.x); setTimeout(() => (t.dead ? rej(new Error('stopped')) : res()), ms); return; }
+        const seed = el('g', {}, flyG);
+        drawSeed(seed, 0, 0, seedColors[(j * 5 + hand) % seedColors.length], 30);
+        seed.setAttribute('visibility', 'hidden');
+        const t0 = performance.now(), glide = 0.5;
+        const frame = (now) => {
+          if (t.dead) { seed.remove(); rej(new Error('stopped')); return; }
+          const f = Math.min(1, (now - t0) / ms);
+          if (f < glide) {
+            const e = f / glide, k = e * e * (3 - 2 * e);
+            placeHand(x0 + (P.x - x0) * k);
+          } else {
+            placeHand(P.x);
+            const e = (f - glide) / (1 - glide), k = e * e;
+            seed.setAttribute('visibility', 'visible');
+            seed.setAttribute('transform', `translate(${P.x},${(HAND_Y + (P.y - HAND_Y) * k).toFixed(1)})`);
+          }
+          if (f < 1) requestAnimationFrame(frame);
+          else { seed.remove(); res(); }
+        };
+        requestAnimationFrame(frame);
+      });
 
       let activePit = -1, hand = 0, flash = {};
       let sel = -1, preview = null; // count first: picked pit, and the answer once she asks for it
@@ -343,7 +385,8 @@
           }
         }
         handText.textContent = hand > 0 ? 'In hand: ' + hand : '';
-        handPill.setAttribute('visibility', hand > 0 ? 'visible' : 'hidden');
+        handText.setAttribute('transform', flip && S.turn === 1 ? 'rotate(180)' : '');
+        handG.setAttribute('visibility', hand > 0 ? 'visible' : 'hidden');
       }
 
       // status lines: top one faces player 1 when sitting face to face
@@ -367,7 +410,9 @@
         }, label)));
       };
       drawSpeed();
-      const sp = () => SPEEDS[speed] || SPEEDS.slow;
+      let skipping = false; // "Skip to the end": the rest of this turn plays at once, then the result is shown at normal speed
+      const sp = () => (skipping ? SPEEDS.instant : SPEEDS[speed] || SPEEDS.slow);
+      const spEnd = () => SPEEDS[speed] || SPEEDS.slow;
 
       const controls = h('div', { class: 'pz-controls' });
       function drawControls() {
@@ -390,7 +435,9 @@
             render(); drawControls();
           },
         }, '🔍 Check my count'));
-        controls.appendChild(h('button', { class: 'btn ghost', disabled: busy || !undo.length, onclick: () => { confirming = true; drawControls(); } }, '↩ Undo'));
+        // while seeds move, the Undo slot holds "Skip to the end", so the row does not jump about
+        if (busy) controls.appendChild(h('button', { class: 'btn sun', disabled: skipping, onclick: () => { skipping = true; drawControls(); } }, '⏩ Skip to the end'));
+        else controls.appendChild(h('button', { class: 'btn ghost', disabled: !undo.length, onclick: () => { confirming = true; drawControls(); } }, '↩ Undo'));
         controls.appendChild(h('button', {
           class: 'btn ' + (showMoves ? 'sun' : 'ghost'),
           onclick: () => { showMoves = !showMoves; TD.store.set('pallanguzhi:show', showMoves); startTurn(); },
@@ -437,7 +484,7 @@
       }
 
       function startTurn() {
-        busy = false; activePit = -1; hand = 0; flash = {}; sel = -1; preview = null;
+        busy = false; skipping = false; activePit = -1; hand = 0; flash = {}; sel = -1; preview = null;
         const mine = S.pits.slice(S.turn * 7, S.turn * 7 + 7).reduce((a, b) => a + b, 0);
         if (mine === 0) { endGame(); return; }
         save();
@@ -470,7 +517,7 @@
           return; // stopped by leaving the game
         }
         S.turn = 1 - S.turn;
-        await sleep(sp().cap).catch(() => null);
+        await sleep(spEnd().cap).catch(() => null);
         if (token.dead) return;
         startTurn();
       }
@@ -478,6 +525,7 @@
       async function sow(start) {
         const me = S.turn, name = players[me].name;
         hand = S.pits[start]; S.pits[start] = 0; activePit = start;
+        placeHand(pitEls[start].x);
         TD.beep('tick');
         setStatus(name + ' picks up ' + hand, me);
         render();
@@ -486,6 +534,7 @@
         for (;;) {
           while (hand > 0) {
             i = (i + 1) % 14;
+            await sowStep(i, sp().seed);
             S.pits[i]++; hand--; activePit = i;
             if (S.pits[i] === 4) {
               const o = owner(i);
@@ -498,10 +547,9 @@
               await sleep(sp().cap);
               flash = {};
             } else {
-              if (speed === 'slow') TD.beep('tick');
+              if (speed === 'slow' && !skipping) TD.beep('tick');
               setStatus(name + ' is sowing: ' + hand + ' left', me);
               render();
-              await sleep(sp().seed);
             }
           }
           const n = (i + 1) % 14;
@@ -509,6 +557,7 @@
             pickups++;
             await sleep(sp().pick);
             hand = S.pits[n]; S.pits[n] = 0; activePit = n; i = n;
+            placeHand(pitEls[n].x);
             setStatus(name + ' picks up ' + hand + ' from the next pit', me);
             TD.beep('tick');
             render();
@@ -522,7 +571,7 @@
             flash = { [n]: '#ffffff', [m]: players[me].color };
             setStatus('Next pit empty. ' + name + ' wins ' + got + ' seeds', me);
             render();
-            await sleep(sp().cap);
+            await sleep(spEnd().cap);
             S.stores[me] += got; S.pits[m] = 0; flash = {};
             TD.beep('good');
             render();
@@ -531,7 +580,7 @@
             setStatus('Two empty pits. ' + name + "'s turn ends", me);
             TD.beep('bad');
             render();
-            await sleep(sp().cap);
+            await sleep(spEnd().cap);
             flash = {};
             render();
           }

@@ -103,8 +103,16 @@
 .game-fifteen .ff-tray-h { font-weight: 800; display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; overflow: hidden; }
 .game-fifteen .ff-tray-h span { overflow: hidden; text-overflow: ellipsis; }
 .game-fifteen .ff-tray-tiles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; min-height: 30px; }
-.game-fifteen .ff-mini { --pc:#888; min-width: 30px; height: 30px; padding: 0 4px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; color: #fff; background: var(--pc); box-shadow: inset 0 -3px 0 rgba(0,0,0,.2); animation: ff-in .3s ease-out; }
+.game-fifteen .ff-mini { --pc:#888; min-width: 30px; height: 30px; padding: 0 4px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; color: #fff; background: var(--pc); box-shadow: inset 0 -3px 0 rgba(0,0,0,.2); }
+.game-fifteen .ff-mini.new { animation: ff-in .3s ease-out; }
 .game-fifteen .ff-mini.win { background: #ffd23f; color: #3b2a00; box-shadow: 0 0 0 2px var(--pc), inset 0 -3px 0 rgba(0,0,0,.15); }
+.game-fifteen .ff-goal { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; font-weight: 700; color: var(--muted); font-size: .95rem; }
+.game-fifteen .ff-goal b { color: var(--ink); font-size: 1.15rem; }
+@media (min-width: 521px) {
+  .game-fifteen .ff-tray-tiles { gap: 6px; min-height: 42px; }
+  .game-fifteen .ff-mini { min-width: 42px; height: 42px; border-radius: 10px; font-size: 1.3rem; }
+  .game-fifteen .ff-tray { min-height: 82px; }
+}
 .game-fifteen .ff-status { text-align: center; font-weight: 700; min-height: 1.5em; color: var(--ink); }
 .game-fifteen .ff-rack { align-self: center; padding: 14px; border-radius: 22px;
   background: repeating-linear-gradient(97deg, rgba(255,255,255,.06) 0 3px, rgba(0,0,0,.05) 3px 8px, rgba(255,255,255,0) 8px 13px), linear-gradient(160deg, #c98b4f, #94592a);
@@ -138,10 +146,22 @@
 @keyframes ff-glow { from { box-shadow: 0 0 0 4px var(--pc), 0 0 6px #ffd23f; } to { box-shadow: 0 0 0 4px var(--pc), 0 0 22px #ffd23f; } }
 @keyframes ff-draw { to { stroke-dashoffset: 0; } }
 .rd-fifteen { display: block; width: 100%; max-width: 440px; height: auto; margin: 10px auto; background: #fffdf8; border: 2px solid #e4dccd; border-radius: 14px; }
+/* R3 reduced motion: keep every state change, drop the movement */
+@media (prefers-reduced-motion: reduce) {
+  .game-fifteen *, .game-fifteen *::before, .game-fifteen *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+}
+/* level badge (same look in every maths game) */
+.game-fifteen .lvl { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 9px; border-radius: 999px; font-size: .82rem; font-weight: 800; white-space: nowrap; line-height: 1.5; }
+.game-fifteen .lvl.medium { background: #fbeccd; color: #6b4a00; }
+.game-fifteen .lvl.advanced { background: var(--rail); color: #fff; }
+.game-fifteen .lvl i { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.game-fifteen .lvl i b { width: 4px; border-radius: 1px; background: currentColor; opacity: .3; }
+.game-fifteen .lvl i b:nth-child(1) { height: 5px; } .game-fifteen .lvl i b:nth-child(2) { height: 8px; } .game-fifteen .lvl i b:nth-child(3) { height: 12px; }
+.game-fifteen .lvl.medium i b:nth-child(-n+2), .game-fifteen .lvl.advanced i b { opacity: 1; }
 `;
 
-  // Example diagram for the manual: Orange holds 3, 8, 9; Green holds 1, 5, 6 (three each, so it is Orange's
-  // turn); Orange takes 4.
+  // Example diagram for the manual: Shakti (orange) holds 3, 8, 9; Appa (green) holds 1, 5, 6 (three each, so it is
+  // Shakti's turn); Shakti takes 4.
   const RULE_SVG = (() => {
     const own = { 3: 0, 8: 0, 9: 0, 1: 1, 5: 1, 6: 1, 4: 2 };
     const col = ['#e4572e', '#2a9d8f', '#e4572e'];
@@ -152,11 +172,11 @@
       s += `<rect x="${x}" y="22" width="40" height="40" rx="8" fill="${fill}" stroke="${o === 2 ? '#ffd23f' : 'none'}" stroke-width="4"/>`;
       s += `<text x="${x + 20}" y="49" text-anchor="middle" font-size="20" font-weight="800" fill="${o == null ? '#4a2c10' : '#fff'}">${v}</text>`;
     }
-    return `<svg class="rd-fifteen" viewBox="0 0 440 150" role="img" aria-label="Example: Orange takes 4 and makes 3 + 4 + 8 = 15">
-      <text x="220" y="14" text-anchor="middle" font-size="12" fill="#66707a">Orange has 3, 8, 9. Green has 1, 5, 6. Orange takes 4 (gold ring).</text>
+    return `<svg class="rd-fifteen" viewBox="0 0 440 150" role="img" aria-label="Example: Shakti takes 4 and makes 3 + 4 + 8 = 15">
+      <text x="220" y="14" text-anchor="middle" font-size="12" fill="#66707a">Shakti has 3, 8, 9. Appa has 1, 5, 6. Shakti takes 4 (gold ring).</text>
       ${s}
       <text x="220" y="96" text-anchor="middle" font-size="22" font-weight="800" fill="#e4572e">3 + 4 + 8 = 15</text>
-      <text x="220" y="122" text-anchor="middle" font-size="13" fill="#66707a">Orange wins. The 9 does not matter:</text>
+      <text x="220" y="122" text-anchor="middle" font-size="13" fill="#66707a">Shakti wins. The 9 does not matter:</text>
       <text x="220" y="140" text-anchor="middle" font-size="13" fill="#66707a">only three numbers need to make 15.</text>
     </svg>`;
   })();
@@ -184,43 +204,58 @@
       'Did the person who went first have an advantage?',
     ],
     rules: `
-    <h3>What you need</h3>
-    <p>Just this screen. 2 players, or 1 player against the iPad (with a grown-up watching).</p>
     <h3>Goal</h3>
-    <p>Be the first to hold three numbers that add up to exactly 15 (in Advanced, four numbers that add up to 34).</p>
+    <p>Be first to hold three numbers that add up to exactly 15.</p>
     <h3>Setting up</h3>
-    <p>Type your names. Pick a level. <b>Medium</b> uses the numbers 1 to 9 and the magic total is 15. <b>Advanced</b> uses 1 to 16 and you need <b>four</b> numbers that add up to 34. Tap Start.</p>
+    <p>Two players share the iPad. Or play one against the iPad.</p>
+    <p><b>Medium</b> uses 1 to 9. Make 15 with three numbers. <b>Advanced</b> uses 1 to 16. Make 34 with four numbers.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Look at the numbers nobody has taken yet.</li>
-      <li>Tap one. It turns your colour and goes into your tray at the top.</li>
-      <li>Pass the iPad to the other player.</li>
+      <li>Look at the numbers nobody has taken.</li>
+      <li>Tap one. It turns your colour.</li>
+      <li>It also goes into your tray at the top.</li>
+      <li>Now it is the other player's turn.</li>
     </ol>
     <h3>How to win</h3>
-    <p>You win as soon as any three of your numbers add up to exactly 15. You can hold more than three numbers; only three of them need to make 15. The iPad checks the adding for you. If all the numbers are taken and nobody has 15, the game is a draw (nobody wins).</p>
+    <p>Any three of your numbers make 15: you win. The iPad checks.</p>
     <h3>Example</h3>
     ${RULE_SVG}
-    <h3>Hints</h3>
-    <p>Tap <b>Hint</b> for a question that helps you think. Tap <b>Show me</b> after that if you want the answer: a gold ring means "this number wins for you", a red ring means "the other player needs this one".</p>
+    <ul>
+      <li>Shakti has 3, 8 and 9. Appa has 1, 5 and 6.</li>
+      <li>Shakti takes 4.</li>
+      <li>3 + 4 + 8 = 15, so Shakti wins.</li>
+      <li>Her 9 does not matter. Only three numbers need to make 15.</li>
+    </ul>
+    <hr style="border:0;border-top:2px dashed #e4dccd;margin:20px 0">
     <h3>Tips</h3>
     <ul>
-      <li>Every turn, ask two questions. Can I make 15 now? Can the other player make 15 on their next turn?</li>
-      <li>Some numbers are part of more ways to make 15 than others. Try to find out which one is in the most. Is it a good first pick?</li>
-      <li>The best move makes two threats at once. The other player can only block one.</li>
+      <li>Every turn, ask: can I make 15 now?</li>
+      <li>Then ask: can the other player make 15 next turn?</li>
+      <li>Missing number: with 9 and 4, you need 15 − 9 − 4 = 2.</li>
+      <li>Try to make two threats at once. Only one can be blocked.</li>
+      <li>Tap <b>Hint</b> for a question. Tap <b>Show me</b> for the answer.</li>
+      <li>A gold ring wins for you. A red ring is what the other player needs.</li>
+      <li>All numbers gone and nobody made 15? It is a draw.</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>The child may use <b>Hint</b> and the adult may not. Type the child's name first so she goes first in game one (after that, players take turns going first). Against the iPad on Medium, a draw is a good result: the iPad never makes a mistake at that level.</p>
+    <h3>Head starts</h3>
+    <ul>
+      <li>The child may use <b>Hint</b>. The grown-up may not.</li>
+      <li>Type the child's name first. She goes first in game one.</li>
+      <li>After that, players take turns going first.</li>
+      <li>Against the iPad on Medium, a draw is a good result.</li>
+    </ul>
     <h3>The maths inside</h3>
-    <p>You practise adding three numbers and finding the missing one: if you have 9 and 4, you need 15 − 9 − 4 = 2. There is also a hidden pattern. Play a few games first, then tap <b>Secret</b> at the end of a game.</p>
+    <p>You add three numbers and find the missing one. There is also a hidden pattern. Play a few games. Then tap <b>Secret</b> at the end.</p>
     <details><summary><b>For grown-ups (spoiler)</b></summary>
     <p>There are exactly 8 ways to pick three different numbers from 1 to 9 that make 15, and they are the 8 lines of the Lo Shu magic square (2 7 6 / 9 5 1 / 4 3 8). So Medium is tic-tac-toe in disguise, and perfect play is a draw. Advanced is different: 86 sets of four numbers from 1 to 16 make 34, but a 4×4 magic square has only 10 lines, so it is not the same as 4×4 tic-tac-toe.</p></details>
+    <h3>Did you know?</h3>
+    <p>An old Chinese story tells of a turtle from the river Lo. Its shell had a square of dots. Every row added up to 15.</p>
+    <p>The artist Albrecht Dürer carved a 4×4 magic square in 1514. Look for the year in its bottom row.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Play "Fifteen to lose": if you make 15, you lose. Who is forced to make it?</li>
-      <li>Play on paper with 1 to 9 written in a row: cross out a number and write it on your side.</li>
-    </ul>
-    <h3>Fun fact</h3>
-    <p>An old Chinese legend says a turtle came out of the river Lo with a square of dots on its shell. Every row added up to 15. The 4×4 square in the Advanced secret was engraved by the artist Albrecht Dürer in 1514; look for the year in its bottom row.</p>`,
+      <li>Play "Fifteen to lose": make 15 and you lose.</li>
+      <li>Play on paper. Write 1 to 9 in a row and cross numbers out.</li>
+    </ul>`,
 
     mount(root) {
       const { h } = TD;
@@ -260,7 +295,7 @@
             h('p', { class: 'muted small mt' }, LEVELS[level].desc)),
           h('div', null, h('h3', null, 'Play against'),
             seg([[false, 'Each other'], [true, 'The iPad']], vsAI, (v) => { vsAI = v; TD.store.set('fifteen:ai', v); setup(); }),
-            vsAI ? h('p', { class: 'muted small mt' }, level === 'medium' ? 'At Medium the iPad never makes a mistake. Can you get a draw? Can you work out why?' : 'At Advanced the iPad plays well but can be beaten.') : null));
+            h('p', { class: 'muted small mt' }, !vsAI ? 'Two players take turns on this iPad.' : level === 'medium' ? 'At Medium the iPad never makes a mistake. Aim for a draw.' : 'At Advanced the iPad plays well, but you can beat it.')));
         TD.playerSetup(root, { id: 'fifteen', min: vsAI ? 1 : 2, max: vsAI ? 1 : 2, extra, title: vsAI ? 'Who is playing the iPad?' : "Who's playing?" }, (ps) => {
           const players = vsAI ? [ps[0], { name: 'iPad', color: TD.COLORS[1], index: 1 }] : ps;
           play({ level, players, ai: vsAI ? 1 : -1, starter: 0, hist: [] });
@@ -303,7 +338,9 @@
         const controls = h('div', { class: 'ff-controls' });
         const hintBox = h('div', { class: 'ff-hint hidden' });
         const over = h('div', { class: 'ff-over hidden' });
-        root.appendChild(h('div', { class: 'ff-play' }, h('div', { class: 'ff-trays' }, trays.map((t) => t.el)), banner, status, rack, hintBox, controls, over));
+        const goal = h('div', { class: 'ff-goal' }, h('span', { class: 'lvl ' + key }, h('i', null, h('b'), h('b'), h('b')), L.label),
+          h('span', null, 'Goal: ' + L.k + ' numbers that make ', h('b', null, String(L.t))));
+        root.appendChild(h('div', { class: 'ff-play' }, h('div', { class: 'ff-trays' }, trays.map((t) => t.el)), goal, banner, status, rack, hintBox, controls, over));
 
         const tiles = [];
         for (let v = 1; v <= N; v++) {
@@ -315,11 +352,11 @@
           const W = Math.min(root.clientWidth || window.innerWidth - 32, 760) - 28;
           const top = rack.getBoundingClientRect().top + window.scrollY;
           const H = Math.max(160, window.innerHeight - top - 28 - 76 - (hintBox.classList.contains('hidden') ? 0 : 60) - 10);
-          const opts = N === 9 ? [9, 5, 3] : [8, 4];
+          const opts = N === 9 ? [9, 5] : [8, 4]; // no 3×3: 1 to 9 in a square would look like noughts and crosses
           let best = 0, bc = opts[0];
           for (const c of opts) {
             const r = Math.ceil(N / c), gap = 10;
-            const s = Math.min((W - gap * (c - 1)) / c, (H - gap * (r - 1)) / r, 124);
+            const s = Math.min((W - gap * (c - 1)) / c, (H - gap * (r - 1)) / r, 144);
             if (s > best + 0.5) { best = s; bc = c; }
           }
           best = Math.max(44, Math.floor(best));
@@ -364,7 +401,7 @@
           }
           trays.forEach((tr, p) => {
             TD.clear(tr.tiles);
-            bitsOf(m[p], N).forEach((v) => tr.tiles.appendChild(h('span', { class: 'ff-mini' + (winBits & (1 << (v - 1)) && res.winner === p ? ' win' : ''), style: '--pc:' + players[p].color }, String(v))));
+            bitsOf(m[p], N).forEach((v) => tr.tiles.appendChild(h('span', { class: 'ff-mini' + (animLast && v === lastV ? ' new' : '') + (winBits & (1 << (v - 1)) && res.winner === p ? ' win' : ''), style: '--pc:' + players[p].color }, String(v))));
             tr.cnt.textContent = '';
             tr.el.classList.toggle('on', !res && p === t);
           });
@@ -381,9 +418,9 @@
           } else {
             const p = players[t];
             banner.set(p, thinking ? 'The iPad is thinking…' : p.name + "'s turn: pick a number");
-            if (thinking) status.textContent = '';
-            else if (lastV) status.textContent = players[ownerAt(hist.length - 1)].name + ' took ' + lastV + '.';
-            else status.textContent = 'Find ' + L.k + ' numbers that add up to ' + L.t + '.';
+            if (thinking) status.textContent = 'Wait for the iPad to pick.';
+            else if (lastV) status.textContent = players[ownerAt(hist.length - 1)].name + ' took ' + lastV + '. ' + p.name + ', tap a free number.';
+            else status.textContent = 'Tap a number to take it. Aim for ' + L.k + ' that make ' + L.t + '.';
           }
           drawHint();
           drawControls();
@@ -396,7 +433,7 @@
           TD.clear(hintBox);
           const t = turnOf(), other = players[1 - t];
           if (hintStep === 1) {
-            hintBox.appendChild(h('div', null, 'Can you make ' + L.t + ' with this pick? Add up ' + (L.k - 1) + ' of ' + other.name + '\'s numbers: what does ' + other.name + ' need?'));
+            hintBox.appendChild(h('div', null, 'Can you make ' + L.t + ' with this pick? Add ' + (L.k - 1) + ' of ' + other.name + '\'s numbers. What does ' + other.name + ' need? Tap Show me to check.'));
           } else {
             const hs = hints();
             const bits = [];

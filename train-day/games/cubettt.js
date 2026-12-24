@@ -45,7 +45,7 @@
       let e = -1, ne = 0;
       const cnt = [0, 0];
       for (const j of l) { if (b[j] < 0) { e = j; ne++; } else cnt[b[j]]++; }
-      if (ne === 1) for (const p of [0, 1]) if (cnt[p] === 3) out.push({ p, gap: e });
+      if (ne === 1) for (const p of [0, 1]) if (cnt[p] === 3) out.push({ p, gap: e, line: l });
     }
     return out;
   }
@@ -100,8 +100,8 @@
 .game-cubettt .ct-cell:active { transform: scale(.94); }
 .game-cubettt .ct-cell svg { position: absolute; left: 7%; top: 7%; width: 86%; height: 86%; pointer-events: none; }
 .game-cubettt .ct-cell.new svg { animation: ct-in .28s cubic-bezier(.3,1.6,.6,1); }
-.game-cubettt .ct-cell.last::after { content: ''; position: absolute; right: 7%; bottom: 7%; width: 18%; height: 18%; border-radius: 50%;
-  background: #fff; border: 2px solid var(--ink); }
+.game-cubettt .ct-cell.last { box-shadow: inset 0 0 0 3px rgba(35,48,58,.6), inset 0 3px 5px rgba(90,55,20,.28); }
+.game-cubettt .ct-cell.inline { outline: 3px dashed var(--hc); outline-offset: -3px; }
 .game-cubettt .ct-cell.strong:empty::before { content: ''; width: 14%; height: 14%; border-radius: 50%; background: rgba(150,110,60,.28); }
 .game-cubettt .ct-cell.hint { box-shadow: inset 0 0 0 4px var(--hc), inset 0 3px 5px rgba(90,55,20,.28); }
 .game-cubettt .ct-cell.hint::after { content: attr(data-h); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
@@ -111,6 +111,13 @@
   animation: ct-glow 1s ease-in-out infinite alternate; }
 @keyframes ct-in { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes ct-glow { from { box-shadow: 0 0 0 3px #f2b632, 0 0 4px #f2b632; } to { box-shadow: 0 0 0 3px #f2b632, 0 0 18px #f2b632; } }
+.game-cubettt .ct-game.side { display: flex; align-items: flex-start; gap: 20px; }
+.game-cubettt .ct-game.side .ct-layers-wrap { flex: 1; min-width: 0; order: 0; }
+.game-cubettt .ct-game.side .ct-side { width: 270px; flex: none; padding-top: 26px; }
+.game-cubettt .ct-game.side .ct-status { justify-content: flex-start; text-align: left; margin: 0 0 6px; min-height: 4em; }
+.game-cubettt .ct-game.side .ct-ctrl { justify-content: flex-start; margin-top: 8px; }
+.game-cubettt .ct-game.side .game-over .row { justify-content: flex-start; }
+.game-cubettt .ct-game.side .turn { margin-bottom: 10px; }
 .game-cubettt .ct-ctrl { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 16px; }
 .game-cubettt .ct-ctrl .btn { min-height: 46px; padding: 8px 16px; }
 .game-cubettt .btn.tgl.on { background: #dcecf0; }
@@ -203,58 +210,62 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
       'Which cells felt strongest to own? Why?',
     ],
     rules: `
-      <h3>What you need</h3>
-      <p>This iPad and 2 players. Sit side by side so you both see all four layers.</p>
       <h3>Goal</h3>
-      <p>Be the first to get four of your marks in a straight line inside the cube.</p>
-      <h3>Setting up</h3>
-      <ul>
-        <li>Picture a cube made of 4 flat boards stacked on top of each other. Each board is a <b>layer</b>. Each layer has 4 rows of 4 cells.</li>
-        <li>The iPad shows the four layers next to each other. Layer 1 is the top of the cube and layer 4 is the bottom.</li>
-        <li>The first name on the setup screen plays crosses (✕) and goes first. The second name plays rings (◯). "Play again" lets the other player go first; everyone keeps their mark. With a head start, the player who has it always goes first.</li>
-      </ul>
-      ${cubeDiagram}
-      <p class="rdc-cubettt">The four layers stacked up. The dashed line goes from the top corner of layer 1, through the middle, to the opposite corner of layer 4.</p>
+      <p>Get four of your marks in a straight line inside the cube.</p>
+      <h3>Setup</h3>
+      <p>The cube is 4 flat boards stacked up. Each board is a <b>layer</b>. Layer 1 is the top, layer 4 the bottom. The first name plays crosses (✕) and goes first.</p>
       <h3>On your turn</h3>
       <ol>
-        <li>Check the coloured bar to see whose turn it is.</li>
-        <li>Tap any empty cell in any layer. Your mark goes there.</li>
-        <li>Pass the iPad to the other player.</li>
+        <li>Look at the coloured bar. It shows whose turn it is.</li>
+        <li>Tap any empty cell in any layer.</li>
+        <li>Pass the iPad.</li>
       </ol>
       <h3>How to win</h3>
-      <p>Four of your marks in a straight line wins. There are 76 lines in the cube:</p>
-      <ul>
-        <li>Inside one layer: across, up and down, or corner to corner.</li>
-        <li>Straight down: the same spot in all four layers.</li>
-        <li>On a slope: one cell in each layer, stepping one place each time you go down a layer.</li>
-      </ul>
-      <p>If all 64 cells fill up and nobody has a line, the game is a draw.</p>
-      <h3>Example</h3>
+      <p>Four in a line wins: in one layer, straight down, or on a slope. A full cube with no line is a draw.</p>
+      ${cubeDiagram}
+      <p class="rdc-cubettt">The four layers stacked up. The dashed line runs from a top corner, through the middle, to the opposite bottom corner.</p>
       ${layersDiagram([1, 17, 33, 49], 'Straight down', '#2a9d8f')}
       <p class="rdc-cubettt">Straight down: the same cell in every layer.</p>
       ${layersDiagram([0, 21, 42, 63], 'Corner to corner', '#e4572e')}
-      <p class="rdc-cubettt">Corner to corner: one step right and one row lower in each new layer.</p>
+      <p class="rdc-cubettt">Corner to corner: one step right and one row lower in each layer.</p>
       ${layersDiagram([12, 29, 46, 63], 'Along the bottom row', '#7b5ea7')}
-      <p class="rdc-cubettt">On a slope: the bottom row, one step right in each new layer.</p>
-      <h3>Line helper</h3>
-      <p>When Line helper is on, a question appears if anyone has three in a line with the fourth cell empty. Look for it yourself first. If you are stuck, tap <b>Show me</b>: a star marks where you can win, and a ! marks where you must block.</p>
+      <p class="rdc-cubettt">On a slope: the bottom row, one step right in each layer.</p>
+      <hr>
+      <h3>All the lines</h3>
+      <p>The cube has 76 lines of four:</p>
+      <ul>
+        <li>Inside one layer: across, up and down, or corner to corner.</li>
+        <li>Straight down: the same spot in all four layers.</li>
+        <li>On a slope: one cell in each layer, one step along each time you go down.</li>
+      </ul>
+      <h3>Helpers on the screen</h3>
+      <ul>
+        <li><b>Line helper</b>: if anyone has three in a line with a gap, a question appears. Look for it first.</li>
+        <li>Stuck? Tap <b>Show me</b>. A star shows where you can win. A ! shows where you must block. Dashed rings show the other three marks of that line.</li>
+        <li>The last mark played has a dark frame.</li>
+        <li><b>Undo</b>: tap it twice, so nobody does it by mistake.</li>
+        <li>Close the app and the game waits. Tap Continue next time.</li>
+      </ul>
       <h3>Tips</h3>
       <ul>
-        <li>Small dots mark the 16 strongest cells: the 8 corners of the cube and the 8 cells in its middle. Each sits on 7 lines. Every other cell sits on only 4.</li>
+        <li>Small dots mark the 16 strongest cells. They are the 8 corners and the 8 middle cells. Each is on 7 lines. Other cells are on only 4.</li>
         <li>Before every move, check the other player's lines. Lines straight down are easy to miss.</li>
-        <li>Try to make two lines that each need just one more cell. The other player can only block one.</li>
+        <li>Make two lines that each need one more cell. The other player can block only one.</li>
       </ul>
-      <h3>Playing an adult vs a child</h3>
-      <p>Going first is an advantage. Use <b>Head start</b> on the setup screen and pick the child: she goes first in every game. For a bigger head start, choose <b>Goes first + 1 extra mark</b>: she places two marks on her first turn. Try two dotted cells on the same line.</p>
-      <h3>Fun fact</h3>
-      <p>In 1980 Oren Patashnik used a computer to show that the first player can always win 4 by 4 by 4 tic-tac-toe with perfect play. The winning plan is far too long to remember, so people still play it for fun.</p>
+      <h3>Head start</h3>
+      <ul>
+        <li>Going first helps. On the setup screen, tap <b>Head start</b> and pick the child.</li>
+        <li><b>Goes first</b>: she starts every game.</li>
+        <li><b>Goes first + 1 extra mark</b>: she places two marks on her first turn. Try two dotted cells on one line.</li>
+        <li>Everyone keeps their mark. Without a head start, Play again lets the other player start.</li>
+      </ul>
       <h3>Make it yours</h3>
       <ul>
-        <li>Flat-only rule: lines must stay inside one layer, except straight down. Does that make the game easier or harder?</li>
-        <li>Say-it rule: turn the Line helper off. Before each move, say out loud one line the other player is building.</li>
+        <li><b>Flat-only rule</b>: lines must stay inside one layer, except straight down. Is that easier or harder?</li>
+        <li><b>Say-it rule</b>: turn Line helper off. Before each move, say one line the other player is building.</li>
       </ul>
-      <h3>Undo and saving</h3>
-      <p>Undo takes back the last mark. Tap it twice so nobody does it by accident. If you close the app, the game waits for you: tap Continue next time.</p>`,
+      <h3>Where it comes from</h3>
+      <p>In 1980 Oren Patashnik used a computer to study this game. He showed the first player can always win with perfect play. The winning plan is far too long to remember. So people still play it for fun.</p>`,
 
     engine: { compute, threats, legal, LINES, whoAt },
 
@@ -315,6 +326,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
       function play(players, startMoves, hs) {
         unbind();
         TD.clear(root);
+        window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         if (hs) {
           const k = players.findIndex((p) => p.index === hs.slot);
           if (k === 1) players = [players[1], players[0]];
@@ -348,11 +360,16 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => play(hs ? players : players.slice(1).concat(players[0]), [], hs) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
-        root.appendChild(banner);
-        root.appendChild(status);
-        root.appendChild(wrap);
-        root.appendChild(ctrl);
-        root.appendChild(over);
+        // Portrait: banner, status, layers, buttons from top to bottom. Landscape: the layers on the left, two by
+        // two and as big as the height allows, with turn, status and buttons in a side panel.
+        const sidePanel = h('div', { class: 'ct-side' });
+        const game = h('div', { class: 'ct-game' }, wrap, sidePanel);
+        root.appendChild(game);
+        const place = (wide) => {
+          if (wide) sidePanel.append(banner, status, ctrl, over);
+          else { game.insertBefore(status, wrap); game.insertBefore(banner, status); game.append(ctrl, over); }
+          sidePanel.classList.toggle('hidden', !wide);
+        };
 
         let armed = null, armT = 0;
         const disarm = () => { armed = null; clearTimeout(armT); paintCtrl(); };
@@ -375,11 +392,13 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
 
         function layout() {
           if (!layersEl.isConnected) return;
+          const wide = window.innerWidth >= 900 && window.innerWidth > window.innerHeight * 1.15;
+          if (wide !== game.classList.contains('side') || !banner.parentNode) { game.classList.toggle('side', wide); place(wide); }
           const narrow = window.innerWidth <= 520;
           const gap = narrow ? 6 : 12;
           const availW = wrap.clientWidth;
           const top = layersEl.getBoundingClientRect().top + window.scrollY;
-          const availH = window.innerHeight - top - ctrl.offsetHeight - 30;
+          const availH = window.innerHeight - top - (wide ? 20 : ctrl.offsetHeight + 30);
           const label = 24, shadow = 10;
           // Four layers in a row, or two by two: whichever gives bigger cells on this screen.
           const Lrow = Math.min((availW - 3 * gap) / 4, availH - label - shadow);
@@ -405,7 +424,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
             cell.classList.toggle('last', i === last && !st.over);
             cell.classList.toggle('new', !!newMove && i === last);
             cell.classList.toggle('win', winSet.has(i));
-            cell.classList.remove('hint');
+            cell.classList.remove('hint', 'inline');
           }
           layersEl.classList.toggle('won', !!st.win);
           let text = '', showBtn = false;
@@ -431,19 +450,23 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
             banner.set(p, p.name + "'s turn");
             banner.appendChild(h('span', { class: 'ct-bm', html: markSVG(shapeOf(st.turn), p.color) }));
             text = extra && moves.length <= extra
-              ? 'Head start: ' + p.name + ' places 2 marks. This is mark ' + (moves.length + 1) + ' of 2.'
+              ? 'Head start: ' + p.name + ' places 2 marks. Tap a cell for mark ' + (moves.length + 1) + ' of 2.'
               : 'Tap any empty cell in any layer.';
             if (helper) {
               const th = threats(st.b);
               const mine = th.filter((t) => t.p === st.turn), theirs = th.filter((t) => t.p !== st.turn);
               if (th.length && !reveal) {
-                text = 'Can you spot a line of three?';
+                text = 'Someone has three in a line. Can you find it? Then tap a cell.';
                 showBtn = true;
               } else if (th.length) {
-                const mark = (t, sym, col) => { const c = cellEls[t.gap]; c.classList.add('hint'); c.dataset.h = sym; c.style.setProperty('--hc', col); };
+                const mark = (t, sym, col) => {
+                  const c = cellEls[t.gap]; c.classList.add('hint'); c.dataset.h = sym; c.style.setProperty('--hc', col);
+                  // Ring the three marks too, so the line through the layers can be followed.
+                  for (const j of t.line) if (j !== t.gap) { cellEls[j].classList.add('inline'); cellEls[j].style.setProperty('--hc', col); }
+                };
                 theirs.forEach((t) => mark(t, '!', '#c0392b'));
                 mine.forEach((t) => mark(t, '★', '#d89b0b'));
-                text = mine.length ? 'Star: you can make four there.' : 'Red !: the other player could make four there.';
+                text = (mine.length ? 'Tap the star to make four.' : 'Tap the red ! to block their four.') + ' Dashed rings show the line.';
               }
             }
           }

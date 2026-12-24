@@ -6,8 +6,8 @@
   'use strict';
 
   const LEVELS = {
-    medium: { label: 'Medium', factors: [1, 2, 3, 4, 5, 6, 7, 8, 9], desc: 'Factors 1 to 9. The board has every answer in the 1–9 times table.' },
-    advanced: { label: 'Advanced', factors: [-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6], desc: 'Factors −6 to 6 (no 0). A negative times a negative is positive.' },
+    medium: { label: 'Medium', factors: [1, 2, 3, 4, 5, 6, 7, 8, 9], desc: 'Strip 1 to 9. The board holds every answer of the 1 to 9 times tables.' },
+    advanced: { label: 'Advanced', factors: [-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6], desc: 'Strip −6 to 6, no 0. Answers can be negative.' },
   };
   const productsOf = (F) => [...new Set(F.flatMap((a) => F.map((b) => a * b)))].sort((a, b) => a - b);
   const fmt = (v) => (v < 0 ? '−' + -v : String(v));
@@ -120,6 +120,18 @@
 @keyframes pf-pulse { from { transform: scale(1); } to { transform: scale(1.07); } }
 @keyframes pf-draw { to { stroke-dashoffset: 0; } }
 .rd-productfour { display: block; width: 100%; max-width: 440px; height: auto; margin: 10px auto; background: #fffdf8; border: 2px solid #e4dccd; border-radius: 14px; }
+/* R3 reduced motion: keep every state change, drop the movement */
+@media (prefers-reduced-motion: reduce) {
+  .game-productfour *, .game-productfour *::before, .game-productfour *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+}
+/* level badge (same look in every maths game) */
+.game-productfour .lvl { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 9px; border-radius: 999px; font-size: .82rem; font-weight: 800; white-space: nowrap; line-height: 1.5; }
+.game-productfour .lvl.medium { background: #fbeccd; color: #6b4a00; }
+.game-productfour .lvl.advanced { background: var(--rail); color: #fff; }
+.game-productfour .lvl i { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.game-productfour .lvl i b { width: 4px; border-radius: 1px; background: currentColor; opacity: .3; }
+.game-productfour .lvl i b:nth-child(1) { height: 5px; } .game-productfour .lvl i b:nth-child(2) { height: 8px; } .game-productfour .lvl i b:nth-child(3) { height: 12px; }
+.game-productfour .lvl.medium i b:nth-child(-n+2), .game-productfour .lvl.advanced i b { opacity: 1; }
 `;
 
   // Manual diagram: strip 1–9, gold on 4, blue on 7; the next player moves gold from 4 to 6 and claims 42.
@@ -132,7 +144,7 @@
     }
     const cx = (v) => 22 + (v - 1) * 44 + 19;
     return `<svg class="rd-productfour" viewBox="0 0 440 200" role="img" aria-label="Example: moving the gold marker from 4 to 6 while blue stays on 7 claims 42">
-      <text x="220" y="18" text-anchor="middle" font-size="13" fill="#66707a">Gold was on 4. Blue is on 7. Orange moves gold to 6.</text>
+      <text x="220" y="18" text-anchor="middle" font-size="13" fill="#66707a">Gold was on 4. Blue is on 7. Shakti moves gold to 6.</text>
       ${s}
       <path d="M${cx(4) - 9} 32 L${cx(4)} 46 L${cx(4) + 9} 32 Z" fill="#f2b632" opacity=".35"/>
       <path d="M${cx(4) + 6} 30 C ${cx(5)} 18, ${cx(5)} 18, ${cx(6) - 8} 28" fill="none" stroke="#a77308" stroke-width="2.5" marker-end="url(#rdpf-a)"/>
@@ -143,7 +155,7 @@
       <rect x="182" y="144" width="40" height="40" rx="8" fill="#f6e2bd"/><text x="202" y="170" text-anchor="middle" font-size="15" font-weight="800" fill="#5a3a18">40</text>
       <rect x="226" y="144" width="40" height="40" rx="8" fill="#f6e2bd"/><circle cx="246" cy="164" r="16" fill="#e4572e"/><text x="246" y="170" text-anchor="middle" font-size="15" font-weight="800" fill="#fff">42</text>
       <rect x="270" y="144" width="40" height="40" rx="8" fill="#f6e2bd"/><text x="290" y="170" text-anchor="middle" font-size="15" font-weight="800" fill="#5a3a18">45</text>
-      <text x="120" y="170" text-anchor="middle" font-size="12" fill="#66707a">Orange claims 42</text>
+      <text x="120" y="170" text-anchor="middle" font-size="12" fill="#66707a">Shakti claims 42</text>
     </svg>`;
   })();
 
@@ -170,45 +182,56 @@
       'Did any square get stuck, so nobody could ever claim it?',
     ],
     rules: `
-    <h3>What you need</h3>
-    <p>Just this screen. 2 players.</p>
     <h3>Goal</h3>
-    <p>Be the first to claim four squares in a row: across, down or on a slant.</p>
-    <h3>Special words</h3>
-    <p>A <b>factor</b> here is a number on the strip at the bottom. The <b>product</b> is the answer when you multiply two numbers: the product of 4 and 7 is 28. A <b>marker</b> is one of the two pins on the strip: the gold one (above the numbers) and the blue one (below). Both players share both markers.</p>
+    <p>Be first to get four squares in a row: across, down or slanting.</p>
     <h3>Setting up</h3>
-    <p>Type your names. Pick a level. <b>Medium</b> uses the factors 1 to 9. <b>Advanced</b> uses −6 to 6 (no 0) so the board has negative numbers too. Tap Start.</p>
+    <p>Two players share the iPad. There is a number strip with two markers: gold above the numbers, blue below. Both players move both markers.</p>
+    <p><b>Medium</b> uses the numbers 1 to 9. <b>Advanced</b> uses −6 to 6, with no 0.</p>
     <h3>On your turn</h3>
     <ol>
-      <li><b>First turn of the game:</b> put the gold marker on any number. You don't claim a square yet.</li>
-      <li><b>Second turn:</b> put the blue marker on any number. Claim the product of the two marked numbers.</li>
-      <li><b>Every turn after that:</b> move <b>one</b> marker to a different number. The other marker stays. Tap above a number to move gold there, or below it to move blue. You can also tap a square on the board.</li>
-      <li>Check the multiplication the iPad shows, for example 6 × 7 = 42, and tap <b>Claim</b>. Your counter drops onto that square.</li>
+      <li>Move <b>one</b> marker to a different number. Tap above a number for gold, below for blue.</li>
+      <li>Multiply the two marked numbers. The answer is called the <b>product</b>.</li>
+      <li>Check the times fact in the yellow box, like 6 × 7 = 42.</li>
+      <li>Tap <b>Claim</b>. Your counter goes on that square.</li>
+      <li>The square must be free. If it is taken, pick another move.</li>
     </ol>
-    <p>The square for the product must be free. If it is already taken, choose a different move. Both markers may sit on the same number: 5 × 5 = 25.</p>
+    <p>The very first turn only places gold. The second turn places blue and claims a square.</p>
     <h3>How to win</h3>
-    <p>Four of your counters in a line wins (five, for a player with the handicap). If no move can claim a free square, nobody can play, and the game is a draw. A full board with no line is also a draw.</p>
+    <p>Four of your counters in a line wins. No move left, or a full board, is a draw.</p>
     <h3>Example</h3>
     ${RULE_SVG}
-    <h3>Show moves</h3>
-    <p>With <b>Show moves</b> on, a green dot marks every place a marker is allowed to go.</p>
+    <ul>
+      <li>Gold is on 4. Blue is on 7.</li>
+      <li>Shakti moves gold from 4 to 6. Blue stays on 7.</li>
+      <li>6 × 7 = 42, so Shakti claims the 42 square.</li>
+      <li>Now Appa moves one marker. Gold stays on 6, or blue stays on 7.</li>
+    </ul>
+    <hr style="border:0;border-top:2px dashed #e4dccd;margin:20px 0">
     <h3>Tips</h3>
     <ul>
-      <li>Before you move, look at the other player's turn. Each square they could reach is one marker move away from where you leave the markers.</li>
-      <li>Some squares can be made in many ways (12 = 2 × 6 = 3 × 4). Others in only one way (49 = 7 × 7). Which are easier to get?</li>
-      <li>The squares in the middle of the board are part of more lines than the corners. Test it.</li>
+      <li>Look at Appa's next turn too. Which squares can he reach from here?</li>
+      <li>12 can be made two ways: 2 × 6 or 3 × 4. 49 has one way: 7 × 7.</li>
+      <li>Middle squares are in more lines than corners. Test it.</li>
+      <li>Both markers can sit on the same number: 5 × 5 = 25.</li>
+      <li>With <b>Show moves</b> on, a green dot marks where a marker may go.</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>On the setup screen, pick <b>Player 2 needs five</b> and type the adult's name second. The child needs four in a row, the adult needs five, and the iPad checks both. The adult can also turn <b>Show moves</b> off for their own turns.</p>
+    <h3>Head starts</h3>
+    <ul>
+      <li>Pick <b>Player 2 needs five</b> on the setup screen.</li>
+      <li>Type the child first and the grown-up second.</li>
+      <li>The child needs four in a row. The grown-up needs five.</li>
+      <li>The grown-up can also turn <b>Show moves</b> off.</li>
+    </ul>
     <h3>The maths inside</h3>
-    <p>Each move is a times-table fact. The board has 36 squares because the 1 to 9 times table has exactly 36 different answers. Some answers can be made more than one way, like 12 = 2 × 6 = 3 × 4, but each answer is on the board once, so every move claims exactly one square. In Advanced, a negative times a negative is positive (−3 × −4 = 12), and a negative times a positive is negative (−3 × 4 = −12). That gives 18 positive and 18 negative answers: 36 again.</p>
+    <p>Every move is a times-table fact. The 1 to 9 times table has exactly 36 different answers. The board has 36 squares, one for each answer. So every move lands on exactly one square.</p>
+    <p>In Advanced, a negative times a negative is positive: −3 × −4 = 12. A negative times a positive is negative: −3 × 4 = −12.</p>
+    <h3>Did you know?</h3>
+    <p>Teachers play games like this with paper clips on a number line.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Play to three in a row for a quick game. The iPad only stops at four, so check three by eye and call it out.</li>
-      <li>Play on paper: draw the 6×6 board and use two paper clips on a strip of numbers.</li>
-    </ul>
-    <h3>Where it comes from</h3>
-    <p>Maths teachers have played games like this for many years, often with paper clips on a number line. It turns times-table practice into a game where you must think ahead.</p>`,
+      <li>Play to three in a row. The iPad stops at four, so check three by eye.</li>
+      <li>Play on paper. Draw the 6×6 board and use two paper clips.</li>
+    </ul>`,
 
     mount(root) {
       const { h } = TD;
@@ -243,7 +266,7 @@
             h('p', { class: 'muted small mt' }, LEVELS[level].desc)),
           h('div', null, h('h3', null, 'Line to win'),
             seg([[false, 'Four for both'], [true, 'Player 2 needs five']], hcap, (v) => { hcap = v; TD.store.set('productfour:hcap', v); setup(); }),
-            h('p', { class: 'muted small mt' }, hcap ? 'A handicap: the second name (a grown-up) must make five in a row. The first name needs four.' : 'Both players need four in a row.')));
+            h('p', { class: 'muted small mt' }, hcap ? 'Head start: the second name needs five in a row. The first needs four.' : 'Both players need four in a row.')));
         TD.playerSetup(root, { id: 'productfour', min: 2, max: 2, extra }, (ps) => play({ level, players: ps, starter: 0, hist: [], need: hcap ? [4, 5] : [4, 4] }));
       }
 
@@ -267,7 +290,8 @@
         const strip = h('div', { class: 'pf-strip' });
         const controls = h('div', { class: 'pf-controls' });
         const over = h('div', { class: 'game-over hidden' });
-        const side = h('div', { class: 'pf-side' }, strip, controls);
+        const lvlEl = h('span', { class: 'lvl ' + key }, h('i', null, h('b'), h('b'), h('b')), key === 'advanced' ? 'Advanced · −6 to 6' : 'Medium · 1 to 9');
+        const side = h('div', { class: 'pf-side' }, lvlEl, strip, controls);
         const body = h('div', { class: 'pf-body' }, board, side);
         root.appendChild(h('div', { class: 'pf-play' }, banner, body, over));
 
@@ -306,12 +330,12 @@
           let cs;
           if (wide) {
             const H = window.innerHeight - top - 20;
-            cs = Math.floor(Math.max(40, Math.min((H - 24 - gap * 5) / 6, 96)));
+            cs = Math.floor(Math.max(40, Math.min((H - 24 - gap * 5) / 6, 112)));
             layStrip(W - (6 * cs + 5 * gap + 24) - 20);
           } else {
             layStrip(W);
-            const H = window.innerHeight - top - 20 - 8 - strip.offsetHeight - 8 - 104;
-            cs = Math.floor(Math.max(40, Math.min((W - 24 - gap * 5) / 6, (H - 24 - gap * 5) / 6, 96)));
+            const H = window.innerHeight - top - 20 - 8 - strip.offsetHeight - 8 - 104 - lvlEl.offsetHeight - 8;
+            cs = Math.floor(Math.max(40, Math.min((W - 24 - gap * 5) / 6, (H - 24 - gap * 5) / 6, 112)));
           }
           grid.style.setProperty('--cs', cs + 'px');
           grid.style.setProperty('--gap', gap + 'px');
@@ -395,7 +419,8 @@
           placeMarkers();
           drawWin();
           if (res) return;
-          banner.set(players[t], players[t].name + (ph === 'placeA' ? ': place the gold marker' : ph === 'placeB' ? ': place the blue marker' : ': move one marker'));
+          banner.set(players[t], players[t].name + (preview ? (preview.cell < 0 ? ': tap Place it' : ': check, then Claim')
+            : ph === 'placeA' ? ': place the gold marker' : ph === 'placeB' ? ': place the blue marker' : ': move one marker'));
           drawControls();
         }
 
@@ -416,8 +441,8 @@
             return;
           }
           const ph = G.phase(st);
-          controls.appendChild(h('div', { class: 'pf-note' }, msg || (ph === 'placeA' ? 'First move: tap any number. No square yet.'
-            : ph === 'placeB' ? 'Tap any number. You claim gold × blue.' : 'Tap above a number (gold) or below it (blue), or tap a square.')));
+          controls.appendChild(h('div', { class: 'pf-note' }, msg || (ph === 'placeA' ? 'Tap any number in the strip. Nobody claims a square yet.'
+            : ph === 'placeB' ? 'Tap any number in the strip. You claim gold × blue.' : 'Tap above a number to move gold, or below it to move blue.')));
           if (need[0] !== need[1]) controls.appendChild(h('div', { class: 'muted small center' }, players[0].name + ' needs ' + need[0] + ' in a row. ' + players[1].name + ' needs ' + need[1] + '.'));
           controls.appendChild(h('div', { class: 'row center' },
             h('button', { class: 'btn ghost', disabled: !hist.length, onclick: () => { confirming = true; drawControls(); } }, '↩ Undo'),
@@ -453,12 +478,12 @@
         function tapCell(i) {
           if (result(st)) return;
           const ph = G.phase(st);
-          if (ph === 'placeA') { msg = 'First put the gold marker on a number in the strip below.'; paint(); return; }
-          if (st.owner[i] >= 0) { msg = fmt(G.P[i]) + ' is already taken.'; preview = null; paint(); return; }
+          if (ph === 'placeA') { msg = 'First tap a number in the strip to place the gold marker.'; paint(); return; }
+          if (st.owner[i] >= 0) { msg = fmt(G.P[i]) + ' is already taken. Tap a free square.'; preview = null; paint(); return; }
           const c = G.moves(st).filter((mv) => mv.cell === i);
           if (c.length) return choose(c[0]);
           preview = null;
-          msg = 'You can\'t make ' + fmt(G.P[i]) + ' from here. One marker must stay where it is.';
+          msg = 'You can\'t make ' + fmt(G.P[i]) + ' from here. One marker must stay where it is. Pick another square.';
           TD.beep('bad');
           paint();
         }

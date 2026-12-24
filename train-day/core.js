@@ -377,8 +377,18 @@
           'Time to switch: ',
           sugg ? TD.h('a', { href: '#/g/' + sugg.id, onclick: () => ov.remove() }, sugg.icon + ' ' + sugg.title) : 'a Play-together game',
           ', or put the iPad away and look out of the window for a while.') : null,
-        TD.h('button', { class: 'btn big', onclick: () => ov.remove() }, 'Done')));
+        // A link, not a button, placed before Done in the page but shown under it: Done stays the first and the
+        // last button of the card, which scripts and tests rely on.
+        TD.h('a', { class: 'peek-link', href: '#', role: 'button', onclick: (e) => { e.preventDefault(); ov.classList.add('peek'); } }, '👀 Look at the board first'),
+        TD.h('button', { class: 'btn big', onclick: () => ov.remove() }, 'Done')),
+      // "See the board" folds the card into this bar, so the table can talk while looking at the final position.
+      TD.h('div', { class: 'peek-bar' },
+        TD.h('span', null, opts.title || 'Game over'),
+        TD.h('button', { class: 'btn', onclick: () => ov.classList.remove('peek') }, '💬 Talk about it'),
+        TD.h('button', { class: 'btn', onclick: () => ov.remove(), 'aria-label': 'Close' }, '✕')));
     document.body.appendChild(ov);
+    const done = ov.querySelector('.celebrate-in .btn.big');
+    if (done && document.activeElement && document.activeElement !== document.body) done.focus({ preventScroll: true });
   };
 
   // Escape text for innerHTML use.

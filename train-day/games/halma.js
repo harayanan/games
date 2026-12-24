@@ -196,49 +196,52 @@
   }, 'Orange’s target point is full: 9 orange pegs and 1 green peg that never left. Every hole is filled and some are orange, so orange wins.', 34);
 
   const RULES = `
-    <h3>What you need</h3>
-    <p>This iPad and 2 or 3 players. The board stays still, so sit where everyone can see it.</p>
+    <p>A race across a star, for 2 or 3 players. Sit where everyone can see the board.</p>
     <h3>Goal</h3>
-    <p>Be the first to move all your pegs into the star point on the opposite side.</p>
-    <h3>Setting up</h3>
-    <p>The board is a six-pointed star with 121 holes. Each player has 10 pegs in one point of the star. For a quicker game, choose <b>6 pegs</b> on the setup screen: each player fills only the back three rows of their point, and the target is the back three rows of the point across the star.</p>
-    <ul>
-      <li>2 players: you start in opposite points (bottom and top).</li>
-      <li>3 players: you start in every other point (bottom, top right, top left), and the points in between are empty.</li>
-    </ul>
-    <p>Your <b>target</b> is the point straight across the star from where you start. It is shaded in your colour.</p>
+    <p class="goal">Be first to move all your pegs into the star point across from you.</p>
+    <h3>Setup</h3>
+    <p>Your pegs start in one point of the star. Your target is the point straight across. It is shaded in your colour.</p>
     <h3>On your turn</h3>
     <ol>
       <li>Tap one of your pegs.</li>
-      <li>Either take one <b>step</b> into an empty hole next to it, and your turn is over.</li>
-      <li>Or <b>hop</b>: jump over a peg next to you (any colour) into the empty hole just behind it, in a straight line.</li>
-      <li>After a hop you may hop again, and again, in any direction, as long as there is a peg to hop over. This is a <b>chain</b>.</li>
-      <li>Stop whenever you like: tap “End turn”, or tap your peg. You can’t take a step after hopping.</li>
+      <li><b>Step:</b> tap an empty hole next to it. Your turn is over.</li>
+      <li><b>Or hop:</b> jump over a peg next to you, into the empty hole behind it. Any colour peg works.</li>
+      <li>After a hop, you may hop again and again. Each hop is a straight line.</li>
+      <li>Stop when you like. Tap <b>End turn</b>, or tap your peg.</li>
     </ol>
-    <p>Nothing is ever captured. With Show moves on, dots show the steps and rings show the holes you can hop to next. After each hop, new rings show where you can hop from there. Spotting a long chain before you start is up to you.</p>
     <h3>How to win</h3>
-    <p>You win when every hole in your target point is filled. If someone else’s pegs are still sitting in your target, they count for you too. So nobody can stop you by leaving a peg at home. With 3 players, the first one to finish wins.</p>
-    <p>If nobody can move, the game is a draw. If the same position comes back three times, it is also a draw.</p>
-    <h3>Example</h3>
-    ${DIAG1}
+    <p class="win">Fill every hole in your target point. The first to do it wins.</p>
     ${DIAG2}
+    <h3>A tiny example</h3>
+    ${DIAG1}
     ${DIAG3}
-    <h3>First-game tips</h3>
+    <hr>
+    <h3>Good to know</h3>
     <ul>
-      <li>Build ladders: put your pegs in a line with gaps, so the pegs behind can hop all the way up.</li>
-      <li>Before you move, look at every peg. Which one can go furthest with hops?</li>
-      <li>Don’t leave one peg behind. The last peg on its own is slow, because there is nothing to hop over.</li>
-      <li>Other players’ pegs are ladders too. Hop over them.</li>
+      <li>Nothing is ever captured.</li>
+      <li>You can't take a step after a hop.</li>
+      <li>Someone's peg still sitting in your target counts for you. Nobody can block you by staying home.</li>
+      <li>With Show moves on, dots show steps and rings show hops. Finding a long chain is your job.</li>
+      <li>Quick game: pick <b>6 pegs</b> on the setup screen. You fill only the back three rows.</li>
+      <li>3 players: you start in every other point. The points in between stay empty.</li>
+      <li>Nobody can move, or the same board comes back three times? It is a draw.</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>The adult may only hop over their own pegs, never the child’s. Or the child may use Undo once per game to try a move again. Agree on it before you start.</p>
-    <h3>Where it comes from</h3>
-    <p>Halma was invented in America in the 1880s and played on a square board. The star version came from Germany a few years later. In English it is often called Chinese Checkers, even though it does not come from China.</p>
+    <h3>Tips</h3>
+    <ul>
+      <li>Build ladders. Pegs in a line with gaps let your back pegs hop all the way up.</li>
+      <li>Look at every peg before you move. Which one can go furthest?</li>
+      <li>Don't leave one peg behind. Alone, it has nothing to hop over.</li>
+      <li>Other players' pegs are ladders too.</li>
+    </ul>
+    <h3>Head start for the child</h3>
+    <p>The adult may only hop over their own pegs, never the child's. Or the child may use Undo once per game. Agree before you start.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Play with a “no going back” rule: a peg may never end its turn further from its target than where it started.</li>
-      <li>Try a “must hop” rule: if you can hop, you have to. Does the game get faster or slower?</li>
-    </ul>`;
+      <li>"No going back": a peg may never end its turn further from its target.</li>
+      <li>"Must hop": if you can hop, you have to. Is the game faster or slower?</li>
+    </ul>
+    <h3>Where it comes from</h3>
+    <p>Halma was invented in America in the 1880s, on a square board. The star version came from Germany a few years later. In English it is often called Chinese Checkers, but it does not come from China.</p>`;
 
   // ---------- board-game shell (the same code sits in halma.js, amazons.js and loa.js) ----------
   const NS = 'http://www.w3.org/2000/svg';
@@ -299,12 +302,15 @@
       transform: `rotate(-30 ${x - r * 0.3} ${y - r * 0.38})` }, g);
     return g;
   }
-  // Gentle animations (Web Animations API; silently skipped where missing).
+  // Gentle animations (Web Animations API; silently skipped where missing, or when the iPad asks for less motion).
+  const still = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   function slide(el, pts, ms) { // pts: offsets [[dx,dy],...] ending at [0,0]
+    if (still()) return;
     try { if (el.animate) el.animate(pts.map(([x, y]) => ({ transform: `translate(${x}px,${y}px)` })), { duration: ms, easing: 'ease-in-out' }); } catch (e) { /* ignore */ }
   }
   function popIn(el, ms, delay) {
     try {
+      if (still()) return;
       el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
       if (el.animate) el.animate([{ transform: 'scale(0.2)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: ms, delay: delay || 0, easing: 'ease-out', fill: 'backwards' });
     } catch (e) { /* ignore */ }
@@ -312,7 +318,7 @@
   function fadeAway(el, ms) {
     try {
       el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
-      if (!el.animate) { el.remove(); return; }
+      if (!el.animate || still()) { el.remove(); return; }
       const a = el.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.4)', opacity: 0 }], { duration: ms, easing: 'ease-in', fill: 'forwards' });
       a.onfinish = () => el.remove();
     } catch (e) { el.remove(); }
@@ -580,8 +586,11 @@ ${more || ''}`;
       // target points, shaded in the colour of the player who must reach them
       for (let p = 0; p < P; p++) {
         const col = players[p].color, active = !ctx.over() && p === st.turn;
-        S('polygon', { points: ptsAttr(tipTriangle(SEATS[P].target[p], D, D * 0.62, E.target(P, p, st.n))), fill: col, 'fill-opacity': active ? 0.38 : 0.22,
-          stroke: col, 'stroke-width': active ? 6 : 3, 'stroke-opacity': 0.8, 'stroke-linejoin': 'round' }, svg);
+        const pts = ptsAttr(tipTriangle(SEATS[P].target[p], D, D * 0.62, E.target(P, p, st.n)));
+        // a pale wash first, so every colour reads true on the brown wood (teal no longer turns olive)
+        S('polygon', { points: pts, fill: '#fff4dc', 'fill-opacity': 0.4, stroke: 'none' }, svg);
+        S('polygon', { points: pts, fill: col, 'fill-opacity': active ? 0.5 : 0.32,
+          stroke: col, 'stroke-width': active ? 7 : 4, 'stroke-opacity': 1, 'stroke-linejoin': 'round' }, svg);
       }
       // holes
       XY.forEach(([x, y]) => {
@@ -640,8 +649,8 @@ ${more || ''}`;
 
     function status() {
       if (msg) return msg;
-      if (chain) return 'Hop again (rings show where), or tap End turn to stop here.';
-      if (sel >= 0) return ctx.show() ? 'Dots are steps. Rings are hops. After a hop, look for the next one.' : 'Step to a hole next door, or hop over a peg.';
+      if (chain) return ctx.show() ? 'Tap a ring to hop again, or tap End turn to stop here.' : 'Hop again, or tap End turn to stop here.';
+      if (sel >= 0) return ctx.show() ? 'Tap a dot to step, or a ring to hop. After a hop, look for the next one.' : 'Tap a hole next door, or hop over a peg.';
       return null;
     }
     return { el: svg, render, status, reset() { sel = -1; chain = null; msg = null; anim = null; } };
@@ -672,7 +681,7 @@ ${more || ''}`;
     status(st, players) {
       let s = '';
       if (st.passed && st.passed.length) s = st.passed.map((p) => players[p].name).join(' and ') + ' had no move and passed. ';
-      return s + 'Race to the point shaded in your colour. Scores count pegs already there.';
+      return s + 'Tap one of your pegs. Race them to the point shaded in your colour.';
     },
     savedLine(st, players) { return (st.n === 6 ? 'Quick game, 6 pegs each. ' : '') + players[st.turn].name + ' is next.'; },
     board: makeBoard,

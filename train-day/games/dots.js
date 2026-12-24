@@ -24,23 +24,22 @@ TD.register({
     'Did anyone leave boxes on purpose? What happened next?',
   ],
   rules: `
-    <h3>What you need</h3>
-    <p>Just this screen. 2 or 3 players.</p>
     <h3>Goal</h3>
-    <p>Own more boxes than anyone else when the board is full.</p>
+    <p class="goal">Own the most boxes when every line is drawn.</p>
     <h3>Setting up</h3>
-    <p>Type your names, pick a board size and tap Start. Small is quick; Large takes about 10 minutes.</p>
+    <p>2 or 3 players share this iPad. Pick a board size. Small is quick. Large takes about 10 minutes.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Tap the gap between two dots that sit next to each other. A line appears in your colour.</li>
-      <li>If your line was the <b>fourth side</b> of a box, the box is yours. It fills with your colour and you <b>go again</b>.</li>
-      <li>If your line didn't finish a box, pass the iPad to the next player.</li>
+      <li>Tap the gap between two dots that sit next to each other.</li>
+      <li>A line appears in your colour.</li>
+      <li>Did your line close a box on all four sides? The box is yours. Take another turn.</li>
+      <li>No box? Pass the iPad to the next player.</li>
     </ol>
     <h3>How to win</h3>
-    <p>When every line is drawn, the player with the most boxes wins.</p>
-    <h3>Example</h3>
-    <p>This box already has three sides. Orange draws the fourth side, so the box turns orange and Orange takes another turn.</p>
-    <svg class="rd-dots" viewBox="0 0 240 130" width="240" role="img" aria-label="Example: drawing the fourth side of a box claims it">
+    <p class="win">When every line is drawn, the most boxes wins.</p>
+    <h3>Picture</h3>
+    <p>This box has three sides. Orange draws the fourth side. The box turns orange, and Orange goes again.</p>
+    <svg class="rd-dots" viewBox="-12 0 264 130" width="264" role="img" aria-label="Example: drawing the fourth side of a box claims it">
       <g stroke="#e6dfd2" stroke-width="6" stroke-linecap="round">
         <line x1="20" y1="20" x2="100" y2="20"/><line x1="20" y1="100" x2="100" y2="100"/>
         <line x1="140" y1="20" x2="220" y2="20"/><line x1="140" y1="100" x2="220" y2="100"/>
@@ -58,23 +57,24 @@ TD.register({
       <text x="60" y="124" text-anchor="middle" font-size="12" fill="#66707a">3 sides drawn</text>
       <text x="180" y="124" text-anchor="middle" font-size="12" fill="#66707a">Orange draws the 4th</text>
     </svg>
+    <hr>
     <h3>Tips</h3>
     <ul>
-      <li>Don't draw the <b>third</b> side of a box. That gives the box to the next player.</li>
-      <li>Near the end, every move gives away boxes. Try to give away the <b>smallest</b> group.</li>
-      <li>When you take a box and go again, look for a chain: one box often leads to the next.</li>
-      <li>An experiment for later games: when someone gives you a long chain, do you have to take every box? Try leaving the last two and see who has to open the next chain.</li>
+      <li>Don't draw the <b>third</b> side of a box. The next player will take it.</li>
+      <li>Near the end, every line gives boxes away. Give away the <b>smallest</b> group.</li>
+      <li>When you take a box, look for the next one. Boxes often come in chains.</li>
+      <li>Try this later: someone gives you a long chain. Must you take every box? Leave the last two and see what happens.</li>
     </ul>
-    <h3>Warn me</h3>
-    <p>The <b>⚠️ Warn</b> button is a helper for each player. When it is on and you tap a line that makes a third side, the line turns dashed and the iPad asks you to tap again. It only warns you while a safe line is still left somewhere. It starts on for a player called Shakti.</p>
+    <h3>The Warn button</h3>
+    <p>Each player can turn <b>⚠️ Warn</b> on or off. When it is on, a line that gives a box away turns dashed. Tap it again to draw it anyway. It stops warning when no safe lines are left. It starts on for Shakti.</p>
     <h3>Playing an adult vs a child</h3>
-    <p>Start on the small board. Turn <b>⚠️ Warn</b> on for the child and off for the adult. When the iPad says no safe lines are left, the adult can ask: "Which group is smallest?"</p>
-    <h3>Undo and saving</h3>
-    <p>Undo takes back the last line. Tap it twice so nobody does it by accident. If you close the app, the game waits for you: tap Continue next time.</p>
+    <p>Start on the small board. Turn Warn on for the child and off for the adult. When no safe lines are left, the adult asks: "Which group is smallest?"</p>
     <h3>Make it yours</h3>
-    <p>Try a rule change: a box in the middle is worth 2 points, or you must go again only if you close two boxes at once. Is it better?</p>
+    <p>Change one rule. A middle box is worth 2 points. Or you only go again if you close two boxes. Is it better?</p>
     <h3>Fun fact</h3>
-    <p>A French mathematician, Édouard Lucas, wrote about this game in 1889. Mathematicians still study the "chains" at the end of the game.</p>`,
+    <p>Édouard Lucas, a French mathematician, wrote about this game in 1889. Mathematicians still study the chains at the end.</p>
+    <h3>Undo and saving</h3>
+    <p>Tap Undo twice to take back the last line. If you close the app, tap Continue next time.</p>`,
 
   mount(root) {
     const { h } = TD;
@@ -88,8 +88,21 @@ TD.register({
 .game-dots .dots-ctrl .btn { min-height: 46px; padding: 8px 16px; }
 .game-dots .dots-warn.on { background: #fff4c9; border-color: #d9b14a; box-shadow: 0 3px 0 #d9b14a; }
 .game-dots .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; box-shadow: 0 3px 0 #a73a18; }
-.game-dots .board-svg { width: min(92vw, calc(100vh - 330px), 640px); }
-@supports (height: 100dvh) { .game-dots .board-svg { width: min(92vw, calc(100dvh - 330px), 640px); } }
+.game-dots .board-svg { width: min(92vw, calc(100vh - 330px), 720px); }
+@supports (height: 100dvh) { .game-dots .board-svg { width: min(92vw, calc(100dvh - 330px), 720px); } }
+.game-dots .dots-new { animation: dots-draw .24s ease-out; }
+.game-dots .dots-box-new { animation: dots-fill .35s ease-out; }
+@keyframes dots-draw { from { stroke-dasharray: 0 100; } to { stroke-dasharray: 100 0; } }
+@keyframes dots-fill { from { opacity: 0; } to { opacity: 1; } }
+@media (orientation: landscape) and (min-width: 900px) {
+  .game-dots .board-svg { width: min(calc(min(100vw, 980px) - 354px), calc(100vh - 100px), 720px); }
+  @supports (height: 100dvh) { .game-dots .board-svg { width: min(calc(min(100vw, 980px) - 354px), calc(100dvh - 100px), 720px); } }
+  .game-dots .dots-lay .scorebar { flex-direction: column; }
+  .game-dots .dots-status { justify-content: flex-start; text-align: left; min-height: 4em; margin: 2px 0 6px; }
+  .game-dots .dots-ctrl { justify-content: flex-start; margin-top: 4px; }
+  .game-dots .dots-lay .game-over { text-align: left; }
+  .game-dots .dots-lay .game-over .row { justify-content: flex-start; }
+}
 .game-dots .dots-resume { max-width: 520px; margin: 0 auto 14px; }`));
     }
     const sizes = h('div', { class: 'seg' });
@@ -240,7 +253,7 @@ TD.register({
         pending = null;
         if (!same && warnOn(players[st.turn]) && gives(kind, r, c) && safeLeft()) {
           pending = [kind, r, c];
-          msg = 'That line gives a box away. Tap it again to draw it anyway.';
+          msg = 'That line gives a box away. Tap it again to draw it, or pick another line.';
           TD.beep('bad');
           paint();
           return;
@@ -249,21 +262,23 @@ TD.register({
         st = compute(gameObj());
         TD.beep(st.made ? 'good' : 'tick');
         save();
-        paint();
+        paint(true);
       }
       function undo() {
         if (!moves.length) return;
         moves.pop();
         pending = null;
         st = compute(gameObj());
-        msg = 'Took back the last line.';
+        msg = 'Took back the last line. ' + players[st.turn].name + ', tap a gap to draw a line.';
         TD.beep('tick');
         save();
         paint();
       }
       function save() { if (st.over) TD.store.del(SAVE); else TD.store.set(SAVE, gameObj()); }
 
-      function paint() {
+      // animate: true only right after a line is drawn, so Undo, Warn and resume don't replay the motion.
+      const shown = [];
+      function paint(animate) {
         const lastMove = moves[moves.length - 1];
         for (const kind of ['h', 'v']) {
           const arr = kind === 'h' ? st.H : st.V;
@@ -274,11 +289,15 @@ TD.register({
             ln.setAttribute('stroke', who >= 0 ? players[who].color : isPending ? players[st.turn].color : '#e6dfd2');
             ln.setAttribute('stroke-width', isLast ? 12 : 8);
             if (isPending) ln.setAttribute('stroke-dasharray', '10 10'); else ln.removeAttribute('stroke-dasharray');
+            ln.classList.toggle('dots-new', !!(isLast && animate));
             if (who >= 0) hitEls[kind][r][c].dataset.done = '1'; else delete hitEls[kind][r][c].dataset.done;
           }));
         }
         for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
           const o = st.B[r][c];
+          boxEls[r][c].classList.toggle('dots-box-new', !!(animate && o >= 0 && !shown[r * N + c]));
+          boxText[r][c].classList.toggle('dots-box-new', !!(animate && o >= 0 && !shown[r * N + c]));
+          shown[r * N + c] = o >= 0;
           boxEls[r][c].setAttribute('fill', o >= 0 ? players[o].color : 'transparent');
           boxEls[r][c].setAttribute('fill-opacity', o >= 0 ? '0.35' : '0');
           boxText[r][c].textContent = o >= 0 ? players[o].name.slice(0, 1).toUpperCase() : '';
@@ -288,9 +307,9 @@ TD.register({
         let text = msg; msg = '';
         if (!st.over) {
           banner.set(players[st.turn]);
-          if (!text) text = st.made ? players[st.turn].name + ' closed ' + (st.made > 1 ? 'two boxes' : 'a box') + ' and goes again.'
+          if (!text) text = st.made ? players[st.turn].name + ' closed ' + (st.made > 1 ? 'two boxes' : 'a box') + '. Go again: tap another gap.'
             : !moves.length ? 'Tap the gap between two dots to draw a line.'
-            : !safeLeft() ? 'No safe lines left. Every line gives boxes away now. Which group is smallest?'
+            : !safeLeft() ? 'No safe lines left. Every line gives boxes away. Which group is smallest? Draw a line there.'
             : 'Tap the gap between two dots to draw a line. ' + st.left + ' lines left.';
           over.classList.add('hidden');
           celebrated = false;
@@ -317,12 +336,11 @@ TD.register({
           h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')),
         h('p', { class: 'muted small mt' }, 'Play again lets the next player start.'));
 
-      root.appendChild(bar);
-      root.appendChild(banner);
-      root.appendChild(status);
-      root.appendChild(h('div', { class: 'board-wrap' }, svg));
-      root.appendChild(ctrl);
-      root.appendChild(over);
+      // Stacked on a phone and in portrait; beside the board on a landscape iPad (style.css .td-lay).
+      root.appendChild(h('div', { class: 'td-lay dots-lay' },
+        h('div', { class: 'td-side' }, bar, banner, status),
+        h('div', { class: 'board-wrap td-board' }, svg),
+        h('div', { class: 'td-bot' }, ctrl, over)));
       save();
       paint();
     }

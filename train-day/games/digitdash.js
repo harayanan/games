@@ -150,47 +150,51 @@
   }
 
   const RULES = `
-    <h3>What you need</h3>
-    <p>This iPad and 2 or 3 players. If you like, each player can use pencil and paper instead of the screen.</p>
     <h3>Goal</h3>
-    <p>Put digits in boxes to make the best number for each round's goal.</p>
-    <h3>Words to know</h3>
-    <ul>
-      <li>A <b>digit</b> is one of 0, 1, 2, 3, 4, 5, 6, 7, 8, 9.</li>
-      <li><b>Place value</b>: where a digit sits changes what it is worth. In 952 the 9 is worth 900, but in 295 it is worth 90.</li>
-      <li>The <b>reject box</b> (🗑, Advanced) is a box for one digit you want to throw away.</li>
-    </ul>
+    <p>Put spun digits (0 to 9) in boxes to make the best number.</p>
     <h3>Setting up</h3>
-    <p>Pick <b>Medium</b> or <b>Advanced</b>. Pick "On the iPad" (the iPad keeps score) or "On paper". Type your names and tap Start. A game has 4 rounds, each with a different goal.</p>
-    <h3>On your turn</h3>
+    <p>You need the iPad. Paper is optional. Type your names. A game has 4 rounds, each with a new goal.</p>
+    <p><b>Medium</b>: biggest, smallest, biggest total, close to 500. <b>Advanced</b>: times, fractions, decimals, close to 1000.</p>
+    <h3>Each round</h3>
     <ol>
-      <li>Read the goal and look at the boxes.</li>
-      <li>Tap <b>Spin</b>. The wheel picks a digit from 0 to 9. The same digit can come up again.</li>
-      <li>Each player, one after the other, taps an empty box in their own row to put the digit there. While you place, the other rows show only dots, so nobody can copy. Everyone's numbers appear at the end of the round.</li>
-      <li>Once a digit is in a box, it stays there. (Tapped the wrong box? Undo works until the next spin.)</li>
-      <li>Spin again until every box is full.</li>
+      <li>Read the goal. Look at the empty boxes.</li>
+      <li>Tap <b>Spin</b>. The wheel picks a digit. Digits can come up again.</li>
+      <li>Each player taps one empty box in their own row for that digit.</li>
+      <li>A placed digit never moves. Undo works until the next spin.</li>
+      <li>Spin again until every box is full. Then compare.</li>
     </ol>
+    <p>While you place, other rows show dots, so nobody can copy.</p>
     <h3>How to win</h3>
-    <p>Each round, the best answer scores 2 points (if two players tie, both score 2). Matching "the best you could have done" scores 1 more point. After 4 rounds, the most points wins.</p>
+    <p>Best answer each round: <b>2</b> points. Matching the iPad's best: <b>1</b> more. Most points after 4 rounds wins.</p>
     <h3>Example</h3>
     ${rulesSvg()}
-    <p>Shakti put the 6 first, hoping no bigger digit would come. Then a 9 came. Knowing all four digits, the best number was 9642. But nobody knows the next digit when they place one. That is the game.</p>
+    <ol>
+      <li>The goal is the biggest 4-digit number.</li>
+      <li>The first digit is 6. Shakti risks it in the first box.</li>
+      <li>Then 2 (last box), 9 and 4 come. Shakti makes 6942.</li>
+      <li>Knowing all four digits, the best was 9642. Could she have known?</li>
+    </ol>
+    <hr style="border:0;border-top:2px dashed #e4dccd;margin:20px 0">
     <h3>Tips</h3>
     <ul>
-      <li>Count what could still beat your digit. If you have a 7, only 8 and 9 are bigger: 2 digits out of 10.</li>
-      <li>Middle digits are the hardest. Try keeping the middle boxes for them.</li>
+      <li>Count what could still beat your digit.</li>
+      <li>With a 7, only 8 and 9 are bigger. That is 2 digits out of 10.</li>
+      <li>Middle digits are the hardest. Keep the middle boxes for them.</li>
       <li>In Advanced, ask: which box changes the answer the most?</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>On the setup screen, pick <b>Head start for player 1: 3 points</b> and type the child's name first. She starts the game with 3 points, and everyone can see it on the scoreboard.</p>
+    <h3>Head starts</h3>
+    <p>Pick <b>Head start for player 1: 3 points</b>. Type the child's name first.</p>
+    <p>She starts with 3 points. Everyone sees it on the scoreboard.</p>
+    <p>The <b>Reject box 🗑</b> gives one extra spin. You may throw one digit away. It is on at first in Advanced.</p>
     <h3>The maths inside</h3>
-    <p>Place value: each box to the left is worth 10 times more than the box to its right. And chance: there are 10 digits, so the chance that the next digit is bigger than 6 is 3 in 10 (7, 8 or 9). Good players mix both ideas on every spin.</p>
-    <h3>Fun fact</h3>
-    <p>The digits 0 to 9 that we use first came from India. The Indian mathematician Brahmagupta wrote rules for calculating with zero about 1,400 years ago.</p>
+    <p><b>Place value</b> (where a digit sits sets its worth). In 952 the 9 is worth 900. In 295 it is worth 90.</p>
+    <p><b>Chance</b>: 3 of the 10 digits are bigger than 6. So a bigger digit comes 3 times in 10.</p>
+    <h3>Did you know?</h3>
+    <p>The digits 0 to 9 we use first came from India. Brahmagupta wrote rules for zero about 1,400 years ago.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Invent a goal on paper, like "closest to 250" or "biggest odd number", and use the iPad just for spinning.</li>
-      <li>Each player gets one swap per game: swap two of your own digits once.</li>
+      <li>Invent a goal, like "closest to 250". Use the iPad only to spin.</li>
+      <li>Each player may swap two of their own digits once per game.</li>
     </ul>`;
 
   TD.register({
@@ -263,7 +267,7 @@
           TD.clear(rejWrap);
           rejWrap.appendChild(h('h3', null, 'Reject box 🗑'));
           rejWrap.appendChild(seg([[false, 'Off'], [true, 'On']], rejectFor(level), (v) => TD.store.set('digitdash:reject:' + level, v)));
-          rejWrap.appendChild(h('p', { class: 'muted small mt' }, 'One extra spin, and one box for a digit you want to throw away.'));
+          rejWrap.appendChild(h('p', { class: 'muted small mt' }, 'One extra spin and a bin box. Throw away one digit you don\'t want.'));
         };
         drawLevelBits();
         const extra = h('div', { class: 'stack' },
@@ -272,10 +276,10 @@
           rejWrap,
           h('div', null, h('h3', null, 'Where do you write?'),
             seg([['screen', 'On the iPad'], ['paper', 'On paper']], mode, (v) => { mode = v; TD.store.set('digitdash:mode', v); }),
-            h('p', { class: 'muted small mt' }, 'On the iPad, it keeps score. On paper, everyone copies the boxes, the iPad only spins and shows the best answer.')),
+            h('p', { class: 'muted small mt' }, 'On the iPad: tap boxes, the iPad keeps score. On paper: copy the boxes, the iPad only spins.')),
           h('div', null, h('h3', null, 'Head start for player 1'),
             seg([[0, 'None'], [3, '3 points']], head, (v) => { head = v; TD.store.set('digitdash:head', v); }),
-            h('p', { class: 'muted small mt' }, 'A handicap for grown-ups: type the child\'s name first and she starts with 3 points.')));
+            h('p', { class: 'muted small mt' }, 'Type the child\'s name first. She starts with 3 points.')));
         TD.playerSetup(root, { id: 'digitdash', min: 2, max: 3, extra }, (ps) => play(ps, null));
       }
 
@@ -480,7 +484,8 @@
           TD.clear(goalBox);
           goalBox.appendChild(h('div', { class: 'dd-goal-ic' }, G.icon));
           goalBox.appendChild(h('div', { class: 'dd-goal-tx' },
-            h('div', { class: 'dd-goal-k' }, 'Round ' + (D.round + 1) + ' of ' + D.goals.length + (D.reject ? ' · with reject box' : '')),
+            h('div', { class: 'dd-goal-k' }, h('span', { class: 'lvl ' + G.level }, h('i', null, h('b'), h('b'), h('b')), G.level === 'advanced' ? 'Advanced' : 'Medium'),
+              ' Round ' + (D.round + 1) + ' of ' + D.goals.length + (D.reject ? ' · with reject box' : '')),
             h('b', null, G.title), h('span', { class: 'full' }, ' ' + G.text), h('span', { class: 'short' }, ' ' + G.short)));
           goalBox.classList.toggle('playing', D.phase === 'place' || D.phase === 'ready');
           if (D.phase !== 'done') {
@@ -509,11 +514,11 @@
             banner.set(null, D.phase === 'intro' ? 'Copy the boxes onto your paper, then spin' : 'Write ' + lastD + ' in one of your boxes, then spin again');
           } else if (D.phase === 'place') {
             const p = players[D.order[D.pi]];
-            banner.set(p, busy ? 'Spinning…' : p.name + ': place the ' + lastD);
+            banner.set(p, busy ? 'Spinning…' : p.name + ': tap a box for the ' + lastD);
           } else if (D.phase === 'ready') {
-            banner.set(null, 'Everyone placed the ' + lastD + '. Spin again.');
+            banner.set(null, 'Everyone placed the ' + lastD + '. Tap Spin.');
           } else {
-            banner.set(players[D.order[0]], players[D.order[0]].name + ' places first this round. Spin to start.');
+            banner.set(players[D.order[0]], players[D.order[0]].name + ' places first. Tap Spin to start.');
           }
           // rows
           TD.clear(rowsBox);
@@ -589,7 +594,8 @@
 .game-digitdash .dd-goal-tx { flex: 1; min-width: 200px; line-height: 1.3; }
 .game-digitdash .dd-goal-tx b { font-size: 1.15rem; }
 .game-digitdash .dd-goal .short { display: none; }
-.game-digitdash .dd-goal-k { font-size: .8rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.game-digitdash .dd-goal-k { font-size: .8rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.game-digitdash .dd-goal-k .lvl { text-transform: none; letter-spacing: 0; margin-right: 4px; }
 .game-digitdash .dd-hintbtn { min-height: 44px; padding: 6px 14px; }
 .game-digitdash .dd-hint { flex-basis: 100%; background: #fff8e3; border: 2px dashed #d9b14a; border-radius: 12px; padding: 8px 12px; font-weight: 700; }
 .game-digitdash .dd-spinarea { display: flex; gap: 16px; align-items: center; justify-content: center; }
@@ -697,10 +703,35 @@
   .game-digitdash .dd-prow { padding: 6px 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .game-digitdash .dd-wheel { transition: none; } }
+/* iPad portrait: the wheel, the spun digit and the slots grow to fill the screen */
+@media (min-width: 700px) and (min-height: 1000px) and (orientation: portrait) {
+  .game-digitdash .dd-wheelbox { width: 210px; height: 210px; }
+  .game-digitdash .dd-pointer { top: -8px; }
+  .game-digitdash .dd-digit { width: 110px; height: 126px; font-size: 4.6rem; border-radius: 20px; }
+  .game-digitdash .dd-spinarea { gap: 26px; }
+  .game-digitdash .dd-spin { min-height: 64px; font-size: 1.25rem; }
+  .game-digitdash .dd-slot { --sz: 76px; font-size: 2.6rem; border-radius: 14px; }
+  .game-digitdash .dd-prow.paper .dd-slot { --sz: 64px; }
+  .game-digitdash .dd-op { font-size: 2.3rem; }
+  .game-digitdash .dd-grp { gap: 7px; }
+  .game-digitdash .dd-chip { width: 36px; height: 36px; font-size: 1.15rem; }
+}
 .rd-digitdash { display: block; width: 100%; max-width: 340px; height: auto; margin: 8px 0; font-family: inherit; }
 .rd-digitdash .rd-h { font-size: 13px; font-weight: 800; fill: #23303a; }
 .rd-digitdash .rd-l { font-size: 13px; font-weight: 700; fill: #66707a; }
 .rd-digitdash .rd-d { font-size: 22px; font-weight: 800; fill: #23303a; }
+/* R3 reduced motion: keep every state change, drop the movement */
+@media (prefers-reduced-motion: reduce) {
+  .game-digitdash *, .game-digitdash *::before, .game-digitdash *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+}
+/* level badge (same look in every maths game) */
+.game-digitdash .lvl { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 9px; border-radius: 999px; font-size: .82rem; font-weight: 800; white-space: nowrap; line-height: 1.5; }
+.game-digitdash .lvl.medium { background: #fbeccd; color: #6b4a00; }
+.game-digitdash .lvl.advanced { background: var(--rail); color: #fff; }
+.game-digitdash .lvl i { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.game-digitdash .lvl i b { width: 4px; border-radius: 1px; background: currentColor; opacity: .3; }
+.game-digitdash .lvl i b:nth-child(1) { height: 5px; } .game-digitdash .lvl i b:nth-child(2) { height: 8px; } .game-digitdash .lvl i b:nth-child(3) { height: 12px; }
+.game-digitdash .lvl.medium i b:nth-child(-n+2), .game-digitdash .lvl.advanced i b { opacity: 1; }
 `;
     document.head.appendChild(st);
   }

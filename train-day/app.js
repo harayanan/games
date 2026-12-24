@@ -60,16 +60,23 @@
     document.title = isGame ? title + ' · Train Day' : 'Train Day';
   }
 
+  // Smooth scrolling unless the device asks for less motion.
+  const scrollTo = (el) => el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+
+  // Tile: icon and kind on one line, then name, blurb, skills, and players and time as plain text.
+  // A coloured top edge repeats the kind (blue: pass the iPad, yellow: play together) so a section scans quickly.
   function tile(g) {
-    return h('button', { class: 'tile', onclick: () => (location.hash = '#/g/' + g.id) },
-      h('div', { class: 'ticon' }, g.icon || '🎲'),
+    return h('button', { class: 'tile k-' + g.kind, onclick: () => (location.hash = '#/g/' + g.id) },
+      h('div', { class: 'tile-head' },
+        h('div', { class: 'ticon', 'aria-hidden': 'true' }, g.icon || '🎲'),
+        h('span', { class: 'chip ' + g.kind }, g.kind === 'board' ? 'Pass the iPad' : 'Play together')),
       h('h3', null, g.title),
       h('p', null, g.blurb || ''),
       g.skills && g.skills.length ? h('div', { class: 'skills' }, g.skills.map((k) => TD.SKILLS[k] ? h('span', { class: 'skill', title: TD.SKILLS[k][1] }, TD.SKILLS[k][0] + ' ' + TD.SKILLS[k][1]) : null)) : null,
-      h('div', { class: 'row' },
-        h('span', { class: 'chip ' + g.kind }, g.kind === 'board' ? 'Pass the iPad' : 'Play together'),
-        h('span', { class: 'chip' }, '👥 ' + (g.players || '2–3')),
-        g.time ? h('span', { class: 'chip' }, '⏱ ' + g.time) : null));
+      h('div', { class: 'meta' },
+        h('span', { class: 'kind-m' }, g.kind === 'board' ? 'Pass the iPad' : 'Play together'),
+        h('span', null, '👥 ' + (g.players || '2–3')),
+        g.time ? h('span', null, '⏱ ' + g.time) : null));
   }
 
   function home() {
@@ -98,7 +105,7 @@
         const head = h('h2', { class: 'section-title', id: 'sec-' + k }, t, sub ? h('span', { class: 'muted small section-sub' }, sub) : null);
         tilesEl.appendChild(head);
         tilesEl.appendChild(h('div', { class: 'tiles' }, shown.map(tile)));
-        jumpEl.appendChild(h('button', { class: 'chip jump', onclick: () => head.scrollIntoView({ behavior: 'smooth' }) }, t + ' · ' + shown.length));
+        jumpEl.appendChild(h('button', { class: 'chip jump', onclick: () => scrollTo(head) }, t + ' · ' + shown.length));
       });
       TD.clear(seg);
       [['all', 'All'], ['table', 'Play together'], ['board', 'Pass the iPad'], ['3p', 'Good for 3']].forEach(([k, label]) => {
@@ -115,9 +122,13 @@
         links.push(h('a', { href: '#/g/' + g.id }, g.icon + ' ' + g.title));
       });
       return h('tr', { class: gs.length ? '' : 'break' }, h('td', null, t),
-        h('td', null, links, gs.length ? h('br') : null,
-          h('span', { class: gs.length ? 'muted small' : '' }, text)));
+        h('td', null, links, h('span', { class: 'note' }, text)));
     });
+    // Two columns on an iPad (until lunch, from lunch) so the whole day fits on one screen.
+    const lunch = Math.max(1, PLAN.findIndex(([t, ids, text]) => !ids && /lunch/i.test(text)));
+    const planEl = h('div', { class: 'plan-cols' },
+      h('div', null, h('h3', null, 'Before lunch'), h('table', { class: 'plan' }, planRows.slice(0, lunch))),
+      h('div', null, h('h3', null, 'Lunch and after'), h('table', { class: 'plan' }, planRows.slice(lunch))));
 
     app.appendChild(h('div', null,
       h('section', { class: 'hero' },
@@ -130,7 +141,7 @@
       h('details', { class: 'card', open: TD.store.get('planOpen', true), ontoggle: (e) => TD.store.set('planOpen', e.target.open) },
         h('summary', null, '🗺️ A plan for 7 hours'),
         h('p', { class: 'muted small mt' }, 'A suggestion, not a timetable. Let Shakti swap anything for her own pick. Put the iPad away for meals, for the hour after lunch, and whenever someone is tired or cross. Green rows are breaks without the iPad.'),
-        h('table', { class: 'plan mt' }, planRows)),
+        planEl),
       h('details', { class: 'card mt' },
         h('summary', null, '🧢 How we play'),
         h('ul', { class: 'principles mt' },
@@ -171,13 +182,13 @@
       const gs = ids.map(TD.get).filter(Boolean);
       if (!gs.length) continue;
       toc.appendChild(h('div', null, h('b', null, t), h('div', { class: 'row' },
-        gs.map((g) => h('a', { class: 'chip', href: '#/manual', onclick: (e) => { e.preventDefault(); document.getElementById('m-' + g.id).scrollIntoView({ behavior: 'smooth' }); } }, g.icon + ' ' + g.title)))));
+        gs.map((g) => h('a', { class: 'chip', href: '#/manual', onclick: (e) => { e.preventDefault(); scrollTo(document.getElementById('m-' + g.id)); } }, g.icon + ' ' + g.title)))));
       body.appendChild(h('h2', { class: 'section-title manual-group' }, t));
       for (const g of gs) {
         body.appendChild(h('article', { class: 'card manual-game', id: 'm-' + g.id },
           h('div', { class: 'row between' }, h('h2', null, (g.icon || '') + ' ' + g.title),
             h('div', { class: 'row' },
-              h('a', { class: 'btn ghost', href: '#/manual', onclick: (e) => { e.preventDefault(); toc.scrollIntoView({ behavior: 'smooth' }); } }, '↑ Contents'),
+              h('a', { class: 'btn ghost', href: '#/manual', onclick: (e) => { e.preventDefault(); scrollTo(toc); } }, '↑ Contents'),
               h('a', { class: 'btn ghost', href: '#/g/' + g.id }, 'Play'))),
           h('div', { class: 'row mb' },
             h('span', { class: 'chip' }, '👥 ' + (g.players || '2–3')),
@@ -189,7 +200,7 @@
     app.appendChild(h('div', { class: 'manual' },
       h('section', { class: 'hero' }, h('h1', null, '📖 Train Day rule book'),
         h('p', null, 'How to play every game, with pictures. To print it or save it as a PDF, use Share → Print on the iPad.')),
-      h('div', { class: 'card mb' }, toc), body));
+      h('div', { class: 'card mb manual-toc-card' }, toc), body));
   }
 
   // The pill on the home page says whether every file is saved on this device. It stops checking once the
@@ -250,7 +261,7 @@
   function showRules(g) {
     const panel = h('div', { class: 'rules-panel', onclick: (e) => { if (e.target === panel) panel.remove(); } },
       h('div', { class: 'rules-in' },
-        h('div', { class: 'row between' }, h('h2', null, (g.icon || '') + ' How to play'),
+        h('div', { class: 'row between rules-head' }, h('h2', null, (g.icon || '') + ' How to play'),
           h('button', { class: 'btn ghost', onclick: () => panel.remove() }, 'Close')),
         h('div', { class: 'row mb' },
           h('span', { class: 'chip' }, '👥 ' + (g.players || '2–3')),

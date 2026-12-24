@@ -51,65 +51,53 @@ TD.register({
   ],
   blurb: 'Crack a secret code of different digits. Each guess gets clues: 🎯 for right place, 🔄 for wrong place.',
   rules: `
-    <h3>What you need</h3>
-    <p>This iPad and 2 or 3 players. A pencil and paper are handy but not needed.</p>
     <h3>Goal</h3>
-    <p>Find the secret code in as few guesses as you can.</p>
-    <h3>Words to know</h3>
-    <ul>
-      <li><b>Code</b>: 3 or 4 digits, all different, like 4 7 2. A digit can be 0.</li>
-      <li><b>🎯</b>: a right digit in the right place.</li>
-      <li><b>🔄</b>: a right digit in the wrong place.</li>
-      <li><b>Clue</b>: the 🎯 and 🔄 numbers a guess gets. They don't say which digits they mean. That is the puzzle.</li>
-    </ul>
+    <p class="goal">Find the secret code in as few guesses as you can.</p>
     <h3>Setting up</h3>
-    <ol>
-      <li>Choose a game:
-        <ul>
-          <li><b>Family vs iPad</b>: the iPad makes the code. In <b>Team</b> you work together and count your guesses. In <b>Race</b> the first player to crack it wins.</li>
-          <li><b>One sets, others break</b>: one player makes the code in secret. The others break it. Everyone makes a code once.</li>
-        </ul></li>
-      <li>Choose <b>3 digits</b> (easier) or <b>4 digits</b>.</li>
-      <li>Type the names and press <b>Start</b>.</li>
-    </ol>
+    <p>2 or 3 players share this iPad. Pick <b>Family vs iPad</b> and <b>Team</b> for your first game. Pick <b>3 digits</b> to start.</p>
+    <p>The <b>code</b> has 3 or 4 different digits, like 4 7 2. A digit can be 0.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Look at the log. Each line is a guess and its clue.</li>
-      <li>Tap the digit strip to cross out digits that can't be in the code. Tap again to mark a digit you are sure of. Tap a third time to clear it.</li>
-      <li>Type your guess on the keypad. Every digit must be different.</li>
-      <li>Not sure? Tap <b>Does it fit?</b> It asks you a question first. Tap again to see the answer.</li>
-      <li>Press <b>Guess</b>. The iPad works out the clue and passes the turn on.</li>
+      <li>Read the log out loud. Each line is a guess and its clue.</li>
+      <li>Tap 3 or 4 different digits on the keypad.</li>
+      <li>Not sure? Tap <b>Does it fit?</b> first. It asks a question, then shows the answer.</li>
+      <li>Press <b>Guess</b>. The iPad gives the clue.</li>
     </ol>
+    <p>The clue has two numbers. <b>🎯</b> counts right digits in the right place. <b>🔄</b> counts right digits in the wrong place. They don't say which digits. That is the puzzle.</p>
+    <p>Use the <b>Notes</b> strip. Tap a digit once to cross it out. Tap again to mark it as sure. Tap a third time to clear it.</p>
     <h3>How to win</h3>
-    <ul>
-      <li><b>Team</b>: crack the code together. Fewer guesses is better.</li>
-      <li><b>Race</b>: the player whose guess gets all 🎯 wins.</li>
-      <li><b>One sets, others break</b>: the code maker scores 1 point for every guess the others needed. If they give up, the maker scores 10 (or more if they had already made more guesses). After everyone has made a code, the most points wins.</li>
-    </ul>
-    <h3>Example</h3>
+    <p class="win">Get all 🎯 to crack the code. Team: fewer guesses is better. Race: the first to crack it wins.</p>
+    <h3>Picture</h3>
     ${CB_RULES.sheet}
     <ul>
-      <li><b>1 2 3 → 🎯0 🔄1.</b> One of 1, 2, 3 is in the code, but not where it was guessed.</li>
+      <li><b>1 2 3 → 🎯0 🔄1.</b> One of 1, 2, 3 is in the code, but in another place.</li>
       <li><b>4 5 6 → 🎯1 🔄0.</b> One of 4, 5, 6 is in the code, in the right place.</li>
-      <li><b>4 2 7 → 🎯1 🔄2.</b> 1 + 2 = 3, so 4, 2 and 7 are all in the code. Now only the order is left to find.</li>
+      <li><b>4 2 7 → 🎯1 🔄2.</b> 1 + 2 = 3. So 4, 2 and 7 are all in the code. Only the order is left.</li>
       <li><b>4 7 2 → 🎯3.</b> Cracked.</li>
+    </ul>
+    <hr>
+    <h3>Other ways to play</h3>
+    <ul>
+      <li><b>Race</b>: you each guess in turn. The first to crack the code wins.</li>
+      <li><b>One sets, others break</b>: one player makes the code in secret. The others break it.</li>
+      <li>The code maker scores 1 point for each guess the others need. A give-up scores 10, or the number of guesses if that is more. Everyone makes one code. The most points wins.</li>
     </ul>
     <h3>Tips</h3>
     <ul>
-      <li>If a guess gets 0 🎯 and 0 🔄, cross out all those digits.</li>
-      <li>If 🎯 + 🔄 adds up to the code length, you have every digit. Only the order is left.</li>
-      <li>A 🔄 digit is in the code but somewhere else. Try it in a new place.</li>
-      <li>Change one digit at a time and watch what happens to the clue.</li>
+      <li>A guess gets 🎯0 and 🔄0? Cross out all its digits.</li>
+      <li>Do 🎯 and 🔄 add up to the code length? You have every digit. Only the order is left.</li>
+      <li>A 🔄 digit is in the code somewhere else. Try it in a new place.</li>
+      <li>Change one digit at a time. Watch how the clue changes.</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
-    <p>Play Team mode and let the child make the final call on each guess. In Race mode the adult can take an open handicap: no digit strip and no Does it fit? button.</p>
-    <h3>Fun fact</h3>
-    <p>This is an old pencil-and-paper game, often called Bulls and Cows. With 4 different digits there are 5,040 possible codes, yet careful thinkers can crack one in under 10 guesses. It was also one of the first games people wrote for computers, more than 50 years ago.</p>
+    <p>Play Team and let the child make the final call on each guess. In Race, the adult can play without the Notes strip and without Does it fit?</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Allow a digit to appear twice, like 3 3 7 1. Play it on paper. Is it harder?</li>
-      <li>Or use letters and make the code a real 4-letter word.</li>
-    </ul>`,
+      <li>Allow a digit twice, like 3 3 7 1. Play on paper. Is it harder?</li>
+      <li>Use letters instead, and make the code a real 4-letter word.</li>
+    </ul>
+    <h3>Fun fact</h3>
+    <p>This is an old pencil-and-paper game. With 4 different digits there are 5,040 codes. Careful thinkers crack one in under 10 guesses. It was one of the first games written for computers, over 50 years ago.</p>`,
 
   mount(root) {
     const { h } = TD;
@@ -320,7 +308,7 @@ TD.register({
 
         // safe + status
         const full = entry.length === S.len;
-        let status = msg || (full ? 'Ready. Press Guess, or tap Does it fit? first.' : 'Type ' + S.len + ' different digits.');
+        let status = msg || (full ? 'Ready. Press Guess, or tap Does it fit? first.' : entry.length ? 'Tap ' + (S.len - entry.length) + ' more digit' + (S.len - entry.length === 1 ? '' : 's') + '. All different.' : 'Tap ' + S.len + ' different digits on the keypad.');
         const statusEl = fitStep ? null : h('div', { class: 'cb-status' }, status);
         const fitBox = h('div', { class: 'cb-fit' });
         if (full && S.guesses.length) {
@@ -567,7 +555,7 @@ TD.register({
   display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "banner" "score" "top" "log" "strip" "pad" "tools";
   grid-template-rows: auto auto auto minmax(150px, 1fr) auto auto auto;
-  height: calc(100vh - 100px); height: calc(100dvh - 100px); min-height: 640px;
+  height: calc(100vh - 112px); height: calc(100dvh - 112px); min-height: 600px;
 }
 .game-codebreaker .cb-banner { grid-area: banner; }
 .game-codebreaker .cb-banner .turn { margin: 0; }
@@ -594,7 +582,7 @@ TD.register({
   .game-codebreaker .cb-digits { gap: 3px; }
   .game-codebreaker .cb-dg { font-size: 1.05rem; border-radius: 10px; }
   .game-codebreaker .cb-g i { width: 24px; height: 28px; font-size: 1rem; }
-  .game-codebreaker .cb-who { flex-basis: 4.4em; font-size: .85rem; }
+  .game-codebreaker .cb-who { flex-basis: 5.3em; font-size: .85rem; }
   .game-codebreaker .cb-row { gap: 5px; }
   .game-codebreaker .cb-b, .game-codebreaker .cb-c { padding: 2px 6px; font-size: .85rem; }
 }
@@ -607,6 +595,13 @@ TD.register({
   .game-codebreaker .cb-play:not(.scored) { grid-template-areas: "banner banner" "top log" "strip log" "pad log" "tools log" ". log"; grid-template-rows: auto auto auto auto auto 1fr; }
   .game-codebreaker .cb-key { min-height: 66px; }
   .game-codebreaker .cb-slot { width: 72px; height: 84px; font-size: 3rem; }
+}
+/* tall iPad portrait: bigger keys so the keypad, not empty space, fills the left column */
+@media (min-width: 760px) and (min-height: 1000px) {
+  .game-codebreaker .cb-key { min-height: 88px; font-size: 2rem; border-radius: 18px; }
+  .game-codebreaker .cb-pad { gap: 10px; }
+  .game-codebreaker .cb-dg { min-height: 52px; font-size: 1.35rem; }
+  .game-codebreaker .cb-tools .btn { min-height: 48px; font-size: 1rem; }
 }
 .game-codebreaker .cb-enter { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 .game-codebreaker .cb-enter .turn { margin: 0; }

@@ -203,6 +203,7 @@
 .game-go .go-opts h3 { margin-top: 6px; }
 .game-go .go-opts .seg { margin-bottom: 6px; }
 .game-go .go-opts p { margin-bottom: 6px; }
+.game-go .go-opts .go-sub { font-weight: 800; margin: 2px 0 4px; }
 .game-go .go-new { animation: go-in .2s ease-out; transform-box: fill-box; transform-origin: center; }
 @keyframes go-in { from { transform: scale(.5); opacity: .3; } to { transform: scale(1); opacity: 1; } }
 .game-go .go-gone { animation: go-out .5s ease-in forwards; transform-box: fill-box; transform-origin: center; }
@@ -235,73 +236,79 @@
     time: '20–40 min',
     blurb: 'Place stones, surround space and capture groups that run out of room.',
     rules: `
-    <h3>What you need</h3>
-    <p>Two players and this iPad. One player has black stones, the other has white.</p>
     <h3>Goal</h3>
-    <p>In the full game, surround more of the board than the other player. In Capture Go, be the first to capture.</p>
-    <h3>Setting up</h3>
-    <ul>
-      <li>Pick <b>Capture Go</b> for your first games, or the <b>Full game</b>.</li>
-      <li>Pick the board: 9×9 is quick, 13×13 is bigger.</li>
-      <li><b>Crossed stones</b> (Capture Go only): the game starts with two black and two white stones crossed in the middle. Every stone is already next to the other colour, so the fight starts on the first move.
-        ${dia(['.....', '.BW..', '.WB..', '.....', '.....'], 'Crossed stones at the start.')}</li>
-      <li>The first name on the list plays black. Black goes first.</li>
-    </ul>
-    <h3>Special words</h3>
-    <ul>
-      <li><b>Point:</b> a place where two lines cross. Stones go on points, not in the squares.</li>
-      <li><b>Group:</b> stones of one colour that touch along a line (not corner to corner).</li>
-      <li><b>Liberty:</b> an empty point right next to a group, along a line. A group needs at least one to stay on the board.</li>
-      <li><b>Atari:</b> a group with only one liberty left. It can be captured next move. With <b>Atari check</b> on, the iPad asks you to find it. Tap <b>Show me</b> if you are stuck, and it gets a red ring.</li>
-    </ul>
-    ${dia(['.....', '..l..', '.lBl.', '..l..', '.....'], 'A black stone in the open has 4 liberties (green dots).')}
+    <p>Capture Go: be first to capture. Full game: surround the most space.</p>
+    <h3>Setup</h3>
+    <p>The board starts empty, or with four crossed stones. The first name plays black and goes first.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Look for groups in atari, yours and the other player's.</li>
-      <li>Tap an empty point. On a small screen, tap it twice: the first tap shows a see-through stone.</li>
-      <li>If your stone fills the last liberty of a group of the other colour, that group is captured and comes off the board.</li>
-      <li>Or tap <b>Pass</b> if there is nothing useful left to do.</li>
+      <li>Look for a group with only one breathing space left.</li>
+      <li>Tap an empty point where two lines cross. On a phone, tap it twice.</li>
+      <li>If you fill a group's last breathing space, you capture it.</li>
+      <li>Pass the iPad across the table.</li>
     </ol>
-    <p>Two moves are not allowed:</p>
-    <ul>
-      <li>A move that leaves your own group with no liberties (unless it captures first).</li>
-      <li><b>Ko:</b> if one stone just captured one stone, you may not capture it straight back. Play somewhere else first. The iPad marks that point with a red square.</li>
-    </ul>
-    <h3>Example: a capture</h3>
-    <div class="rd-go-row">
-      ${dia(['.....', '..B..', '.BW..', '..B..', '.....'], 'The white stone has one liberty left (the X). It is in atari.', { x: [2, 3] })}
-      ${dia(['.....', '..B..', '.B.B.', '..B..', '.....'], 'Black plays on the X. White has no liberties and is captured.', { last: [2, 3] })}
-    </div>
     <h3>How to win</h3>
+    <p>Capture Go: the first to capture wins. Full game: more points wins.</p>
+    ${dia(['.....', '..l..', '.lBl.', '..l..', '.....'], 'This black stone has 4 liberties: the green dots.')}
+    <h3>Key words</h3>
     <ul>
-      <li><b>Capture Go:</b> the first player to capture wins. You can also choose "first to 3" or "first to 5" stones.</li>
-      <li><b>Full game:</b> when both players pass in a row, the game stops. Tap any groups that are dead (stuck inside the other player's space with no way to live). Then tap <b>Done counting</b>.</li>
-      <li>Each player scores 1 point for every stone of theirs on the board, plus 1 for every empty point that only their stones surround. This is called <b>area scoring</b>.</li>
-      <li><b>Komi:</b> white gets extra points because black moved first. The default is 3.5 on 9×9 and 6.5 on 13×13. The half point means there can't be a tie. With komi 0, a tie can happen.</li>
+      <li><b>Group</b>: stones of one colour that touch along a line.</li>
+      <li><b>Liberty</b>: an empty point right next to a group, along a line. It is the group's breathing space.</li>
+      <li><b>Capture</b>: a group with no liberties left is taken off the board.</li>
+      <li><b>Atari</b>: a group with only one liberty left. It can be captured next move.</li>
     </ul>
-    <h3>Example: counting</h3>
-    ${dia(['bbBWw', 'bbBWw', 'bbBWw', 'bbBWw', 'bbBWw'], 'Black has 5 stones and surrounds 10 empty points: 15. White has 5 stones and surrounds 5 empty points: 10. Black is ahead by 5 before komi. This little board is a whole 5×5 board, so its edges are the edges of the game.', { whole: true })}
+    <div class="rd-go-row">
+      ${dia(['.....', '..B..', '.BW..', '..B..', '.....'], 'White has one liberty left, the X. It is in atari.', { x: [2, 3] })}
+      ${dia(['.....', '..B..', '.B.B.', '..B..', '.....'], 'Black plays on the X. White is captured.', { last: [2, 3] })}
+    </div>
+    <hr>
+    <h3>Two moves you may not make</h3>
+    <ul>
+      <li>You may not fill your own group's last liberty, unless that move captures.</li>
+      <li><b>Ko</b>: one stone just captured one stone. You may not take it straight back. Play somewhere else first. A red square marks that point.</li>
+    </ul>
     <h3>Tips</h3>
     <ul>
-      <li>Keep your stones connected. A group that gets cut in two is easier to catch. Test it: count the liberties before and after.</li>
-      <li>When your group is in atari, can you add a liberty? If the escape only leads to more atari, let it go.</li>
-      <li>Try starting near a corner. Count how many stones it takes to fence off 9 points in a corner, then on a side, then in the middle.</li>
-      <li>A group with two separate empty holes inside it (two <b>eyes</b>) can never be captured. Why not?</li>
+      <li>Keep your stones joined. A group cut in two is easier to catch.</li>
+      <li>In atari? Can you add a liberty? If not, let the group go.</li>
+      <li>Corners are easiest to fence off. Count the stones it takes.</li>
+      <li>A group with two separate holes inside, called <b>eyes</b>, can never be captured. Why not?</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>The child plays black (put her name first). Pick one head start on the setup screen:</p>
+    <h3>Buttons on the screen</h3>
     <ul>
-      <li><b>Capture Go:</b> set <b>White must capture</b> to 2 more or 4 more. For example, she wins with 1 capture and the adult needs 3.</li>
-      <li><b>Head-start stones:</b> black starts with 2 to 5 stones on the star points (the dots on the board), and white moves first. In the full game, komi is usually 0 with a head start.</li>
+      <li><b>Atari check</b>: the app asks if you can see a group in atari. Tap <b>Show me</b> if you are stuck. It gets a red ring.</li>
+      <li><b>Pass</b>: skip your turn. Use it when nothing useful is left.</li>
+      <li><b>Undo</b>: takes back the last move.</li>
     </ul>
-    <p>Make the head start one step smaller each time the child wins, and one step bigger when she loses two in a row.</p>
-    <h3>Where it comes from</h3>
-    <p>Go began in China more than 2,500 years ago. In China it is called weiqi and in Korea baduk. The normal board is 19×19; 9×9 and 13×13 are used for learning and quick games.</p>
+    <h3>Setup choices</h3>
+    <ul>
+      <li><b>Capture Go</b>: the way to learn. You can play first to 1, 3 or 5 stones.</li>
+      <li><b>Crossed stones</b> (Capture Go only): the fight starts on the first move.
+        ${dia(['.....', '.BW..', '.WB..', '.....', '.....'], 'Crossed stones at the start.')}</li>
+      <li><b>Board</b>: 9×9 is quick. 13×13 is bigger.</li>
+    </ul>
+    <h3>Ending and counting the full game</h3>
+    <ul>
+      <li>When both players pass in a row, the game stops.</li>
+      <li>Tap any <b>dead</b> groups. Dead means stuck in enemy space with no way to live. Then tap <b>Done counting</b>.</li>
+      <li>You score 1 point for each of your stones. You also score 1 for each empty point only your stones surround.</li>
+      <li><b>Komi</b>: extra points for white, because black went first. The half point stops ties. With komi 0, a tie can happen.</li>
+    </ul>
+    ${dia(['bbBWw', 'bbBWw', 'bbBWw', 'bbBWw', 'bbBWw'], 'A whole 5×5 board. Black: 5 stones and 10 points of space, so 15. White: 5 and 5, so 10.', { whole: true })}
+    <h3>Head start</h3>
+    <p>Put the newer player's name first, so they play black. Then pick one:</p>
+    <ul>
+      <li><b>White must capture 2 more or 4 more</b> (Capture Go). She wins with 1 capture, Appa needs 3.</li>
+      <li><b>Stones already on the board</b>: black starts with 2 to 5 stones on the dots. Then white moves first. In the full game, komi is usually 0 then.</li>
+    </ul>
+    <p>Make the head start smaller after each win. Make it bigger after two losses in a row.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Play Capture Go to 3 stones on the 13×13 board. Does it feel more like the full game?</li>
-      <li>Invent a rule for the middle star point, for example "the first stone there counts 3 points". Keep score on paper and decide if it makes the game better.</li>
-    </ul>`,
+      <li>Play Capture Go to 3 stones on 13×13. Does it feel more like the full game?</li>
+      <li>Make a rule for the middle dot, like "the first stone there scores 3". Keep score on paper. Is it better?</li>
+    </ul>
+    <h3>Where it comes from</h3>
+    <p>Go began in China more than 2,500 years ago. China calls it weiqi. Korea calls it baduk. The usual board is 19×19. Smaller boards are for learning and quick games.</p>`,
 
     skills: ['strategy', 'observation'],
     coach: [
@@ -341,16 +348,21 @@
       }
       function buildExtra() {
         const box = h('div', { class: 'go-opts' });
+        const liveNames = TD.names();
+        // Name the players in the head-start options as the names are typed (the first name plays black).
+        setTimeout(() => root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); draw(); })));
+        const nm = (i) => liveNames[i] || ['Player 1', 'Player 2'][i];
         const draw = () => {
           TD.clear(box);
           box.appendChild(h('h3', null, 'Game'));
           box.appendChild(segRow([['capture', 'Capture Go (learn)'], ['full', 'Full game']], opt.mode, (v) => { opt.mode = v; saveOpt(); draw(); }));
           box.appendChild(h('p', { class: 'small muted' }, opt.mode === 'capture'
-            ? 'The first player to capture wins. This is the classic way to learn Go.'
-            : 'Play until both pass, then count stones plus surrounded space.'));
+            ? 'Capture stones to win. The usual way to learn Go.'
+            : 'Surround space. Count it when both players pass.'));
           if (opt.mode === 'capture') {
             box.appendChild(h('h3', null, 'Captures to win'));
             box.appendChild(segRow([[1, '1 stone'], [3, '3 stones'], [5, '5 stones']], opt.target, (v) => { opt.target = v; saveOpt(); draw(); }));
+            box.appendChild(h('p', { class: 'small muted' }, opt.target === 1 ? 'The first capture wins. Start here.' : 'Keep capturing until someone has ' + opt.target + ' stones.'));
             box.appendChild(h('h3', null, 'Start'));
             box.appendChild(segRow([['empty', 'Empty board'], ['cross', 'Crossed stones']], opt.start, (v) => { opt.start = v; saveOpt(); draw(); }));
             box.appendChild(h('p', { class: 'small muted' }, opt.start === 'cross'
@@ -359,22 +371,24 @@
           }
           box.appendChild(h('h3', null, 'Board'));
           box.appendChild(segRow([[9, '9×9'], [13, '13×13']], opt.N, (v) => { opt.N = v; saveOpt(); draw(); }));
+          box.appendChild(h('p', { class: 'small muted' }, opt.N === 9 ? 'Small board: quick games, good for learning.' : 'Bigger board: longer games with more space.'));
           if (opt.mode === 'full') {
             const kk = opt.N === 9 ? 'komi9' : 'komi13';
             box.appendChild(h('h3', null, 'Komi (extra points for white)'));
             box.appendChild(segRow([[0, '0'], [3.5, '3.5'], [6.5, '6.5']], opt[kk], (v) => { opt[kk] = v; saveOpt(); draw(); }));
+            box.appendChild(h('p', { class: 'small muted' }, 'White gets these points because black goes first.'));
           }
-          box.appendChild(h('h3', null, 'Head-start stones for black'));
+          box.appendChild(h('h3', { class: 'go-hs' }, 'Head start for ' + nm(0) + ' (black)'));
+          box.appendChild(h('p', { class: 'small go-sub' }, 'Stones already on the board'));
           box.appendChild(segRow([[0, 'None'], [2, '2'], [3, '3'], [4, '4'], [5, '5']], opt.handicap, (v) => { opt.handicap = v; saveOpt(); draw(); }));
-          if (opt.handicap) box.appendChild(h('p', { class: 'small muted' }, 'Black starts with stones on the star points and white moves first.' + (opt.mode === 'full' ? ' Komi 0 is usual with a head start.' : '')));
+          if (opt.handicap) box.appendChild(h('p', { class: 'small muted' }, nm(0) + ' starts with stones on the star points, so ' + nm(1) + ' moves first. Put the stronger player second.' + (opt.mode === 'full' ? ' Komi 0 is usual with a head start.' : '')));
           if (opt.mode === 'capture') {
-            box.appendChild(h('h3', null, 'White must capture'));
+            box.appendChild(h('p', { class: 'small go-sub' }, nm(1) + ' (white) must capture'));
             box.appendChild(segRow([[0, 'The same'], [2, '2 more'], [4, '4 more']], opt.wExtra, (v) => { opt.wExtra = v; saveOpt(); draw(); }));
             box.appendChild(h('p', { class: 'small muted' }, opt.wExtra
-              ? 'Black wins with ' + opt.target + (opt.target > 1 ? ' captures' : ' capture') + ', white needs ' + (opt.target + opt.wExtra) + '. Give the stronger player white.'
+              ? nm(0) + ' wins with ' + opt.target + (opt.target > 1 ? ' captures' : ' capture') + ', ' + nm(1) + ' needs ' + (opt.target + opt.wExtra) + '. Put the stronger player second.'
               : 'Both players need the same number of captures.'));
           }
-          box.appendChild(h('p', { class: 'small muted' }, 'The first name plays black.'));
         };
         draw();
         return box;
@@ -419,6 +433,7 @@
 
       function playScreen() {
         TD.clear(root);
+        window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         const { players, cfg } = G;
         const N = cfg.N, SP = 100, M = 62, W = (N - 1) * SP + 2 * M;
         const pOf = (color) => players[color - 1];
@@ -488,12 +503,12 @@
           prevBoard = st.b;
           st = r.st; G.moves.push(p); G.dead = []; reveal = false;
           TD.beep(r.st.lastCaptured.length ? 'good' : 'tick');
-          setMsg(r.st.lastCaptured.length ? pOf(other(st.turn)).name + ' captured ' + plural(r.st.lastCaptured.length, 'stone') + '.' : '');
+          setMsg(r.st.lastCaptured.length ? pOf(other(st.turn)).name + ' captured ' + plural(r.st.lastCaptured.length, 'stone') + '. ' + pOf(st.turn).name + ', tap a point.' : '');
           persist(); render();
         }
         function whyText(why) {
-          if (why === 'ko') return 'Ko: you cannot capture back straight away. Play somewhere else first.';
-          if (why === 'suicide') return 'Not allowed: your stone would have no liberties there.';
+          if (why === 'ko') return 'Ko: you cannot take back straight away. Tap a point somewhere else.';
+          if (why === 'suicide') return 'Your stone would have no liberties there. Tap another point.';
           return '';
         }
         const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
@@ -504,7 +519,7 @@
           const who = pOf(st.turn);
           st = pass(st); G.moves.push('pass'); G.dead = []; reveal = false;
           TD.beep('tick');
-          if (st.phase === 'play') setMsg(who.name + ' passed. If ' + pOf(st.turn).name + ' passes too, the game ends.');
+          if (st.phase === 'play') setMsg(who.name + ' passed. ' + pOf(st.turn).name + ', tap a point. If you pass too, the game ends.');
           else if (st.phase === 'mark') setMsg('');
           else setMsg('');
           persist(); render();
@@ -659,23 +674,24 @@
             const mineA = groups.some((g) => g.color === me), theirsA = groups.some((g) => g.color !== me);
             if (opt.atari && (mineA || theirsA) && !reveal) {
               // Question first; Show me rings the groups.
-              t = mineA && theirsA ? 'Some groups have only one liberty left. Can you find them? Capture, or save your own?'
+              t = mineA && theirsA ? 'Some groups have one liberty left. Can you find them? Capture, or save yours?'
                 : mineA ? 'Careful: one of your groups has only one liberty left. Can you find it?'
                 : 'A ' + CNAME[other(me)] + ' group has only one liberty left. Can you find it?';
               warn = mineA;
             } else if (opt.atari && mineA && theirsA) { t = 'Red rings: both sides have a group in atari. Capture, or save your own?'; warn = true; }
             else if (opt.atari && mineA) { t = 'Red ring: your group has one liberty left. Save it or let it go.'; warn = true; }
             else if (opt.atari && theirsA) t = 'Red ring: that ' + CNAME[other(me)] + ' group has one liberty left.';
-            else if (st.ko >= 0) t = 'Ko: the marked point cannot be played this turn.';
-            else if (st.lastPass) t = pOf(st.lastPass).name + ' passed.';
-            else if (st.moveNo === 0) t = cfg.mode === 'capture'
-              ? (st.targetW !== st.target ? 'Capture Go: black wins with ' + st.target + (st.target > 1 ? ' captures' : ' capture') + ', white needs ' + st.targetW + '.'
-                : st.target > 1 ? 'Capture Go: the first to capture ' + st.target + ' stones wins.' : 'Capture Go: the first capture wins.')
-              : (cfg.handicap ? 'White moves first in a handicap game.' : 'Black moves first.');
+            else if (st.ko >= 0) t = 'Ko: you may not play on the red square now. ' + pOf(me).name + ', tap another point.';
+            else if (st.lastPass) t = pOf(st.lastPass).name + ' passed. ' + pOf(me).name + ', tap a point or Pass.';
+            else if (st.moveNo === 0) t = (cfg.mode === 'capture'
+              ? (st.targetW !== st.target ? 'Capture Go: ' + pOf(BLACK).name + ' wins with ' + st.target + (st.target > 1 ? ' captures' : ' capture') + ', ' + pOf(WHITE).name + ' needs ' + st.targetW + '. '
+                : st.target > 1 ? 'Capture Go: the first to capture ' + st.target + ' stones wins. ' : 'Capture Go: the first capture wins. ')
+              : '') + pOf(me).name + ', tap a point to start.';
+            else t = pOf(me).name + ', tap an empty point.';
           }
           if (st.phase === 'mark') {
             const sc = score(st, G.dead, cfg.komi);
-            t = 'Both passed. Tap any dead groups to take them off, then tap Done. Black ' + sc.black + ', white ' + sc.white + (cfg.komi ? ' (with ' + cfg.komi + ' komi)' : '') + '.';
+            t = 'Both passed. Tap any dead groups, then tap Done counting. Black ' + sc.black + ', white ' + sc.white + (cfg.komi ? ' (with ' + cfg.komi + ' komi)' : '') + '.';
             warn = false;
           }
           if (st.phase === 'over') { t = resultText().sub; warn = false; }
@@ -697,7 +713,7 @@
             btn('Menu', 'ghost', () => ask('Leave this game? It stays saved.', 'Yes, leave', setupScreen));
           } else if (st.phase === 'mark') {
             btn('Done counting', 'primary', () => ask('Is everyone happy with the dead stones?', 'Yes, finish', finish));
-            btn('Keep playing', 'ghost', () => { st = resume(st); G.moves.push('resume'); G.dead = []; setMsg('Play goes on. ' + pOf(st.turn).name + ' to move.'); persist(); render(); });
+            btn('Keep playing', 'ghost', () => { st = resume(st); G.moves.push('resume'); G.dead = []; setMsg('Play goes on. ' + pOf(st.turn).name + ', tap a point.'); persist(); render(); });
             btn('Undo pass', 'ghost', () => ask('Take back the last pass?', 'Yes, undo', undo));
           }
           if (st.phase !== 'over') over.classList.add('hidden');

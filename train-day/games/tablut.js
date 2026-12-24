@@ -229,7 +229,7 @@
     if (document.getElementById('css-' + ID)) return;
     const g = '.game-' + ID;
     const css = `
-${g} .bg{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);grid-template-areas:"info" "banner" "status" "board" "ctrl" "over";max-width:680px;margin:0 auto}
+${g} .bg{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);grid-template-areas:"info" "banner" "status" "board" "ctrl" "over";max-width:780px;margin:0 auto}
 ${g} .bg-info{grid-area:info;display:flex;gap:8px}
 ${g} .bg-pl{--pc:#888;flex:1;min-width:0;border:3px solid var(--pc);border-radius:14px;padding:6px 10px;background:#fff;opacity:.7;line-height:1.25;transition:opacity .2s,box-shadow .2s}
 ${g} .bg-pl.on{opacity:1;background:color-mix(in srgb,var(--pc) 12%,white);box-shadow:0 3px 0 var(--pc)}
@@ -240,7 +240,7 @@ ${g} .bg-status{grid-area:status;text-align:center;font-weight:700;min-height:2.
 ${g} .bg-status .warn{color:#b3261e}
 ${g} .bg-status .good{color:#145c41}
 ${g} .bg-board{grid-area:board;display:flex;justify-content:center}
-${g} .bg-svg{width:min(100%,calc(100dvh - 340px),640px);height:auto;display:block;touch-action:manipulation}
+${g} .bg-svg{width:min(100%,calc(100dvh - 340px),760px);height:auto;display:block;touch-action:manipulation}
 ${g} .bg-ctrl{grid-area:ctrl;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 ${g} .bg-ctrl .btn{min-height:44px;padding:8px 14px}
 ${g} .bg-ctrl .btn.armed{background:#fff0ea;border-color:var(--coral);color:#8a2d0e;box-shadow:0 3px 0 var(--coral)}
@@ -250,11 +250,11 @@ ${g} .bg-hit{cursor:pointer}
 ${g} .pc{transform-box:fill-box;transform-origin:center}
 ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
 @keyframes tb-pulse{0%,100%{opacity:1}50%{opacity:.45}}
-@media (max-width:520px){ ${g} .bg{gap:7px} ${g} .bg-pl{padding:5px 8px} }
+@media (max-width:520px){ ${g} .bg{gap:7px} ${g} .bg-pl{padding:5px 8px} ${g} .bg-status{min-height:4.05em} } /* three lines on a phone, so the board does not jump */
 @media (orientation:landscape) and (min-width:900px){
  ${g} .bg{max-width:none;grid-template-columns:auto minmax(260px,1fr);grid-template-areas:"board info" "board banner" "board status" "board ctrl" "board over" "board .";grid-template-rows:auto auto auto auto auto 1fr;align-items:start;column-gap:18px}
  ${g} .bg-info{flex-direction:column}
- ${g} .bg-svg{width:min(calc(100dvh - 130px),calc(100vw - 380px),640px)}
+ ${g} .bg-svg{width:min(calc(100dvh - 130px),calc(min(100vw,980px) - 330px),720px)}
 }`;
     document.head.appendChild(TD.h('style', { id: 'css-' + ID }, css));
   }
@@ -291,60 +291,63 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
       'Where did the attackers leave a gap?',
     ],
     rules: `
-      <h3>What you need</h3>
-      <p>Two players and this iPad. One player is the <b>attackers</b>. The other is the <b>defenders</b> and their <b>king</b> 👑. There are two boards: a small one for a quick game and the big Tablut board.</p>
+      <p>One player is the <b>attackers</b>. The other is the <b>defenders</b> and their <b>king</b> 👑.</p>
       <h3>Goal</h3>
-      <p>Defenders: get the king to safety. On the small board that means a corner square. On the big board you choose: any edge square, or a corner. Attackers: surround the king before he escapes.</p>
-      <h3>Setting up</h3>
-      <p>The iPad sets up the board. The king sits on the <b>throne</b>, the starred square in the middle. On the big board, his 8 defenders stand around him in a cross and the 16 attackers stand in four T shapes, one on each edge.</p>
-      ${DIAG_SETUP}
+      <p class="goal">Defenders: get the king to a corner. Attackers: trap the king first.</p>
+      <h3>Setup</h3>
+      <p>The king starts on the <b>throne</b>, the middle square. His defenders stand around him. The attackers wait at the edges. Start with the small 7 by 7 board.</p>
       <h3>On your turn</h3>
       <ol>
-        <li><b>Attackers go first.</b> Then take turns.</li>
-        <li>Tap one of your pieces, then tap where it goes. Every piece, the king too, slides in a straight line up, down, left or right, as many empty squares as you like (like a rook in chess). No jumping and no slanted moves.</li>
-        <li>Only the king may stop on the throne or slide over it. When the throne is empty it blocks everyone else.</li>
-        <li><b>Capture</b> by making a sandwich: move a piece so an enemy piece is caught between two of your pieces, in a row or a column. The caught piece is taken off. One move can catch more than one piece.</li>
-        <li>The empty throne counts as an enemy for everyone, so you can sandwich a piece against it. The king helps the defenders capture, too.</li>
-        <li>You are safe if you move into a gap between two enemies yourself. Only the player who moves can capture.</li>
+        <li>Attackers go first. Tap one of your pieces, then tap where it goes.</li>
+        <li>Pieces slide in a straight line, as far as you like. Up, down, left or right. No jumping.</li>
+        <li><b>Capture</b> by making a sandwich. Trap an enemy piece between two of yours, in a line. It is taken off.</li>
+        <li>Only the king may stop on the throne or in a corner.</li>
       </ol>
-      <h3>Example</h3>
-      <p>The attacker on the right slides left. Now the defender has an attacker on each side, so it is captured.</p>
-      ${DIAG_CAP}
       <h3>How to win</h3>
-      <ol>
-        <li><b>Defenders win</b> when the king reaches his goal: any edge square (the lighter squares) in the edge game, or a corner square (with a gold dot) in the corner game and on the small board.</li>
-        <li><b>Attackers win</b> by capturing the king. The king is not caught by a sandwich. He must be surrounded on all four sides by attackers, or on three sides when the empty throne is on the fourth side.</li>
-        <li>If a player has no move at all on their turn, they lose.</li>
-        <li>It is a <b>draw</b> (nobody wins) if 100 moves go by with no capture, or if the same position comes up three times.</li>
-      </ol>
-      <p>Here the king is next to the empty throne. The attacker slides in, so the king is blocked on all four sides: three attackers and the throne. The attackers win.</p>
-      ${DIAG_KING}
-      <p>Here the king has a clear row to the left edge. Sliding there wins for the defenders.</p>
-      ${DIAG_ESC}
-      <h3>Small board: the quick game</h3>
-      <p>The small board is 7 by 7, and the game takes about 10 minutes. The king has 4 defenders, one on each side of him, and there are 8 attackers, two in a line in the middle of each edge.</p>
+      <p class="win">Defenders win when the king reaches a corner. Attackers win when they trap the king.</p>
       ${DIAG_SMALL}
-      <p>All the rules are the same as the corner game below: the king must reach one of the four corner squares. Start here. When the small board feels easy, move to the big one.</p>
-      <p>Attackers on the small board: the corners are close, so the king can get there in a few moves. Which squares must he pass on the way to each corner? Can you block them before he gets near?</p>
-      <h3>Harder game: corner escape</h3>
-      <p>On the setup screen you can choose "A corner". Then the king must reach one of the four corner squares, and reaching another edge square does not count. Only the king may go into a corner, and the corners count as enemies for everyone, like the empty throne. The edge of the board counts as an enemy side for the king, so a king on the edge is caught by 3 attackers. This is much harder for the defenders.</p>
-      <p>In the game, "Show moves" puts dots where your piece can slide. It does not tell you which moves capture: that is for you to spot. When something big is about to happen, the line under the banner asks you a question, such as "Can the king reach the edge this move?"</p>
+      <h3>A tiny example: the sandwich</h3>
+      <p>A defender has an attacker on its left. An attacker slides in on its right. Now the defender is sandwiched. It is taken off.</p>
+      ${DIAG_CAP}
+      <h3>Trapping the king</h3>
+      <p>A sandwich does not catch the king. You must block all four of his sides. The empty throne, a corner and the board's edge each count as one side.</p>
+      <p>Here the king is next to the empty throne. An attacker slides in. Now three attackers and the throne block him. The attackers win.</p>
+      ${DIAG_KING}
+      <hr>
+      <h3>Good to know</h3>
+      <ul>
+        <li>The empty throne and the corners count as enemies for everyone. You can sandwich a piece against them.</li>
+        <li>The king can help the defenders make a sandwich.</li>
+        <li>Moving into a gap between two enemies is safe. Only the player who moves can capture.</li>
+        <li>One move can catch two or three pieces at once.</li>
+        <li>No move at all on your turn? You lose.</li>
+        <li>A draw: 100 moves with no capture, or the same board three times.</li>
+        <li>With Show moves on, dots show where your piece can slide. Spotting captures is your job.</li>
+      </ul>
+      <h3>The big board</h3>
+      <p>Choose "Big 9×9" on the setup screen. There are 8 defenders and 16 attackers.</p>
+      ${DIAG_SETUP}
+      <p>You can pick where the king must go. <b>An edge:</b> any square on the outside edge wins. The king is caught by 4 attackers, or 3 and the empty throne. <b>A corner:</b> the same rules as the small board. This is much harder for the defenders.</p>
+      <p>Here the king has a clear row to the left edge. In the edge game, sliding there wins.</p>
+      ${DIAG_ESC}
       <h3>Tips</h3>
       <ul>
-        <li>Defenders: get the king out of the middle early and look for an empty row or column to the edge.</li>
-        <li>Defenders: if the king can reach the edge in two different ways, the attackers can only block one.</li>
-        <li>Attackers: guard the edges first. Put pieces where they block whole rows and columns.</li>
-        <li>Attackers: do not rush at the king. Close the gaps around him slowly.</li>
+        <li>Defenders: get the king out of the middle early. Look for an empty row to a corner.</li>
+        <li>Defenders: two ways out at once? The attackers can only block one.</li>
+        <li>Attackers: guard the corners first. Which squares must the king pass to reach each one?</li>
+        <li>Attackers: don't rush at the king. Close the gaps slowly.</li>
       </ul>
-      <h3>Playing an adult vs a child</h3>
-      <p>On both boards the defenders are usually the easier side for a beginner, so let the child take the defenders first. A fair way to play is a match of two games, swapping sides. If you each win once, the player who won in fewer moves wins the match. The end screen shows how many moves the game took. When that gets easy, try the corner game. When the child takes the attackers, give a handicap: the child may use Undo up to three times in the game, and the adult may not use it at all. Say the handicap out loud before you start.</p>
-      <h3>Where it comes from</h3>
-      <p>Tablut comes from Lapland, in the far north of Sweden and Finland. In 1732 a Swedish scientist, Carl Linnaeus, wrote down its rules on a journey there. It belongs to a family of games called "tafl" that Vikings and other people in northern Europe played more than 1,000 years ago. Tafl game pieces have been found in Viking graves.</p>
+      <h3>Head start for the child</h3>
+      <p>Defenders are usually easier for a beginner. Give the child the defenders first.</p>
+      <p>Play a match of two games and swap sides. Each win once? The quicker win takes the match. The end screen shows how many moves it took.</p>
+      <p>When the child has the attackers, the child may use Undo three times. The adult may not use it. Say this out loud before you start.</p>
       <h3>Make it yours</h3>
       <ul>
-        <li>Draw an even smaller board on paper, 5 by 5, and play with coins: the king and 1 defender against 4 attackers. Where should they all start? Who wins more often?</li>
-        <li>Try the corner game. Is it fairer than the edge game, or too hard for the defenders? Which one would you choose for the family?</li>
-      </ul>`,
+        <li>Draw a 5 by 5 board on paper. Play the king and 1 defender against 4 attackers, with coins. Where should they start?</li>
+        <li>Try the big board with the corner rule. Is it fairer, or too hard for the defenders?</li>
+      </ul>
+      <h3>Where it comes from</h3>
+      <p>Tablut comes from Lapland, in the far north of Sweden and Finland. In 1732 a Swedish scientist, Carl Linnaeus, wrote down its rules on a trip there. It belongs to the "tafl" games. Vikings played them more than 1,000 years ago. Tafl pieces have been found in Viking graves.</p>`,
 
     _engine: E,
 
@@ -496,7 +499,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
       function undo() {
         if (G.states.length < 2) return;
         G.states.pop(); G.moves.pop();
-        sel = -1; flash = 'Move taken back.'; anim = null;
+        sel = -1; flash = 'Move taken back. Tap a piece to move.'; anim = null;
         save(); render();
       }
       function finish() {
@@ -523,7 +526,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         if (sel >= 0) {
           const m = ms.find((x) => x.from === sel && x.to === p);
           if (m) { doMove(m); return; }
-          flash = p === T ? 'Only the king may stop on the throne.' : G.corner && isCorner(p) ? 'Only the king may go into a corner.' : 'Pieces slide in a straight line over empty squares.';
+          flash = (p === T ? 'Only the king may stop on the throne.' : G.corner && isCorner(p) ? 'Only the king may go into a corner.' : 'Pieces slide in a straight line over empty squares.') + ' Tap another square.';
           TD.beep('bad'); render(); return;
         }
         flash = 'Tap one of your own pieces first.';

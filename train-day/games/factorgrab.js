@@ -6,8 +6,8 @@
   'use strict';
 
   const LEVELS = {
-    medium: { label: 'Medium', desc: 'Numbers 1 to 20. About 10 minutes.' },
-    advanced: { label: 'Advanced', desc: 'Numbers 1 to 36 or 1 to 48. Many more factors to track.' },
+    medium: { label: 'Medium', desc: 'Numbers 1 to 20. A game takes about 10 minutes.' },
+    advanced: { label: 'Advanced', desc: 'Pick 1 to 36 or 1 to 48. More factors to keep track of.' },
   };
   const divisorsOf = (x) => { const d = []; for (let k = 1; k < x; k++) if (x % k === 0) d.push(k); return d; };
 
@@ -42,6 +42,7 @@
 .game-factorgrab .fg-play { display: flex; flex-direction: column; gap: 8px; }
 .game-factorgrab .turn, .game-factorgrab .scorebar { margin-bottom: 0; }
 .game-factorgrab .fg-status { text-align: center; font-weight: 700; min-height: 1.5em; }
+.game-factorgrab .fg-statusrow { display: flex; align-items: center; justify-content: center; gap: 6px 12px; flex-wrap: wrap; }
 .game-factorgrab .fg-board { align-self: center; padding: 12px; border-radius: 22px;
   background: repeating-linear-gradient(93deg, rgba(255,255,255,.06) 0 3px, rgba(0,0,0,.05) 3px 8px, rgba(255,255,255,0) 8px 14px), linear-gradient(160deg, #c98b4f, #94592a);
   box-shadow: inset 0 2px 0 rgba(255,255,255,.3), inset 0 -5px 0 rgba(0,0,0,.22), 0 10px 22px rgba(60,35,10,.3); }
@@ -71,9 +72,21 @@
 @keyframes fg-flip { 0% { transform: rotateY(90deg); } 100% { transform: rotateY(0); } }
 @keyframes fg-pulse { from { transform: scale(1); } to { transform: scale(.94); } }
 .rd-factorgrab { display: block; width: 100%; max-width: 440px; height: auto; margin: 10px auto; background: #fffdf8; border: 2px solid #e4dccd; border-radius: 14px; }
+/* R3 reduced motion: keep every state change, drop the movement */
+@media (prefers-reduced-motion: reduce) {
+  .game-factorgrab *, .game-factorgrab *::before, .game-factorgrab *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+}
+/* level badge (same look in every maths game) */
+.game-factorgrab .lvl { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 9px; border-radius: 999px; font-size: .82rem; font-weight: 800; white-space: nowrap; line-height: 1.5; }
+.game-factorgrab .lvl.medium { background: #fbeccd; color: #6b4a00; }
+.game-factorgrab .lvl.advanced { background: var(--rail); color: #fff; }
+.game-factorgrab .lvl i { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.game-factorgrab .lvl i b { width: 4px; border-radius: 1px; background: currentColor; opacity: .3; }
+.game-factorgrab .lvl i b:nth-child(1) { height: 5px; } .game-factorgrab .lvl i b:nth-child(2) { height: 8px; } .game-factorgrab .lvl i b:nth-child(3) { height: 12px; }
+.game-factorgrab .lvl.medium i b:nth-child(-n+2), .game-factorgrab .lvl.advanced i b { opacity: 1; }
 `;
 
-  // Manual diagram: numbers 1–10, Orange takes 9, Green gets 1 and 3.
+  // Manual diagram: numbers 1–10, Shakti (orange) takes 9, Appa (green) gets 1 and 3.
   const RULE_SVG = (() => {
     let s = '';
     for (let v = 1; v <= 10; v++) {
@@ -82,13 +95,13 @@
       s += `<rect x="${x}" y="40" width="36" height="36" rx="7" fill="${fill}"/>`;
       s += `<text x="${x + 18}" y="64" text-anchor="middle" font-size="17" font-weight="800" fill="${fill === '#f6e2bd' ? '#4a2c10' : '#fff'}">${v}</text>`;
     }
-    return `<svg class="rd-factorgrab" viewBox="0 0 440 150" role="img" aria-label="Example: Orange takes 9, Green gets its factors 1 and 3">
-      <text x="220" y="20" text-anchor="middle" font-size="13" fill="#66707a">Orange takes 9. Its factors 1 and 3 are still on the board.</text>
+    return `<svg class="rd-factorgrab" viewBox="0 0 440 150" role="img" aria-label="Example: Shakti takes 9, Appa gets its factors 1 and 3">
+      <text x="220" y="20" text-anchor="middle" font-size="13" fill="#66707a">Shakti takes 9. Its factors 1 and 3 are still on the board.</text>
       ${s}
       <path d="M366 82 C 330 118, 150 118, 116 82" fill="none" stroke="#2a9d8f" stroke-width="3" marker-end="url(#rdfg-a)"/>
       <path d="M366 82 C 300 132, 60 132, 32 82" fill="none" stroke="#2a9d8f" stroke-width="3" marker-end="url(#rdfg-a)"/>
       <defs><marker id="rdfg-a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2a9d8f"/></marker></defs>
-      <text x="220" y="145" text-anchor="middle" font-size="14" font-weight="800" fill="#23303a">Orange scores 9. Green scores 1 + 3 = 4.</text>
+      <text x="220" y="145" text-anchor="middle" font-size="14" font-weight="800" fill="#23303a">Shakti scores 9. Appa scores 1 + 3 = 4.</text>
     </svg>`;
   })();
 
@@ -116,45 +129,57 @@
       'How many numbers went to nobody at the end? Could someone have used them?',
     ],
     rules: `
-    <h3>What you need</h3>
-    <p>Just this screen. 2 players, or 1 player against the iPad (with a grown-up watching).</p>
     <h3>Goal</h3>
     <p>Finish with the biggest total of numbers.</p>
-    <h3>Two special words</h3>
-    <p>A <b>factor</b> of a number divides into it with nothing left over. The factors of 12 are 1, 2, 3, 4 and 6 (and 12 itself). A <b>prime</b> is a number with only two factors, 1 and itself, like 7 or 19.</p>
     <h3>Setting up</h3>
-    <p>Type your names and pick a level. <b>Medium</b> uses the numbers 1 to 20. <b>Advanced</b> uses 1 to 36 or 1 to 48. Tap Start.</p>
+    <p>Two players share the iPad. Or play one against the iPad.</p>
+    <p><b>Medium</b> uses the numbers 1 to 20. <b>Advanced</b> uses 1 to 36 or 1 to 48.</p>
+    <p>A <b>factor</b> divides into a number with nothing left over. The factors of 12 are 1, 2, 3, 4 and 6.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Tap a number. You may only take a number that still has at least one of its factors on the board.</li>
-      <li>The iPad shows which factors the other player will get, and the points for each of you.</li>
-      <li>Tap <b>Take</b> to do it, or tap another number to change your mind.</li>
-      <li>Your number turns your colour. All its factors still on the board go to the other player.</li>
+      <li>Tap a number. It must still have a factor on the board.</li>
+      <li>Read the yellow box. It shows what each player gets.</li>
+      <li>Tap <b>Take</b>, or tap a different number instead.</li>
+      <li>Your number turns your colour.</li>
+      <li>The other player gets all its factors still on the board.</li>
     </ol>
-    <h3>How the game ends</h3>
-    <p>When no number left on the board has a factor left on the board, the game ends. The leftover numbers go to <b>nobody</b>. The player with the bigger total wins. Equal totals are a draw.</p>
+    <h3>How to win</h3>
+    <p>When nobody can take a number, add up. The bigger total wins.</p>
     <h3>Example</h3>
     ${RULE_SVG}
-    <h3>Show moves</h3>
-    <p>With <b>Show moves</b> on, a green dot marks every number you are allowed to take, and numbers nobody can take any more look faded.</p>
+    <ul>
+      <li>Shakti taps 9. Its factors are 1 and 3.</li>
+      <li>Both are still on the board, so Appa gets them.</li>
+      <li>Shakti scores 9. Appa scores 1 + 3 = 4.</li>
+      <li>Now 1 is gone too. From now on, 7 or 13 can never be taken.</li>
+    </ul>
+    <hr style="border:0;border-top:2px dashed #e4dccd;margin:20px 0">
     <h3>Tips</h3>
     <ul>
-      <li>1 is a factor of every number. While 1 is on the board, you can take a prime and give away only 1. Which prime is the best one to take?</li>
-      <li>Once 1 is gone, a prime can never be taken. Watch what happens to 11, 13, 17 and 19.</li>
-      <li>Before you take a big number, add up what you give away. Taking 12 while 2, 3, 4 and 6 are all on the board gives away 2 + 3 + 4 + 6 = 15 (16 if 1 is there too). That is more than 12.</li>
-      <li>Going first is a help. Take turns going first.</li>
+      <li>1 is a factor of every number.</li>
+      <li>A <b>prime</b> has only two factors: 1 and itself. 7 and 19 are primes.</li>
+      <li>While 1 is free, a prime gives away only 1. Which prime is best?</li>
+      <li>When 1 is gone, primes can never be taken.</li>
+      <li>Add up what you give away first. Taking 12 can give away 16.</li>
+      <li>With <b>Show moves</b> on, a dot marks the numbers you may take.</li>
+      <li>Numbers left at the end go to nobody.</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>Type the child's name first so she goes first in game one (after that, players take turns going first). The adult turns <b>Show moves</b> off for their own turns and back on for the child's. Against the iPad, look for the moves the iPad doesn't think about: it only looks one move ahead.</p>
+    <h3>Head starts</h3>
+    <ul>
+      <li>Type the child's name first. She goes first in game one.</li>
+      <li>After that, players take turns going first.</li>
+      <li>The grown-up turns <b>Show moves</b> off on their own turns.</li>
+      <li>Against the iPad: it only looks one move ahead. Plan two.</li>
+    </ul>
     <h3>The maths inside</h3>
-    <p>Every move is a question about factors: what divides into this number? You also learn why primes are special. A prime has only one factor smaller than itself, the number 1. So once 1 is gone, primes are stuck for good.</p>
+    <p>Every move asks: what divides into this number? You also see why primes are special. Once 1 is gone, a prime has no factor left on the board.</p>
+    <h3>Did you know?</h3>
+    <p>The one-player game is called <b>Taxman</b>. The "taxman" takes your factors. Teachers often use it in class.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Leftover numbers go to the player who did <b>not</b> make the last move. Does that change how you play near the end? (Keep score on paper.)</li>
-      <li>Play on paper: write 1 to 20 and cross numbers out in two colours.</li>
-    </ul>
-    <h3>Where it comes from</h3>
-    <p>The one-player version is called <b>Taxman</b>: you take a number and the "taxman" takes its factors. Maths teachers often use it in class. Factor Grab turns the taxman into a second player.</p>`,
+      <li>Leftover numbers go to the player who did not move last. Keep that score on paper.</li>
+      <li>Play on paper. Write 1 to 20 and use two colours.</li>
+    </ul>`,
 
     mount(root) {
       const { h } = TD;
@@ -195,7 +220,7 @@
             h('p', { class: 'muted small mt' }, LEVELS[level].desc)),
           h('div', null, h('h3', null, 'Play against'),
             seg([[false, 'Each other'], [true, 'The iPad']], vsAI, (v) => { vsAI = v; TD.store.set('factorgrab:ai', v); setup(); }),
-            vsAI ? h('p', { class: 'muted small mt' }, 'The iPad always grabs the move that gains it the most right now. It never plans ahead. Can you find a way to beat it?') : null));
+            h('p', { class: 'muted small mt' }, vsAI ? 'The iPad grabs the best points right now. It never plans ahead.' : 'Two players take turns on this iPad.')));
         TD.playerSetup(root, { id: 'factorgrab', min: vsAI ? 1 : 2, max: vsAI ? 1 : 2, extra, title: vsAI ? 'Who is playing the iPad?' : "Who's playing?" }, (ps) => {
           const players = vsAI ? [ps[0], { name: 'iPad', color: TD.COLORS[1], index: 1 }] : ps;
           play({ N: level === 'medium' ? 20 : advN, players, ai: vsAI ? 1 : -1, starter: 0, hist: [] });
@@ -223,7 +248,10 @@
         const board = h('div', { class: 'fg-board' }, grid);
         const controls = h('div', { class: 'fg-controls' });
         const over = h('div', { class: 'game-over hidden' });
-        root.appendChild(h('div', { class: 'fg-play' }, bar, banner, status, board, controls, over));
+        const lv = N === 20 ? 'medium' : 'advanced';
+        const statusRow = h('div', { class: 'fg-statusrow' },
+          h('span', { class: 'lvl ' + lv }, h('i', null, h('b'), h('b'), h('b')), (lv === 'medium' ? 'Medium' : 'Advanced') + ' · 1 to ' + N), status);
+        root.appendChild(h('div', { class: 'fg-play' }, bar, banner, statusRow, board, controls, over));
 
         const tiles = [];
         for (let x = 1; x <= N; x++) {
@@ -240,7 +268,7 @@
           for (const c of opts) {
             const r = Math.ceil(N / c);
             const gap = c >= 8 ? 6 : 8;
-            const s = Math.min((W - gap * (c - 1)) / c, (H - gap * (r - 1)) / r, 116);
+            const s = Math.min((W - gap * (c - 1)) / c, (H - gap * (r - 1)) / r, 136);
             if (s > best + 0.5) { best = s; bc = c; bg = gap; }
           }
           best = Math.max(40, Math.floor(best));
@@ -282,10 +310,13 @@
           const sc = scores();
           bar.update(sc, over_ ? -1 : t);
           if (over_) return;
-          banner.set(players[t], thinking ? 'The iPad is choosing…' : players[t].name + "'s turn: take a number");
+          banner.set(players[t], thinking ? 'The iPad is choosing…' : players[t].name + "'s turn: tap a number");
+          const them = players[1 - t].name;
           if (msg) status.textContent = msg;
-          else if (lastX) status.textContent = players[ownerAt(lastI)].name + ' took ' + lastX + '. ' + players[1 - ownerAt(lastI)].name + ' got ' + lastG.join(', ') + '.';
-          else status.textContent = 'Every number you take gives its factors to the other player.';
+          else if (thinking) status.textContent = 'Wait for the iPad to take a number.';
+          else if (sel) status.textContent = 'Tap Take ' + sel + ', or tap another number.';
+          else if (lastX) status.textContent = players[ownerAt(lastI)].name + ' took ' + lastX + '. ' + players[1 - ownerAt(lastI)].name + ' got ' + lastG.join(', ') + '. Now tap a number.';
+          else status.textContent = 'Tap a number to take it. ' + them + ' gets its factors.';
           drawControls();
         }
 
@@ -324,8 +355,8 @@
           if (st.owner[x] >= 0) return;
           if (!isLegal(st.owner, x)) {
             sel = 0;
-            msg = x === 1 ? '1 has no smaller factor, so nobody can take it. It can only be given away.'
-              : x + ' has no factors left on the board, so nobody can take it.';
+            msg = x === 1 ? 'Nobody can take 1. It has no smaller factor. Tap another number.'
+              : x + ' has no factors left on the board. Tap another number.';
             TD.beep('bad');
             paint();
             return;
@@ -384,7 +415,7 @@
             banner.set(players[w], players[w].name + ' wins, ' + sc[w] + ' to ' + sc[1 - w]);
             color = players[w].color;
           }
-          status.textContent = 'No number left has a factor on the board. Game over.';
+          status.textContent = 'No number left has a factor on the board. Game over: compare the totals.';
           TD.clear(controls);
           controls.classList.add('hidden');
           const sub = players[0].name + ' ' + sc[0] + ', ' + players[1].name + ' ' + sc[1] + '. Leftovers for nobody: ' + (left.length ? left.join(', ') + ' (' + sum(left) + ')' : 'none') + '.';

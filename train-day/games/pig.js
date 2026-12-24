@@ -31,54 +31,54 @@
     <text x="0" y="194" class="rd-s">He rolled once too often. His score stays at 0.</text>
   </svg>`;
 
+  const HR = '<hr style="border:0;border-top:2px dashed #e4dccd;margin:20px 0">';
   const RULES = `
-    <h3>What you need</h3>
-    <p>This iPad and 2 or 3 players. Nothing else.</p>
     <h3>Goal</h3>
-    <p>Be the first to reach 100 points (or 50 in a short game).</p>
+    <p>Be the first to reach 100 points, or 50 in a short game.</p>
     <h3>Setting up</h3>
-    <p>Pick <b>Medium</b> (one die) or <b>Advanced</b> (two dice). Pick 100 or 50. Type your names and tap Start.</p>
-    <h3>On your turn (Medium, one die)</h3>
+    <p>You need this iPad and 2 or 3 players. Type your names, then tap Start.</p>
+    <p><b>Medium</b>: you roll one die. <b>Advanced</b>: you roll two dice, with two extra rules.</p>
+    <h3>On your turn</h3>
     <ol>
-      <li>Tap <b>Roll</b>. The number is added to your <b>turn total</b> (the points you have collected this turn).</li>
+      <li>Tap <b>Roll</b>. The number goes into your <b>turn total</b> (your points for this turn).</li>
       <li>Roll again as many times as you like.</li>
-      <li>If you roll a 1, your turn total is lost and your turn ends.</li>
-      <li>Tap <b>Bank</b> to add your turn total to your score. Banked points are safe. Then the next player goes.</li>
+      <li>If you roll a 1, you lose your turn total. Your turn ends.</li>
+      <li>Tap <b>Bank</b> to stop. Your turn total joins your score and is safe.</li>
+      <li>Everyone else: before each roll, shout "Roll!" or "Bank!"</li>
     </ol>
-    <h3>Advanced (two dice)</h3>
-    <ul>
-      <li>Both dice are added to your turn total.</li>
-      <li>A 1 on one die: you lose your turn total and your turn ends.</li>
-      <li>A 1 on both dice: your whole score goes back to 0.</li>
-      <li>Doubles (like 4 and 4) mean you must roll again before you can bank.</li>
-    </ul>
+    <p><b>Advanced (two dice):</b> add both dice together. A 1 on one die loses your turn total. A 1 on both dice sends your whole score back to 0. Doubles (like 4 and 4) mean you must roll again.</p>
     <h3>How to win</h3>
-    <p>As soon as your score plus your turn total reaches the target, you win. You do not need to bank.</p>
-    <h3>Everyone else: call it</h3>
-    <p>When it is not your turn, you still play. Before each roll, call out <b>"Roll!"</b> or <b>"Bank!"</b>. The player decides, but they have to listen. Who called it right?</p>
+    <p>Reach the target first. You win straight away, without banking.</p>
     <h3>Example</h3>
     ${RULES_SVG}
+    <ul>
+      <li>Shakti rolls 4, then 6, then 3. Her turn total is 4 + 6 + 3 = 13.</li>
+      <li>She taps Bank. Her score goes from 0 to 13.</li>
+      <li>Appa rolls 5, then 2. His turn total is 7.</li>
+      <li>Then he rolls a 1. He loses the 7. His score stays at 0.</li>
+    </ul>
+    ${HR}
     <h3>Tips</h3>
     <ul>
-      <li>Pick a <b>bank number</b> before your turn: "I will bank when my turn total reaches ___". Stick to it, and see how it goes.</li>
-      <li>Some players bank at 10. Some keep going to 30. Which works better? After the game, the iPad shows what everyone banked. Compare.</li>
-      <li>Should your bank number change when someone is close to winning? When you are close?</li>
+      <li>Before your turn, pick a <b>bank number</b>: "I bank when I have ___."</li>
+      <li>Some players bank at 10. Some keep going to 30. Which works better?</li>
+      <li>At the end, the iPad shows what everyone banked. Compare your plans.</li>
+      <li>Should your bank number change when someone is close to winning?</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>The adult agrees to bank as soon as their turn total reaches 15. The child can roll as long as they like.</p>
+    <h3>Head starts</h3>
+    <p>Pig has no head-start button. The grown-up says it out loud: "I bank as soon as I have 15." The child can roll as long as she likes.</p>
     <h3>The maths inside</h3>
-    <p>With one die, each roll has a 1 in 6 chance of being a 1. So the more you have collected this turn, the more one unlucky roll costs. There is a turn total where one more roll stops being worth it on average. Can you find it?</p>
-    <h3>Test a plan</h3>
-    <p>Open the Thinking panel. Pick a bank number, like 10. The panel tells you what your plan says on every roll. Then try the experiment: the iPad plays 5,000 pretend games by itself with your plan, and counts how many turns it takes to reach the target. Guess first which bank number is fastest, then test a few. Can you explain the pattern?</p>
+    <p>With one die, each roll has a 1 in 6 chance of a 1. The bigger your turn total, the more one bad roll costs. At some turn total, one more roll stops being worth it. Can you find that number?</p>
+    <p>Test it: turn on the <b>Thinking panel</b> and set "My plan: bank at". Then tap <b>Test</b>. The iPad plays 5,000 pretend games with your plan. It counts how many turns it takes to win. Guess first, then test a few bank numbers.</p>
     <details><summary><b>For grown-ups (spoiler)</b></summary>
     <p>The faces 2 to 6 add up to 20. One more roll gains 20 ÷ 6 points on average, but loses your turn total (call it T) 1 time in 6. The average change is (20 − T) ÷ 6, which is more than zero while T is under 20. So "bank at 20" is a good simple plan. With two dice, 11 of the 36 ways the dice can land contain a 1, and the Thinking panel works out the same kind of average.</p>
     <p>Near the end of the game, the plan changes. A common improvement: if you need fewer than 20 points to win, keep rolling until you reach the target. If someone else is about to win, roll for more than 20.</p></details>
-    <h3>Fun fact</h3>
-    <p>Mathematicians have used computers to find the very best way to play Pig. The best plan changes near the end of the game, depending on who is ahead. A single bank number is a good simple plan, but not the best one.</p>
+    <h3>Did you know?</h3>
+    <p>Mathematicians used computers to find the very best way to play Pig. The best plan changes near the end, depending on who is ahead.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Change the bad number: a 6 loses the turn instead of a 1. Does the best bank number change?</li>
-      <li>Everyone gets the same number of turns: if the first player reaches 100, the others get one last turn to beat them.</li>
+      <li>Make 6 the bad number instead of 1. Does the best bank number change?</li>
+      <li>Equal turns: when someone reaches the target, everyone else gets one last turn.</li>
     </ul>`;
 
   // ---------- pure game logic (exposed for tests) ----------
@@ -219,12 +219,14 @@
         }
         const extra = h('div', { class: 'stack' },
           h('div', null, h('h3', null, 'Level'),
-            seg([['medium', 'Medium: one die'], ['advanced', 'Advanced: two dice']], level, (v) => { level = v; TD.store.set('pig:level', v); })),
+            seg([['medium', 'Medium: one die'], ['advanced', 'Advanced: two dice']], level, (v) => { level = v; TD.store.set('pig:level', v); }),
+            h('p', { class: 'muted small mt' }, 'Two dice add more points, and a double 1 sends your score back to 0.')),
           h('div', null, h('h3', null, 'Play to'),
-            seg([[100, '100 points'], [50, '50 points (short)']], target, (v) => { target = v; TD.store.set('pig:target', v); })),
+            seg([[100, '100 points'], [50, '50 points (short)']], target, (v) => { target = v; TD.store.set('pig:target', v); }),
+            h('p', { class: 'muted small mt' }, 'The first player to reach this score wins. 50 takes about half as long.')),
           h('div', null, h('h3', null, 'Thinking panel'),
             seg([[false, 'Off'], [true, 'On']], think, (v) => { think = v; TD.store.set('pig:think', v); }),
-            h('p', { class: 'muted small mt' }, 'Shows the chance of losing on the next roll and the average gain. You can switch it during the game too.')));
+            h('p', { class: 'muted small mt' }, 'Shows your chance of losing on each roll. You can turn it on or off during the game.')));
         TD.playerSetup(root, { id: 'pig', min: 2, max: 3, extra }, (ps) => play(ps, 0, null));
       }
 
@@ -310,18 +312,18 @@
             if (ev.type === 'add') {
               TD.beep('tick');
               msg.className = 'pg-msg';
-              msg.textContent = '+' + ev.sum + (ev.doubles ? '. Doubles: you must roll again.' : '');
+              msg.textContent = '+' + ev.sum + (ev.doubles ? '. Doubles: tap Roll again.' : '. Tap Roll again, or Bank to keep ' + S.tt + '.');
               busy = false;
             } else if (ev.type === 'bust') {
               TD.beep('bad');
               msg.className = 'pg-msg bad';
-              msg.textContent = ev.lost ? `A 1. ${p.name} loses ${ev.lost} point${ev.lost === 1 ? '' : 's'}. Next player.` : `A 1. No points for ${p.name} this turn.`;
+              msg.textContent = (ev.lost ? `A 1. ${p.name} loses ${ev.lost} point${ev.lost === 1 ? '' : 's'}.` : `A 1. No points for ${p.name} this turn.`) + ` ${players[S.turn].name}, tap Roll.`;
               tray.classList.remove('shake'); void tray.offsetWidth; tray.classList.add('shake');
               later(() => { busy = false; paintButtons(); }, reduce ? 50 : 900);
             } else if (ev.type === 'wipe') {
               TD.beep('bad');
               msg.className = 'pg-msg bad';
-              msg.textContent = `Double 1s. ${p.name}'s score goes back to 0.`;
+              msg.textContent = `Double 1s. ${p.name}'s score goes back to 0. ${players[S.turn].name}, tap Roll.`;
               tray.classList.remove('shake'); void tray.offsetWidth; tray.classList.add('shake');
               later(() => { busy = false; paintButtons(); }, reduce ? 50 : 1100);
             } else if (ev.type === 'win') {
@@ -343,7 +345,7 @@
           if (!ev) return;
           TD.beep('good');
           msg.className = 'pg-msg good';
-          msg.textContent = `${players[ev.p].name} banks ${ev.pts}. Score: ${S.scores[ev.p]}.`;
+          msg.textContent = `${players[ev.p].name} banks ${ev.pts}. Score: ${S.scores[ev.p]}. ${players[S.turn].name}, tap Roll.`;
           save();
           paint();
         }
@@ -357,20 +359,29 @@
         }
 
         function paintTrack() {
-          const W = 600, X0 = 24, X1 = 560, n = players.length;
+          // One lane per player, so pawns on the same score never hide each other.
+          const n = players.length, LH = 26, TOP = 8, H = TOP + n * LH + 20;
+          const W = window.innerWidth < 600 ? 400 : 600, X0 = 92, X1 = W - 44; // narrower drawing on a phone keeps names readable
           const x = (v) => X0 + (X1 - X0) * Math.min(v, S.target) / S.target;
-          let s = `<svg viewBox="0 0 ${W} 58" class="pg-track-svg" aria-hidden="true">
-            <rect x="${X0 - 12}" y="20" width="${X1 - X0 + 24}" height="16" rx="8" fill="#e9dcc3"/>
-            <rect x="${X0 - 12}" y="20" width="${X1 - X0 + 24}" height="16" rx="8" fill="none" stroke="#cdb991"/>`;
-          for (let v = 0; v <= S.target; v += 10) s += `<line x1="${x(v)}" y1="22" x2="${x(v)}" y2="34" stroke="#cdb991" stroke-width="${v % 50 ? 1 : 2}"/>` + (v % 50 === 0 ? `<text x="${x(v)}" y="54" text-anchor="middle" font-size="12" fill="#8a7a5c">${v}</text>` : '');
-          s += `<text x="${X1 + 22}" y="35" font-size="20" text-anchor="middle">🏁</text>`;
+          const yb = TOP + n * LH;
+          let s = `<svg viewBox="0 0 ${W} ${H}" class="pg-track-svg" aria-hidden="true">
+            <rect x="${X0 - 14}" y="${TOP - 3}" width="${X1 - X0 + 28}" height="${n * LH + 6}" rx="12" fill="#efe4cf" stroke="#d9c7a3"/>`;
+          for (let v = 0; v <= S.target; v += 10) {
+            s += `<line x1="${x(v)}" y1="${TOP}" x2="${x(v)}" y2="${yb}" stroke="#d9c7a3" stroke-width="${v % 50 ? 1 : 2}"/>`;
+            if (v % (W < 600 && S.target > 50 ? 20 : 10) === 0) s += `<text x="${x(v)}" y="${yb + 17}" text-anchor="middle" font-size="13" font-weight="700" fill="#8a7a5c">${v}</text>`;
+          }
+          s += `<line x1="${x(S.target)}" y1="${TOP - 3}" x2="${x(S.target)}" y2="${yb + 3}" stroke="#23303a" stroke-width="3" stroke-dasharray="4 3"/>`;
+          s += `<text x="${X1 + 30}" y="${TOP + n * LH / 2 + 8}" font-size="22" text-anchor="middle">🏁</text>`;
           players.forEach((p, i) => {
-            const cy = 28 + (i - (n - 1) / 2) * 7;
-            if (i === S.turn && S.tt && !S.over) {
+            const cy = TOP + LH * i + LH / 2, on = i === S.turn && !S.over;
+            const nm = p.name.length > 9 ? p.name.slice(0, 8) + '…' : p.name;
+            s += `<text x="${X0 - 22}" y="${cy + 5}" text-anchor="end" font-size="15" font-weight="800" fill="${p.color}">${TD.esc(nm)}</text>`;
+            s += `<line x1="${X0}" y1="${cy}" x2="${x(S.scores[i])}" y2="${cy}" stroke="${p.color}" stroke-width="5" stroke-linecap="round" opacity=".45"/>`;
+            if (on && S.tt) {
               s += `<line x1="${x(S.scores[i])}" y1="${cy}" x2="${x(S.scores[i] + S.tt)}" y2="${cy}" stroke="${p.color}" stroke-width="3" stroke-dasharray="4 4"/>` +
-                `<circle cx="${x(S.scores[i] + S.tt)}" cy="${cy}" r="7" fill="#fff" stroke="${p.color}" stroke-width="3"/>`;
+                `<circle cx="${x(S.scores[i] + S.tt)}" cy="${cy}" r="8" fill="#fff" stroke="${p.color}" stroke-width="3"/>`;
             }
-            s += `<circle cx="${x(S.scores[i])}" cy="${cy}" r="9" fill="${p.color}" stroke="#fff" stroke-width="2.5"/>`;
+            s += `<circle cx="${x(S.scores[i])}" cy="${cy}" r="${on ? 11 : 9}" fill="${p.color}" stroke="#fff" stroke-width="3"/>`;
           });
           track.innerHTML = s + '</svg>';
         }
@@ -436,7 +447,7 @@
             h('p', { class: 'small' }, rows.length ? 'Fewer turns is better. Try a few more bank numbers. Can you explain the pattern?'
               : `Guess first: which bank number reaches ${S.target} in the fewest turns? Say it out loud, then test it.`),
             h('button', { class: 'btn ghost', onclick: () => { tests[key(plan)] = simulate(S.level, plan, S.target, 5000); TD.beep('tick'); paintThink(); } },
-              `Test "bank at ${plan}" in 5,000 pretend games`),
+              `Test: bank at ${plan}, in 5,000 pretend games`),
             rows.length ? h('div', { class: 'pg-exp-rows' }, rows.map(([at, avg]) => h('div', { class: 'pg-exp-row' + (avg === best && rows.length > 1 ? ' best' : '') },
               h('span', null, 'Bank at ' + at), h('i', { style: `width:${Math.min(100, 100 * best / avg)}%` }), h('b', null, avg.toFixed(1) + ' turns')))) : null));
         }
@@ -491,14 +502,14 @@
             paintSummary();
           } else {
             const p = players[S.turn];
-            banner.set(p, p.name + "'s turn" + (S.tt ? ' · turn total ' + S.tt : ''));
+            banner.set(p, S.must ? p.name + ': doubles, so roll again' : S.tt ? p.name + ': roll again, or bank ' + S.tt : p.name + "'s turn: tap Roll");
           }
           TD.clear(chips);
           if (S.rolls.length && !S.over) {
             chips.appendChild(h('span', { class: 'muted small' }, 'This turn:'));
             S.rolls.forEach((r) => chips.appendChild(h('span', { class: pairCls }, miniDice(r))));
           } else if (!S.over) {
-            chips.appendChild(h('span', { class: 'muted small' }, 'Tap Roll to start your turn. Everyone else: before each roll, call out "Roll!" or "Bank!"'));
+            chips.appendChild(h('span', { class: 'muted small' }, 'Tap Roll to start. Everyone else: shout "Roll!" or "Bank!" before each roll.'));
           }
           paintTrack();
           paintButtons();
@@ -523,7 +534,7 @@
 .game-pig .pg-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
 .game-pig .pg-play { max-width: 760px; margin: 0 auto; }
 .game-pig .scorebar { margin-bottom: 4px; }
-.game-pig .pg-track-svg { display: block; width: 100%; height: auto; max-height: 52px; margin-bottom: 6px; }
+.game-pig .pg-track-svg { display: block; width: 100%; height: auto; max-height: 104px; margin: 2px 0 8px; }
 .game-pig .pg-tray {
   --pc: #888; --ds: 104px;
   display: flex; align-items: center; justify-content: space-around; gap: 16px; padding: 22px 18px; min-height: 190px;
@@ -606,7 +617,7 @@
 .game-pig .pg-hist-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 6px 10px; font-size: .95rem; }
 .game-pig .pg-hist-row.bad { background: #fff4ef; }
 .game-pig .pg-hist-rolls { display: inline-flex; gap: 6px; flex-wrap: wrap; flex: 1; }
-.game-pig .pg-hist-row .pg-mini { width: 22px; height: 22px; font-size: .8rem; border-radius: 5px; }
+.game-pig .pg-hist-row .pg-mini { width: 26px; height: 26px; font-size: .92rem; border-radius: 6px; }
 .game-pig .pg-hist-res { color: var(--muted); font-weight: 700; }
 @media (max-width: 520px) {
   .game-pig .pg-tray { --ds: 74px; min-height: 140px; padding: 14px 10px; border-width: 9px; gap: 8px; }
@@ -615,6 +626,7 @@
   .game-pig .pg-tt-num { font-size: 3rem; }
   .game-pig .pg-tt-label { font-size: .75rem; }
   .game-pig .pg-btns .btn { min-width: 0; flex: 1; }
+  .game-pig .pg-msg { min-height: 50px; font-size: .95rem; line-height: 1.3; display: flex; align-items: center; justify-content: center; }
   .game-pig .pg-hist-rolls { order: 3; flex-basis: 100%; }
   .game-pig .pg-hist-res { margin-left: auto; }
 }
@@ -622,6 +634,10 @@
 .rd-pig { display: block; width: 100%; max-width: 340px; height: auto; margin: 8px 0; font-family: inherit; font-size: 15px; fill: #23303a; }
 .rd-pig .rd-h { font-weight: 800; font-size: 15px; }
 .rd-pig .rd-s { font-size: 13px; fill: #66707a; }
+/* R3 reduced motion: keep every state change, drop the movement */
+@media (prefers-reduced-motion: reduce) {
+  .game-pig *, .game-pig *::before, .game-pig *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+}
 `;
     document.head.appendChild(st);
   }

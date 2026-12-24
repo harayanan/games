@@ -390,7 +390,7 @@
 .game-showdown .sd-note { flex: 1; font-size: .92rem; color: var(--muted); font-weight: 700; line-height: 1.3; }
 .game-showdown .sd-hintbtn { min-height: 44px; padding: 6px 16px; flex: none; }
 .game-showdown .sd-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.game-showdown .sd-key { min-height: 58px; border-radius: 14px; border: 0; background: linear-gradient(#fff, #f1ebe0); box-shadow: 0 3px 0 #d6ccb9;
+.game-showdown .sd-key { min-height: 58px; font-variant-numeric: tabular-nums; border-radius: 14px; border: 0; background: linear-gradient(#fff, #f1ebe0); box-shadow: 0 3px 0 #d6ccb9;
   font-size: 1.6rem; font-weight: 900; color: var(--ink); }
 .game-showdown .sd-key:active { transform: translateY(3px); box-shadow: none; }
 .game-showdown .sd-key.fn { background: linear-gradient(#e6eef0, #d3e2e6); box-shadow: 0 3px 0 #a9c0c7; color: var(--rail-dark); font-size: 1.3rem; }
@@ -422,6 +422,26 @@
 }
 .rd-showdown { display: block; width: 100%; max-width: 420px; height: auto; margin: 8px 0; }
 .rd-showdown text { font-family: var(--font); font-weight: 800; }
+/* iPad portrait: a bigger keypad and answer box, easy to hit and read at arm's length */
+@media (min-width: 700px) and (min-height: 1000px) and (orientation: portrait) {
+  .game-showdown .sd-pad { gap: 12px; }
+  .game-showdown .sd-key { min-height: 80px; font-size: 2rem; border-radius: 18px; box-shadow: 0 4px 0 #d6ccb9; }
+  .game-showdown .sd-key.fn { font-size: 1.6rem; box-shadow: 0 4px 0 #a9c0c7; }
+  .game-showdown .sd-key.ok { box-shadow: 0 4px 0 #0f2c36; }
+  .game-showdown .sd-ans { min-height: 88px; font-size: 2.8rem; }
+}
+/* R3 reduced motion: keep every state change, drop the movement */
+@media (prefers-reduced-motion: reduce) {
+  .game-showdown *, .game-showdown *::before, .game-showdown *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+}
+/* level badge (same look in every maths game) */
+.game-showdown .lvl { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 9px; border-radius: 999px; font-size: .82rem; font-weight: 800; white-space: nowrap; line-height: 1.5; }
+.game-showdown .lvl.medium { background: #fbeccd; color: #6b4a00; }
+.game-showdown .lvl.advanced { background: var(--rail); color: #fff; }
+.game-showdown .lvl i { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.game-showdown .lvl i b { width: 4px; border-radius: 1px; background: currentColor; opacity: .3; }
+.game-showdown .lvl i b:nth-child(1) { height: 5px; } .game-showdown .lvl i b:nth-child(2) { height: 8px; } .game-showdown .lvl i b:nth-child(3) { height: 12px; }
+.game-showdown .lvl.medium i b:nth-child(-n+2), .game-showdown .lvl.advanced i b { opacity: 1; }
 `;
 
   const COACH = [
@@ -451,36 +471,22 @@
       'Who took a second chance? How did they work it out when the first answer was wrong?',
     ],
     rules: `
-      <h3>What you need</h3>
-      <p>The iPad. Scrap paper and a pencil help too.</p>
       <h3>Goal</h3>
-      <p>Answer your own maths questions correctly to score the most points.</p>
+      <p>Answer maths questions right to score the most points.</p>
       <h3>Setting up</h3>
-      <ul>
-        <li>Type your names and pick how many rounds to play.</li>
-        <li>Each player picks their own level: <b>Medium</b> (about Grade 4–5) or <b>Advanced</b> (about Grade 6–7).</li>
-        <li>Pick the time for each question. <b>Relaxed</b> gives 60 seconds (Advanced 90). <b>Quick</b> gives 30 (Advanced 45). <b>No timer</b> lets you take as long as you need.</li>
-        <li>Sit so the player whose turn it is can hold the iPad.</li>
-      </ul>
+      <p>You need the iPad. Paper and a pencil help. Type your names, then pick rounds and time.</p>
+      <p>Each player picks a level. <b>Medium</b> is about Grade 4–5. <b>Advanced</b> is about Grade 6–7.</p>
       <h3>On your turn</h3>
       <ol>
-        <li>Tap <b>Show my question</b>. If there is a timer, a little train moves along the track. When it reaches the end, time is up.</li>
-        <li>Read the question out loud. Work it out. You can use paper. The others can work it out quietly on paper too, but only you score.</li>
-        <li>Type your answer on the number pad and tap <b>OK</b>. Use <b>−</b> for a minus number, <b>.</b> for a decimal and <b>/</b> for a fraction, like 3/4.</li>
-        <li>The iPad shows if you are right. First say how you worked it out, then read the iPad's method out loud. Was yours the same?</li>
+        <li>Tap <b>Show my question</b>. Read it out loud.</li>
+        <li>Work it out. You can use paper. A small train shows the time left.</li>
+        <li>Type your answer on the number pad. Tap <b>OK</b>.</li>
+        <li>Say how you worked it out. Then read the iPad's way. Was it the same?</li>
         <li>Pass the iPad to the next player.</li>
       </ol>
-      <h3>Second chance</h3>
-      <p>Everyone works on every question, not only the player whose turn it is. If the player gets it wrong, the iPad keeps the answer hidden. Another player who worked it out can tap their name and type their answer. Right scores <b>1</b> point.</p>
-      <p>You may only take a second chance on a question at your own level or a harder one. So a Medium player can try an Advanced question, but an Advanced player cannot take a Medium one.</p>
-      <h3>Scoring</h3>
-      <ul>
-        <li>A correct answer on your own turn scores <b>2</b> points. A wrong answer scores 0.</li>
-        <li>A correct second chance scores <b>1</b> point.</li>
-        <li>Speed does not matter, only the answer. Use your time and check your work.</li>
-      </ul>
+      <p><b>Second chance</b>: if you miss, the answer stays hidden. Another player can tap their name and try. They need a level the same as the question's, or easier.</p>
       <h3>How to win</h3>
-      <p>After the last round, the player with the most points wins.</p>
+      <p>Right on your turn: <b>2</b> points. Right on a second chance: <b>1</b>. Most points at the end wins.</p>
       <h3>Example</h3>
       <svg class="rd-showdown" viewBox="0 0 420 200" role="img" aria-label="An order of operations question and its method">
         <rect x="6" y="6" width="408" height="110" rx="18" fill="#fff" stroke="#2a9d8f" stroke-width="3"/>
@@ -490,21 +496,40 @@
         <text x="210" y="155" text-anchor="middle" font-size="22" fill="#23303a">26 ✓</text>
         <text x="210" y="190" text-anchor="middle" font-size="14" fill="#1f4e5f">Times first: 4 × 5 = 20. Then 6 + 20 = 26.</text>
       </svg>
-      <p>Answering 50 would be wrong: that comes from doing 6 + 4 first.</p>
+      <ol>
+        <li>Appa's Advanced question is 6 + 4 × 5.</li>
+        <li>Times comes first: 4 × 5 = 20.</li>
+        <li>Then 6 + 20 = 26. Appa types 26 and scores 2.</li>
+        <li>Typing 50 would be wrong. That comes from doing 6 + 4 first.</li>
+      </ol>
+      <hr style="border:0;border-top:2px dashed #e4dccd;margin:20px 0">
       <h3>Tips</h3>
       <ul>
-        <li>Guess roughly how big the answer is before you start. If your answer is far off, check again.</li>
-        <li>Stuck? Tap <b>Hint</b>. It asks you a question that points the way.</li>
-        <li>If you get one wrong, read the method out loud. Next time the same kind will feel easier.</li>
+        <li>Guess roughly how big the answer is first.</li>
+        <li>If your answer is far from your guess, check again.</li>
+        <li>Stuck? Tap <b>Hint</b>. It asks a question that points the way.</li>
+        <li>Speed never scores. Take your time and check.</li>
+        <li>Type <b>−</b> for a minus number, <b>.</b> for a decimal, <b>/</b> for a fraction like 3/4.</li>
       </ul>
+      <h3>Head starts</h3>
+      <p>Give the grown-ups <b>Advanced</b> and the child <b>Medium</b>. Keep <b>Second chance</b> on.</p>
+      <p>Then the child can try the grown-ups' questions. The grown-ups cannot try hers.</p>
+      <p>Still uneven? The grown-up answers without paper and says each step out loud.</p>
       <h3>The maths inside</h3>
-      <p>Medium covers adding, taking away, times tables, place value (what each digit is worth), rounding, fractions, time, money and the perimeter and area of rectangles. Advanced adds order of operations, negative numbers, decimals, percentages, powers, ratio, averages, equations, sequences and multi-step problems. The iPad makes new questions every time, so they never run out.</p>
-      <h3>Playing an adult vs a child</h3>
-      <p>Give the adult Advanced and the child Medium. Then the child can take second chances on the adult's questions, and the adult cannot take hers. If the child is still behind, the adult answers without paper, working it out in their head and saying the steps out loud.</p>
+      <ul>
+        <li><b>Medium</b>: adding, taking away and times tables.</li>
+        <li>Also place value (what each digit is worth) and rounding.</li>
+        <li>Also fractions, time, money, perimeter and area.</li>
+        <li><b>Advanced</b>: order of operations (which sign comes first).</li>
+        <li>Also negative numbers, decimals, percentages and powers.</li>
+        <li>Also ratio, averages, equations and number patterns.</li>
+      </ul>
+      <h3>Did you know?</h3>
+      <p>The iPad makes new questions every time, so they never run out.</p>
       <h3>Make it yours</h3>
       <ul>
-        <li>Before answering, the player must say their method out loud. A clear method earns 1 extra point, decided by the others.</li>
-        <li>Play as a team: everyone works on every question together. How many of 10 can you get right? Talk through each one before you type.</li>
+        <li>Say your method out loud before you type. A clear method earns 1 extra point.</li>
+        <li>Play as a team. Answer 10 questions together. How many can you get right?</li>
       </ul>`,
     _test: { MEDIUM, ADVANCED, parse, fmtR, R, eqR, makeQ },
 
@@ -547,7 +572,7 @@
             h('p', { class: 'muted small mt' }, 'Relaxed: 60 seconds (Advanced 90). Quick: 30 seconds (Advanced 45). Speed never scores.')),
           h('div', null, h('h3', null, 'Second chances'),
             seg([[true, 'On'], [false, 'Off']], () => steal, (v) => { steal = v; TD.store.set('showdown:steal', v); }),
-            h('p', { class: 'muted small mt' }, 'Everyone works on every question. If the player misses, another player may try for 1 point, but only if their own level is the same or lower.')));
+            h('p', { class: 'muted small mt' }, 'If a player misses, someone else may try for 1 point. They need the same level or an easier one.')));
         TD.playerSetup(root, { id: 'showdown', min: 2, max: 3, extra, startLabel: 'Next: pick levels' }, levelsScreen);
       }
 
@@ -558,7 +583,7 @@
           players.map((p, i) => h('div', { class: 'name-row' },
             h('span', { class: 'who' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name),
             seg([['medium', 'Medium'], ['advanced', 'Advanced']], () => levels[i], (v) => { levels[i] = v; TD.store.set('showdown:levels', levels); }))),
-          h('p', { class: 'muted small' }, 'Medium is about Grade 4–5. Advanced is about Grade 6–7.'),
+          h('p', { class: 'muted small' }, 'Medium is about Grade 4–5. Advanced is about Grade 6–7. Then tap Start.'),
           h('button', { class: 'btn primary big', onclick: () => play({ players, levels: players.map((_, i) => levels[i]), rounds, time, steal, q: 0, scores: players.map(() => 0), right: players.map(() => 0), stole: players.map(() => 0), starter: 0 }) }, 'Start'),
           h('button', { class: 'btn ghost', onclick: setup }, 'Back'));
         root.appendChild(box);
@@ -579,7 +604,7 @@
           const secs = secsFor(g.time, g.levels[pi]);
           const bar = TD.scorebar(g.players); bar.update(g.scores, pi);
           const banner = TD.turnBanner(); banner.set(p, p.name + '’s question (' + lv.name + ')');
-          const meta = h('div', { class: 'sd-meta' }, h('span', { class: 'chip' }, 'Round ' + (Math.floor(g.q / g.players.length) + 1) + ' of ' + g.rounds), h('span', { class: 'chip' }, lv.name + (secs ? ' · ' + secs + ' s' : ' · no timer')));
+          const meta = h('div', { class: 'sd-meta' }, h('span', { class: 'chip' }, 'Round ' + (Math.floor(g.q / g.players.length) + 1) + ' of ' + g.rounds), h('span', { class: 'row', style: 'gap:6px' }, h('span', { class: 'lvl ' + (lv.name === 'Advanced' ? 'advanced' : 'medium') }, h('i', null, h('b'), h('b'), h('b')), lv.name), h('span', { class: 'chip' }, secs ? secs + ' s' : 'no timer')));
           const head = h('div', { class: 'sd-head' }, bar, meta, banner);
           const wrap = h('div', { class: 'sd-wrap', style: '--pc:' + p.color }, head);
           root.appendChild(wrap);
@@ -587,8 +612,8 @@
             h('div', { style: 'font-size:3rem' }, '⚡'),
             h('h2', null, p.name + ', ready?'),
             h('p', { class: 'muted' }, 'Round ' + (Math.floor(g.q / g.players.length) + 1) + ' of ' + g.rounds),
-            h('p', null, 'A ' + lv.name + ' question. ' + (secs ? 'You have ' + secs + ' seconds. ' : 'There is no timer. ') + 'Speed does not score, only the answer.'),
-            h('p', { class: 'muted small' }, 'Read your question out loud. Everyone else works it out quietly on paper too.' + (g.steal === false ? ' Compare methods after the answer.' : ' If ' + p.name + ' misses, someone else may get a second chance.')),
+            h('p', null, 'A ' + lv.name + ' question. ' + (secs ? 'You have ' + secs + ' seconds. ' : 'There is no timer. ') + 'Speed does not score.'),
+            h('p', { class: 'muted small' }, 'Tap Show my question and read it out loud. Everyone else works it out on paper too.' + (g.steal === false ? '' : ' If ' + p.name + ' misses, someone else gets a second chance.')),
             h('button', { class: 'btn primary big', onclick: () => ask(wrap, pi) }, 'Show my question')));
         }
 
@@ -596,7 +621,7 @@
         function entryPad(Q, onOk) {
           let input = '', locked = false;
           const ans = h('div', { class: 'sd-ans' });
-          const note = h('div', { class: 'sd-note' }, Q.frac ? 'Type a fraction with the / key, like 3/4.' : '');
+          const note = h('div', { class: 'sd-note' }, Q.frac ? 'Type a fraction with the / key, like 3/4. Then tap OK.' : 'Type your answer, then tap OK.');
           const paintAns = () => {
             TD.clear(ans);
             if (Q.pre) ans.appendChild(h('span', { class: 'unit' }, Q.pre));
@@ -712,7 +737,7 @@
             right.appendChild(h('div', { class: 'sd-result bad' },
               h('h2', null, tries.length ? 'Not that either' : timeUp ? 'Time is up' : 'Not this time'),
               h('p', null, said + ' ' + tries.map((t) => g.players[t.i].name + ' said ' + typedTxt(t.typed) + '.').join(' ')),
-              h('p', { class: 'sd-2nd' }, '🔁 Second chance for 1 point. Did someone work it out on paper? Don’t say it yet: take the iPad and type it.'),
+              h('p', { class: 'sd-2nd' }, '🔁 Second chance for 1 point. Worked it out on paper? Keep it secret. Tap your name and type it.'),
               h('div', { class: 'row center' }, left2.map((i) => h('button', {
                 class: 'btn sd-steal', style: '--pc:' + g.players[i].color,
                 onclick: () => tryIt(i, can, timeUp, said, tries),
@@ -723,7 +748,7 @@
           function tryIt(i, can, timeUp, said, tries) {
             TD.clear(right);
             const who = g.players[i];
-            const banner = TD.turnBanner(); banner.set(who, who.name + '’s second chance');
+            const banner = TD.turnBanner(); banner.set(who, who.name + ': type your answer, then tap OK');
             const E2 = entryPad(Q, (val, typed) => {
               const ok2 = eqR(val, Q.a);
               tries = tries.concat([{ i, typed, ok: ok2 }]);
@@ -754,7 +779,7 @@
                 : got ? gp.name + ', how did you work it out? Then everyone find the step that went wrong for ' + p.name + '.'
                   : 'Which step went wrong? Read the method out loud and find it.'),
               h('div', { class: 'sd-method' }, h('b', null, 'How to work it out: '), Q.m),
-              h('p', { class: 'small' }, ok ? '+' + BASE + ' points' : got ? '+1 point for ' + gp.name + '.' : 'No points this time.'),
+              h('p', { class: 'small' }, (ok ? '+' + BASE + ' points.' : got ? '+1 point for ' + gp.name + '.' : 'No points this time.') + ' Then pass the iPad on.'),
               h('button', { class: 'btn primary big wide mt', onclick: turn }, nextLabel())));
           }
         }

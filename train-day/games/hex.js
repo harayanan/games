@@ -37,47 +37,48 @@
 
   const RULES = `
     <style>.rules-body svg.rd-hex, svg.rd-hex { display: block; width: 100%; max-width: 340px; height: auto; margin: 10px auto; }</style>
-    <p>Hex is a game of paths. Each player tries to build a path of stones across the board, while blocking the other player's path.</p>
-    <h3>What you need</h3>
-    <p>Two players and this iPad.</p>
     <h3>Goal</h3>
-    <p>Join your two sides of the board with an unbroken chain of your stones.</p>
-    <h3>Setting up</h3>
-    <ul>
-      <li>The board is made of six-sided cells, called hexagons. Pick a size: 7×7 is quick, 11×11 is the classic board.</li>
-      <li>Each player owns the two opposite sides that are painted in their colour. The first player in the list gets orange; the second gets green.</li>
-      <li>The iPad may turn the board on its side so the cells are bigger. The painted sides always show who owns what.</li>
-    </ul>
+    <p>Build a path of your stones that joins your two sides.</p>
+    <h3>Setup</h3>
+    <p>The board is made of six-sided cells. Your two sides are painted in your colour. The first name goes first, unless someone has a head start.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Tap any empty cell. One of your stones appears there. On a phone, tap it twice: the first tap shows a see-through stone.</li>
-      <li>That's it. Stones never move and are never taken. Then it is the other player's turn.</li>
+      <li>Tap any empty cell. Your stone appears there.</li>
+      <li>On a phone, tap the same cell again to place it.</li>
+      <li>Stones never move and are never taken.</li>
+      <li>Pass the iPad. Now it is the other player's turn.</li>
     </ol>
     <h3>How to win</h3>
-    <p>The first player to make a chain of their own stones, each touching the next, that joins their two sides wins. A cell touches all six cells around it, so your chain can bend and zigzag. Hex can never end in a draw: when the board fills up, someone has always made a chain.</p>
-    <h3>Example</h3>
-    <p>Orange owns the top and bottom sides. The five stones with yellow rings touch each other in a line from the top side to the bottom side, so orange wins. The green stones did not block the path.</p>
+    <p>Join your two sides with a chain of touching stones. Hex never ends in a draw.</p>
+    <p>Orange owns the top and bottom. The ringed stones touch in a chain from top to bottom. Orange wins.</p>
     ${winPic}
-    <p>A <b>bridge</b>: these two orange stones are not touching, but they share two empty neighbours (the dashed cells). If green takes one, orange takes the other and the stones are joined. So a bridge is almost as good as touching, and it covers more ground.</p>
+    <p>A <b>bridge</b>: two stones with two empty cells between them (dashed). If green takes one, orange takes the other. So the two stones are safely joined.</p>
     ${bridgePic}
-    <h3>The swap rule (if you turn it on)</h3>
-    <p>Going first is a big help. With swap on, after the very first stone, the second player may tap "Swap" to take that stone: it turns into their colour. Then the first player moves again. So the first player should pick a fair spot, not the best one.</p>
+    <hr>
     <h3>Tips</h3>
     <ul>
-      <li>Start near the middle. A stone in the middle can reach both of your sides.</li>
-      <li>Use bridges to cross the board fast. Can you get from side to side in bridges only?</li>
-      <li>To block, don't put your stone right next to theirs. Try a cell one or two steps in front of their path.</li>
-      <li>Every stone you place both builds your path and blocks theirs. Look for a cell that does both.</li>
+      <li>Start near the middle. From there you can reach both sides.</li>
+      <li>Use bridges to cross the board fast.</li>
+      <li>To block, don't play right next to their stone. Play one or two cells in front of their path.</li>
+      <li>Look for a cell that builds your path and blocks theirs.</li>
+      <li>A cell touches all six cells around it. Your chain can bend and zigzag.</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>Use <b>Head start</b> on the setup screen and pick the child. She goes first in every game and places 1, 2 or 3 extra stones on her first turn. Then you take turns as usual. The swap rule is off in a head-start game. Start with 2 extra stones on a 9×9 board. Take one away each time she wins.</p>
+    <h3>Buttons and choices</h3>
+    <ul>
+      <li><b>Board size</b>: 7×7 is quick. 11×11 is the classic board (iPad only).</li>
+      <li><b>Undo</b> takes back the last move, if you both agree.</li>
+      <li><b>Swap rule</b>: going first is a big help. With swap on, the second player may take the very first stone. It turns into their colour. So the first player should pick a fair spot, not the best one.</li>
+      <li>The iPad may turn the board on its side so the cells are bigger. The painted sides always show who owns what.</li>
+    </ul>
+    <h3>Head start</h3>
+    <p>On the setup screen, tap the newer player's name under <b>Head start</b>. That player goes first in every game. On the first turn they place 1, 2 or 3 extra stones. The swap rule is off in a head-start game. Start with 2 extra stones on a 9×9 board. Take one away each time the newer player wins.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Play "misère" Hex (say "miz-AIR"): the first player to join their sides <b>loses</b>. When the iPad says someone wins, they have really lost. Is it harder to play well?</li>
-      <li>Agree that nobody may play in the middle cell for the first four turns. Where do the first stones go now?</li>
+      <li>Upside-down Hex: the first player to join their sides <b>loses</b>. When the iPad says someone wins, they have really lost. Is it harder to play well?</li>
+      <li>Nobody may play in the middle cell for the first four turns. Where do the first stones go now?</li>
     </ul>
-    <h3>Fun fact</h3>
-    <p>Hex was invented twice. Piet Hein, a Danish poet and inventor, made it in 1942. A few years later John Nash, an American mathematician, came up with the same game on his own at Princeton University. Mathematicians have proved that the first player can always win with perfect play, but nobody knows how on big boards. That is why the swap rule exists.</p>`;
+    <h3>Where it comes from</h3>
+    <p>Hex was invented twice. Piet Hein, a Danish poet and inventor, made it in 1942. A few years later John Nash, an American mathematician, thought of the same game on his own. Mathematicians have proved that the first player can always win with perfect play. Nobody knows how on big boards. That is why the swap rule exists.</p>`;
 
   TD.register({
   id: 'hex',
@@ -159,7 +160,7 @@
         }, label)));
         extraSeg.classList.toggle('hidden', hs.slot < 0);
         swapBox.classList.toggle('hidden', hs.slot >= 0);
-        hsNote.textContent = hs.slot < 0 ? 'Give the newer player a head start: extra stones on their first turn.'
+        hsNote.textContent = hs.slot < 0 ? 'Nobody has a head start. Tap a name to give that player extra stones.'
           : (liveNames[hs.slot] || 'Player ' + (hs.slot + 1)) + ' goes first in every game and places ' + (1 + hs.extra) + ' stones on the first turn.';
         const sizes = smallScreen() ? [7, 9] : [7, 9, 11];
         if (!sizes.includes(size)) size = 9;
@@ -175,11 +176,11 @@
       drawOpts();
       const extra = h('div', { class: 'stack' },
         h('div', null, h('h3', null, 'Board size'), sizeSeg,
-          smallScreen() ? h('p', { class: 'muted small mt' }, 'The 11×11 board is on the iPad only. On a phone the cells get too small.') : null),
+          smallScreen() ? h('p', { class: 'muted small mt' }, '7×7 is quick. 9×9 is a good first board. 11×11 is on the iPad only.') : h('p', { class: 'muted small mt' }, '7×7 is quick. 9×9 is a good first board. 11×11 is the classic board.')),
         h('div', null, h('h3', null, 'Head start'), whoSeg, hsNote, extraSeg),
         swapBox);
       swapBox.append(h('h3', null, 'Swap rule'), swapSeg,
-        h('p', { class: 'muted small mt' }, 'With swap on, the second player may take the first stone for themselves. This makes the game fairer.'));
+        h('p', { class: 'muted small mt' }, 'On: the second player may take the first stone. This makes going first fair.'));
       TD.playerSetup(root, { id: 'hex', min: 2, max: 2, extra }, (ps) => {
         const seat = hs.slot < 0 ? -1 : ps.findIndex((p) => p.index === hs.slot);
         play(ps, seat >= 0 ? seat : 0, null, seat >= 0 ? hs.extra : 0);
@@ -192,6 +193,7 @@
       extra = extra || 0;
       if (onResize) window.removeEventListener('resize', onResize);
       TD.clear(root);
+      window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
       const N = saved ? saved.size : size;
       const useSwap = extra ? false : saved ? saved.swap : swapOn;
       const hist = saved ? saved.hist.slice() : []; // items: [r, c] or 'swap'
@@ -399,10 +401,11 @@
           : players[t].name + "'s turn: join the " + mySides);
         let msg = note;
         if (!msg && pend) msg = 'Tap the same cell again to place your stone.';
-        if (!msg && extra && hist.length <= extra) msg = 'Head start: ' + players[t].name + ' places ' + (extra + 1) + ' stones. This is stone ' + (hist.length + 1) + ' of ' + (extra + 1) + '. Your sides are painted ' + TD.COLOR_NAMES[players[t].index] + '.';
-        if (!msg && hist.length === 0) msg = 'Tap any empty cell. Your sides are the ones painted ' + TD.COLOR_NAMES[players[t].index] + '.';
-        if (!msg && canSwap()) msg = 'Swap rule: ' + players[t].name + ' may take ' + players[1 - t].name + "'s first stone instead of placing one.";
-        if (!msg && hist[hist.length - 1] === 'swap') msg = players[1 - t].name + ' swapped: the first stone is now ' + TD.COLOR_NAMES[players[1 - t].index] + '. ' + players[t].name + ' moves again.';
+        if (!msg && extra && hist.length <= extra) msg = 'Head start: tap an empty cell. Stone ' + (hist.length + 1) + ' of ' + (extra + 1) + '. Your sides are ' + TD.COLOR_NAMES[players[t].index] + '.';
+        if (!msg && hist.length === 0) msg = 'Tap any empty cell. Your sides are painted ' + TD.COLOR_NAMES[players[t].index] + '.';
+        if (!msg && canSwap()) msg = 'Tap an empty cell, or tap Swap to take ' + players[1 - t].name + "'s stone.";
+        if (!msg && hist[hist.length - 1] === 'swap') msg = players[1 - t].name + ' swapped. ' + players[t].name + ', tap an empty cell.';
+        if (!msg) msg = 'Tap an empty cell to place your stone.';
         statusEl.textContent = msg;
         note = '';
         drawControls();

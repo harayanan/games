@@ -142,55 +142,49 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
     time: '10 min',
     blurb: 'Drop discs down the columns. Get four of yours in a line before anyone else.',
     rules: `
-      <h3>What you need</h3>
-      <p>This iPad and 2 or 3 players. Sit side by side so everyone can see the board.</p>
       <h3>Goal</h3>
       <p>Be the first to get four of your discs in a line.</p>
-      <h3>Setting up</h3>
-      <ul>
-        <li>Type each player's name. Each player gets a colour.</li>
-        <li>With 2 players the board is 7 columns wide and 6 rows tall. With 3 players it is 9 wide and 7 tall.</li>
-        <li>A <b>column</b> is one up-and-down line of holes.</li>
-      </ul>
+      <h3>Setup</h3>
+      <p>Type each name. Each player gets a colour. The first name goes first, unless someone has a head start.</p>
       <h3>On your turn</h3>
       <ol>
-        <li>Check the coloured bar at the top. It shows whose turn it is.</li>
-        <li>Tap anywhere in a column, top or bottom.</li>
-        <li>Your disc falls down to the lowest empty hole in that column.</li>
+        <li>Look at the coloured bar. It shows whose turn it is.</li>
+        <li>Tap a column. A column is one up-and-down line of holes.</li>
+        <li>Your disc falls to the lowest empty hole.</li>
         <li>Pass the iPad to the next player.</li>
       </ol>
-      <p>A full column can't take any more discs. Pick another one.</p>
       <h3>How to win</h3>
-      <ul>
-        <li>Four of your discs in a line wins: across, up and down, or on a slant.</li>
-        <li>If the board fills up and nobody has four in a line, the game is a draw.</li>
-      </ul>
-      <h3>Example</h3>
+      <p>Four in a line wins: across, up and down, or on a slant. A full board with no line is a draw.</p>
       ${diagram}
-      <p class="rdc-dropfour">Orange has four on a slant, from the bottom row up to the right. Orange wins.</p>
-      <h3>Show moves</h3>
-      <p>When Show moves is on, a dashed ring shows where a disc would land in each column.</p>
-      <p>If someone could make four on the next drop, a question appears above the board first. Try to find it yourself. If you are stuck, tap <b>Show me</b>.</p>
-      ${diagram2}
-      <p class="rdc-dropfour">The bottom of a board, orange to play, after tapping Show me. The gold star: orange wins by dropping there. The red !: green could make four there, so orange would block it if there were no star.</p>
+      <p class="rdc-dropfour">Orange has four on a slant, going up to the right. Orange wins.</p>
+      <hr>
       <h3>Tips</h3>
       <ul>
-        <li>Start in the middle column. A disc there can be part of more lines than a disc at the edge.</li>
-        <li>Before you drop, look at the hole just above where your disc will land. If another player could win in that hole, your disc lets them.</li>
-        <li>Try to make two ways to win at once. The other player can only block one of them.</li>
+        <li>Start in the middle column. It is part of more lines than an edge column.</li>
+        <li>Before you drop, look at the hole just above where your disc lands. Could someone win there next?</li>
+        <li>Try to make two ways to win at once. The others can only block one.</li>
       </ul>
-      <h3>Playing an adult vs a child</h3>
-      <p>Going first is an advantage. Use <b>Head start</b> on the setup screen and pick the child: she goes first in every game. For a bigger head start, choose <b>Goes first + 1 extra disc</b>: she drops two discs on her first turn. Two discs side by side on the bottom row make a threat the adult must answer straight away. Can she find out why?</p>
-      <h3>Fun fact</h3>
-      <p>People have played drop-the-disc games in standing frames for about 50 years. In 1988 two computer scientists, working separately, showed that on the 7 by 6 board the first player can always win with perfect play, starting in the middle column. Nobody can remember all those moves, so the game is still fun.</p>
+      <h3>Buttons and choices</h3>
+      <ul>
+        <li><b>Show moves</b>: a dashed ring shows where a disc would land in each column.</li>
+        <li>If someone could make four next drop, a question appears first. Look for it yourself. Stuck? Tap <b>Show me</b>.</li>
+        <li><b>Undo</b> takes back the last disc. Tap it twice, so nobody does it by accident.</li>
+        <li>A full column takes no more discs. Pick another one.</li>
+        <li><b>3 players</b>: the board is 9 wide and 7 tall. With 2 players it is 7 wide and 6 tall.</li>
+        <li>If you close the app, tap <b>Continue</b> next time to finish the game.</li>
+      </ul>
+      ${diagram2}
+      <p class="rdc-dropfour">Orange to play, after tapping Show me. Gold star: orange wins by dropping there. Red !: green could make four there.</p>
+      <h3>Head start</h3>
+      <p>Going first helps. On the setup screen, tap the newer player's name under <b>Head start</b>. That player goes first in every game. <b>Goes first + 1 extra disc</b> means two discs on the first turn. Two discs side by side on the bottom row are a threat. Can you find out why?</p>
       <h3>Make it yours</h3>
       <ul>
         <li>No-middle rule: nobody may drop into the middle column for the first 6 discs. Does the game feel different?</li>
-        <li>Say-it rule: turn Show moves off. Before you drop, say out loud where the danger is. If you miss one, the others may tell you once.</li>
+        <li>Say-it rule: turn Show moves off. Before you drop, say out loud where the danger is.</li>
         <li>Invent your own rule, play one game with it, then vote: keep it or drop it?</li>
       </ul>
-      <h3>Undo and saving</h3>
-      <p>Undo takes back the last disc. You tap it twice so nobody does it by accident. If you close the app, the game waits for you: tap Continue next time.</p>`,
+      <h3>Where it comes from</h3>
+      <p>People have played drop-the-disc games in standing frames for about 50 years. In 1988 two computer scientists showed something, each on their own. On the 7 by 6 board, the first player can always win with perfect play. Nobody can remember all those moves, so the game is still fun.</p>`,
 
     skills: ['strategy', 'observation'],
     coach: [
@@ -256,7 +250,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
           }, label)));
           howSeg.classList.toggle('hidden', hs.slot < 0);
           const nm = liveNames[hs.slot] || 'Player ' + (hs.slot + 1);
-          hsNote.textContent = hs.slot < 0 ? 'Going first is an advantage. Give it to the newer player in every game.'
+          hsNote.textContent = hs.slot < 0 ? 'Nobody has a head start. Tap a name to let that player always go first.'
             : nm + ' goes first in every game' + (hs.extra ? ' and drops 2 discs on the first turn.' : '.');
         };
         const extra = h('div', null,
@@ -281,6 +275,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
       function play(players, startMoves, hs) {
         unbind();
         TD.clear(root);
+        window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         if (hs) {
           const k = players.findIndex((p) => p.index === hs.slot);
           if (k > 0) players = players.slice(k).concat(players.slice(0, k));
@@ -450,7 +445,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
               el('path', { d: `M ${x - 16} ${TOP - 40} L ${x + 16} ${TOP - 40} L ${x} ${TOP - 16} Z`, fill: p.color, stroke: shade(p.color, -0.3), 'stroke-width': 3, 'stroke-linejoin': 'round', opacity: '.9' }, arrows);
             });
             statusText = extra && moves.length <= extra
-              ? 'Head start: ' + p.name + ' drops 2 discs. This is disc ' + (moves.length + 1) + ' of 2.'
+              ? 'Head start: tap a column. Disc ' + (moves.length + 1) + ' of 2.'
               : 'Tap a column to drop your disc.';
             if (showMoves) {
               const wins = [], blocks = [];
@@ -472,10 +467,10 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
                 }
               });
               if (hint && !reveal) {
-                statusText = 'Can anyone make four next turn?';
+                statusText = 'Can anyone make four next turn? Look, then tap a column.';
                 showBtn = true;
-              } else if (wins.length) statusText = 'Gold star: you can make four there.';
-              else if (blocks.length) statusText = 'Red !: someone else could make four there.';
+              } else if (wins.length) statusText = 'Gold star: drop there to make four.';
+              else if (blocks.length) statusText = 'Red !: someone could make four there. Drop there to block.';
             }
           }
           status.textContent = statusText;
@@ -486,7 +481,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
 
         function drop(c) {
           if (busy || st.over) return;
-          if (landRow(st.g, c) < 0) { TD.beep('bad'); status.textContent = 'That column is full. Pick another one.'; return; }
+          if (landRow(st.g, c) < 0) { TD.beep('bad'); status.textContent = 'That column is full. Tap another column.'; return; }
           disarm();
           reveal = false;
           moves.push(c);

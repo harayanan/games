@@ -55,50 +55,51 @@
   }
 
   const RULES = `
-    <h3>What you need</h3>
-    <p>This iPad and 2 or 3 players. Paper and pencil are handy for notes, but you do not need them.</p>
     <h3>Goal</h3>
     <p>Find the hidden treasure on the map in as few guesses as you can.</p>
-    <h3>Words to know</h3>
-    <ul>
-      <li><b>Coordinates</b> name a point on the map, like (3, 7). The first number, <b>x</b>, says how far across. The second number, <b>y</b>, says how far up.</li>
-      <li><b>Steps along the streets</b>: you may only walk along the grid lines, like streets in a city. Count the steps across, then add the steps up or down.</li>
-    </ul>
     <h3>Setting up</h3>
-    <p>Pick <b>Medium</b> (numbers 0 to 10) or <b>Advanced</b> (numbers −10 to 10, so the map has four parts). Pick who hides the treasure: the iPad, or one of you. Type your names and tap Start.</p>
+    <p>You need this iPad and 2 or 3 players. Choose who hides the treasure: <b>The iPad</b> or <b>A player</b>.</p>
+    <p><b>Medium</b>: the map goes from 0 to 10. <b>Advanced</b>: it goes from −10 to 10, with negative numbers.</p>
+    <p>A point has two numbers, like (3, 7). These are its <b>coordinates</b>. The first number (<b>x</b>) says how far across. The second (<b>y</b>) says how far up.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Read all the clues so far. They are on the map and in the list.</li>
-      <li>Tap a point on the map. The arrows move it one step. In Advanced you can also type it, like (−3, 4).</li>
+      <li>Read the clues on the map and in the list.</li>
+      <li>Tap a point on the map. The arrow buttons move it one step.</li>
       <li>Tap <b>Dig here</b>.</li>
-      <li>The iPad tells you how far the treasure is. In Medium it also says <b>hotter</b> (closer than the last guess) or <b>colder</b> (farther).</li>
-      <li>Then the next player guesses. Everyone can use everyone's clues.</li>
+      <li>The iPad says how many <b>steps</b> away the treasure is. Steps go along the lines, like streets.</li>
+      <li>In Medium it also says <b>hotter</b> (closer than the last guess) or <b>colder</b> (farther).</li>
     </ol>
+    <p>Then the next player digs. Everyone can use everyone's clues.</p>
     <h3>How to win</h3>
-    <ul>
-      <li><b>iPad hides</b>: there are 3 treasures. Whoever digs up a treasure wins it. Most treasures wins.</li>
-      <li><b>A player hides</b>: each player hides one treasure while the others look away. The hider scores 1 point for every guess the others need. Most points wins.</li>
-    </ul>
+    <p><b>The iPad hides</b>: 3 treasures. Find one to win it. Most treasures wins.</p>
+    <p><b>A player hides</b>: you take turns to hide one. The hider scores 1 point per guess. Most points wins.</p>
     <h3>Example</h3>
     ${rulesSvg()}
-    <p>The guess at (1, 2) is 5 steps from the treasure: 3 steps across and 2 steps up. The dashed diamond shows every point that is 5 steps from (1, 2). The treasure must be somewhere on it.</p>
+    <ul>
+      <li>The treasure is at (4, 4). Shakti digs at (1, 2).</li>
+      <li>From (1, 2) to (4, 4) is 3 steps across and 2 steps up.</li>
+      <li>3 + 2 = 5, so the iPad says "5 steps".</li>
+      <li>The dashed diamond shows every point 5 steps from (1, 2). The treasure is on it.</li>
+    </ul>
+    <hr style="border:0;border-top:2px dashed #e4dccd;margin:20px 0">
     <h3>Tips</h3>
     <ul>
-      <li>Turn on the diamonds. Where two diamonds cross, the treasure could be there.</li>
-      <li>Try a first guess in a corner, then in the middle. Which one leaves fewer places to check?</li>
-      <li>Stuck? The Hint button asks you a question first. Tap again to see every place that still fits.</li>
-      <li>When the iPad hides, everyone uses everyone's clues. A guess that misses can hand the treasure to the next player. Is there a guess that might win now and still leaves them guessing?</li>
+      <li>Leave the diamonds on. Where two diamonds cross, the treasure might be.</li>
+      <li>Try a first guess in a corner, then in the middle. Which leaves fewer places?</li>
+      <li>Stuck? Tap <b>Hint</b> for a question. Tap again to see every place that fits.</li>
+      <li>Everyone shares the clues. Will your miss tell the next player where to dig?</li>
+      <li>In Advanced you can type a point, like (−3, 4), and tap Go.</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>The child may use the Hint button and the adult may not. For a bigger handicap, the adult skips their first turn on each treasure.</p>
+    <h3>Head starts</h3>
+    <p>Grid Hunt has no head-start button. Agree out loud: the child may use Hint, the grown-up may not. For more help, the grown-up skips their first turn on each treasure.</p>
     <h3>The maths inside</h3>
-    <p>Steps along the streets from (a, b) to (c, d) is the distance across plus the distance up: |a − c| + |b − d|. The bars mean "take away the minus sign". All the points the same number of steps away make a diamond, not a circle.</p>
-    <p>Straight-line distance (Advanced) is how a bird flies. It uses Pythagoras: square the steps across, square the steps up, add them, and take the square root. All the points the same straight-line distance away make a circle.</p>
-    <h3>Fun fact</h3>
-    <p>Steps-along-the-streets distance is also called "Manhattan distance", after the grid of streets in New York. Coordinates like (3, 7) are called Cartesian coordinates, after René Descartes, a French thinker who lived about 400 years ago.</p>
+    <p>Steps from (a, b) to (c, d) = steps across + steps up. All the points the same number of steps away make a diamond, not a circle.</p>
+    <p>Advanced can use <b>Straight line</b> clues instead. That is how a bird flies. Square the steps across, square the steps up, add them, then take the square root. This is called Pythagoras. All the points the same straight-line distance away make a circle.</p>
+    <h3>Did you know?</h3>
+    <p>Steps-along-the-streets distance is also called "Manhattan distance", after the streets of New York. Coordinates like (3, 7) are named after René Descartes. He was a French thinker who lived about 400 years ago.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Hotter or colder only: one player covers the numbers with a finger and reads out only "hotter" or "colder". Is it much harder?</li>
+      <li>Hotter or colder only: one player hides the numbers with a finger. Only say "hotter" or "colder". Is it much harder?</li>
       <li>Play on paper: draw a 0 to 10 grid each, hide a treasure and give clues out loud.</li>
     </ul>`;
 
@@ -162,16 +163,18 @@
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
         }
         const metricBox = h('div', { class: level === 'advanced' ? '' : 'hidden' }, h('h3', null, 'Clue'),
-          seg([['steps', 'Steps along the streets'], ['line', 'Straight line']], metric, (v) => { metric = v; TD.store.set('gridhunt:metric', v); }));
+          seg([['steps', 'Steps along the streets'], ['line', 'Straight line']], metric, (v) => { metric = v; TD.store.set('gridhunt:metric', v); }),
+          h('p', { class: 'muted small mt' }, 'Steps: walk along the lines. Straight line: how a bird flies.'));
         const extra = h('div', { class: 'stack' },
           h('div', null, h('h3', null, 'Level'),
             seg([['medium', 'Medium: 0 to 10'], ['advanced', 'Advanced: −10 to 10']], level, (v) => {
               level = v; TD.store.set('gridhunt:level', v); metricBox.classList.toggle('hidden', v !== 'advanced');
-            })),
+            }),
+            h('p', { class: 'muted small mt' }, 'Medium gives hotter or colder clues. Advanced adds negative numbers.')),
           metricBox,
           h('div', null, h('h3', null, 'Who hides the treasure?'),
             seg([['ipad', 'The iPad'], ['player', 'A player']], mode, (v) => { mode = v; TD.store.set('gridhunt:mode', v); }),
-            h('p', { class: 'muted small mt' }, 'iPad hides: 3 treasures, whoever finds one wins it. A player hides: everyone takes a turn hiding, and the hider scores 1 point per guess.')));
+            h('p', { class: 'muted small mt' }, 'The iPad: 3 treasures, and the finder wins each one. A player: take turns to hide; the hider scores 1 point per guess.')));
         TD.playerSetup(root, { id: 'gridhunt', min: 2, max: 3, extra }, (ps) => play(ps, null));
       }
 
@@ -428,22 +431,22 @@
           } else if (inHide) {
             banner.set(players[G.hider], players[G.hider].name + ': tap where to hide the treasure');
           } else {
-            banner.set(players[G.turn], players[G.turn].name + "'s turn to dig");
+            banner.set(players[G.turn], players[G.turn].name + ': pick a spot to dig');
           }
           // clue
           clue.style.setProperty('--pc', lastClue ? players[lastClue.p].color : '#a98652');
           if (G.phase === 'found') {
             clue.className = 'gh-clue found';
-            clue.textContent = '💰 ' + players[G.found.p].name + ' dug at ' + fmtPt(G.treasure) + ' and found it in ' + G.found.n + (G.found.n === 1 ? ' guess.' : ' guesses.');
+            clue.textContent = '💰 ' + players[G.found.p].name + ' dug at ' + fmtPt(G.treasure) + ' and found it in ' + G.found.n + (G.found.n === 1 ? ' guess.' : ' guesses.') + (G.over ? '' : ' Tap Next treasure.');
           } else if (inHide) {
             clue.className = 'gh-clue';
-            clue.textContent = 'Pick a hiding place. Nobody else is looking.';
+            clue.textContent = 'Tap a hiding place, then tap Hide it here. Nobody else is looking.';
           } else if (lastClue) {
             clue.className = 'gh-clue on';
-            clue.textContent = lastClue.txt;
+            clue.textContent = lastClue.txt + ' ' + players[G.turn].name + ', your turn to dig.';
           } else {
             clue.className = 'gh-clue';
-            clue.textContent = G.guesses.length ? 'Look at the clues on the map, then pick a point.' : 'Treasure ' + (G.round + 1) + ' of ' + G.rounds + ' is hidden on a crossing point. Pick a point to dig.';
+            clue.textContent = G.guesses.length ? 'Look at the clues on the map. Then tap a point and Dig here.' : 'Treasure ' + (G.round + 1) + ' of ' + G.rounds + ' is hidden where two lines cross. Tap a point, then Dig here.';
           }
           // controls
           controls.classList.toggle('hidden', G.phase === 'found' || G.over);
@@ -587,6 +590,10 @@
 .rd-gridhunt { display: block; width: 100%; max-width: 300px; height: auto; margin: 8px 0; font-family: inherit; }
 .rd-gridhunt .rd-n { font-size: 13px; font-weight: 700; fill: #5b3d1a; }
 .rd-gridhunt .rd-b { font-size: 13px; font-weight: 800; fill: #23303a; }
+/* R3 reduced motion: keep every state change, drop the movement */
+@media (prefers-reduced-motion: reduce) {
+  .game-gridhunt *, .game-gridhunt *::before, .game-gridhunt *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+}
 `;
     document.head.appendChild(st);
   }

@@ -147,49 +147,47 @@
     time: '10 min',
     blurb: 'Take turns placing stones. First to make a straight line of five wins.',
     rules: `
-    <h3>What you need</h3>
-    <p>Two or three players and this iPad. Each player has stones of one colour: orange, green or purple.</p>
     <h3>Goal</h3>
-    <p>Be the first to make a straight line of five of your stones (or four, if you choose four in a row).</p>
-    <h3>Setting up</h3>
-    <ul>
-      <li>Pick the board: 13×13, or 15×15 if you have an iPad.</li>
-      <li>Pick how long the line must be. For two players, use five. For three players, use four: with three people blocking each other, five is very hard to make.</li>
-      <li>The board starts empty. The first name on the list goes first.</li>
-    </ul>
+    <p>Be the first to make a straight line of five of your stones.</p>
+    <h3>Setup</h3>
+    <p>The board starts empty. Pick five in a row for 2 players, four for 3 players. The first name goes first, unless someone has a head start.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Look for any line that is one stone away from winning, for you or for someone else.</li>
-      <li>Tap an empty point where the lines cross. On a small screen, tap it twice: the first tap shows a see-through stone.</li>
-      <li>Your stone stays there for the rest of the game. Stones are never captured or moved.</li>
+      <li>Look for a line that is one stone from winning. It could be yours or someone else's.</li>
+      <li>Tap an empty point where two lines cross.</li>
+      <li>On a phone, tap the same point again to place it.</li>
+      <li>Stones never move and are never taken. Pass the iPad.</li>
     </ol>
     <h3>How to win</h3>
-    <ul>
-      <li>Make a line of five (or four) of your stones in a row: across, up and down, or on a slant. The iPad lights up the winning line.</li>
-      <li>A longer line (six or more) also wins, unless you choose "Exactly" on the setup screen.</li>
-      <li>If the board fills up and nobody has a line, it is a draw.</li>
-    </ul>
-    <h3>Example</h3>
+    <p>Make a line across, up and down, or on a slant. A full board with no line is a draw.</p>
     <div class="rd-fiveinrow-row">
       ${dia(['......', '.O....', '..O.G.', '...O..', '....O.', '.G..GO'], 'Orange has five on a slant and wins.', { line: [[1, 1], [5, 5]] })}
-      ${dia(['......', '......', '.OOO..', '......', '..G...', '......'], 'Orange has an open three: both ends are empty. Green must block one end now, or orange makes an open four next turn. Then green can only block one end.', { x: [2, 4] })}
+      ${dia(['......', '......', '.OOO..', '......', '..G...', '......'], 'An open three: both ends are empty. Green must block one end now. If not, orange makes an open four, and green can only block one end.', { x: [2, 4] })}
     </div>
+    <hr>
     <h3>Tips</h3>
     <ul>
-      <li>An "open" line has empty points at both ends. Open lines are dangerous. Blocked lines are much less so.</li>
-      <li>Try to make two threats with one stone. The other player can only block one of them.</li>
-      <li>Turn on <b>Threat check</b>. When someone can win next move, the iPad asks you to find where. Tap <b>Show me</b> only if you are stuck.</li>
+      <li>An <b>open</b> line has empty points at both ends. Open lines are dangerous.</li>
+      <li>Try to make two threats with one stone. The others can only block one.</li>
       <li>With three players, watch who is closest to winning. Sometimes you must block for someone else.</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>Choose <b>Head start</b> on the setup screen and put the child first: she places two stones on her first turn. If she still finds it hard, she may take back one move each game with Undo, and the adult may not.</p>
-    <h3>Where it comes from</h3>
-    <p>This game is often played with Go stones on a Go board. In Japan it is called gomoku; "go" means five. Computers have shown that on a 15×15 board, when five or more wins, the first player can always win if she plays perfectly, which is why expert players add extra rules.</p>
+    <h3>Buttons and choices</h3>
+    <ul>
+      <li><b>Threat check</b>: when someone can win next move, the iPad asks you to find where. Tap <b>Show me</b> only if you are stuck.</li>
+      <li><b>Undo</b> takes back the last stone, if everyone agrees.</li>
+      <li><b>Four in a row</b> is best for 3 players. Three people block a lot, so five is very hard.</li>
+      <li><b>Or more</b>: a line of six also wins. <b>Exactly</b>: only a line of exactly five (or four) wins.</li>
+      <li><b>Board</b>: 13×13 is quicker. 15×15 is the classic board, for the iPad.</li>
+    </ul>
+    <h3>Head start</h3>
+    <p>On the setup screen, tap the newer player's name under <b>Head start</b>. That player goes first in every game. On the first turn they place two stones. If it is still hard, the newer player may use Undo once a game.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>Try "Exactly five": a line of six does not count. Does it change how you play?</li>
-      <li>Invent a rule, for example "a line that touches the edge does not count". Try it for a few games on paper and decide if it is better.</li>
-    </ul>`,
+      <li>Invent a rule, for example "a line that touches the edge does not count". Try it on paper for a few games. Is it better?</li>
+    </ul>
+    <h3>Where it comes from</h3>
+    <p>People often play this game with Go stones on a Go board. In Japan it is called gomoku. "Go" means five. Computers have shown something about the 15×15 board. When five or more wins, the first player can always win with perfect play. So expert players add extra rules.</p>`,
     skills: ['strategy', 'observation'],
     coach: [
       'Does anyone have three in a row with both ends empty? Who must block it?',
@@ -215,7 +213,11 @@
       const opt = Object.assign({ N: 13, target: 5, targetSet: false, exact: false, head: false, threats: true },
         TD.store.get('fiveinrow:opts', {}));
       const saveOpt = () => TD.store.set('fiveinrow:opts', opt);
+      // Head start goes to a person (colour slot), like Hex, Drop Four and Cube. Older saves only had head: true,
+      // which meant the first name.
+      if (typeof opt.hsSlot !== 'number') opt.hsSlot = opt.head ? 0 : -1;
       let setupCount = 2;
+      let liveNames = TD.names();
 
       function segRow(items, cur, onPick) {
         const seg = h('div', { class: 'seg' });
@@ -234,10 +236,17 @@
             ? 'Recommended for 3 players: four in a row. Three players block a lot.'
             : 'Recommended for 2 players: five in a row.'));
           box.appendChild(segRow([[false, opt.target + ' or more'], [true, 'Exactly ' + opt.target]], opt.exact, (v) => { opt.exact = v; saveOpt(); drawExtra(); }));
+          box.appendChild(h('p', { class: 'small muted' }, opt.exact ? 'A line longer than ' + opt.target + ' does not win.' : 'A longer line also wins.'));
           box.appendChild(h('h3', null, 'Board'));
           box.appendChild(segRow([[13, '13×13'], [15, '15×15 (iPad)']], opt.N, (v) => { opt.N = v; saveOpt(); drawExtra(); }));
+          box.appendChild(h('p', { class: 'small muted' }, opt.N === 13 ? 'A smaller board and a quicker game.' : 'The classic board. Best on an iPad.'));
+          if (opt.hsSlot >= setupCount) opt.hsSlot = -1;
           box.appendChild(h('h3', null, 'Head start'));
-          box.appendChild(segRow([[false, 'None'], [true, 'First player places 2 stones']], opt.head, (v) => { opt.head = v; saveOpt(); drawExtra(); }));
+          box.appendChild(segRow([[-1, 'Nobody']].concat([0, 1, 2].slice(0, setupCount).map((i) => [i,
+            h('span', null, h('span', { class: 'dot', style: 'width:14px;height:14px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[i] }), liveNames[i] || 'Player ' + (i + 1))])),
+          opt.hsSlot, (v) => { opt.hsSlot = v; saveOpt(); drawExtra(); }));
+          box.appendChild(h('p', { class: 'small muted' }, opt.hsSlot < 0 ? 'Nobody has a head start. Tap a name to give that player 2 stones first.'
+            : (liveNames[opt.hsSlot] || 'Player ' + (opt.hsSlot + 1)) + ' goes first in every game and places 2 stones on the first turn.'));
         };
         drawExtra();
         return box;
@@ -263,16 +272,24 @@
       }
       function newSetup() {
         TD.clear(root);
+        liveNames = TD.names();
         setupCount = Math.min(3, Math.max(2, TD.store.get('count:' + ID, 3))); // same default as TD.playerSetup
         const extra = buildExtra();
         const wrap = TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => {
-          start(ps, { N: opt.N, k: ps.length, target: opt.target, exact: opt.exact, head: opt.head }, []);
+          // The head-start player moves to the first seat; the others keep their order after them.
+          const k = opt.hsSlot >= 0 ? ps.findIndex((p) => p.index === opt.hsSlot) : -1;
+          if (k > 0) ps = ps.slice(k).concat(ps.slice(0, k));
+          start(ps, { N: opt.N, k: ps.length, target: opt.target, exact: opt.exact, head: k >= 0 }, []);
         });
         // playerSetup redraws itself when the player count changes; follow it so the recommended line length updates.
-        wrap.addEventListener('click', () => setTimeout(() => {
-          const n = wrap.querySelectorAll('.name-input').length;
+        const sync = () => {
+          const ins = wrap.querySelectorAll('.name-input');
+          ins.forEach((inp, i) => { if (!inp.dataset.hs) { inp.dataset.hs = '1'; inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); drawExtra(); }); } });
+          const n = ins.length;
           if (n && n !== setupCount) { setupCount = n; opt.targetSet = false; drawExtra(); }
-        }, 0));
+        };
+        wrap.addEventListener('click', () => setTimeout(sync, 0));
+        sync();
       }
 
       let G = null;
@@ -281,6 +298,7 @@
 
       function playScreen() {
         TD.clear(root);
+        window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         const { players, cfg } = G;
         const N = cfg.N, SP = 100, M = 60, W = (N - 1) * SP + 2 * M;
         const xy = (p) => [M + (p % N) * SP, M + ((p / N) | 0) * SP];
@@ -340,7 +358,7 @@
         function undo() {
           if (!G.moves.length) return;
           G.moves.pop(); st = replay(cfg, G.moves); pending = -1; reveal = false;
-          msg = 'Move taken back.'; msgWarn = false; persist(); render();
+          msg = 'Move taken back. Tap a point to play.'; msgWarn = false; persist(); render();
         }
         function ask(text, yes, onYes) {
           asking = true; TD.clear(ctrl);
@@ -404,14 +422,15 @@
           let t = msg, warn = msgWarn, showBtn = false;
           if (st.phase === 'over') { t = result().sub; warn = false; }
           else if (!t && ti && (ti.mine.length || ti.theirs.length)) {
-            if (ti.mine.length) t = reveal ? 'Your ringed point wins.' : 'You can win with this move. Can you find where?';
+            if (ti.mine.length) t = reveal ? 'Tap the ringed point to win.' : 'You can win with this move. Can you find where?';
             else {
               const who = [...new Set(ti.theirs.map(([, i]) => players[i].name))].join(' and ');
-              t = reveal ? 'Block the ringed point, or ' + who + ' wins.' : who + ' can win on the next turn. Where?';
+              t = reveal ? 'Tap the ringed point to block ' + who + '.' : who + ' can win next turn. Where will you block?';
               warn = true;
             }
             showBtn = !reveal;
-          } else if (!t && st.moveNo === 0) t = 'First to make ' + goal + ' wins.';
+          } else if (!t && st.moveNo === 0) t = 'First to make ' + goal + ' wins. Tap a point to start.';
+          else if (!t) t = 'Tap an empty point to place your stone.';
           status.textContent = t; status.classList.toggle('warn', !!warn);
           msg = '';
 

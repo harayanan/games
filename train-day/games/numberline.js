@@ -167,7 +167,7 @@
       const isLab = q.d === 1;
       let text = null;
       if (isLab) text = val.d === 1 ? intStr(val.n) : decExact(val);
-      ticks.push({ k, text, major: isLab });
+      ticks.push({ k, text, major: isLab, q: isLab ? q.n : null });
     }
     return ticks;
   }
@@ -198,20 +198,37 @@
     <rect x="6" y="120" width="${W - 12}" height="30" rx="12" fill="url(#nlgrain)"/>
     <line x1="${X0}" y1="120" x2="${X1}" y2="120" stroke="#5a3d1a" stroke-width="5" stroke-linecap="round"/>`;
     const ticks = svgEl('g', { class: 'nl-ticks' });
+    // End labels: where they sit and how wide they are (bold digits are about 0.7 of the font size each).
+    const narrow = W < 1000;
+    const ends = [[0, L.lo], [1000, L.hi]].map(([k, v]) => {
+      const text = intStr(v), edge = narrow || text.length > 2, w = text.length * 0.7 * 34;
+      const x = edge ? (k ? W - 14 : 14) : kx(k);
+      const a = edge ? (k ? 'end' : 'start') : 'middle';
+      const x0 = a === 'start' ? x : a === 'end' ? x - w : x - w / 2;
+      return { k, text, x, a, x0, x1: x0 + w };
+    });
     if (full) {
-      for (const t of scale(type)) {
+      const all = scale(type);
+      const inner = all.filter((t) => t.text != null && t.k > 0 && t.k < 1000);
+      // On a phone, label every second number when there are many, so the labels stay big enough to read.
+      const thin = narrow && inner.length > 5;
+      const fs = narrow ? 27 : 24;
+      for (const t of all) {
         ticks.appendChild(svgEl('line', { x1: kx(t.k), y1: 120, x2: kx(t.k), y2: t.major ? 152 : 138, stroke: '#5a3d1a', 'stroke-width': t.major ? 3 : 2 }));
-        if (t.text != null && t.k > 0 && t.k < 1000) { const tx = svgEl('text', { x: kx(t.k), y: 184, class: 'nl-lab sm' }); tx.textContent = t.text; ticks.appendChild(tx); }
+        if (t.text == null || t.k <= 0 || t.k >= 1000) continue;
+        if (thin && t.q % 2 !== 0) continue;
+        const x = kx(t.k), w = t.text.length * 0.66 * fs;
+        if (ends.some((e) => x + w / 2 > e.x0 - 10 && x - w / 2 < e.x1 + 10)) continue; // would touch an end label
+        const tx = svgEl('text', { x, y: 184, class: 'nl-lab sm' }); tx.textContent = t.text; ticks.appendChild(tx);
       }
       ticks.setAttribute('class', 'nl-ticks nl-fade');
     } else {
       ticks.appendChild(svgEl('line', { x1: kx(500), y1: 120, x2: kx(500), y2: 146, stroke: '#5a3d1a', 'stroke-width': 3 }));
     }
     svg.appendChild(ticks);
-    for (const [k, v] of [[0, L.lo], [1000, L.hi]]) {
-      svg.appendChild(svgEl('line', { x1: kx(k), y1: 112, x2: kx(k), y2: 160, stroke: '#5a3d1a', 'stroke-width': 5, 'stroke-linecap': 'round' }));
-      const edge = W < 1000 || intStr(v).length > 2; // long labels hug the ends of the ruler
-      const tx = svgEl('text', { x: edge ? (k ? W - 14 : 14) : kx(k), y: 204, class: 'nl-lab', 'text-anchor': edge ? (k ? 'end' : 'start') : 'middle' }); tx.textContent = intStr(v); svg.appendChild(tx);
+    for (const e of ends) {
+      svg.appendChild(svgEl('line', { x1: kx(e.k), y1: 112, x2: kx(e.k), y2: 160, stroke: '#5a3d1a', 'stroke-width': 5, 'stroke-linecap': 'round' }));
+      const tx = svgEl('text', { x: e.x, y: 204, class: 'nl-lab', 'text-anchor': e.a }); tx.textContent = e.text; svg.appendChild(tx); // long labels hug the ends
     }
     if (W < 1000) svg.classList.add('narrow');
     const layer = svgEl('g', {});
@@ -231,8 +248,14 @@
     g.appendChild(svgEl('path', { d: `M${x} 124 l-9 -16 h18 z`, fill: color }));
     g.appendChild(svgEl('circle', { cx: x, cy: headY, r: 24, fill: color, stroke: '#fff', 'stroke-width': 4 }));
     g.appendChild(svgEl('circle', { cx: x - 8, cy: headY - 8, r: 7, fill: '#fff', 'fill-opacity': '.35' }));
-    const t = svgEl('text', { x, y: headY + 9, class: 'nl-pinlab' }); t.textContent = label; g.appendChild(t);
+    const t = svgEl('text', { x, y: headY + (label.length > 1 ? 8 : 9), class: 'nl-pinlab' + (label.length > 1 ? ' two' : '') }); t.textContent = label; g.appendChild(t);
     return g;
+  }
+  // Pin letters: the first letter of the name, or the first two when two names start the same (Appa, Amma).
+  function pinTag(players, p) {
+    const f = (q) => q.name.trim().charAt(0).toUpperCase();
+    const clash = players.some((q) => q !== p && f(q) === f(p));
+    return clash ? f(p) + p.name.trim().charAt(1).toLowerCase() : f(p);
   }
   function star(x, y) {
     const pts = [];
@@ -241,7 +264,7 @@
   }
 
   const CSS = `
-.game-numberline .nl-meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.game-numberline .nl-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .game-numberline .nl-tag { position: relative; margin: 6px auto 14px; width: max-content; max-width: 100%; min-width: 200px; background: linear-gradient(#fffaf0, #f5e8cc);
   border: 3px solid #b9860f; border-radius: 18px 18px 18px 18px; padding: 14px 34px 14px 48px; text-align: center; box-shadow: 0 6px 0 #b9860f, 0 10px 18px rgba(0,0,0,.1);
   animation: nl-swing .6s cubic-bezier(.3,1.5,.5,1); transform-origin: 50% -20px; }
@@ -257,8 +280,10 @@
 .game-numberline .nl-lab { font: 800 34px var(--font); fill: #3b2a12; }
 .game-numberline .nl-lab.sm { text-anchor: middle; }
 .game-numberline .nl-lab.sm { font-size: 24px; fill: #5a3d1a; }
-.game-numberline .nl-svg.narrow .nl-lab.sm { font-size: 20px; }
+.game-numberline .nl-svg.narrow .nl-lab.sm { font-size: 27px; }
+.game-numberline .nl-lab.sm { paint-order: stroke; stroke: #e0b77c; stroke-width: 4px; stroke-linejoin: round; }
 .game-numberline .nl-pinlab { font: 900 26px var(--font); fill: #fff; text-anchor: middle; pointer-events: none; }
+.game-numberline .nl-pinlab.two { font-size: 21px; }
 .game-numberline .nl-pin { animation: nl-drop .45s cubic-bezier(.3,1.5,.5,1) both; }
 .game-numberline .nl-pin.live { animation: none; }
 @keyframes nl-drop { from { transform: translateY(-80px); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -289,6 +314,18 @@
 }
 .rd-numberline { display: block; width: 100%; max-width: 440px; height: auto; margin: 8px 0; }
 .rd-numberline text { font-family: var(--font); font-weight: 800; }
+/* R3 reduced motion: keep every state change, drop the movement */
+@media (prefers-reduced-motion: reduce) {
+  .game-numberline *, .game-numberline *::before, .game-numberline *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+}
+/* level badge (same look in every maths game) */
+.game-numberline .lvl { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 9px; border-radius: 999px; font-size: .82rem; font-weight: 800; white-space: nowrap; line-height: 1.5; }
+.game-numberline .lvl.medium { background: #fbeccd; color: #6b4a00; }
+.game-numberline .lvl.advanced { background: var(--rail); color: #fff; }
+.game-numberline .lvl i { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.game-numberline .lvl i b { width: 4px; border-radius: 1px; background: currentColor; opacity: .3; }
+.game-numberline .lvl i b:nth-child(1) { height: 5px; } .game-numberline .lvl i b:nth-child(2) { height: 8px; } .game-numberline .lvl i b:nth-child(3) { height: 12px; }
+.game-numberline .lvl.medium i b:nth-child(-n+2), .game-numberline .lvl.advanced i b { opacity: 1; }
 `;
 
   const COACH = [
@@ -309,12 +346,12 @@
       <line x1="30" y1="76" x2="30" y2="104" stroke="#5a3d1a" stroke-width="3"/><line x1="410" y1="76" x2="410" y2="104" stroke="#5a3d1a" stroke-width="3"/>
       <line x1="220" y1="82" x2="220" y2="98" stroke="#5a3d1a" stroke-width="2"/>
       <text x="30" y="120" text-anchor="middle" font-size="16" fill="#3b2a12">0</text><text x="410" y="120" text-anchor="middle" font-size="16" fill="#3b2a12">1</text>
-      <text x="220" y="20" text-anchor="middle" font-size="16" fill="#23303a">The number: 3/4</text>
+      <text x="220" y="22" text-anchor="middle" font-size="19" fill="#23303a">The number: 3/4</text>
       <line x1="${x(0.74)}" y1="44" x2="${x(0.74)}" y2="82" stroke="#e4572e" stroke-width="3"/><circle cx="${x(0.74)}" cy="44" r="11" fill="#e4572e"/><text x="${x(0.74)}" y="49" text-anchor="middle" font-size="13" fill="#fff">S</text>
-      <line x1="${x(0.62)}" y1="58" x2="${x(0.62)}" y2="82" stroke="#2a9d8f" stroke-width="3"/><circle cx="${x(0.62)}" cy="58" r="11" fill="#2a9d8f"/><text x="${x(0.62)}" y="63" text-anchor="middle" font-size="13" fill="#fff">D</text>
+      <line x1="${x(0.62)}" y1="58" x2="${x(0.62)}" y2="82" stroke="#2a9d8f" stroke-width="3"/><circle cx="${x(0.62)}" cy="58" r="11" fill="#2a9d8f"/><text x="${x(0.62)}" y="63" text-anchor="middle" font-size="13" fill="#fff">A</text>
       <polygon points="${x(0.75)},66 ${x(0.75) + 4},76 ${x(0.75) + 12},76 ${x(0.75) + 6},82 ${x(0.75) + 8},92 ${x(0.75)},86 ${x(0.75) - 8},92 ${x(0.75) - 6},82 ${x(0.75) - 12},76 ${x(0.75) - 4},76" fill="#f2b632" stroke="#8a6100" stroke-width="1.5"/>
-      <text x="20" y="150" font-size="13" fill="#e4572e">Shakti: 0.01 away, inside the spot-on zone: 3 points</text>
-      <text x="20" y="166" font-size="13" fill="#2a9d8f">Appa: 0.13 away: 0 points</text>
+      <text x="20" y="150" font-size="16" fill="#e4572e">Shakti: 0.01 away, spot on: 3 points</text>
+      <text x="20" y="168" font-size="16" fill="#2a9d8f">Appa: 0.13 away: 0 points</text>
     </svg>`;
   })();
 
@@ -335,50 +372,52 @@
       'Did anyone use a trick for negative numbers? Share it.',
     ],
     rules: `
-      <h3>What you need</h3>
-      <p>The iPad.</p>
       <h3>Goal</h3>
-      <p>Put your mark as close as you can to where the number really belongs on the line.</p>
+      <p>Put your mark on the ruler as close to the number as you can.</p>
       <h3>Setting up</h3>
+      <p>You need the iPad and 2 or 3 players. Type your names, pick a level and the number of rounds.</p>
       <ul>
-        <li>Type your names. Pick a level and how many rounds to play.</li>
-        <li><b>Medium</b>: lines from 0 to 1 (halves, quarters, tenths), 0 to 100 and 0 to 1000.</li>
-        <li><b>Advanced</b>: lines from −10 to 10, 0 to 2, −1 to 1, 0 to 1 and 0 to 10, with negative numbers, fractions, mixed numbers (like 1 1/4), decimals and percentages.</li>
+        <li><b>Medium</b>: rulers from 0 to 1, 0 to 100 and 0 to 1000.</li>
+        <li><b>Advanced</b>: rulers with negative numbers, fractions, decimals and percents.</li>
       </ul>
       <h3>Each round</h3>
       <ol>
-        <li>The iPad shows a number. Everyone can see it.</li>
-        <li>Pass the iPad to the first player. Everyone else looks away.</li>
-        <li>Tap the ruler where you think the number goes. You can drag your mark, or use ◀ and ▶ to move it a tiny bit.</li>
-        <li>Only the two ends have numbers. The small mark in the middle shows halfway.</li>
-        <li>Tap <b>Lock it in</b> and pass the iPad on. Nobody sees your mark yet.</li>
-        <li>When everyone has marked, put the iPad in the middle. All the marks appear, with a gold star where the number really is.</li>
+        <li>Everyone reads the number on the gold tag.</li>
+        <li>Pass the iPad to the first player. The others look away.</li>
+        <li>Tap the ruler where the number belongs. Drag, or use ◀ ▶ for tiny steps.</li>
+        <li>Tap <b>Lock it in</b> and pass the iPad on.</li>
+        <li>When all have marked, put the iPad in the middle. A gold star shows the right spot.</li>
       </ol>
-      <h3>Scoring</h3>
-      <ul>
-        <li><b>Spot on</b> (within 1% of the line's length, a very small gap): <b>3</b> points. Everyone who is spot on gets 3.</li>
-        <li>Otherwise the closest player scores <b>2</b>. If two are equally close, both score.</li>
-      </ul>
+      <p>Points: very close (<b>spot on</b>) scores 3. If nobody is spot on, the closest player scores 2.</p>
       <h3>How to win</h3>
-      <p>After the last round, the player with the most points wins.</p>
+      <p>After the last round, the most points wins.</p>
       <h3>Example</h3>
       ${RD}
+      <p>The number is 3/4. The ruler goes from 0 to 1.</p>
+      <p>Halfway is 1/2. Halfway from 1/2 to 1 is 3/4.</p>
+      <p>Shakti marks 0.74. She is 0.01 away. That is spot on: 3 points.</p>
+      <p>Appa marks 0.62. He is 0.13 away. He scores 0.</p>
+      <hr style="border:0;border-top:2px dashed #e4dccd;margin:20px 0">
       <h3>Tips</h3>
       <ul>
-        <li>Find halfway first. Then halfway again gives you quarters.</li>
-        <li>Change the number into a form you can picture: 75% is 3/4, which is 0.75.</li>
-        <li>On a line from −10 to 10, zero is in the middle. Negative numbers are on the left.</li>
+        <li>Find halfway first. Halfway again gives you quarters.</li>
+        <li>Write the number another way. 75% is 3/4, and 3/4 is 0.75.</li>
+        <li>On a ruler from −10 to 10, zero is in the middle.</li>
       </ul>
+      <h3>Head starts</h3>
+      <p>On the setup screen, tap <b>Wider for player 1</b>. Type the child's name first.</p>
+      <p>Her spot-on zone is 3 times wider. The iPad draws it as a dashed band in her colour.</p>
+      <p>Another idea: the adult may not use the ◀ ▶ buttons.</p>
       <h3>The maths inside</h3>
-      <p>A number line shows how big numbers are compared to each other. Fractions, decimals and percentages are three ways to write the same amount. After each round the iPad shows the number written several ways.</p>
-      <h3>Playing an adult vs a child</h3>
-      <p>On the setup screen, pick <b>Spot-on zone: Wider for player 1</b> and type the child's name first. She is spot on within 3% of the line (a dashed zone in her colour); everyone else needs 1%. Another open handicap: the adult may not use the ◀ ▶ fine-tune buttons.</p>
+      <p>A ruler shows how big numbers are next to each other.</p>
+      <p>Fractions, decimals and percents are three ways to write one amount. After each round, the iPad shows the number written several ways.</p>
+      <p><b>Spot on</b> means within 1% of the ruler's length. On a 0 to 100 ruler, that is 1 either side.</p>
       <h3>Did you know?</h3>
-      <p>Researchers who study how children learn maths have found that children who place numbers well on a line also tend to do well in other parts of maths. Picturing where a number sits helps with everything else.</p>
+      <p>Children who place numbers well on a line often do well in other maths too.</p>
       <h3>Make it yours</h3>
       <ul>
-        <li>Before revealing, everyone says out loud how they found their spot. The others vote for the best reason.</li>
-        <li>Invent a new line, like 0 to 24 for the hours in a day, and call out times for each other on paper.</li>
+        <li>Before the star appears, everyone says how they found their spot.</li>
+        <li>Make your own ruler on paper, like 0 to 24 for the hours in a day.</li>
       </ul>`,
     _test: { R, makeItem, truePos, scoreMarks, ways, scale, LINES, LEVEL_LINES, TOL, WIDE },
 
@@ -412,12 +451,14 @@
         }
         const extra = h('div', { class: 'stack' },
           h('div', null, h('h3', null, 'Level'),
-            seg([['medium', 'Medium'], ['advanced', 'Advanced']], () => level, (v) => { level = v; TD.store.set('numberline:level', v); })),
+            seg([['medium', 'Medium'], ['advanced', 'Advanced']], () => level, (v) => { level = v; TD.store.set('numberline:level', v); }),
+            h('p', { class: 'muted small mt' }, 'Medium: rulers 0 to 1, 0 to 100, 0 to 1000. Advanced: negatives, fractions, decimals and percents.')),
           h('div', null, h('h3', null, 'Rounds'),
-            seg([[4, '4'], [6, '6'], [8, '8']], () => rounds, (v) => { rounds = v; TD.store.set('numberline:rounds', v); })),
+            seg([[4, '4'], [6, '6'], [8, '8']], () => rounds, (v) => { rounds = v; TD.store.set('numberline:rounds', v); }),
+            h('p', { class: 'muted small mt' }, 'One number per round. Everyone marks it.')),
           h('div', null, h('h3', null, 'Spot-on zone'),
             seg([[false, 'Same for all'], [true, 'Wider for player 1']], () => wide, (v) => { wide = v; TD.store.set('numberline:wide', v); }),
-            h('p', { class: 'muted small mt' }, 'A handicap: the first name (the child) is spot on within 3% of the line. Everyone else needs 1%.')));
+            h('p', { class: 'muted small mt' }, 'Wider for player 1: the first name typed gets a spot-on zone 3 times wider. Type the child first.')));
         TD.playerSetup(root, { id: 'numberline', min: 2, max: 3, extra }, (players) => {
           const types = TD.shuffle(LEVEL_LINES[level]);
           round({ players, level, rounds, wide, round: 1, scores: players.map(() => 0), starter: 0, types });
@@ -429,7 +470,8 @@
         const L = LINES[g.item.type];
         return h('div', null, bar, h('div', { class: 'nl-meta' },
           h('span', { class: 'chip' }, 'Round ' + g.round + ' of ' + g.rounds),
-          h('span', { class: 'chip' }, 'Line from ' + intStr(L.lo) + ' to ' + intStr(L.hi))));
+          h('span', { class: 'lvl ' + g.level }, h('i', null, h('b'), h('b'), h('b')), g.level === 'advanced' ? 'Advanced' : 'Medium'),
+          h('span', { class: 'chip' }, 'Line: ' + intStr(L.lo) + ' to ' + intStr(L.hi))));
       }
       const tag = (item) => h('div', { class: 'nl-tag' }, h('div', { class: 'lbl' }, 'Find this number'), h('div', { class: 'nl-num', html: showH(item.v, item.kind, item.disp) }));
 
@@ -447,14 +489,14 @@
         root.appendChild(tag(g.item));
         root.appendChild(ruler(g.item.type, false).svg);
         root.appendChild(h('div', { class: 'card center mt stack' },
-          h('p', null, 'Everyone looks at the number. Then each player marks it in secret, starting with ' + g.players[order[0]].name + '.'),
+          h('p', null, 'Read the number together. Then tap Start marking and give the iPad to ' + g.players[order[0]].name + '.'),
           h('button', { class: 'btn primary big', onclick: () => next(0) }, 'Start marking')));
 
         async function next(j) {
           if (!alive) return;
           if (j >= n) {
             TD.clear(root);
-            await TD.passTo(null, 'Everyone has marked. Put the iPad where everyone can see it.');
+            await TD.passTo(null, 'Everyone has marked. Put the iPad in the middle, then tap Show me.');
             if (alive) reveal();
             return;
           }
@@ -468,7 +510,7 @@
         function mark(p, done) {
           TD.clear(root);
           root.appendChild(header(g, p.index));
-          const banner = TD.turnBanner(); banner.set(p, p.name + ': tap where the number goes');
+          const banner = TD.turnBanner(); banner.set(p, p.name + ': tap the ruler where the number goes');
           root.appendChild(banner);
           root.appendChild(tag(g.item));
           const r = ruler(g.item.type, false);
@@ -476,13 +518,13 @@
           root.appendChild(r.svg);
           let k = null, down = false;
           const lock = h('button', { class: 'btn primary big', disabled: true, onclick: () => { if (k != null) done(k); } }, 'Lock it in');
-          const help = h('div', { class: 'nl-help' }, 'Tap or drag on the ruler.');
+          const help = h('div', { class: 'nl-help' }, 'Tap the ruler. You can move your mark after.');
           const draw = () => {
             TD.clear(r.layer);
             if (k == null) return;
-            r.layer.appendChild(pin(k, p.color, p.name[0].toUpperCase(), 50, 'live'));
+            r.layer.appendChild(pin(k, p.color, pinTag(g.players, p), 50, 'live'));
             lock.disabled = false;
-            help.textContent = 'Drag, or use ◀ ▶ to fine-tune. Then lock it in.';
+            help.textContent = 'Drag your mark, or tap ◀ ▶ for tiny steps. Then tap Lock it in.';
           };
           const set = (e) => { k = r.kFromEvent(e); draw(); };
           r.svg.addEventListener('pointerdown', (e) => { down = true; try { r.svg.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ } set(e); TD.beep('tick'); });
@@ -526,14 +568,16 @@
             const gy = 228 + j * 9;
             const gap = svgEl('line', { x1: kx(kk), y1: gy, x2: kx(tk), y2: gy, stroke: p.color, 'stroke-width': 6, class: 'nl-gap', style: 'animation-delay:' + (0.9 + j * 0.2) + 's' });
             r.layer.appendChild(gap);
-            const pg = pin(kk, p.color, p.name[0].toUpperCase(), headY);
+            const pg = pin(kk, p.color, pinTag(g.players, p), headY);
             pg.style.animationDelay = (j * 0.25) + 's';
             r.layer.appendChild(pg);
           });
           const st = star(kx(tk), 120);
           st.setAttribute('class', 'nl-true');
           st.style.animationDelay = (n * 0.25 + 0.1) + 's';
-          r.layer.appendChild(svgEl('line', { x1: kx(tk), y1: 96, x2: kx(tk), y2: 216, stroke: '#8a6100', 'stroke-width': 3, class: 'nl-fade' }));
+          // the gold line runs from the star down to the gap lines, with a break where the labels are
+          r.layer.appendChild(svgEl('line', { x1: kx(tk), y1: 96, x2: kx(tk), y2: 160, stroke: '#8a6100', 'stroke-width': 3, class: 'nl-fade' }));
+          r.layer.appendChild(svgEl('line', { x1: kx(tk), y1: 194, x2: kx(tk), y2: 226, stroke: '#8a6100', 'stroke-width': 3, class: 'nl-fade' }));
           r.layer.appendChild(st);
 
           const fmtD = (o) => { const units = o / den; const val = units * span / 1000; return val === 0 ? '0' : (Math.round(val * Math.pow(10, dp)) / Math.pow(10, dp)).toString(); };
@@ -546,6 +590,7 @@
               h('span', { class: 'd' }, 'marked about ' + markVal(marks[i]) + ' · ' + (spot ? 'spot on' : fmtD(off[i]) + ' away')),
               h('span', { class: 'pts' + (pts[i] ? '' : ' zero') }, '+' + pts[i])));
           });
+          root.appendChild(h('div', { class: 'nl-help' }, 'The gold star shows the right spot. The dotted lines show each gap.'));
           root.appendChild(list);
           const ws = ways(g.item);
           root.appendChild(h('div', { class: 'reveal nl-ways' },

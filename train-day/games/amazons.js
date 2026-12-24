@@ -123,54 +123,52 @@
     E.reach(b, n, 3 * 6 + 2).forEach((i) => d1cells.push([Math.floor(i / 6), i % 6]));
   }
   const DIAG1 = mini(6, [[3, 2, 0], [1, 2, 'x'], [3, 5, 1], [1, 0, 'x'], [5, 4, 'x']], { top: dots(d1cells, '#23303a') },
-    'The orange amazon can move to any dotted square: straight or on a slant, as far as it likes, until something is in the way. It can’t jump over the burnt squares or the green amazon.');
+    'The orange amazon can move to any dotted square. It stops before burnt squares and other amazons.');
   const DIAG2 = mini(5, [[1, 1, 0], [3, 3, 'x']], {
     under: `<rect x="${P + 3 * C + 3}" y="${P + 1 * C + 3}" width="${C - 6}" height="${C - 6}" rx="6" fill="none" stroke="#e4572e" stroke-width="3" stroke-dasharray="4 4"/>`,
     top: `<path d="M${ctr(3)} ${ctr(1)} L${ctr(1) + 14} ${ctr(1)}" stroke="#23303a" stroke-width="3" stroke-dasharray="3 5"/>` +
       `<path d="M${ctr(1) + 10} ${ctr(1) + 10} L${ctr(3) - 12} ${ctr(3) - 12}" stroke="#c0392b" stroke-width="3" stroke-dasharray="3 5"/>` },
-    'A whole turn: (1) the amazon moves from the dashed square to its new square. (2) From there it shoots an arrow on a straight or slanted line. The arrow’s square is burnt for the rest of the game.');
+    'One whole turn. First the amazon moves from the dashed square. Then it shoots an arrow. The arrow’s square is now burnt.');
   const DIAG3 = mini(4, [[0, 0, 1], [0, 1, 'x'], [1, 0, 'x'], [1, 1, 0], [2, 2, 'x']], {},
-    'The green amazon in the corner is trapped: every square next to it is burnt or taken. If all of a player’s amazons are trapped like this on their turn, that player loses.');
+    'The green amazon is trapped. Every square next to it is blocked. If all your amazons are stuck on your turn, you lose.');
 
   const RULES = `
-    <h3>What you need</h3>
-    <p>This iPad and 2 players. The board stays still; sit side by side or across the table.</p>
     <h3>Goal</h3>
-    <p>Be the last player who can still make a move.</p>
+    <p class="goal">Be the last player who can still move.</p>
     <h3>Setting up</h3>
-    <p>Each player has 4 <b>amazons</b> (queen pieces). The first player starts at the bottom. On the 10 by 10 board, two amazons sit on the bottom row, the fourth square in from each corner, and two sit on the side edges, four rows up. The second player’s amazons are placed the same way at the top.</p>
-    <p>The quick 8 by 8 board has 2 amazons each, on the back row, the third square in from each corner.</p>
+    <p>Two players share this iPad. Pick <b>Quick 8×8</b> for your first game. Each player gets 2 <b>amazons</b>. An amazon is a queen piece.</p>
     <h3>On your turn</h3>
     <ol>
       <li>Tap one of your amazons.</li>
-      <li>Tap a square to move it there. Amazons move like a chess queen: any number of squares in a straight line, across, up and down, or on a slant. They can’t pass through anything.</li>
-      <li>Now shoot an arrow from the amazon’s new square. The arrow also flies like a queen. Tap the square where it lands.</li>
-      <li>That square is <b>burnt</b> (blocked) for the rest of the game. Nobody can move onto it or through it.</li>
+      <li>Tap a square to move it there. It moves like a chess queen. It goes straight or on a slant, as far as you like. It can't jump over anything.</li>
+      <li>Now tap a square to shoot an arrow. The arrow starts where your amazon landed. It flies the same way an amazon moves.</li>
+      <li>The arrow's square is now <b>burnt</b>. Nobody can stand on it or pass over it.</li>
     </ol>
-    <p>Changed your mind before shooting? Tap the amazon again, or tap “Move it back”.</p>
+    <p>Changed your mind? Tap "Move it back" before you shoot.</p>
     <h3>How to win</h3>
-    <p>If it is your turn and none of your amazons can move, you lose. There is no capturing and no draw: the board fills up until someone is stuck.</p>
-    <h3>Example</h3>
+    <p class="win">If none of your amazons can move on your turn, you lose.</p>
+    <h3>Pictures</h3>
     ${DIAG1}
     ${DIAG2}
     ${DIAG3}
-    <h3>First-game tips</h3>
+    <hr>
+    <h3>Tips</h3>
     <ul>
-      <li>Keep your amazons in open space. An amazon near the edge or a corner can get trapped fast.</li>
-      <li>Shoot arrows to close off spaces next to the other player’s amazons.</li>
-      <li>Near the end, the board splits into rooms. Count the empty squares in each room. The player with more squares to walk into usually wins.</li>
-      <li>Tap <b>📏 Who has more room?</b> when you want to check your thinking. First it asks you to guess. Tap again to see how many empty squares each side can reach first. It is a guess, not the score.</li>
-      <li>When the board splits into rooms, the iPad tells you. From then on, nobody can get into the other side's rooms. Count carefully: one wasted square can decide the game.</li>
+      <li>Keep your amazons in open space. Corners and edges are traps.</li>
+      <li>Shoot arrows next to the other player's amazons. That takes their space.</li>
+      <li>Near the end, the board splits into rooms. The iPad tells you when. Nobody can get into the other side's rooms after that.</li>
+      <li>Then count the empty squares in each room. More squares usually wins.</li>
+      <li>Tap <b>📏 Who has more room?</b> to check your thinking. First say your guess out loud. Tap again to see the count. It is a guess, not the score.</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
-    <p>On the 10 by 10 board, the adult picks one of their amazons at the start and promises never to move it. It still blocks squares, but it can’t help. Say it out loud so everyone knows. Or the child may take back one move each game.</p>
-    <h3>Where it comes from</h3>
-    <p>Walter Zamkauskas from Argentina invented Amazons in 1988. Mathematicians like it because the end of the game splits into small rooms that can be counted, like little puzzles.</p>
+    <p>Use the Full 10×10 board. Each player has 4 amazons there. The adult picks one amazon at the start and never moves it. Say which one out loud. Or the child may take back one move each game.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>Shoot two arrows each turn on the quick board. Does the game end faster?</li>
-      <li>Start with one burnt square in the middle of the board. Does it help the first or the second player?</li>
-    </ul>`;
+      <li>Start with one burnt square in the middle. Does it help the first or the second player?</li>
+    </ul>
+    <h3>Where it comes from</h3>
+    <p>Walter Zamkauskas from Argentina invented Amazons in 1988. Mathematicians like the end of the game. The board splits into small rooms you can count, like puzzles.</p>`;
 
   // ---------- board-game shell (the same code sits in halma.js, amazons.js and loa.js) ----------
   const NS = 'http://www.w3.org/2000/svg';
@@ -447,6 +445,7 @@ ${more || ''}`;
       if (r < 0 || c < 0 || r >= n || c >= n) return;
       tap(r * n + c);
     });
+    const dotted = () => (ctx.show && ctx.show() ? 'a dotted square' : 'another square');
     function cancel() { if (phase !== 'arrow') return; anim = { slide: [to, sel] }; phase = 'dest'; to = -1; msg = null; TD.beep('tick'); ctx.paint(); }
 
     function tap(i) {
@@ -462,7 +461,7 @@ ${more || ''}`;
           ctx.commit(E.apply(st, mv), 'good');
           return;
         }
-        msg = 'An arrow flies in a straight line or on a slant, and can’t pass anything. Pick a dotted square.';
+        msg = 'An arrow flies straight or on a slant. It can’t pass anything. Tap ' + dotted() + '.';
         TD.beep('bad'); ctx.paint(); return;
       }
       if (b[i] === me) {
@@ -473,7 +472,7 @@ ${more || ''}`;
       }
       if (phase === 'dest') {
         if (E.reach(b, n, sel).includes(i)) { anim = { slide: [sel, i] }; to = i; phase = 'arrow'; TD.beep('tick'); ctx.paint(); return; }
-        msg = 'Amazons move in straight lines or on a slant, and can’t pass anything. Pick a dotted square.';
+        msg = 'Amazons move straight or on a slant. They can’t pass anything. Tap ' + dotted() + '.';
         TD.beep('bad'); ctx.paint(); return;
       }
       msg = 'Tap one of your own amazons first.';
@@ -577,8 +576,8 @@ ${more || ''}`;
         const sp = E.space(ctx.state), t = ctx.state.turn, ps = ctx.players;
         return 'Room: ' + ps[t].name + ' ' + sp[t] + ', ' + ps[1 - t].name + ' ' + sp[1 - t] + ' squares they can reach first. A guess, not the score.';
       }
-      if (phase === 'dest') return 'Tap a square to move to: straight or on a slant, as far as you like.';
-      if (phase === 'arrow') return 'Now shoot an arrow from the new square. Tap where it lands.';
+      if (phase === 'dest') return 'Tap ' + (ctx.show && ctx.show() ? 'a dotted square' : 'a square') + ' to move there. Or tap another amazon.';
+      if (phase === 'arrow') return 'Now tap a square to shoot your arrow there. It burns that square.';
       return null;
     }
     return { el: svg, render, status, reset() { phase = 'pick'; sel = -1; to = -1; msg = null; anim = null; } };
@@ -601,7 +600,7 @@ ${more || ''}`;
     key: null,
     result: E.result,
     status(st) {
-      if (E.space(st, true)) return 'The board has split into rooms. Nobody can get into the other side\'s rooms now. Who will run out of squares first?';
+      if (E.space(st, true)) return 'The board has split into rooms. Who will run out of squares first? Tap one of your amazons.';
       return 'Tap one of your amazons.';
     },
     savedLine(st, players) { return st.n + '×' + st.n + ' board. ' + players[st.turn].name + ' is next.'; },

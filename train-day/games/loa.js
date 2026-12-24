@@ -124,48 +124,49 @@
     'All 6 orange pieces are one group. Each one touches another, side to side or corner to corner. If these are all of orange’s pieces, orange has won.');
 
   const RULES = `
-    <h3>What you need</h3>
-    <p>This iPad and 2 players. Sit side by side or across the table. The board never turns round.</p>
+    <p>A game of joining up, for 2 players. Sit side by side or across the table.</p>
     <h3>Goal</h3>
-    <p>Join all of your pieces into one group before the other player does.</p>
-    <h3>Setting up</h3>
-    <p>The iPad sets the board. The first player has 12 pieces along the top and bottom edges. The second player has 12 pieces along the left and right edges. The four corners are empty.</p>
+    <p class="goal">Join all your pieces into one group before the other player does.</p>
+    <h3>Setup</h3>
+    <p>Each player has 12 pieces. The first player's are on the top and bottom edges. The second player's are on the left and right edges.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Tap one of your pieces.</li>
-      <li>Pick a direction: across, up and down, or on a slant (a diagonal).</li>
-      <li>Count every piece on that whole line, yours and the other player’s, from one edge of the board to the other. Count your own piece too.</li>
-      <li>Your piece must move exactly that many squares in that direction. With Show moves on, little numbers round your piece show the counts. When you can count the lines yourself, turn Show moves off.</li>
-      <li>You may jump over your own pieces. You may not jump over the other player’s pieces.</li>
-      <li>If you land on the other player’s piece, you capture it (it leaves the board). You can’t land on your own piece.</li>
+      <li>Tap one of your pieces. Pick a way to go: across, up and down, or on a slant.</li>
+      <li>Count every piece on that whole line, edge to edge. Count both colours, and your own piece too.</li>
+      <li>Move exactly that many squares. The little numbers round your piece show the counts.</li>
+      <li>You may jump your own pieces, but never the other player's.</li>
+      <li>Land on the other player's piece to capture it. You can't land on your own.</li>
     </ol>
     <h3>How to win</h3>
-    <p>A <b>group</b> is a set of pieces that touch each other, side to side or corner to corner. When all your pieces are in one group, you win.</p>
-    <ul>
-      <li>If one move joins up both players at once, the player who made the move wins.</li>
-      <li>If you have no move at all, you pass. That almost never happens.</li>
-      <li>If the same position comes back three times, the game is a draw.</li>
-    </ul>
-    <h3>Example</h3>
+    <p class="win">All your pieces touch in one group? You win. Touching corners counts.</p>
+    <h3>A tiny example</h3>
     ${DIAG1}
     ${DIAG2}
     ${DIAG3}
-    <h3>First-game tips</h3>
+    <hr>
+    <h3>Good to know</h3>
     <ul>
-      <li>Bring your pieces towards the middle. It is the easiest place to meet.</li>
-      <li>Capturing is not always good. Every capture gives the other player one piece fewer to join up.</li>
-      <li>Look for the other player’s lonely piece far from the rest. Block the squares it needs.</li>
-      <li>Count the lines before you move. The number changes after every move.</li>
+      <li>One move joins up both players? The player who moved wins.</li>
+      <li>No move at all? You pass. That almost never happens.</li>
+      <li>The same board three times is a draw.</li>
+      <li>Can you count the lines yourself? Turn Show moves off.</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>The adult says out loud where they plan to move next, and must keep to it unless the child’s move blocks it. Or the child can undo one move each game without asking.</p>
-    <h3>Where it comes from</h3>
-    <p>Lines of Action was invented by Claude Soucie in the 1960s. Today it is one of the games at the Computer Olympiad, where computer programs play each other.</p>
+    <h3>Tips</h3>
+    <ul>
+      <li>Bring your pieces to the middle. It is the easiest place to meet.</li>
+      <li>A capture is not always good. It leaves them one piece fewer to join.</li>
+      <li>Find their lonely piece, far from the rest. Block the squares it needs.</li>
+      <li>Count again before every move. The numbers change after each move.</li>
+    </ul>
+    <h3>Head start for the child</h3>
+    <p>The adult says out loud where they will move next. They must keep to it, unless the child's move blocks it. Or the child may undo one move each game.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Try a rule where captures are not allowed at all. Is it harder to win?</li>
-      <li>Agree that the four corner squares are lava: no piece may stop on a corner. Does it change where the groups meet?</li>
-    </ul>`;
+      <li>No captures allowed at all. Is it harder to win?</li>
+      <li>The four corners are lava. No piece may stop there. Where do the groups meet now?</li>
+    </ul>
+    <h3>Where it comes from</h3>
+    <p>Claude Soucie invented Lines of Action in the 1960s. Today computer programs play it against each other at the Computer Olympiad.</p>`;
 
   // ---------- board-game shell (the same code sits in halma.js, amazons.js and loa.js) ----------
   const NS = 'http://www.w3.org/2000/svg';
@@ -226,12 +227,15 @@
       transform: `rotate(-30 ${x - r * 0.3} ${y - r * 0.38})` }, g);
     return g;
   }
-  // Gentle animations (Web Animations API; silently skipped where missing).
+  // Gentle animations (Web Animations API; silently skipped where missing, or when the iPad asks for less motion).
+  const still = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   function slide(el, pts, ms) { // pts: offsets [[dx,dy],...] ending at [0,0]
+    if (still()) return;
     try { if (el.animate) el.animate(pts.map(([x, y]) => ({ transform: `translate(${x}px,${y}px)` })), { duration: ms, easing: 'ease-in-out' }); } catch (e) { /* ignore */ }
   }
   function popIn(el, ms, delay) {
     try {
+      if (still()) return;
       el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
       if (el.animate) el.animate([{ transform: 'scale(0.2)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: ms, delay: delay || 0, easing: 'ease-out', fill: 'backwards' });
     } catch (e) { /* ignore */ }
@@ -239,7 +243,7 @@
   function fadeAway(el, ms) {
     try {
       el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
-      if (!el.animate) { el.remove(); return; }
+      if (!el.animate || still()) { el.remove(); return; }
       const a = el.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.4)', opacity: 0 }], { duration: ms, easing: 'ease-in', fill: 'forwards' });
       a.onfinish = () => el.remove();
     } catch (e) { el.remove(); }
@@ -525,9 +529,9 @@ ${more || ''}`;
     function status() {
       if (msg) return msg;
       if (sel >= 0) {
-        if (!ctx.show()) return 'Count the pieces on each line through it, yours and theirs. Move exactly that far.';
+        if (!ctx.show()) return 'Count the pieces on a line through it, both colours. Tap the square exactly that far.';
         return E.movesFrom(ctx.state.b, sel).length
-          ? 'The numbers show how far this piece moves each way. Dots show where it can land.'
+          ? 'Tap a dot to move there. The numbers show how far it goes each way.'
           : 'This piece has no move. Try another one.';
       }
       return null;
@@ -544,7 +548,7 @@ ${more || ''}`;
       const me = st.turn + 1, n = E.count(st.b, me), g = E.groups(st.b, me);
       let s = '';
       if (st.passed >= 0) s = players[st.passed].name + ' has no move and passes. ';
-      return s + 'You have ' + n + ' pieces in ' + g + (g === 1 ? ' group.' : ' groups. Join them into one.');
+      return s + 'Tap a piece to move. You have ' + n + ' pieces in ' + g + (g === 1 ? ' group.' : ' groups. Join them into one.');
     },
     savedLine(st, players) { return players[st.turn].name + ' is next.'; },
     board: makeBoard,

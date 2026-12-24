@@ -120,61 +120,69 @@
   }
 
   const RULES = `
-    <p><b>Take-Away</b> is three small maths games. Each one has a hidden trick. If you find the trick, you can win almost every time.</p>
-    <h3>What you need</h3>
-    <p>The iPad and 2 or 3 players. Or play on your own against the iPad, with a grown-up beside you.</p>
     <h3>Goal</h3>
-    <p>Be the player who makes the last move (in some games, make the other player take the last stick).</p>
+    <p>Make the winning last move in one of three small games.</p>
     <h3>Setting up</h3>
-    <ol>
-      <li>Pick a game: Race to 21, Matchsticks or Nim.</li>
-      <li>Pick the settings, or keep the ones shown.</li>
-      <li>Pick who you play: each other, or the iPad.</li>
-      <li>Type your names and tap Start.</li>
-    </ol>
-    <h3>On your turn: Race to 21</h3>
+    <p>Pick a game: <b>Race to 21</b>, <b>Matchsticks</b> or <b>Nim</b>. Then pick who you play: each other (2 or 3 players) or <b>The iPad</b>.</p>
+    <p>Each game hides a trick. Find it, and you can win almost every time.</p>
+    <h3>On your turn</h3>
+    <p><b>Race to 21</b></p>
     <ol>
       <li>The total starts at 0.</li>
-      <li>Add 1, 2 or 3. Tap a <b>+</b> button, or tap the number you want to reach.</li>
+      <li>Add 1, 2 or 3. Tap +1, +2 or +3, or tap the number you reach.</li>
       <li>Say the new total out loud.</li>
     </ol>
-    <p><b>How to win:</b> say 21. You can change the goal to 30 or 100, and the biggest step to 5 or 10.</p>
-    ${ruleRace()}
-    <h3>On your turn: Matchsticks</h3>
+    <p><b>Matchsticks</b></p>
     <ol>
-      <li>There is one pile of 15 to 25 sticks.</li>
-      <li>Take 1, 2 or 3 sticks. Tap a Take button, or tap a glowing stick (tap it twice to take).</li>
+      <li>There is one pile of sticks.</li>
+      <li>Take 1, 2 or 3 sticks. Tap Take 1, Take 2 or Take 3.</li>
     </ol>
-    <p><b>How to win:</b> make the other player take the last stick. Whoever takes the last stick <b>loses</b>. You can switch this so the last stick wins.</p>
-    ${ruleSticks()}
-    <h3>On your turn: Nim</h3>
+    <p><b>Nim</b></p>
     <ol>
       <li>There are 3 or 4 rows of sticks.</li>
-      <li>Pick one row. Take as many sticks as you like from it, at least 1.</li>
-      <li>To take, tap a stick. You take that stick and all the sticks to its right. Then tap Take (or tap the stick again).</li>
+      <li>Tap a stick in one row. You take it and every stick to its right.</li>
+      <li>Tap Take to finish your move, or Cancel to choose again.</li>
     </ol>
-    <p><b>How to win:</b> take the last stick. You can switch this so the last stick loses. People call that version <b>misère</b> (say "miz-AIR"), a French word for bad luck.</p>
+    <h3>How to win</h3>
+    <p>Race: say 21. Matchsticks: make the other player take the last stick. Nim: take the last stick.</p>
+    <p class="small">You can change these in the settings, like Race to 30, or "last stick wins".</p>
+    <h3>Example</h3>
+    ${ruleRace()}
+    <ul>
+      <li>Race to 21: the total is 15. Shakti adds 2 and says 17.</li>
+      <li>Appa adds 2 and says 19.</li>
+      <li>Shakti adds 2 and says 21. She wins.</li>
+    </ul>
+    ${ruleSticks()}
+    <ul>
+      <li>Matchsticks: there are 9 sticks. Shakti takes 3, so 6 are left.</li>
+    </ul>
     ${ruleNim()}
-    <h3>Playing against the iPad</h3>
-    <p>The iPad knows every trick. On <b>Beginner</b> it sometimes makes a random move, so you can beat it. On <b>Expert</b> it never makes a mistake when it can win. Lose a few games, watch what it does, and look for a pattern.</p>
-    <h3>Clues</h3>
-    <p>After each game, tap <b>Want a clue?</b>. Each clue is one step toward the trick. The whole trick stays hidden until you ask for it twice.</p>
+    <ul>
+      <li>Nim: the rows have 3, 4 and 5 sticks. Shakti taps the third stick in row C.</li>
+      <li>She takes 3 sticks from row C. Now the rows have 3, 4 and 2.</li>
+    </ul>
+    <hr style="border:0;border-top:2px dashed #e4dccd;margin:20px 0">
     <h3>Tips</h3>
     <ul>
-      <li>Think about the end first. What do you want to leave the other player on their very last turn?</li>
+      <li>Think about the end first. What do you want to leave on the last turn?</li>
       <li>Write down the totals you say when you win. Do you see a pattern?</li>
-      <li>In Nim, try leaving two rows that are the same size. What happens next?</li>
+      <li>In Nim, try leaving two rows of the same size. What happens next?</li>
+      <li>After each game, tap <b>Want a clue?</b>. Each clue is one step toward the trick.</li>
+      <li>Playing the iPad? <b>Beginner</b> sometimes slips. <b>Expert</b> never misses a winning move. Watch what it does.</li>
+      <li>With three players, the tricks do not always work. Can you see why?</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>The child chooses who goes first. Once the child knows the trick, the adult can say "I will go first even when that is the bad choice", which is a fair, open handicap.</p>
-    <h3>Three players</h3>
-    <p>You can play with three. The tricks are made for two players, so with three they do not always work. Can you see why?</p>
-    <h3>Fun fact</h3>
-    <p>Take-away games are very old. The name <b>Nim</b> comes from the American mathematician Charles Bouton, who wrote down the full Nim trick in 1901. Computers use the same idea today.</p>
+    <h3>Head starts</h3>
+    <p>Take-Away has no head-start button. Let the child choose who goes first. Once she knows the trick, the grown-up goes first even when that is the bad choice.</p>
+    <h3>The maths inside</h3>
+    <p>Each game has <b>key numbers</b> (good totals or piles to leave). Work backwards from the end to find them.</p>
+    <p>Some settings say "last stick loses". People call that version <b>misère</b> (say "miz-AIR"). It is a French word for bad luck.</p>
+    <h3>Did you know?</h3>
+    <p>Charles Bouton, an American mathematician, wrote down the full Nim trick in 1901. He gave Nim its name. Computers use the same idea today.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Race to 30 where you may add 1 to 5. Does the trick still work? What changes?</li>
-      <li>Invent a rule: in Matchsticks, you may not take the same number the other player just took. Play it on paper and look for a new trick.</li>
+      <li>Race to 30, adding 1 to 5. Does the trick still work? What changes?</li>
+      <li>Matchsticks on paper: you may not take what the other player just took. Is there a new trick?</li>
     </ul>`;
 
   // ---------- clues ----------
@@ -288,6 +296,7 @@
 .game-takeaway .ta-board { order: 3; display: flex; justify-content: center; }
 .game-takeaway .ta-actions { order: 4; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; min-height: 52px; }
 .game-takeaway .ta-actions .btn { min-width: 60px; padding: 8px 14px; }
+.game-takeaway .ta-actions .btn.ta-add { min-width: 88px; min-height: 64px; font-size: 1.5rem; border-radius: 16px; box-shadow: 0 4px 0 var(--rail-dark); }
 .game-takeaway .ta-tools { order: 5; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .game-takeaway .ta-tools .btn { min-height: 44px; padding: 6px 14px; font-size: .95rem; }
 .game-takeaway .ta-over { order: 6; }
@@ -301,8 +310,8 @@
   background: linear-gradient(135deg, #c98b4f, #a86a33 55%, #8a5427); box-shadow: inset 0 2px 0 rgba(255,255,255,.25), 0 4px 0 #6e4020; }
 .game-takeaway .ta-cell { position: relative; aspect-ratio: 1; min-width: 0; border: 0; border-radius: 10px; padding: 0;
   background: linear-gradient(#fffdf8, #efe5d2); box-shadow: 0 3px 0 #6e4020, inset 0 -2px 0 rgba(0,0,0,.06);
-  font-weight: 800; color: #5a3a1c; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
-.game-takeaway .ta-grid.many .ta-cell { font-size: .95rem; border-radius: 7px; }
+  font-weight: 800; color: #5a3a1c; display: flex; align-items: center; justify-content: center; font-size: clamp(1.25rem, 3.1vw, 1.9rem); font-variant-numeric: tabular-nums; }
+.game-takeaway .ta-grid.many .ta-cell { font-size: clamp(.95rem, 2vw, 1.3rem); border-radius: 7px; }
 .game-takeaway .ta-cell.cov { background: linear-gradient(color-mix(in srgb, var(--oc) 22%, white), color-mix(in srgb, var(--oc) 34%, white)); color: color-mix(in srgb, var(--oc) 70%, black); }
 .game-takeaway .ta-cell.said { background: linear-gradient(color-mix(in srgb, var(--oc) 80%, white), var(--oc)); color: #fff; }
 .game-takeaway .ta-cell.goal:not(.said) { background: linear-gradient(#ffe8a3, #f2b632); color: #5a3a00; }
@@ -346,8 +355,13 @@
   .game-takeaway .ta-grid.many .ta-cell { font-size: .78rem; border-radius: 5px; }
   .game-takeaway .ta-status { min-height: 56px; padding: 6px 10px; }
   .game-takeaway .ta-status .ins { font-size: 1rem; }
+  .game-takeaway .ta-actions .btn.ta-add { min-width: 74px; min-height: 56px; font-size: 1.3rem; }
 }
 .rd-takeaway { display: block; width: 100%; max-width: 470px; height: auto; margin: 10px auto 14px; }
+/* R3 reduced motion: keep every state change, drop the movement */
+@media (prefers-reduced-motion: reduce) {
+  .game-takeaway *, .game-takeaway *::before, .game-takeaway *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+}
 `;
 
   // ---------- the game ----------
@@ -436,23 +450,24 @@
           const set = (k) => (v) => { cfg[k] = v; saveCfg(); drawCfg(); };
           if (cfg.mode === 'race') {
             box.appendChild(h('p', { class: 'muted small' }, 'Start at 0. Take turns adding to the total. Whoever says the goal number wins.'));
-            box.appendChild(h('div', null, h('h3', null, 'Goal'), seg([[21, '21'], [30, '30'], [100, '100']], cfg.T, set('T'))));
-            box.appendChild(h('div', null, h('h3', null, 'Each turn, add'), seg([[3, '1 to 3'], [5, '1 to 5'], [10, '1 to 10']], cfg.step, set('step'))));
+            box.appendChild(h('div', null, h('h3', null, 'Goal'), seg([[21, '21'], [30, '30'], [100, '100']], cfg.T, set('T')), h('p', { class: 'muted small mt' }, 'Whoever says this number wins.')));
+            box.appendChild(h('div', null, h('h3', null, 'Each turn, add'), seg([[3, '1 to 3'], [5, '1 to 5'], [10, '1 to 10']], cfg.step, set('step')), h('p', { class: 'muted small mt' }, 'The most you may add on one turn.')));
           } else if (cfg.mode === 'sticks') {
             box.appendChild(h('p', { class: 'muted small' }, 'One pile of sticks. Take 1, 2 or 3 on your turn.'));
-            box.appendChild(h('div', null, h('h3', null, 'Sticks'), seg([[15, '15'], [20, '20'], [25, '25'], ['r', 'Surprise me']], cfg.pile, set('pile'))));
-            box.appendChild(h('div', null, h('h3', null, 'Whoever takes the last stick'), seg([[false, 'loses'], [true, 'wins']], cfg.sticksLastWins, set('sticksLastWins'))));
+            box.appendChild(h('div', null, h('h3', null, 'Sticks'), seg([[15, '15'], [20, '20'], [25, '25'], ['r', 'Surprise me']], cfg.pile, set('pile')), h('p', { class: 'muted small mt' }, 'How many sticks are in the pile at the start.')));
+            box.appendChild(h('div', null, h('h3', null, 'Whoever takes the last stick'), seg([[false, 'loses'], [true, 'wins']], cfg.sticksLastWins, set('sticksLastWins')), h('p', { class: 'muted small mt' }, '"Loses" is the usual game.')));
           } else {
             box.appendChild(h('p', { class: 'muted small' }, 'Rows of sticks. Take as many as you like from one row.'));
-            box.appendChild(h('div', null, h('h3', null, 'Rows'), seg([['345', '3, 4, 5'], ['1357', '1, 3, 5, 7'], ['123', '1, 2, 3'], ['rand', 'Surprise me']], cfg.heaps, set('heaps'))));
-            box.appendChild(h('div', null, h('h3', null, 'Whoever takes the last stick'), seg([[false, 'wins'], [true, 'loses']], cfg.nimMisere, set('nimMisere'))));
+            box.appendChild(h('div', null, h('h3', null, 'Rows'), seg([['345', '3, 4, 5'], ['1357', '1, 3, 5, 7'], ['123', '1, 2, 3'], ['rand', 'Surprise me']], cfg.heaps, set('heaps')), h('p', { class: 'muted small mt' }, 'How many sticks each row starts with. 1, 2, 3 is the easiest.')));
+            box.appendChild(h('div', null, h('h3', null, 'Whoever takes the last stick'), seg([[false, 'wins'], [true, 'loses']], cfg.nimMisere, set('nimMisere')), h('p', { class: 'muted small mt' }, '"Wins" is the usual game. "Loses" is harder at the end.')));
           }
           box.appendChild(h('div', null, h('h3', null, 'Play against'),
-            seg([['people', 'Each other'], ['ipad', 'The iPad']], cfg.opp, (v) => { cfg.opp = v; saveCfg(); setup(); })));
+            seg([['people', 'Each other'], ['ipad', 'The iPad']], cfg.opp, (v) => { cfg.opp = v; saveCfg(); setup(); }),
+            h('p', { class: 'muted small mt' }, 'Each other: pass the iPad. The iPad: one player against the iPad.')));
           if (cfg.opp === 'ipad') {
-            box.appendChild(h('div', null, h('h3', null, 'iPad level'), seg([['beginner', 'Beginner'], ['expert', 'Expert']], cfg.level, set('level'))));
+            box.appendChild(h('div', null, h('h3', null, 'iPad level'), seg([['beginner', 'Beginner'], ['expert', 'Expert']], cfg.level, set('level')), h('p', { class: 'muted small mt' }, 'Beginner sometimes slips. Expert never misses a winning move.')));
             box.appendChild(h('div', null, h('h3', null, 'Who goes first'), seg([[false, 'Me'], [true, 'The iPad']], cfg.botFirst, set('botFirst'))));
-            box.appendChild(h('p', { class: 'muted small' }, 'The iPad knows the trick. Lose a few games, watch what it does, then ask for a clue. Keep a grown-up next to you to talk it through.'));
+            box.appendChild(h('p', { class: 'muted small' }, 'The iPad knows the trick. Lose a few games and watch what it does. Then ask for a clue. Keep a grown-up next to you.'));
           } else {
             box.appendChild(h('p', { class: 'muted small' }, 'The tricks are made for 2 players. With 3 players the game still works, but a trick may let you down.'));
           }
@@ -554,12 +569,14 @@
           if (thinking) ins = 'The iPad is thinking…';
           else if (G.mode === 'race') {
             const mx = Math.min(G.step, G.T - pos);
-            ins = `The total is ${pos}. Add ${mx === 1 ? '1' : '1 to ' + mx}.`;
+            const btns = mx === 1 ? '+1' : mx === 2 ? '+1 or +2' : mx === 3 ? '+1, +2 or +3' : '+1 to +' + mx;
+            ins = `The total is ${pos}. Tap ${btns}, then say the new total.`;
           } else if (G.mode === 'sticks') {
-            ins = `${pos} ${pos === 1 ? 'stick' : 'sticks'} left. Take ${pos === 1 ? '1' : pos === 2 ? '1 or 2' : '1, 2 or 3'}.`;
-            if (pos <= 4) ins += G.lastWins ? ' The last stick wins.' : ' The last stick loses.';
+            const opts = pos === 1 ? 'Take 1' : pos === 2 ? 'Take 1 or Take 2' : 'Take 1, 2 or 3';
+            ins = sel ? `Take ${sel.n}? Tap the stick again, or tap Take ${sel.n}.` : `${pos} ${pos === 1 ? 'stick' : 'sticks'} left. Tap ${opts}.`;
+            if (pos <= 4 && !sel) ins += G.lastWins ? ' The last stick wins.' : ' The last stick loses.';
           } else {
-            ins = sel ? `Take ${sel.n} from row ${LET[sel.h]}? Tap Take, or tap the stick again.` : 'Tap a stick. You take it and every stick to its right.';
+            ins = sel ? `Take ${sel.n} from row ${LET[sel.h]}? Tap Take, or tap the stick again.` : 'Tap a stick in one row. You take it and every stick to its right.';
           }
           if (lm) status.appendChild(h('div', { class: 'lm' }, lm));
           status.appendChild(h('div', { class: 'ins' }, ins));
@@ -676,7 +693,7 @@
           const ok = canAct();
           if (G.mode === 'race') {
             for (let n = 1; n <= G.step; n++) {
-              actions.appendChild(h('button', { class: 'btn primary', disabled: !ok || pos + n > G.T, onclick: () => move({ n }) }, '+' + n));
+              actions.appendChild(h('button', { class: 'btn primary ta-add', disabled: !ok || pos + n > G.T, onclick: () => move({ n }) }, '+' + n));
             }
           } else if (G.mode === 'sticks') {
             for (let n = 1; n <= 3; n++) {

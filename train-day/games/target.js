@@ -183,28 +183,42 @@
   .game-target .tg-pad > .turn { grid-column: 1 / -1; }
 }
 .game-target .tg-nums { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-.game-target .tg-num { min-height: 54px; border-radius: 12px; border: 2px solid #d8c7a1; background: linear-gradient(#fffdf7, #f0e4cb);
-  box-shadow: 0 3px 0 #c2ad84; font-weight: 900; font-size: 1.35rem; color: var(--ink); transition: transform .12s, opacity .2s; }
-.game-target .tg-num.big { background: linear-gradient(#3a7d92, #1f4e5f); border-color: #163a47; color: #fff; box-shadow: 0 3px 0 #0f2c36; }
-.game-target .tg-num.made { background: linear-gradient(#fff1c4, #f2c94c); border-color: #c79a1c; box-shadow: 0 3px 0 #a87f10; }
+.game-target .tg-num { min-height: 70px; border-radius: 14px; border: 2px solid #d8c7a1; background: linear-gradient(#fffdf7, #f0e4cb);
+  box-shadow: 0 4px 0 #c2ad84, 0 6px 8px rgba(0,0,0,.06); font-weight: 900; font-size: 1.9rem; color: var(--ink); transition: transform .12s, opacity .2s; font-variant-numeric: tabular-nums; }
+.game-target .tg-num:active { transform: translateY(3px); box-shadow: 0 1px 0 #c2ad84; }
+.game-target .tg-num.big { background: linear-gradient(#3a7d92, #1f4e5f); border-color: #163a47; color: #fff; box-shadow: 0 4px 0 #0f2c36; }
+.game-target .tg-num.made { background: linear-gradient(#fff1c4, #f2c94c); border-color: #c79a1c; box-shadow: 0 4px 0 #a87f10; }
 .game-target .tg-num.new { animation: tg-pop .3s ease-out; }
 .game-target .tg-num.sel { transform: translateY(-4px); outline: 4px solid var(--pc, var(--coral)); outline-offset: 2px; }
-.game-target .tg-num:disabled { opacity: .25; box-shadow: none; }
+.game-target .tg-num:disabled { opacity: .22; box-shadow: none; transform: translateY(3px); }
 @keyframes tg-pop { from { transform: scale(.4); } to { transform: scale(1); } }
 .game-target .tg-ops { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.game-target .tg-op { min-height: 54px; border-radius: 50px; border: 2px solid var(--rail); background: #fff; color: var(--rail);
-  font-size: 1.7rem; font-weight: 900; box-shadow: 0 3px 0 var(--rail); }
+.game-target .tg-op { min-height: 62px; border-radius: 50px; border: 2px solid var(--rail); background: #fff; color: var(--rail);
+  font-size: 2rem; font-weight: 900; box-shadow: 0 3px 0 var(--rail); }
 .game-target .tg-op.on { background: var(--rail); color: #fff; }
 .game-target .tg-op:disabled { opacity: .35; }
-.game-target .tg-work { min-height: 48px; border: 2px dashed var(--line); border-radius: 12px; padding: 8px 12px; text-align: center;
-  font-size: 1.3rem; font-weight: 800; background: #fffdf8; }
-.game-target .tg-work .q { color: var(--muted); }
-.game-target .tg-steps { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.game-target .tg-steps li { background: #f4eee2; border-radius: 10px; padding: 4px 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+/* working paper: lined, with a margin; each step is one line, the step being built is the last line */
+.game-target .tg-paper { --lh: 44px; position: relative; border-radius: 6px 6px 14px 14px; padding: 8px 14px 10px 52px; min-height: calc(var(--lh) * 3 + 40px);
+  background: linear-gradient(90deg, transparent 40px, #f0a6a0 40px, #f0a6a0 42px, transparent 42px),
+    repeating-linear-gradient(#fffdf6 0, #fffdf6 calc(var(--lh) - 2px), #d6e4ec calc(var(--lh) - 2px), #d6e4ec var(--lh)) 0 30px / 100% calc(100% - 30px) no-repeat, #fffdf6;
+  box-shadow: 0 2px 0 #e4dccd, 0 6px 14px rgba(60,40,10,.10); border: 1px solid #e8dfcc; }
+.game-target .tg-paper-h { height: 30px; font-size: .78rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #8a7a5c; }
+.game-target .tg-steps { list-style: none; padding: 0; margin: 0; counter-reset: st; }
+.game-target .tg-steps li { counter-increment: st; position: relative; height: var(--lh); line-height: calc(var(--lh) - 4px); font-size: 1.55rem; font-weight: 800;
+  font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.game-target .tg-steps li::before { content: counter(st); position: absolute; left: -40px; width: 30px; text-align: right; font-size: .95rem; color: #b9a98a; }
 .game-target .tg-steps li b { color: #a87f10; }
+.game-target .tg-steps li.cur { color: var(--pc, var(--ink)); }
+.game-target .tg-steps li .q { color: #b9a98a; }
+.game-target .tg-steps li.hint { font-size: 1.05rem; color: var(--muted); font-weight: 700; white-space: normal; height: auto; min-height: var(--lh); line-height: 1.3; padding-top: 10px; }
+.game-target .tg-steps li.hint::before { content: ''; }
 .game-target .tg-msg { min-height: 1.4em; color: var(--coral); font-weight: 700; text-align: center; font-size: .95rem; }
-.game-target .tg-field { font-size: 2rem; font-weight: 900; text-align: center; min-height: 60px; border: 2px solid var(--line); border-radius: 12px; background: #fffdf8; padding: 4px; }
-.game-target .tg-digits { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.game-target .tg-field { font-size: 2.4rem; font-weight: 900; text-align: center; min-height: 70px; border: 3px solid var(--pc, var(--line)); border-radius: 14px; background: #fffdf8; padding: 4px;
+  font-variant-numeric: tabular-nums; max-width: 420px; width: 100%; margin: 0 auto; }
+.game-target .tg-digits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 420px; width: 100%; margin: 0 auto; }
+.game-target .tg-digits .tg-num { min-height: 64px; }
+.game-target .tg-digits .tg-key-fn { background: linear-gradient(#e6eef0, #d3e2e6); border-color: #a9c0c7; box-shadow: 0 4px 0 #a9c0c7; color: var(--rail-dark); font-size: 1.4rem; }
+.game-target .tg-digits .tg-key-ok { background: linear-gradient(#2f6d82, #1f4e5f); border-color: #163a47; box-shadow: 0 4px 0 #0f2c36; color: #fff; font-size: 1.4rem; }
 .game-target .tg-res { display: flex; flex-direction: column; gap: 8px; }
 .game-target .tg-pr { border-left: 8px solid var(--pc); background: #fff; border-radius: 12px; padding: 10px 14px; box-shadow: 0 2px 0 var(--line);
   display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; animation: tg-slide .35s ease-out both; }
@@ -223,11 +237,16 @@
   .game-target .tg-flap { width: 46px; height: 62px; font-size: 2.4rem; line-height: 62px; }
   .game-target .tg-tiles { gap: 7px; }
   .game-target .tg-nums { gap: 6px; }
-  .game-target .tg-num { min-height: 48px; font-size: 1.15rem; }
-  .game-target .tg-op { min-height: 46px; }
+  .game-target .tg-num { min-height: 52px; font-size: 1.3rem; border-radius: 12px; }
+  .game-target .tg-op { min-height: 48px; font-size: 1.7rem; }
   .game-target .tg-pad { gap: 8px; }
-  .game-target .tg-work { font-size: 1.1rem; min-height: 42px; padding: 6px 10px; }
-  .game-target .tg-steps li { padding: 2px 10px; }
+  .game-target .tg-paper { --lh: 36px; padding-left: 42px; min-height: calc(var(--lh) * 2 + 36px); }
+  .game-target .tg-paper { background: linear-gradient(90deg, transparent 32px, #f0a6a0 32px, #f0a6a0 34px, transparent 34px),
+    repeating-linear-gradient(#fffdf6 0, #fffdf6 calc(var(--lh) - 2px), #d6e4ec calc(var(--lh) - 2px), #d6e4ec var(--lh)) 0 30px / 100% calc(100% - 30px) no-repeat, #fffdf6; }
+  .game-target .tg-steps li { font-size: 1.25rem; }
+  .game-target .tg-steps li::before { left: -34px; width: 24px; }
+  .game-target .tg-steps li.hint { font-size: .95rem; }
+  .game-target .tg-digits .tg-num { min-height: 54px; }
   .game-target .tg-compact .tg-board { padding: 6px 10px; }
   .game-target .tg-compact .tg-flap { width: 36px; height: 46px; font-size: 1.9rem; line-height: 46px; }
   .game-target .tg-pad .btn.big { min-height: 52px; font-size: 1.1rem; }
@@ -236,6 +255,18 @@
 }
 .rd-target { display: block; width: 100%; max-width: 420px; height: auto; margin: 8px 0; }
 .rd-target text { font-family: var(--font); font-weight: 800; }
+/* R3 reduced motion: keep every state change, drop the movement */
+@media (prefers-reduced-motion: reduce) {
+  .game-target *, .game-target *::before, .game-target *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+}
+/* level badge (same look in every maths game) */
+.game-target .lvl { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 9px; border-radius: 999px; font-size: .82rem; font-weight: 800; white-space: nowrap; line-height: 1.5; }
+.game-target .lvl.medium { background: #fbeccd; color: #6b4a00; }
+.game-target .lvl.advanced { background: var(--rail); color: #fff; }
+.game-target .lvl i { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.game-target .lvl i b { width: 4px; border-radius: 1px; background: currentColor; opacity: .3; }
+.game-target .lvl i b:nth-child(1) { height: 5px; } .game-target .lvl i b:nth-child(2) { height: 8px; } .game-target .lvl i b:nth-child(3) { height: 12px; }
+.game-target .lvl.medium i b:nth-child(-n+2), .game-target .lvl.advanced i b { opacity: 1; }
 `;
 
   const COACH = [
@@ -245,40 +276,26 @@
     'Is there a times fact close to the target, like 7 × 25?',
     'Which tiles have you not used yet? Could one of them fix the last step?',
   ];
-  function COACH_LIST() { return COACH.map((c) => '<li>' + c + '</li>').join(''); }
 
   const RULES = `
-    <h3>What you need</h3>
-    <p>The iPad, plus a pencil and some paper for each player.</p>
     <h3>Goal</h3>
-    <p>Use the six number tiles to make the target number, or get as close to it as you can.</p>
+    <p>Use the number tiles to make the target number, or get close.</p>
     <h3>Setting up</h3>
-    <ul>
-      <li>Type your names. Pick a level, how long the timer runs (or no timer) and how many rounds to play.</li>
-      <li><b>Medium</b>: one big tile (25 or 50) and five small ones. The target is from 20 to 200.</li>
-      <li><b>Advanced</b>: two or more big tiles (25, 50, 75, 100). The target has three digits.</li>
-    </ul>
+    <p>You need the iPad, plus a pencil and paper for each player. Type your names. Pick a level, a timer and how many rounds.</p>
+    <p><b>Medium</b>: one big tile (25 or 50) and five small tiles. The target is 20 to 200. <b>Advanced</b>: two to four big tiles (25, 50, 75, 100). The target has three digits.</p>
     <h3>Each round</h3>
     <ol>
-      <li>Tap <b>Deal</b>. The tiles turn over, the target appears and the timer starts.</li>
-      <li>Everyone works on their own paper at the same time.</li>
-      <li>You can add, take away, times and share (+ − × ÷). Use each tile once at most. You don't have to use them all.</li>
-      <li>Every number you make must be a whole number bigger than 0. No fractions, no minus numbers.</li>
-      <li>When time is up, take turns to show your working on the iPad. Tap a number, a sign, then another number. The iPad works out each step for you.</li>
-      <li>Didn't hit the target? You can type the number you got instead. The iPad checks it can really be made from the tiles.</li>
+      <li>Tap <b>Deal</b>. Six tiles turn over and the target appears.</li>
+      <li>Everyone works on their own paper until the timer ends. Use + − × ÷. Use each tile once at most.</li>
+      <li>Every answer must be a whole number above 0. No fractions, no minus numbers.</li>
+      <li>Take turns to show your working on the iPad. Tap a tile, a sign, then a tile. Tap <b>Done</b>.</li>
+      <li>Missed the target? Tap <b>Type number</b> and type the closest number you made.</li>
     </ol>
-    <h3>Scoring</h3>
-    <p>Only the closest player scores. If two players are equally close, both score.</p>
-    <ul>
-      <li>Exactly on target: <b>10</b> points.</li>
-      <li>1 to 5 away: <b>7</b> points.</li>
-      <li>6 to 10 away: <b>5</b> points.</li>
-      <li>More than 10 away: nobody scores.</li>
-    </ul>
     <h3>How to win</h3>
-    <p>After the last round, the player with the most points wins.</p>
+    <p>Only the closest player scores each round. Most points after the last round wins.</p>
+    <p>Exactly on target: <b>10</b> points. 1 to 5 away: <b>7</b>. 6 to 10 away: <b>5</b>. More than 10 away: 0.</p>
     <h3>Example</h3>
-    <svg class="rd-target" viewBox="0 0 420 250" role="img" aria-label="Tiles 25, 4, 7, 2, 9, 3 and target 107">
+        <svg class="rd-target" viewBox="0 0 420 250" role="img" aria-label="Tiles 25, 4, 7, 2, 9, 3 and target 107">
       <defs><linearGradient id="rdtg-t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf7"/><stop offset="1" stop-color="#efe2c6"/></linearGradient></defs>
       <rect x="130" y="4" width="160" height="50" rx="10" fill="#1b2e37"/>
       <text x="210" y="42" text-anchor="middle" font-size="34" fill="#f2b632">107</text>
@@ -289,27 +306,32 @@
       <text x="12" y="204" font-size="15" fill="#23303a">Appa: 9 × 3 = 27, 27 × 4 = 108, 108 − 2 = 106</text>
       <text x="12" y="226" font-size="15" fill="#e4572e">1 away, but Shakti is closer: 0 points</text>
     </svg>
+    <ol>
+      <li>The tiles are 25, 4, 7, 2, 9 and 3. The target is 107.</li>
+      <li>Shakti does 25 × 4 = 100. Then 100 + 7 = 107. She is exactly on target.</li>
+      <li>Appa does 9 × 3 = 27, 27 × 4 = 108, then 108 − 2 = 106. He is 1 away.</li>
+      <li>Shakti is closer, so she scores 10. Appa scores 0.</li>
+    </ol>
+    <hr style="border:0;border-top:2px dashed #e4dccd;margin:20px 0">
     <h3>Tips</h3>
     <ul>
-      <li>Try getting near the target with a big tile first, like 25 × 4 = 100. Then fix the gap with small tiles.</li>
+      <li>Get near the target with a big tile first, like 25 × 4 = 100.</li>
+      <li>Then fix the gap with small tiles.</li>
       <li>Work backwards: 107 is 100 + 7. Can you make 100 and keep the 7?</li>
-      <li>Write each step on its own line. Then it is easy to type in.</li>
-      <li>If you can't hit it, get close. 3 away still scores 7 if nobody does better.</li>
+      <li>Write each step on its own line. Then it is easy to tap in.</li>
+      <li>Can't hit it? Get close. 3 away still scores 7.</li>
     </ul>
+    <h3>Head starts</h3>
+    <p>Pick Medium and the button <b>Harder target</b>. Type the child's name first.</p>
+    <p>Everyone gets the same six tiles. The child aims for the usual target. The grown-ups aim for a bigger three-digit target. It needs at least four tiles.</p>
     <h3>The maths inside</h3>
-    <p>This game trains <b>number sense</b>: knowing roughly how big an answer will be before you work it out. You also use <b>inverse operations</b> (an inverse undoes another one, like − undoes +) when you work backwards from the target.</p>
-    <h3>Thinking questions</h3>
-    <p>Tap 🧢 during the timer for one of these.</p>
-    <ul>${COACH_LIST()}</ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>On the setup screen, pick Medium and <b>Grown-ups: Harder target</b>, and type the child's name first. Everyone uses the same six tiles. The child aims for the usual target. The grown-ups aim for a 3-digit target that needs at least four tiles. Each player's distance is measured from their own target, and the closest player still scores.</p>
-    <p>Another open handicap: the adult only scores for an exact answer.</p>
+    <p>This game trains <b>number sense</b> (knowing roughly how big an answer will be). Working backwards uses <b>inverse operations</b> (one sign undoes another, like − undoes +).</p>
     <h3>Did you know?</h3>
-    <p>Six tiles can be put together in millions of different ways. Before the iPad deals a round, it works out every number the tiles can make and keeps one way that hits the target, so every puzzle can be solved.</p>
+    <p>Before each round, the iPad tries every way to join the six tiles. It only picks a target it knows can be made exactly.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Allow only + and −. Does the game get easier or harder?</li>
-      <li>Everyone must use all six tiles. Score 5 bonus points if you manage it.</li>
+      <li>Allow only + and −. Is the game easier or harder?</li>
+      <li>Everyone must use all six tiles. Score 5 extra points if you do it.</li>
     </ul>`;
 
 
@@ -371,14 +393,17 @@
         }
         const extra = h('div', { class: 'stack' },
           h('div', null, h('h3', null, 'Level'),
-            seg([['medium', 'Medium'], ['advanced', 'Advanced']], () => level, (v) => { level = v; TD.store.set('target:level', v); })),
+            seg([['medium', 'Medium'], ['advanced', 'Advanced']], () => level, (v) => { level = v; TD.store.set('target:level', v); }),
+            h('p', { class: 'muted small mt' }, 'Medium: one big tile, target 20 to 200. Advanced: more big tiles, a three-digit target.')),
           h('div', null, h('h3', null, 'Thinking time'),
-            seg([[60, '60 s'], [90, '90 s'], [120, '120 s'], [0, 'No timer']], () => secs, (v) => { secs = v; TD.store.set('target:secs', v); })),
+            seg([[60, '60 s'], [90, '90 s'], [120, '120 s'], [0, 'No timer']], () => secs, (v) => { secs = v; TD.store.set('target:secs', v); }),
+            h('p', { class: 'muted small mt' }, 'How long everyone works on paper each round.')),
           h('div', null, h('h3', null, 'Rounds'),
-            seg([[3, '3'], [5, '5'], [7, '7']], () => rounds, (v) => { rounds = v; TD.store.set('target:rounds', v); })),
+            seg([[3, '3'], [5, '5'], [7, '7']], () => rounds, (v) => { rounds = v; TD.store.set('target:rounds', v); }),
+            h('p', { class: 'muted small mt' }, 'Each round has new tiles and a new target.')),
           h('div', null, h('h3', null, 'Grown-ups (Medium)'),
             seg([[false, 'Same target'], [true, 'Harder target']], () => hcap, (v) => { hcap = v; TD.store.set('target:hcap', v); }),
-            h('p', { class: 'muted small mt' }, 'Harder target: same tiles, but players 2 and 3 aim for a 3-digit number that needs at least four tiles. Type the child\'s name first.')));
+            h('p', { class: 'muted small mt' }, 'Harder target: the grown-ups aim for a bigger number from the same tiles. Type the child\'s name first.')));
         TD.playerSetup(root, { id: 'target', min: 2, max: 3, extra }, (players) => {
           round({ players, level, secs, rounds, hcap: hcap && level !== 'advanced', round: 1, scores: players.map(() => 0), starter: 0 });
         });
@@ -396,7 +421,7 @@
         bar.update(g.scores, -1);
         const top = h('div', { class: 'tg-top' },
           h('span', { class: 'chip' }, 'Round ' + g.round + ' of ' + g.rounds),
-          h('span', { class: 'chip' }, g.level === 'advanced' ? 'Advanced' : 'Medium'));
+          h('span', { class: 'lvl ' + g.level }, h('i', null, h('b'), h('b'), h('b')), g.level === 'advanced' ? 'Advanced' : 'Medium'));
         const digits = String(pz.target).split('').concat(pz.hard ? String(pz.hard.target).split('') : []);
         const flapEls = digits.map(() => h('div', { class: 'tg-flap' }, '–'));
         const nA = String(pz.target).length;
@@ -418,7 +443,7 @@
 
         TD.clear(mid);
         mid.appendChild(h('div', { class: 'center stack' },
-          h('p', null, g.secs ? 'Pencils ready. You will have ' + g.secs + ' seconds.' : 'Pencils ready. There is no timer: tap "We\'re all done" when everyone has finished.'),
+          h('p', null, 'Pencils ready. Tap Deal to turn the tiles over. ' + (g.secs ? 'You will have ' + g.secs + ' seconds.' : 'There is no timer.')),
           h('button', { class: 'btn sun big', onclick: deal }, 'Deal')));
 
         function deal() {
@@ -441,7 +466,7 @@
           if (!g.secs) {
             TD.clear(mid);
             mid.appendChild(h('div', { class: 'center stack' },
-              h('p', null, 'Work on your paper. Take the time you need.'),
+              h('p', null, 'Make the target on your paper. Tap "We\'re all done" when everyone is ready.'),
               h('div', { class: 'row center' },
                 h('button', { class: 'btn primary', onclick: () => finish(false) }, "We're all done"),
                 h('button', { class: 'btn ghost', onclick: () => TD.coach(TD.get('target')) }, '🧢 Stuck?'))));
@@ -462,7 +487,7 @@
           const doneBtn = h('button', { class: 'btn primary', onclick: () => finish(false) }, "We're all done");
           const capBtn = h('button', { class: 'btn ghost', onclick: () => TD.coach(TD.get('target')) }, '🧢 Stuck?');
           TD.clear(mid);
-          mid.appendChild(h('div', { class: 'center stack' }, svg, h('div', { class: 'row center' }, pauseBtn, doneBtn, capBtn)));
+          mid.appendChild(h('div', { class: 'center stack' }, h('p', null, 'Make the target on your paper. Write one step per line.'), svg, h('div', { class: 'row center' }, pauseBtn, doneBtn, capBtn)));
           const paint = () => {
             const s = Math.ceil(left / 1000);
             txt.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -487,7 +512,7 @@
           TD.clear(mid);
           mid.appendChild(h('div', { class: 'center stack card' },
             h('h2', null, timeUp ? "Time's up. Pencils down." : 'Pencils down.'),
-            h('p', null, 'Now take turns to show your working. ' + g.players[order[0]].name + ' goes first.'),
+            h('p', null, 'Now take turns to show your working. ' + g.players[order[0]].name + ', tap Show working.'),
             h('button', { class: 'btn primary big', onclick: () => enter(0, []) }, 'Show working')));
         }
 
@@ -499,7 +524,7 @@
           wrap.classList.add('tg-compact');
           TD.clear(mid);
           const banner = TD.turnBanner();
-          banner.set(p, p.name + ': show your working');
+          banner.set(p, p.name + ': tap your steps, then Done');
           mid.appendChild(banner);
           mid.appendChild(pad(p, tgtOf(order[k]), (entry) => { TD.beep('good'); entries[order[k]] = entry; enter(k + 1, entries); }));
         }
@@ -520,7 +545,7 @@
               if (r == null) {
                 TD.beep('bad');
                 msg = op === '−' ? 'Take the smaller number from the bigger one. The answer must be more than 0.'
-                  : 'That does not share exactly. Numbers must stay whole.';
+                  : 'That does not share out exactly. Try another number.';
               } else {
                 a.used = true; it.used = true;
                 const ni = { id: items.length, v: r, used: false, made: true };
@@ -556,12 +581,12 @@
               class: 'tg-op' + (op === o ? ' on' : ''), disabled: sel == null,
               onclick: () => { op = op === o ? null : o; msg = ''; draw(); },
             }, o))));
-            const work = h('div', { class: 'tg-work' });
-            if (sel == null) work.appendChild(h('span', { class: 'q' }, steps.length ? 'Next step: tap a number' : 'Tap a number to start'));
-            else work.appendChild(h('span', null, items[sel].v + ' ', op || h('span', { class: 'q' }, '?'), ' ', op ? h('span', { class: 'q' }, '?') : null));
-            elL.appendChild(work);
-            if (steps.length) elR.appendChild(h('ol', { class: 'tg-steps' }, steps.map((s) => h('li', null, s.a + ' ' + s.op + ' ' + s.b + ' = ', h('b', null, String(s.r))))));
-            if (msg) elR.appendChild(h('div', { class: 'tg-msg' }, msg));
+            // The working paper: one line per step, and the step being built on the next line.
+            const lines = steps.map((s) => h('li', null, s.a + ' ' + s.op + ' ' + s.b + ' = ', h('b', null, String(s.r))));
+            if (sel == null) lines.push(h('li', { class: 'hint' }, steps.length ? 'Next: tap a number, or tap Done.' : 'Tap a tile, then a sign, then another tile.'));
+            else lines.push(h('li', { class: 'cur' }, items[sel].v + ' ', op || h('span', { class: 'q' }, '?'), ' ', op ? h('span', { class: 'q' }, '?') : null));
+            elR.appendChild(h('div', { class: 'tg-paper' }, h('div', { class: 'tg-paper-h' }, p.name + "'s working"), h('ol', { class: 'tg-steps' }, lines)));
+            elR.appendChild(h('div', { class: 'tg-msg' }, msg));
             const fin = finalItem();
             elR.appendChild(h('button', {
               class: 'btn primary big wide', disabled: !fin,
@@ -575,23 +600,24 @@
 
           function drawTyping() {
             const field = h('div', { class: 'tg-field' }, typed || ' ');
-            el.appendChild(h('p', { class: 'center small' }, 'Type the number you made on paper. The iPad checks it can be made from these tiles.'));
+            el.appendChild(h('p', { class: 'center small' }, 'Type the closest number you made. Then tap OK.'));
             el.appendChild(field);
-            el.appendChild(h('div', { class: 'tg-digits' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d) =>
-              h('button', { class: 'tg-num', onclick: () => { if (typed.length < 4) typed = (typed === '0' ? '' : typed) + d; msg = ''; draw(); } }, d))));
-            el.appendChild(h('div', { class: 'tg-msg' }, msg));
-            el.appendChild(h('div', { class: 'row center' },
-              h('button', { class: 'btn ghost', onclick: () => { typed = typed.slice(0, -1); draw(); } }, '⌫ Delete'),
-              h('button', { class: 'btn ghost', onclick: () => { typing = false; msg = ''; draw(); } }, 'Back to tiles'),
+            const key = (d) => h('button', { class: 'tg-num', onclick: () => { if (typed.length < 4) typed = (typed === '0' ? '' : typed) + d; msg = ''; draw(); } }, d);
+            el.appendChild(h('div', { class: 'tg-digits' }, ['7', '8', '9', '4', '5', '6', '1', '2', '3'].map(key),
+              h('button', { class: 'tg-num tg-key-fn', 'aria-label': 'Delete', onclick: () => { typed = typed.slice(0, -1); msg = ''; draw(); } }, '⌫'),
+              key('0'),
               h('button', {
-                class: 'btn primary', disabled: !typed,
+                class: 'tg-num tg-key-ok', disabled: !typed,
                 onclick: () => {
                   const v = parseInt(typed, 10);
-                  if (v === myTarget) { msg = 'That is the target. Show your working with the tiles to score 10.'; TD.beep('bad'); return draw(); }
-                  if (!pz.sol.best.has(v)) { msg = v + ' cannot be made from these tiles. Check your working.'; TD.beep('bad'); return draw(); }
+                  if (v === myTarget) { msg = 'That is the target. Tap Back to tiles and show your steps to score 10.'; TD.beep('bad'); return draw(); }
+                  if (!pz.sol.best.has(v)) { msg = v + ' cannot be made from these tiles. Check your paper and type again.'; TD.beep('bad'); return draw(); }
                   onDone({ value: v, steps: null, typed: true });
                 },
               }, 'OK')));
+            el.appendChild(h('div', { class: 'tg-msg' }, msg));
+            el.appendChild(h('div', { class: 'row center' },
+              h('button', { class: 'btn ghost', onclick: () => { typing = false; msg = ''; draw(); } }, 'Back to tiles')));
           }
           draw();
           return el;
@@ -637,6 +663,7 @@
           mid.appendChild(h('div', { class: 'stack' },
             h('h2', { class: 'center' }, head),
             list,
+            h('p', { class: 'center muted small' }, 'Check each other\'s paper. Tap Show a way to see one answer.'),
             h('div', { class: 'row center' }, showWay),
             way,
             h('div', { class: 'row center' }, last

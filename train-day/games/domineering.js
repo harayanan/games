@@ -77,6 +77,16 @@
 .game-domineering .dm-resume { max-width: 520px; margin: 0 auto 14px; }
 .game-domineering .dm-opt h3 { margin-top: 4px; }
 .game-domineering .dm-opt p { margin-bottom: 6px; }
+.game-domineering .dm-count b { color: color-mix(in srgb, var(--pc) 78%, black); }
+.game-domineering .btn.tgl.on { border-color: var(--rail); box-shadow: 0 3px 0 var(--rail); }
+@media (orientation: landscape) and (min-width: 900px) {
+  .game-domineering .dm-lay .turn { font-size: 1.1rem; }
+  .game-domineering .dm-chips, .game-domineering .dm-counts { justify-content: flex-start; }
+  .game-domineering .dm-status { justify-content: flex-start; text-align: left; min-height: 4em; margin: 2px 0 6px; }
+  .game-domineering .dm-ctrl { justify-content: flex-start; margin-top: 4px; }
+  .game-domineering .dm-lay .game-over { text-align: left; }
+  .game-domineering .dm-lay .game-over .row { justify-content: flex-start; }
+}
 @media (max-width: 520px) {
   .game-domineering .dm-wrap { margin: 0 -10px; }
   .game-domineering .dm-ctrl { gap: 6px; }
@@ -141,49 +151,44 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
       'Is it better to place up-and-down or side-to-side on this board? What do you think?',
     ],
     rules: `
-      <h3>What you need</h3>
-      <p>This iPad and 2 players.</p>
       <h3>Goal</h3>
-      <p>Be the last player who can still place a domino.</p>
+      <p class="goal">Be the last player who can still put down a domino.</p>
       <h3>Setting up</h3>
-      <ul>
-        <li>A <b>domino</b> here is a tile that covers two squares next to each other.</li>
-        <li>The first player places dominoes <b>up and down</b> ↕. The second player places them <b>side to side</b> ↔.</li>
-        <li>Pick a board: 6 by 6 for a quick game, 8 by 8 for a longer one.</li>
-      </ul>
+      <p>Two players share this iPad. A <b>domino</b> covers two squares side by side. The first player always places <b>up and down</b> ↕. The other player always places <b>side to side</b> ↔.</p>
       <h3>On your turn</h3>
       <ol>
-        <li>Check the coloured bar to see whose turn it is and which way your dominoes go.</li>
-        <li>Tap an empty square. A see-through domino appears, covering that square and the one below it (or to the right of it).</li>
-        <li>Happy with it? Tap the see-through domino again to put it down. Want a different spot? Tap somewhere else.</li>
+        <li>Look at the coloured bar. It says whose turn it is and which way.</li>
+        <li>Tap an empty square. A see-through domino appears.</li>
+        <li>Like it? Tap the see-through domino again to put it down.</li>
+        <li>Want a different spot? Tap another square instead.</li>
         <li>Pass the iPad to the other player.</li>
       </ol>
-      <p>Dominoes can't overlap and can't hang off the edge. They never move once they are down.</p>
+      <p>Dominoes can't overlap or hang off the edge. They never move again.</p>
       <h3>How to win</h3>
-      <p>If it is your turn and there is no room for a domino your way, you lose. The other player wins. There are no draws.</p>
-      <h3>Example</h3>
+      <p class="win">No room for your domino on your turn? You lose.</p>
+      <h3>Picture</h3>
       ${DIAG}
-      <p class="rdc-domineering">Orange places up and down. Green places side to side. Only the two yellow squares are still empty.</p>
-      <p>It is green's turn. Green puts a domino on the two yellow squares, side by side. Now it is orange's turn. Orange needs two empty squares, one above the other. There are none, so orange can't move and loses. Green wins.</p>
-      <h3>Show moves</h3>
-      <p>When Show moves is on, squares where your domino could still fit are tinted in your colour. The boxes above the board count how many places each player can still use.</p>
+      <p class="rdc-domineering">Orange goes up and down. Green goes side to side. Only the two yellow squares are empty.</p>
+      <p>It is green's turn. Green fills the two yellow squares. Now orange needs two empty squares, one above the other. There are none. Orange loses and green wins.</p>
+      <hr>
       <h3>Tips</h3>
       <ul>
-        <li>Watch both numbers above the board. You want yours to stay bigger.</li>
-        <li>A domino can block two of the other player's spots at once. Look for those moves.</li>
-        <li>Make "safe spots": a gap only your domino fits. Leave it empty and use it at the end.</li>
+        <li>The boxes above the board count places left for each player. Keep yours bigger.</li>
+        <li>With Show moves on, squares where your domino fits are tinted.</li>
+        <li>One domino can block two of the other player's places. Look for those.</li>
+        <li>Find a gap only your domino fits. Save it for the end.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
-      <p>Let the child go first, because going first usually helps. For a bigger head start, pick her name under Head start: her first turn is two dominoes in a row.</p>
-      <h3>Fun fact</h3>
-      <p>Domineering was invented by Göran Andersson around 1973. Mathematicians love it because a board can split into separate pieces, and each piece acts like a little game of its own. They add these little games together like numbers.</p>
+      <p>Let the child go first. Going first usually helps. For more help, pick her name under Head start. Her first turn is then two dominoes.</p>
       <h3>Make it yours</h3>
       <ul>
-        <li>Swap jobs halfway: after 6 dominoes each, the up-and-down player becomes side-to-side and the other way round. Use real paper to play this one.</li>
-        <li>Draw your own board shape on squared paper, like an L or a plus sign, and play there with a pencil. Which shapes are good for up-and-down?</li>
+        <li>Swap jobs halfway on paper. After 6 dominoes each, swap directions.</li>
+        <li>Draw your own board on squared paper, like an L or a plus. Which shapes help up-and-down?</li>
       </ul>
+      <h3>Fun fact</h3>
+      <p>Göran Andersson invented Domineering around 1973. Mathematicians love it. The board splits into small parts, and each part is a little game. They add these little games like numbers.</p>
       <h3>Undo and saving</h3>
-      <p>Undo takes back the last domino. Tap it twice so nobody does it by accident. If you close the app, the game waits for you: tap Continue next time.</p>`,
+      <p>Tap Undo twice to take back the last domino. If you close the app, tap Continue next time.</p>`,
 
     engine: { compute, legal, moverOf },
 
@@ -320,12 +325,12 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => play({ players: players.slice(1).concat(players[0]), size: N, hs: hsSlot, moves: [] }) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
-        root.appendChild(banner);
-        root.appendChild(counts);
-        root.appendChild(status);
-        root.appendChild(wrap);
-        root.appendChild(ctrl);
-        root.appendChild(over);
+        // Stacked on a phone and in portrait; on a landscape iPad the board sits left at full height (style.css .td-lay).
+        wrap.classList.add('td-board');
+        root.appendChild(h('div', { class: 'td-lay dm-lay' },
+          h('div', { class: 'td-side' }, banner, counts, status),
+          wrap,
+          h('div', { class: 'td-bot' }, ctrl, over)));
 
         let armed = null, armT = 0;
         const disarm = () => { armed = null; clearTimeout(armT); paintCtrl(); };
@@ -349,8 +354,11 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
         function layout() {
           if (!svg.isConnected) return;
           const top = svg.getBoundingClientRect().top + window.scrollY;
-          const maxH = window.innerHeight - top - ctrl.offsetHeight - 22;
-          const w = Math.floor(Math.max(260, Math.min(wrap.clientWidth, maxH, 760)));
+          const side = matchMedia('(orientation: landscape) and (min-width: 900px)').matches;
+          const lay = wrap.parentNode;
+          const maxH = window.innerHeight - top - (side ? 16 : ctrl.offsetHeight + 22);
+          const maxW = side ? lay.clientWidth - 322 : wrap.clientWidth;
+          const w = Math.floor(Math.max(260, Math.min(maxW, maxH, 760)));
           svg.style.width = w + 'px';
         }
         onResize = layout;
@@ -397,7 +405,7 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
               drawDomino(prevG, preview, st.mover, { ghost: true, cls: 'dm-prev' });
               if (!text) text = 'Tap the see-through domino to put it down, or tap another square.';
             }
-            if (!text) text = first2 ? 'Head start: you place two dominoes in a row.' : second2 ? 'Head start: place your second domino.' : 'Tap an empty square to try a domino there.';
+            if (!text) text = first2 ? 'Head start: you place two dominoes in a row. Tap an empty square.' : second2 ? 'Head start: now place your second domino. Tap an empty square.' : 'Tap an empty square to try a domino there.';
           }
           status.textContent = text;
           paintCtrl();

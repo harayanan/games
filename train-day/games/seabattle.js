@@ -74,58 +74,51 @@ TD.register({
   ],
   blurb: 'Hide four boats on a secret sea. Take turns firing at the other seas. The last fleet afloat wins.',
   rules: `
-    <h3>What you need</h3>
-    <p>This iPad and 2 or 3 players. No pencil needed. The iPad keeps every sea secret.</p>
     <h3>Goal</h3>
-    <p>Sink every boat on the other players' seas before they sink yours.</p>
-    <h3>Words to know</h3>
-    <ul>
-      <li><b>Sea</b>: your secret 8×8 grid of squares. Columns are letters A to H. Rows are numbers 1 to 8, so each square has a name like C4.</li>
-      <li><b>Fleet</b>: all four of your boats.</li>
-      <li><b>Sunk</b>: every square of a boat has been hit. <b>Afloat</b> means not sunk yet.</li>
-    </ul>
+    <p class="goal">Sink every boat on the other seas before yours are sunk.</p>
     <h3>Setting up</h3>
+    <p>2 or 3 players share this iPad. Each player hides 4 boats on a secret sea. Everyone else looks away.</p>
     <ol>
-      <li>Type the players' names and press <b>Hide the boats</b>.</li>
-      <li>The iPad says who to pass it to. Everyone else looks away.</li>
-      <li>Hide your fleet: a ferry ⛴️ (4 squares long), a speedboat 🚤 (3), a fishing boat 🎣 (3) and a canoe 🛶 (2). Tap a boat, then tap a square. Press <b>↻ Turn</b> to switch between across ➡️ and down ⬇️. Tap a boat on the sea to pick it up and move it. <b>Random</b> places all four for you. <b>Clear</b> starts again.</li>
-      <li>Press <b>Ready</b> and pass the iPad to the next player.</li>
+      <li>Tap a boat in the list. Then tap a square on your sea.</li>
+      <li>To turn a boat, tap it again. The boat with <b>↻</b> is the one that turns. <b>↻ Turn</b> does the same.</li>
+      <li>To move a boat, tap it, then tap a new square. <b>Random</b> places all four for you.</li>
+      <li>Press <b>Ready</b> and pass the iPad on.</li>
     </ol>
     ${SB_RULES.placing}
     <h3>On your turn</h3>
     <ol>
-      <li>Everyone can watch your turn. The screen only shows shots and sunk boats, never anyone's hidden boats.</li>
-      <li>Your own sea stays covered. To check your boats, say "look away", tap <b>🙈 Peek at my boats</b>, then <b>Hide my boats</b>.</li>
-      <li>The big sea is the one you are firing at. With 3 players, tap a name at the top to choose whose sea.</li>
-      <li>Say the square out loud, like "C4", then tap it to fire. You get one shot each turn.</li>
-      <li>Read the result out loud: <b>Splash</b> means empty water, <b>Hit</b> means you hit a boat, and <b>You sank…</b> means you hit its last square.</li>
-      <li>Tap <b>Done, pass on</b>. If you tapped the wrong square by mistake, tap <b>Undo</b> first.</li>
+      <li>The big sea is the one you fire at. With 3 players, tap a name to choose whose sea.</li>
+      <li>Say a square out loud, like "C4". Then tap it to fire.</li>
+      <li>Read the result out loud. <b>Splash</b> is water. <b>Hit</b> is a boat. <b>You sank…</b> means the whole boat is hit.</li>
+      <li>Tap <b>Done, pass on</b>. Tapped the wrong square? Tap <b>Undo</b> first.</li>
     </ol>
+    <p>Everyone can watch your turn. Your own boats stay covered. To check them, say "look away" and tap <b>🙈 Peek at my boats</b>.</p>
     <h3>How to win</h3>
-    <p>When all your boats are sunk, you are out. The last player with a boat afloat wins.</p>
-    <h3>Example</h3>
+    <p class="win">All your boats sunk? You are out. The last player with a boat wins.</p>
+    <h3>Picture</h3>
     ${SB_RULES.reading}
-    <p>The white rings at B2 and E5 were splashes. The red mark at D3 is a hit on a boat that is still afloat. The faint dots around it are the helper dots: the boat must carry on into one of those squares. The dark boat at A6 and B6 is a sunk canoe. Sunk boats are shown in full.</p>
+    <p>White rings at B2 and E5 are splashes. The red mark at D3 is a hit. The faint dots around it are helper dots. The boat must go on into one of them. The dark canoe at A6 and B6 is sunk.</p>
+    <hr>
     <h3>Tips</h3>
     <ul>
-      <li>After a hit, try the squares above, below, left and right of it.</li>
-      <li>Boats are straight. Two hits side by side tell you which way the boat lies.</li>
-      <li>The smallest boat is 2 long, so you can fire at every other square, like the dark squares of a chessboard, and still find every boat.</li>
-      <li>Spread your own boats out. Don't put them all along the edge.</li>
+      <li>After a hit, try the squares above, below, left and right.</li>
+      <li>Boats are straight. Two hits side by side show which way it lies.</li>
+      <li>The smallest boat is 2 long. Fire at every other square, like a chessboard, to find them all.</li>
+      <li>Spread your own boats out. Don't line them all along the edge.</li>
     </ul>
-    <h3>Shakti's helper</h3>
-    <p>The <b>🔍 Helper dots</b> button puts a faint dot on the squares next to a hit, so you can see where to try next. Each player turns it on or off for their own turns. It starts on for a player called Shakti.</p>
+    <h3>Helper dots</h3>
+    <p><b>🔍 Helper dots</b> puts faint dots next to each hit. Each player turns it on or off. It starts on for Shakti.</p>
     <h3>Playing an adult vs a child</h3>
-    <p>Turn on helper dots for the child, and let the child go first (the first name on the list fires first). For a bigger head start, the adult presses Random once and keeps that layout, while the child chooses where to hide every boat.</p>
-    <h3>Saving</h3>
-    <p>The game saves after every shot. You can close the app and press <b>Continue</b> later.</p>
-    <h3>Fun fact</h3>
-    <p>Families played this game with pencil and squared paper long before computers. You can still play it that way: draw two 8×8 grids, one for your boats and one for your shots.</p>
+    <p>Turn helper dots on for the child. Let her go first. For more help, the adult uses Random and keeps it. The child chooses every boat's place.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Try a rule where a hit earns you one more shot straight away. Does the game get faster or less fair?</li>
-      <li>Or play on paper with a bigger sea (10×10) and a fifth boat. Which is more fun?</li>
-    </ul>`,
+      <li>A hit earns one more shot straight away. Faster or less fair?</li>
+      <li>Play on paper with a 10×10 sea and a fifth boat. Which is more fun?</li>
+    </ul>
+    <h3>Fun fact</h3>
+    <p>Families played this with pencil and squared paper long before computers. Draw two 8×8 grids: one for your boats, one for your shots.</p>
+    <h3>Saving</h3>
+    <p>The game saves after every shot. Close the app and press <b>Continue</b> later.</p>`,
 
   mount(root) {
     const { h } = TD;
@@ -233,7 +226,9 @@ TD.register({
         g.appendChild(at(h('div', {
           class: 'sb-ship ' + (v ? 'v' : 'h') + (sp.sunk ? ' sunk' : '') + (sp.picked ? ' picked' : ''),
           style: '--sc:' + SHIPS[sp.si].color,
-        }, h('span', { class: 'sb-ship-ico' }, SHIPS[sp.si].icon)), r, c, v ? len : 1, v ? 1 : len));
+        }, h('span', { class: 'sb-ship-ico' }, SHIPS[sp.si].icon),
+          // the boat that Turn (or tapping it again) would turn wears a ↻ badge
+          sp.turnable ? h('span', { class: 'sb-turnbadge', 'aria-hidden': 'true' }, '↻') : null), r, c, v ? len : 1, v ? 1 : len));
       });
       for (let k = 0; k < N * N; k++) {
         const sh = o.shots[k];
@@ -345,16 +340,17 @@ TD.register({
       root.appendChild(banner);
       root.appendChild(wrap);
 
+      const turnableNow = () => ((sel >= 0 && draft[sel]) ? sel : (last >= 0 && draft[last] ? last : -1));
       function placeAt(r, c) {
         const o = Array(N * N).fill(-1);
         draft.forEach((d, i) => { if (d) cellsOf(d, SHIPS[i].len).forEach(([a, b]) => { o[idx(a, b)] = i; }); });
         const here = o[idx(r, c)];
-        if (here >= 0 && (here === sel || here === last)) { // tap a picked boat again to turn it
+        if (here >= 0 && here === turnableNow()) { // tap the boat with the ↻ badge again to turn it
           turn(here); return;
         }
         if (here >= 0 && here !== sel) { // pick up a placed boat
           sel = here; vert = draft[here].v; last = here;
-          msg = 'Tap it again to turn it, or tap a new square to move it.';
+          msg = 'Picked up. Tap it again to turn it ↻, or tap a new square to move it.';
           TD.beep('tick'); paint(); return;
         }
         if (sel < 0) { msg = 'Tap a boat first.'; paint(); return; }
@@ -367,7 +363,7 @@ TD.register({
         const nxt = SHIPS.findIndex((_, i) => !draft[i]);
         sel = nxt;
         msg = (nxt >= 0 ? 'To turn the ' + SHIPS[last].name + ', tap it again or press Turn. Or tap a square for the ' + SHIPS[nxt].name + '.'
-          : 'All four boats are hidden. Tap a boat to turn it, or press Ready.');
+          : 'All four boats are hidden. Tap a boat with ↻ to turn it, or press Ready.');
         save(); paint();
       }
 
@@ -385,9 +381,10 @@ TD.register({
 
       function paint() {
         TD.clear(wrap);
+        const turnable = (sel >= 0 && draft[sel]) ? sel : (last >= 0 && draft[last] ? last : -1);
         const g = drawSea({
           cls: 'sb-big', shots: Array(N * N).fill(null), onTap: placeAt,
-          ships: draft.map((d, si) => (d ? { si, cells: cellsOf(d, SHIPS[si].len), picked: si === sel } : null)).filter(Boolean),
+          ships: draft.map((d, si) => (d ? { si, cells: cellsOf(d, SHIPS[si].len), picked: si === sel, turnable: si === turnable } : null)).filter(Boolean),
         });
         wrap.appendChild(h('div', { class: 'sb-bigwrap' }, g));
 
@@ -631,6 +628,10 @@ TD.register({
 .game-seabattle .sb-ship.v::after { top: 30%; bottom: 18%; left: 30%; right: 30%; }
 .game-seabattle .sb-ship-ico { position: relative; z-index: 1; font-size: 5.5cqw; line-height: 1; filter: drop-shadow(0 1px 0 rgba(255,255,255,.6)); }
 .game-seabattle .sb-ship.sunk { filter: saturate(.35) brightness(.72); }
+.game-seabattle .sb-turnbadge { position: absolute; right: -1.4cqw; top: -1.4cqw; z-index: 2; width: 6.4cqw; height: 6.4cqw; border-radius: 50%;
+  background: #fff; color: #23303a; font-weight: 900; font-size: 4.4cqw; line-height: 1; display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 0 .5cqw #23303a, 0 .5cqw 1cqw rgba(0,0,0,.35); animation: sb-badge .3s ease-out; }
+@keyframes sb-badge { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
 .game-seabattle .sb-ship.picked { transform: translateY(-.8cqw) scale(1.03); box-shadow: 0 0 0 .7cqw #fff, 0 0 0 1.2cqw #23303a, 0 1.6cqw 2cqw rgba(10,40,55,.5); }
 .game-seabattle .sb-mark { pointer-events: none; z-index: 2; display: flex; align-items: center; justify-content: center; position: relative; }
 .game-seabattle .sb-mark i { display: block; border-radius: 50%; }
@@ -654,7 +655,7 @@ TD.register({
 }
 @keyframes sb-pop { 0% { transform: scale(.1); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 @keyframes sb-ring { 0% { transform: scale(1.6); opacity: 0; } 40% { opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
-.game-seabattle .sb-big { width: min(calc(100vw - 32px), calc(100vh - 420px), 640px); width: min(calc(100vw - 32px), calc(100dvh - 420px), 640px); }
+.game-seabattle .sb-big { width: min(calc(100vw - 32px), calc(100vh - 380px), 720px); width: min(calc(100vw - 32px), calc(100dvh - 380px), 720px); }
 .game-seabattle .sb-small { width: min(38vw, 240px); }
 .game-seabattle .sb-mid { width: min(78vw, 46vh, 340px); }
 .game-seabattle .sb-rev { width: 100%; }
@@ -682,7 +683,7 @@ TD.register({
 .game-seabattle .sb-own { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .game-seabattle .sb-hidden-sea { width: min(38vw, 240px); aspect-ratio: 1; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   background: repeating-linear-gradient(135deg, #2f7c99 0 10px, #2a7390 10px 20px); color: #d8eef5; font-weight: 800; font-size: 2.2rem;
-  box-shadow: 0 5px 0 #163a47, inset 0 2px 0 rgba(255,255,255,.18); }
+  box-shadow: 0 5px 0 #163a47, inset 0 2px 0 rgba(255,255,255,.18); aspect-ratio: auto; height: 120px; }
 .game-seabattle .sb-hidden-sea .small { font-size: .85rem; }
 .game-seabattle .sb-peek { min-height: 44px; padding: 6px 12px; font-size: .9rem; }
 .game-seabattle .sb-peek.on { background: #23303a; color: #fff; border-color: #23303a; }

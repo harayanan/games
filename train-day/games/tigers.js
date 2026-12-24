@@ -155,7 +155,7 @@
     if (document.getElementById('css-' + ID)) return;
     const g = '.game-' + ID;
     const css = `
-${g} .bg{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);grid-template-areas:"info" "banner" "status" "board" "ctrl" "over";max-width:680px;margin:0 auto}
+${g} .bg{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);grid-template-areas:"info" "banner" "status" "board" "ctrl" "over";max-width:780px;margin:0 auto}
 ${g} .bg-info{grid-area:info;display:flex;gap:8px}
 ${g} .bg-pl{--pc:#888;flex:1;min-width:0;border:3px solid var(--pc);border-radius:14px;padding:6px 10px;background:#fff;opacity:.7;line-height:1.25;transition:opacity .2s,box-shadow .2s}
 ${g} .bg-pl.on{opacity:1;background:color-mix(in srgb,var(--pc) 12%,white);box-shadow:0 3px 0 var(--pc)}
@@ -166,7 +166,7 @@ ${g} .turn{grid-area:banner;margin:0;transition:background .25s}
 ${g} .bg-status{grid-area:status;text-align:center;font-weight:700;min-height:2.7em;line-height:1.35} /* two lines kept free so the board does not jump */
 ${g} .bg-status .warn{color:#b3261e}
 ${g} .bg-board{grid-area:board;display:flex;justify-content:center}
-${g} .bg-svg{width:min(100%,calc(100dvh - 360px),640px);height:auto;display:block;touch-action:manipulation}
+${g} .bg-svg{width:min(100%,calc(100dvh - 372px),760px);height:auto;display:block;touch-action:manipulation}
 ${g} .bg-ctrl{grid-area:ctrl;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 ${g} .bg-ctrl .btn{min-height:44px;padding:8px 14px}
 ${g} .bg-ctrl .btn.armed{background:#fff0ea;border-color:var(--coral);color:#8a2d0e;box-shadow:0 3px 0 var(--coral)}
@@ -180,7 +180,7 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
 @media (orientation:landscape) and (min-width:900px){
  ${g} .bg{max-width:none;grid-template-columns:auto minmax(260px,1fr);grid-template-areas:"board info" "board banner" "board status" "board ctrl" "board over" "board .";grid-template-rows:auto auto auto auto auto 1fr;align-items:start;column-gap:18px}
  ${g} .bg-info{flex-direction:column}
- ${g} .bg-svg{width:min(calc(100dvh - 130px),calc(100vw - 380px),640px)}
+ ${g} .bg-svg{width:min(calc(100dvh - 130px),calc(min(100vw,980px) - 330px),720px)}
 }`;
     document.head.appendChild(TD.h('style', { id: 'css-' + ID }, css));
   }
@@ -217,50 +217,53 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
       'Did the goats fill the edges first? Did it help?',
     ],
     rules: `
-      <h3>What you need</h3>
-      <p>Two players and this iPad. One player is the <b>tigers</b> 🐯, the other is the <b>goats</b> 🐐.</p>
+      <p>One player is the <b>tigers</b> 🐯. The other player is the <b>goats</b> 🐐.</p>
       <h3>Goal</h3>
-      <p>Tigers try to catch 5 goats. Goats try to box in the tigers so no tiger can move.</p>
-      <h3>Setting up</h3>
-      <p>The board has 25 <b>points</b> (the dots where lines meet). The 4 tigers start on the 4 corners. All 20 goats start off the board, "in hand", waiting to be placed.</p>
-      ${DIAG_SETUP}
+      <p class="goal">Tigers try to catch 5 goats. Goats try to trap the tigers so none can move.</p>
+      <h3>Setup</h3>
+      <p>The 4 tigers start on the 4 corners. The 20 goats wait off the board. Goats go first.</p>
       <h3>On your turn</h3>
       <ol>
-        <li><b>Goats go first.</b> On a goat turn, tap an empty point to put one new goat there.</li>
-        <li>Goats may not move until all 20 goats are on the board. After that, a goat turn is: tap a goat, then tap an empty point next to it along a line.</li>
-        <li>On a tiger turn, tap a tiger, then tap where it goes. A tiger can <b>step</b> one point along a line to an empty point.</li>
-        <li>Or a tiger can <b>jump</b>: if a goat is right next to it on a line, and the point just past the goat is empty, the tiger jumps over and the goat is captured (taken off the board). Only one jump per turn.</li>
-        <li>Pieces only move along the drawn lines. Some points have slanted lines, some do not. Goats never jump.</li>
+        <li><b>Goats:</b> tap an empty point to put a new goat there.</li>
+        <li>When all 20 goats are on the board, goats move instead. Tap a goat, then tap an empty point next to it.</li>
+        <li><b>Tigers:</b> tap a tiger, then tap an empty point next to it.</li>
+        <li>Or a tiger can <b>jump</b> a goat next to it. The point behind must be empty. That goat is caught.</li>
+        <li>Everyone moves only along the lines. Goats never jump. A tiger jumps once per turn.</li>
       </ol>
       <h3>How to win</h3>
-      <ul>
-        <li><b>Tigers win</b> when they have captured 5 goats. (On the setup screen you can change this to 3 or 7.)</li>
-        <li><b>Goats win</b> when it is the tigers' turn and no tiger can step or jump.</li>
-        <li>It is a <b>draw</b> (nobody wins) if 100 moves go by with no capture after all goats are placed, or if the same position comes up three times.</li>
-      </ul>
-      <h3>Example</h3>
-      <p>The tiger in the middle can jump the goat on its right and land on the empty point. That goat is captured. The goat above the tiger is <b>safe</b>: another goat stands behind it, so there is nowhere to land.</p>
+      <p class="win">Tigers win when they catch 5 goats. Goats win when no tiger can move.</p>
+      ${DIAG_SETUP}
+      <h3>A tiny example</h3>
+      <p>The middle tiger can jump the goat on its right. It lands on the empty point, and that goat is caught. The goat above is safe. Another goat stands behind it, so there is no room to land.</p>
       ${DIAG_JUMP}
-      <p>Here the corner tiger is <b>trapped</b>. Every point next to it has a goat, and every point behind those goats is full too.</p>
+      <p>Here the corner tiger is trapped. Goats fill every point around it, and the points behind them too.</p>
       ${DIAG_TRAP}
-      <p>In the game, "Show moves" puts dots where your piece can go, and a red ring round any goat the chosen tiger could jump. Tigers that cannot move look faded.</p>
+      <hr>
+      <h3>Good to know</h3>
+      <ul>
+        <li>With Show moves on, dots show where your piece can go. A red ring shows a goat the tiger can jump.</li>
+        <li>A faded tiger is stuck. It cannot move right now.</li>
+        <li>A draw: 100 moves with no catch after all goats are placed. Or the same board three times.</li>
+      </ul>
       <h3>Tips</h3>
       <ul>
         <li>Goats: fill the edges and corners first. Nothing can jump a goat from outside the board.</li>
-        <li>Goats: keep goats in pairs or lines, so there is no empty point behind them.</li>
-        <li>Tigers: stay near the middle, where there are the most lines. Keep your tigers apart.</li>
+        <li>Goats: stand in pairs or lines. Then there is no empty point behind you.</li>
+        <li>Tigers: stay near the middle, where most lines meet. Keep your tigers apart.</li>
         <li>Tigers: try to threaten two goats at once. The goats can only save one.</li>
       </ul>
-      <h3>Playing an adult vs a child</h3>
-      <p>Tigers are easier to learn, so the child takes the tigers in the first game. When the adult plays the tigers, choose "7 goats" on the setup screen, so the adult's tigers must catch 7 goats to win. When the adult plays the goats, choose "3 goats", so the child's tigers win sooner. When you play again and swap sides, the iPad flips 3 and 7 for you, so the head start stays with the same person. You can change it before you start.</p>
-      <p>Once the child has won as the tigers, the real test is the goats. Goats that work as a team can trap all four tigers, and that is the best win in the game.</p>
-      <h3>Where it comes from</h3>
-      <p>In Nepal this game is called Bagh-Chal, which means "tiger moves". People play it on wooden and brass boards, or on a board drawn on the ground with pebbles as pieces. Hunt games like it are played all over South Asia. In Tamil Nadu, in the south of India, a cousin called Aadu Puli Attam uses a triangle-shaped board with 3 tigers and 15 goats.</p>
+      <h3>Head start for the child</h3>
+      <p>Tigers are easier to learn. Give the child the tigers in the first game.</p>
+      <p>When the adult has the tigers, pick "7 goats" on the setup screen. The adult must catch 7. When the adult has the goats, pick "3 goats". The child's tigers win sooner.</p>
+      <p>When you swap sides for the next game, the iPad flips 3 and 7 for you. You can still change it.</p>
+      <p>Won with the tigers? Now try the goats. Trapping all four tigers is the best win in the game.</p>
       <h3>Make it yours</h3>
       <ul>
-        <li>Try 3 or 7 goats to win (on the setup screen). Which number makes the fairest game for your family?</li>
-        <li>Play a match of two games, swapping sides. Whoever catches more goats as the tigers wins the match. Keep score on paper.</li>
-      </ul>`,
+        <li>Try 3 or 7 goats to win. Which number is fairest for your family?</li>
+        <li>Play two games and swap sides. Who caught more goats as the tigers? Keep score on paper.</li>
+      </ul>
+      <h3>Where it comes from</h3>
+      <p>In Nepal this game is called Bagh-Chal, which means "tiger moves". People play on wood or brass boards, or draw one on the ground and use pebbles. Hunt games like it are played all over South Asia. In Tamil Nadu a cousin is called Aadu Puli Attam. It has a triangle board, 3 tigers and 15 goats.</p>`,
 
     _engine: E,
 
@@ -410,7 +413,7 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
       function undo() {
         if (G.states.length < 2) return;
         G.states.pop(); G.moves.pop();
-        sel = -1; flash = 'Move taken back.'; anim = null;
+        sel = -1; flash = 'Move taken back. ' + (cur().turn === 'g' ? (cur().hand > 0 ? 'Place a goat.' : 'Move a goat.') : 'Move a tiger.'); anim = null;
         save(); render();
       }
       function finish() {
@@ -443,7 +446,9 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
         if (sel >= 0) {
           const m = ms.find((x) => x.from === sel && x.to === p);
           if (m) { doMove(m); return; }
-          flash = 'That move is not allowed.'; TD.beep('bad'); render(); return;
+          flash = s.turn === 'g' ? 'A goat steps along a line to the empty point next to it. Try another point.'
+            : 'A tiger steps along a line to the next point, or jumps one goat. Try another point.';
+          TD.beep('bad'); render(); return;
         }
         flash = 'Tap one of your ' + (s.turn === 'g' ? 'goats' : 'tigers') + ' first.';
         render();
@@ -457,10 +462,10 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
         if (!flash) {
           if (s.turn === 'g') {
             if (s.hand > 0) parts.push(`Tap an empty point to place a goat. ${s.hand} left to place.`);
-            else parts.push(sel >= 0 ? 'Tap a dot to move this goat.' : 'Tap a goat, then tap where it goes.');
+            else parts.push(sel >= 0 ? (hints ? 'Tap a dot to move this goat.' : 'Tap where this goat goes.') : 'Tap a goat, then tap where it goes.');
             if (hints && E.goatsInDanger(s)) parts.push('<span class="warn">A tiger can jump one of your goats. Can you find which one?</span>');
           } else {
-            parts.push(sel >= 0 ? 'Tap a dot to move this tiger.' : 'Tap a tiger, then tap where it goes.');
+            parts.push(sel >= 0 ? (hints ? 'Tap a dot to move this tiger.' : 'Tap where this tiger goes.') : 'Tap a tiger, then tap where it goes.');
             if (hints && sel < 0 && E.moves(s).some((m) => m.over != null)) parts.push('One of your tigers can jump a goat. Which one?');
           }
         }

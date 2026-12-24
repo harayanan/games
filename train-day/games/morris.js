@@ -63,47 +63,51 @@
 
   const RULES = `
     <style>.rules-body svg.rd-morris, svg.rd-morris { display: block; width: 100%; max-width: 300px; height: auto; margin: 10px auto; }</style>
-    <p>Nine Men's Morris is a very old game of rows. Line up three of your pieces to take one of the other player's pieces.</p>
-    <h3>What you need</h3>
-    <p>Two players and this iPad. Each player has 9 pieces ("men"). The iPad shows how many you still have to place.</p>
+    <p>Nine Men's Morris is a very old game of rows. Each player has 9 pieces.</p>
     <h3>Goal</h3>
-    <p>Leave the other player with only 2 pieces, or with no move they can make.</p>
-    <h3>Setting up</h3>
-    <p>The board has 24 points where lines meet: three squares, joined by four lines across the middle of each side. The board starts empty.</p>
+    <p class="goal">Make rows of three to take the other player's pieces.</p>
+    <h3>Setup</h3>
+    <p>The board starts empty. It has 24 points where lines meet.</p>
     <h3>On your turn</h3>
     <ol>
-      <li><b>Placing.</b> At first, tap any empty point to put down one of your pieces. Take turns until both players have placed all 9.</li>
-      <li><b>Moving.</b> Then, tap one of your pieces, and tap an empty point next to it along a line. The piece slides there. You must move if you can.</li>
-      <li><b>Flying.</b> When you are down to 3 pieces, your pieces can fly: a piece can jump to any empty point on the board.</li>
-      <li><b>Mill.</b> If your piece makes a row of three of your pieces along one line, that is a mill. Now tap one of the other player's pieces to take it off the board.</li>
+      <li><b>Place.</b> Tap an empty point to put down a piece. Take turns until all 18 are down.</li>
+      <li><b>Move.</b> Then tap one of your pieces. Tap an empty point next to it, along a line.</li>
+      <li><b>Mill.</b> Three of your pieces in a row on one line is a mill. Now tap one of their pieces to take it.</li>
+      <li>You can't take a piece that is in a mill. The pieces you may take glow yellow.</li>
+      <li><b>Fly.</b> Down to 3 pieces? Then your pieces can fly to any empty point.</li>
     </ol>
-    <p>You can't take a piece that is part of a mill, unless all of the other player's pieces are in mills. The pieces you may take glow yellow.</p>
-    <p>With Show moves on, the line under the banner asks a question when someone could make a mill: "Can you make a row of three this turn?" Look for it yourself first. If you are stuck, tap <b>Show me</b>: a filled circle shows where you can make a mill, and a dashed circle shows where the other player can.</p>
     <h3>How to win</h3>
-    <p>You win when the other player has only 2 pieces left, or when it is their turn and none of their pieces can move. If 50 moves go by with no mill, the game is a draw.</p>
-    <h3>Example</h3>
-    <p><b>Moving:</b> orange chose the piece with the yellow ring. The dot shows the only empty point it can slide to along a line. The other points next to it are taken.</p>
+    <p class="win">You win when the other player has 2 pieces left, or can't move.</p>
+    <h3>A tiny example</h3>
+    <p><b>Moving:</b> orange picked the ringed piece. The dot is the only empty point it can reach.</p>
     ${movePic}
-    <p><b>A mill:</b> orange slides the piece on the right side up to the corner. Now there are three orange pieces along the top line. That is a mill, so orange takes a green piece. The three green pieces along the top of the small square are in a mill, so they are locked (🔒). Orange can take one of the two ringed pieces.</p>
+    <p><b>A mill:</b> orange slides its right-hand piece up to the top corner. Now three orange pieces share the top line. That is a mill! The green pieces with locks are in a mill. They are safe. Orange takes one of the two ringed pieces.</p>
     ${millPic}
+    <hr>
+    <h3>Good to know</h3>
+    <ul>
+      <li>If every piece they have is in a mill, you may take any of them.</li>
+      <li>50 moves with no mill? The game is a draw.</li>
+      <li>With Show moves on, the iPad asks "Can you make a row of three?" Look first. Stuck? Tap <b>Show me</b>. A filled circle is your mill. A dashed circle is theirs.</li>
+    </ul>
     <h3>Three Men's Morris (quick game)</h3>
-    <p>Pick this on the setup screen. The board is a small 3 by 3 grid. Each player has 3 pieces. Place them, then slide them one step along a line. The first player to make a row of three (across or down) wins at once.</p>
+    <p>Pick it on the setup screen. The board is a small 3 by 3 grid. Each player has 3 pieces. Place them, then slide one step along a line. The first row of three, across or down, wins at once.</p>
     <h3>Tips</h3>
     <ul>
-      <li>When placing, don't rush to make mills. Pieces on the points where four lines meet (the middle of each side of the middle square) can move in more directions.</li>
-      <li>Watch for two of their pieces in a line with an empty point: block it before they finish the row.</li>
-      <li>A "swing" mill is strong: a piece that can slide out of a mill and back in, making a new mill every two turns.</li>
-      <li>Keep some space. Pieces that can't move are as bad as lost ones.</li>
+      <li>Don't rush to make mills while placing. Points where four lines meet let a piece move more ways.</li>
+      <li>See two of their pieces in a line with a gap? Block the gap.</li>
+      <li>A "swing" mill is strong. One piece slides out and back in, making a mill every two turns.</li>
+      <li>Keep some space. A piece that can't move is nearly as bad as a lost one.</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>The child may use Undo and Show me whenever they like; the adult may use neither. For a bigger head start, the adult also says out loud when they are about to make a mill, one turn before they make it.</p>
+    <h3>Head start for the child</h3>
+    <p>The child may use Undo and Show me. The adult may use neither. For a bigger head start, the adult warns one turn before making a mill.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>No flying: when you are down to 3 pieces, keep sliding along the lines anyway. Who does that help?</li>
-      <li>Draw a Three Men's board on paper with the two diagonals added and play with coins. Moving and making rows along diagonals is allowed. Is going first now too strong?</li>
+      <li>No flying: with 3 pieces, keep sliding along lines. Who does that help?</li>
+      <li>Draw a 3 by 3 board on paper and add both diagonals. Play with coins. Is going first now too strong?</li>
     </ul>
-    <h3>Fun fact</h3>
-    <p>People have played morris games for well over a thousand years. Boards have been found scratched into stone benches in old churches. Shakespeare mentions "the nine men's morris" in his play <i>A Midsummer Night's Dream</i>.</p>`;
+    <h3>Where it comes from</h3>
+    <p>People have played morris games for well over a thousand years. Boards have been found scratched into stone benches in old churches. Shakespeare mentions "the nine men's morris" in one of his plays.</p>`;
 
   TD.register({
   id: 'morris',
@@ -151,7 +155,7 @@
 .game-morris .mo-p .pcs i.off { background: transparent; box-shadow: inset 0 0 0 2px #d8cfbf; }
 .game-morris .mo-p .sub { font-size: .82rem; color: var(--muted); font-weight: 700; }
 .game-morris .mo-status { min-height: 2.6em; text-align: center; font-weight: 700; color: #5a3a1c; line-height: 1.3; }
-.game-morris .mo-svg { display: block; width: min(100%, calc(100dvh - 350px), 640px); min-width: 300px; height: auto; touch-action: manipulation; }
+.game-morris .mo-svg { display: block; width: min(100%, calc(100dvh - 350px), 760px); min-width: 300px; height: auto; touch-action: manipulation; }
 .game-morris .mo-pt { cursor: pointer; }
 .game-morris .mo-piece { transition: transform .32s ease-in-out, opacity .25s; }
 .game-morris .mo-piece .body { transition: transform .25s; transform-box: fill-box; transform-origin: center; }
@@ -170,7 +174,7 @@
     grid-template-areas: "board players" "board banner" "board status" "board ctrl" "board over" "board ."; grid-template-rows: auto auto auto auto auto 1fr; }
   .game-morris .mo-players { grid-area: players; flex-direction: column; }
   .game-morris .mo-play .turn { grid-area: banner; }
-  .game-morris .mo-status { grid-area: status; text-align: left; min-height: 2.6em; }
+  .game-morris .mo-status { grid-area: status; text-align: left; min-height: 6.5em; } /* room for the longest message, so the buttons below never move */
   .game-morris .mo-svg { grid-area: board; width: min(calc(100dvh - 120px), calc(100vw - 400px), 700px); }
   .game-morris .mo-controls { grid-area: ctrl; justify-content: flex-start; }
   .game-morris .mo-play .game-over { grid-area: over; }
@@ -408,7 +412,7 @@
           if (!st) st = 'Tap any empty point.';
         } else if (flying(t)) {
           msg = p.name + ': move a piece. You can fly';
-          if (!st) st = 'You have 3 pieces, so a piece can jump to any empty point.';
+          if (!st) st = sel >= 0 ? 'Tap any empty point. With 3 pieces, you can fly there.' : 'Tap one of your pieces. With 3 pieces, it can fly to any empty point.';
         } else {
           msg = p.name + ': move a piece';
           if (!st) st = sel >= 0 ? 'Tap where it should go.' : 'Tap one of your pieces, then tap where it should go.';

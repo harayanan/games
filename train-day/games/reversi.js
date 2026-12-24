@@ -143,54 +143,49 @@
     time: '15 min',
     blurb: 'Trap the other colour between yours to flip it. Most discs at the end wins.',
     rules: `
-    <h3>What you need</h3>
-    <p>Two players and this iPad. Each disc is black on one side and white on the other. One player is black, the other is white.</p>
     <h3>Goal</h3>
-    <p>Have more discs showing your colour than the other player when the game ends.</p>
-    <h3>Setting up</h3>
-    <ul>
-      <li>The iPad puts four discs in the middle: two black and two white, corner to corner.</li>
-      <li>The first name on the list plays black. Black goes first.</li>
-    </ul>
-    <h3>Special words</h3>
-    <ul>
-      <li><b>Flip:</b> turn a disc over so it shows your colour.</li>
-      <li><b>Outflank:</b> trap a straight line of the other colour between your new disc and one of your discs already on the board. Lines can go across, up and down, or on a slant.</li>
-    </ul>
+    <p>Have the most discs in your colour when the board fills up.</p>
+    <h3>Setup</h3>
+    <p>The app puts two black and two white discs in the middle. The first name plays black and goes first.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Look at the dots. Each dot is a square where you are allowed to play.</li>
-      <li>Tap a dot. Your new disc must outflank at least one line.</li>
-      <li>Every disc in every trapped line flips to your colour. One move can flip lines in several directions at once.</li>
-      <li>If you have no allowed move, the iPad passes for you and the other player goes again.</li>
+      <li>Look at the dots. You may only play on a dot.</li>
+      <li>Tap a dot to put down a disc.</li>
+      <li>Enemy discs trapped in a line between your discs flip to your colour.</li>
+      <li>Pass the iPad across the table.</li>
     </ol>
-    <h3>Example</h3>
-    <div class="rd-reversi-row">
-      ${dia(['....', 'BWWx', '....'], 'Black plays on the X. The two white discs are trapped between black discs.')}
-      ${dia(['....', 'BBBB', '....'], 'Both white discs flip to black (yellow rings).', { flip: [[1, 1], [1, 2]] })}
-    </div>
-    ${dia(['.....', '..d..', '.dWB.', '..BWd', '...d.'], 'Dots show where black may play. A square that traps nothing has no dot.')}
     <h3>How to win</h3>
-    <ul>
-      <li>The game ends when neither player can move, usually when the board is full.</li>
-      <li>Count the discs. The iPad does this for you. Most discs wins. The same number is a tie.</li>
-    </ul>
+    <p>When nobody can move, the most discs wins. The same number is a tie.</p>
+    <div class="rd-reversi-row">
+      ${dia(['....', 'BWWx', '....'], 'Black plays on the X. Two white discs are trapped.')}
+      ${dia(['....', 'BBBB', '....'], 'Both white discs flip to black.', { flip: [[1, 1], [1, 2]] })}
+    </div>
+    <p>A line can go across, up and down, or on a slant. One disc can flip lines in several directions.</p>
+    <hr>
+    ${dia(['.....', '..d..', '.dWB.', '..BWd', '...d.'], 'Dots show where black may play. A square that traps nothing has no dot.')}
+    <h3>When you cannot move</h3>
+    <p>If you have no dot at all, the app passes for you. The other player goes again.</p>
     <h3>Tips</h3>
     <ul>
-      <li>A disc in a corner can never be flipped. Watch who gets the corners and see if it decides the game.</li>
-      <li>The squares right next to an empty corner can be risky. Test it: after you play there, can the other player take the corner?</li>
-      <li>Lots of discs in the middle of the game does not always help. Count how many moves the other player has after your move. Fewer is often better for you.</li>
-      <li>Turn on <b>Count flips</b> to see how many discs each move would flip. Is the biggest flip always the best move?</li>
+      <li>A disc in a corner can never be flipped. Who gets the corners?</li>
+      <li>Squares next to an empty corner can be risky. Can the other player take the corner next?</li>
+      <li>Having lots of discs early does not always help. Try to leave the other player few moves.</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>Give the child a head start: she plays black and starts with 1 to 4 corner discs already placed (choose it on the setup screen, and put her name first). Against a beginner, start with 4 corners. Take away one head-start corner each time she wins, and add one back each time she loses.</p>
-    <h3>Where it comes from</h3>
-    <p>Reversi was invented in England in the 1880s. The board has 60 empty squares at the start, so a game can never last more than 60 moves.</p>
+    <h3>Buttons on the screen</h3>
+    <ul>
+      <li><b>Show moves</b>: the dots. Turn it off for a harder game.</li>
+      <li><b>Count flips</b>: each dot shows how many discs it would flip. Is the biggest flip always best?</li>
+      <li><b>Undo</b>: takes back the last move.</li>
+    </ul>
+    <h3>Head start</h3>
+    <p>Put the newer player's name first. Then pick 1 to 4 corners under <b>Head start</b>. Black starts with those corners already filled. For a beginner, start with 4. Take one away after each win. Add one back after each loss.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Play "fewest discs wins" (a setup option). Does your plan change?</li>
-      <li>Make up a rule about the corners, for example "a corner disc counts as 3 at the end". Count on paper and decide if it is a better game.</li>
-    </ul>`,
+      <li>Play <b>Fewest discs</b> (a setup choice). Now the fewest discs wins. Does your plan change?</li>
+      <li>Make a corner rule, like "a corner disc counts as 3". Count on paper. Is it a better game?</li>
+    </ul>
+    <h3>Where it comes from</h3>
+    <p>Reversi was invented in England in the 1880s. The board has 60 empty squares at the start. So a game never lasts more than 60 moves.</p>`,
     skills: ['strategy', 'observation'],
     coach: [
       'Can you take a corner? Can the other player take one after your move?',
@@ -222,13 +217,20 @@
       }
       function buildExtra() {
         const box = h('div', { class: 'rv-opts' });
+        const liveNames = TD.names();
+        // Name the head-start player as the names are typed (the first name plays black).
+        setTimeout(() => root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); draw(); })));
         const draw = () => {
           TD.clear(box);
           box.appendChild(h('h3', null, 'Who wins'));
           box.appendChild(segRow([['most', 'Most discs'], ['fewest', 'Fewest discs']], opt.goal, (v) => { opt.goal = v; saveOpt(); draw(); }));
-          box.appendChild(h('h3', null, 'Head-start corners for black'));
+          box.appendChild(h('p', { class: 'small muted' }, opt.goal === 'fewest' ? 'The fewest discs at the end wins. A twist for later games.' : 'The most discs at the end wins. The usual game.'));
+          const nm = (i) => liveNames[i] || ['Player 1', 'Player 2'][i];
+          box.appendChild(h('h3', null, 'Head start for ' + nm(0) + ' (black)'));
           box.appendChild(segRow([[0, 'None'], [1, '1'], [2, '2'], [3, '3'], [4, '4 corners']], opt.corners, (v) => { opt.corners = v; saveOpt(); draw(); }));
-          box.appendChild(h('p', { class: 'small muted' }, 'The first name plays black and goes first.'));
+          box.appendChild(h('p', { class: 'small muted' }, opt.corners
+            ? nm(0) + ' starts with ' + (opt.corners > 1 ? opt.corners + ' corners' : 'a corner') + ' already black and goes first. Put the stronger player second.'
+            : 'The first name plays black and goes first.'));
         };
         draw();
         return box;
@@ -263,6 +265,7 @@
 
       function playScreen() {
         TD.clear(root);
+        window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         const { players, cfg } = G;
         const S = 100, M = 34, W = N * S + 2 * M;
         const pOf = (c) => players[c - 1];
@@ -305,21 +308,23 @@
           tap(rr * N + c);
         });
 
+        // What the player to move should do now, in one short sentence.
+        const nextStep = () => pOf(st.turn).name + (opt.dots || opt.counts ? ', tap a dot.' : ', tap a square that traps a line.');
         function tap(p) {
           if (asking || st.phase !== 'play') return;
           const s = play(st, p);
           if (!s) {
             TD.beep('bad');
-            msg = st.b[p] ? 'That square is taken.' : 'Not allowed: a move must trap at least one ' + CNAME[other(st.turn)] + ' line.';
+            msg = st.b[p] ? 'That square is taken. ' + nextStep() : 'That traps no ' + CNAME[other(st.turn)] + ' line. ' + nextStep();
             msgWarn = true; render(); return;
           }
           const who = pOf(st.turn);
           st = s; G.moves.push(p); animate = true;
           TD.beep(s.flipped.length >= 4 ? 'good' : 'tick');
-          msg = who.name + ' flipped ' + s.flipped.length + (s.flipped.length === 1 ? ' disc.' : ' discs.');
+          msg = who.name + ' flipped ' + s.flipped.length + (s.flipped.length === 1 ? ' disc. ' : ' discs. ') + nextStep();
           msgWarn = false;
           if (s.passed && s.phase === 'play') {
-            msg = pOf(s.passed).name + ' has no move and must pass. ' + pOf(s.turn).name + ' plays again.';
+            msg = pOf(s.passed).name + ' has no move, so the turn passes. ' + nextStep();
             msgWarn = true;
           }
           persist(); render();
@@ -327,7 +332,7 @@
         function undo() {
           if (!G.moves.length) return;
           G.moves.pop(); st = replay(cfg, G.moves); animate = false;
-          msg = 'Move taken back.'; msgWarn = false; persist(); render();
+          msg = 'Move taken back. ' + nextStep(); msgWarn = false; persist(); render();
         }
         function ask(text, yes, onYes) {
           asking = true; TD.clear(ctrl);
@@ -404,7 +409,7 @@
           // status
           let t = msg, warn = msgWarn;
           if (st.phase === 'over') { t = (st.b.includes(EMPTY) ? 'Neither player can move. ' : 'The board is full. ') + result().sub; warn = false; }
-          else if (!t && st.moveNo === 0) t = pOf(BLACK).name + ' (black) goes first. Tap a dot.';
+          else if (!t && st.moveNo === 0) t = pOf(BLACK).name + ' (black) goes first. ' + (opt.dots || opt.counts ? 'Tap a dot.' : 'Tap a square that traps a line.');
           status.textContent = t; status.classList.toggle('warn', !!warn);
           msg = '';
           // controls

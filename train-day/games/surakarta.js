@@ -206,7 +206,7 @@
     if (document.getElementById('css-' + ID)) return;
     const g = '.game-' + ID;
     const css = `
-${g} .bg{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);grid-template-areas:"info" "banner" "status" "board" "ctrl" "over";max-width:680px;margin:0 auto}
+${g} .bg{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);grid-template-areas:"info" "banner" "status" "board" "ctrl" "over";max-width:780px;margin:0 auto}
 ${g} .bg-info{grid-area:info;display:flex;gap:8px}
 ${g} .bg-pl{--pc:#888;flex:1;min-width:0;border:3px solid var(--pc);border-radius:14px;padding:6px 10px;background:#fff;opacity:.7;line-height:1.25;transition:opacity .2s,box-shadow .2s}
 ${g} .bg-pl.on{opacity:1;background:color-mix(in srgb,var(--pc) 12%,white);box-shadow:0 3px 0 var(--pc)}
@@ -217,7 +217,7 @@ ${g} .bg-status{grid-area:status;text-align:center;font-weight:700;min-height:2.
 ${g} .bg-status .warn{color:#b3261e}
 ${g} .bg-status .good{color:#145c41}
 ${g} .bg-board{grid-area:board;display:flex;justify-content:center}
-${g} .bg-svg{width:min(100%,calc(100dvh - 350px),640px);height:auto;display:block;touch-action:manipulation}
+${g} .bg-svg{width:min(100%,calc(100dvh - 350px),760px);height:auto;display:block;touch-action:manipulation}
 ${g} .bg-ctrl{grid-area:ctrl;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 ${g} .bg-ctrl .btn{min-height:44px;padding:8px 14px}
 ${g} .bg-ctrl .btn.armed{background:#fff0ea;border-color:var(--coral);color:#8a2d0e;box-shadow:0 3px 0 var(--coral)}
@@ -227,12 +227,13 @@ ${g} .bg-hit{cursor:pointer}
 ${g} .pc{transform-box:fill-box;transform-origin:center}
 ${g} .sel-ring{animation:sk-pulse 1.2s ease-in-out infinite}
 ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
+${g} .sk-gone{transform-box:fill-box;transform-origin:center;transition:transform .4s ease-in,opacity .4s ease-in;pointer-events:none}
 @keyframes sk-pulse{0%,100%{opacity:1}50%{opacity:.4}}
-@media (max-width:520px){ ${g} .bg{gap:7px} ${g} .bg-pl{padding:5px 8px} }
+@media (max-width:520px){ ${g} .bg{gap:7px} ${g} .bg-pl{padding:5px 8px} ${g} .bg-status{min-height:4.05em} } /* three lines on a phone, so the board does not jump */
 @media (orientation:landscape) and (min-width:900px){
  ${g} .bg{max-width:none;grid-template-columns:auto minmax(260px,1fr);grid-template-areas:"board info" "board banner" "board status" "board ctrl" "board over" "board .";grid-template-rows:auto auto auto auto auto 1fr;align-items:start;column-gap:18px}
  ${g} .bg-info{flex-direction:column}
- ${g} .bg-svg{width:min(calc(100dvh - 130px),calc(100vw - 380px),640px)}
+ ${g} .bg-svg{width:min(calc(100dvh - 130px),calc(min(100vw,980px) - 330px),720px)}
 }`;
     document.head.appendChild(TD.h('style', { id: 'css-' + ID }, css));
   }
@@ -269,50 +270,52 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
       'Which coloured circuit was busier, purple or blue?',
     ],
     rules: `
-      <h3>What you need</h3>
-      <p>Two players and this iPad. Each player has 12 pieces in their colour.</p>
+      <p>Each player has 12 pieces. Pieces race round looping tracks to capture.</p>
       <h3>Goal</h3>
-      <p>Capture all of the other player's pieces, or have more pieces than them when the game stops.</p>
-      <h3>Setting up</h3>
-      <p>The board has 36 <b>points</b> where lines cross. Two of the lines in each direction are joined at the corners by <b>loops</b>. The purple lines and the 4 small loops make one long track, called a <b>circuit</b>. The blue lines and the 4 big loops make a second circuit. The pieces start on the two rows nearest each player.</p>
-      ${DIAG_SETUP}
+      <p class="goal">Capture all of the other player's pieces.</p>
+      <h3>Setup</h3>
+      <p>Your pieces start on the two rows nearest you. The purple lines and small loops make one track. The blue lines and big loops make another.</p>
       <h3>On your turn</h3>
       <ol>
-        <li>Players take turns. The first player is shown on the coloured banner.</li>
-        <li>Tap one of your pieces, then tap where it goes. You do one of two things:</li>
-        <li><b>Step:</b> move one point in any of the 8 directions (straight or slanted) to an empty point.</li>
-        <li><b>Capture:</b> travel along a purple or blue line as far as you like, go round <b>at least one loop</b>, and land on an enemy piece. That piece is taken off the board.</li>
-        <li>On a capture trip every point on the way must be empty. Your own starting point counts as empty, so the path may cross it. You may go round more than one loop.</li>
-        <li>Capturing is never a must. You choose.</li>
+        <li>Tap one of your pieces. Then tap where it goes.</li>
+        <li><b>Step:</b> move one point to an empty point. Any of 8 ways, straight or slanted.</li>
+        <li><b>Or capture:</b> slide along a purple or blue track. Go round at least one loop. Land on an enemy piece and take it.</li>
+        <li>On a capture trip, every point on the way must be empty.</li>
       </ol>
-      <h3>Example</h3>
-      <p>A step can go to any of the 8 points around a piece:</p>
-      ${DIAG_STEP}
-      <p>Here the orange piece slides left along the blue line, goes round the big top-left loop, and comes down the blue line onto the green piece. The green piece is captured.</p>
-      ${DIAG_CAP}
-      <p>In the game, "Show moves" puts dots where the chosen piece can step, rings the enemy pieces it can capture, and draws the track it would take. When you have a capture somewhere, the iPad asks if you can find it. Look first. If you are stuck, tap <b>Show me</b> and the pieces that can capture will pulse.</p>
       <h3>How to win</h3>
+      <p class="win">Capture every enemy piece. Or stop and count: more pieces left wins.</p>
+      ${DIAG_SETUP}
+      <h3>A tiny example</h3>
+      <p>A step goes to any of the 8 points around a piece.</p>
+      ${DIAG_STEP}
+      <p>Here the orange piece slides left on the blue track. It goes round the big top-left loop. Then it comes down onto the green piece. Green is captured!</p>
+      ${DIAG_CAP}
+      <hr>
+      <h3>Good to know</h3>
       <ul>
-        <li>Capture every piece of the other player.</li>
-        <li>Or stop early: if you both agree, tap "Stop and count" twice. The player with more pieces left wins.</li>
-        <li>If 80 moves go by with no capture, the game stops and the pieces are counted. Equal pieces is a draw.</li>
+        <li>Your piece's own starting point counts as empty on its trip.</li>
+        <li>You may go round more than one loop. Capturing is never a must.</li>
+        <li>Want to stop early? If you both agree, tap <b>Stop and count</b> twice. More pieces left wins.</li>
+        <li>80 moves with no capture? The game stops and pieces are counted. Equal is a draw.</li>
+        <li>With Show moves on, dots show steps. Rings show pieces you can capture, with the track drawn.</li>
+        <li>Got a capture somewhere? The iPad asks if you can find it. Stuck? Tap <b>Show me</b>.</li>
       </ul>
       <h3>Tips</h3>
       <ul>
-        <li>Before every move, trace the lines from the enemy pieces that are on a track. Is any of your pieces at the end of one?</li>
-        <li>A piece standing on a track blocks it, for both players. Use your own pieces as walls.</li>
-        <li>The four corner points are on no circuit. A piece there cannot be captured, but it cannot capture either.</li>
-        <li>Clear your own pieces off a line to open it for a long capture.</li>
+        <li>Before each move, trace the tracks from the enemy pieces. Is one of yours at the end?</li>
+        <li>A piece on a track blocks it for both players. Use your pieces as walls.</li>
+        <li>The four corner points are on no track. A piece there is safe, but it can't capture.</li>
+        <li>Move your own pieces off a line to open it for a long capture.</li>
       </ul>
-      <h3>Playing an adult vs a child</h3>
-      <p>The adult plays with fewer pieces: they promise never to move the two pieces on the corner points of their back row. Those pieces sit on no circuit, so the adult attacks with only 10. For a bigger handicap, the child may also use Undo to take back a move whenever they like.</p>
-      <h3>Where it comes from</h3>
-      <p>Surakarta is named after a city on the island of Java, in Indonesia. In Java it is also called "permainan", which means "game". Nobody knows exactly how old it is. The board is easy to draw with a pencil, so you can play it on paper with coins or buttons too.</p>
+      <h3>Head start for the child</h3>
+      <p>The adult never moves the two corner pieces of their back row. Those pieces are on no track, so the adult attacks with only 10. For more help, the child may use Undo whenever they like.</p>
       <h3>Make it yours</h3>
       <ul>
-        <li>Make captures go round at least two loops. Does the game get slower or more clever?</li>
-        <li>Play to "first to 6 captures". Is it more exciting than capturing everything?</li>
-      </ul>`,
+        <li>Captures must go round at least two loops. Is the game slower, or more clever?</li>
+        <li>Play to "first to 6 captures". Is it more exciting?</li>
+      </ul>
+      <h3>Where it comes from</h3>
+      <p>Surakarta is named after a city on the island of Java, in Indonesia. Nobody knows exactly how old it is. The board is easy to draw, so you can play on paper with coins too.</p>`,
 
     _engine: E,
 
@@ -449,7 +452,8 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         const trail = m.cap ? sv('path', { d: polyD(pts), stroke: color, 'stroke-width': 10, 'stroke-opacity': 0.75, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': `${total} ${total}`, 'stroke-dashoffset': total }, fx) : null;
         const mover = sv('g', {}, fx);
         mover.innerHTML = pieceSVG('skb', side, 0, 0);
-        const dur = m.cap ? Math.max(700, total / 0.5) : 220;
+        const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const dur = still ? 1 : m.cap ? Math.min(2600, Math.max(700, total / 0.5)) : 220; // a capture travels slowly enough to follow round the loops
         const t0 = performance.now();
         let beeped = 0;
         const step = (now) => {
@@ -468,15 +472,29 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
             raf = 0; busy = false; ui.svg.removeAttribute('data-busy');
             while (fx.firstChild) fx.removeChild(fx.firstChild);
             done();
+            if (m.cap) knockOut(1 - side, m.to);
           }
         };
         raf = requestAnimationFrame(step);
       }
 
+      // The captured piece is knocked off: it swells out from under the capturer and fades, so everyone sees what was taken.
+      function knockOut(side, p) {
+        // drawn just under the pieces, so the capturing piece stays on top of it
+        const L = ui.layer, pcs = L.querySelector('[data-p]');
+        const g = sv('g', { class: 'sk-gone' });
+        if (pcs) L.insertBefore(g, pcs.parentNode); else L.appendChild(g);
+        g.innerHTML = pieceSVG('skb', side, X(p), Y(p));
+        g.getBoundingClientRect();
+        requestAnimationFrame(() => requestAnimationFrame(() => { g.style.opacity = '0'; g.style.transform = 'scale(1.7)'; }));
+        const t = setTimeout(() => g.remove(), 500);
+        timers.push(() => clearTimeout(t));
+      }
+
       function undo() {
         if (busy || G.states.length < 2) return;
         G.states.pop(); G.moves.pop();
-        sel = -1; flash = 'Move taken back.'; reveal = false;
+        sel = -1; flash = 'Move taken back. Tap a piece to move.'; reveal = false;
         save(); render();
       }
       function stopCount() {
@@ -513,7 +531,7 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
           render(); return;
         }
         if (sel >= 0) {
-          flash = s.b[p] === '.' ? 'A step goes to one of the 8 points next to your piece.' : 'To capture, the piece must travel along a line and round a loop, with nothing in the way.';
+          flash = (s.b[p] === '.' ? 'A step goes to one of the 8 points next to your piece.' : 'A capture goes along a track and round a loop, with nothing in the way.') + ' Tap another point.';
           TD.beep('bad'); render(); return;
         }
         flash = 'Tap one of your own pieces first.';
@@ -531,7 +549,7 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
           const tips = [];
           if (hints && sel < 0 && E.moves(s).some((m) => m.cap)) tips.push(reveal ? '<span class="good">The pulsing pieces can capture.</span>' : '<span class="good">You have a capture. Can you find it?</span>');
           if (hints && E.moves(s, 1 - s.turn).some((m) => m.cap)) tips.push('<span class="warn">One of your pieces is in danger. Which one?</span>');
-          if (sel >= 0) parts.push('Tap a dot to step, or a ringed piece to capture.');
+          if (sel >= 0) parts.push(hints ? 'Tap a dot to step, or a ringed piece to capture.' : 'Tap where it goes: one step, or a capture round a loop.');
           else if (!tips.length) parts.push('Tap a piece. Step one point, or travel round a loop to capture.');
           parts.push(...tips);
         }
@@ -546,7 +564,7 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         ui.cards.forEach((c) => {
           const p = G.players[c.side];
           c.nm.textContent = p.name + (c.side === 0 ? ' · bottom' : ' · top');
-          c.sub.textContent = `${s.cnt[c.side]} pieces · caught ${12 - s.cnt[1 - c.side]}`;
+          c.sub.textContent = `${s.cnt[c.side]} ${s.cnt[c.side] === 1 ? 'piece' : 'pieces'} · caught ${12 - s.cnt[1 - c.side]}`;
           c.el.classList.toggle('on', c.side === turnSide);
         });
         if (s.result) {
@@ -569,7 +587,8 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         const ms = s.result || hide >= 0 ? [] : E.moves(s);
         const lm = hide >= 0 ? null : s.last;
         if (lm) {
-          if (lm.cap && lm.path) sv('path', { d: polyD(pathGeom(lm.path)), stroke: G.players[s.passed ? s.turn : 1 - s.turn].color, 'stroke-width': 6, 'stroke-opacity': 0.3, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, L);
+          // the last capture's trip, dotted in the capturer's colour so it stands apart from the track
+          if (lm.cap && lm.path) sv('path', { d: polyD(pathGeom(lm.path)), stroke: G.players[s.passed ? s.turn : 1 - s.turn].color, 'stroke-width': 7, 'stroke-opacity': 0.75, 'stroke-dasharray': '1 12', fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, L);
           sv('circle', { cx: X(lm.from), cy: Y(lm.from), r: 14, fill: 'none', stroke: '#4a2f17', 'stroke-width': 3, 'stroke-dasharray': '5 5', opacity: 0.65 }, L);
           sv('circle', { cx: X(lm.to), cy: Y(lm.to), r: 29, fill: '#fff3c4', opacity: 0.75 }, L);
         }

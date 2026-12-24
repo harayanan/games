@@ -96,61 +96,59 @@
   const EX_AFTER = [4, 0, 2, 1, 0, 5, 2, 3, 0, 5, 4, 4];
 
   const RULES = `
-    <p><b>Oware</b> (say "oh-WAH-ray") is a seed game from Ghana in West Africa. You move seeds round a wooden board and try to capture more than half of them.</p>
-    <h3>What you need</h3>
-    <p>2 players and the iPad. Lay the iPad flat between you, or sit side by side.</p>
+    <p><b>Oware</b> (say "oh-WAH-ray") is a seed game from Ghana in West Africa.</p>
     <h3>Goal</h3>
-    <p>Capture 25 or more of the 48 seeds.</p>
-    <h3>Setting up</h3>
-    <ol>
-      <li>The board has two rows of 6 <b>pits</b> (small holes). The row nearest you is yours.</li>
-      <li>Every pit starts with 4 seeds. The iPad does this for you.</li>
-      <li>Each player has a <b>store</b> for the seeds they capture: the long tray on your side.</li>
-    </ol>
+    <p class="goal">Capture 25 of the 48 seeds.</p>
+    <h3>Setup</h3>
+    <p>Each player has a row of 6 pits and a store. The row nearest you is yours. Every pit starts with 4 seeds.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Tap a pit in your row that has seeds. With Show moves on, the pit is picked out first and the iPad asks you where the last seed will land. Count, then tap the same pit again to play. If you want to check your count first, tap <b>Check my count</b>.</li>
-      <li>All the seeds in that pit are picked up.</li>
-      <li>They are <b>sown</b>: dropped one at a time into the next pits, going anticlockwise (along your row to the right, then along the other row to the left).</li>
-      <li>Look at the pit where the last seed landed. If it is in the other player's row and now has exactly 2 or 3 seeds, you capture them.</li>
-      <li>Then look at the pit just before it. If that is also in the other player's row and has 2 or 3, capture it too. Keep going back until a pit has a different number or you reach your own row.</li>
+      <li>Tap a pit in your row. Count where its last seed will land. Then tap it again.</li>
+      <li>The seeds go round the board, one in each pit. They go right along your row, then back along the other row.</li>
+      <li>Look at the pit where the last seed landed. Is it in the other row, with 2 or 3 seeds now? Capture them.</li>
+      <li>Then look at the pit just before it. Also 2 or 3, in the other row? Capture it too. Keep going back.</li>
     </ol>
-    <h3>Example</h3>
-    <p>You sow the 3 seeds from your fifth pit. One goes in each of the next three pits:</p>
-    ${ruleBoard(EX_BEFORE, { arrow: true, hi: { 4: '#ffd23f' }, label: 'Before: sow the 3 seeds from the yellow pit' })}
-    <p>The last seed makes 3 in the other player's pit. The pit before it now has 2. You capture both: 5 seeds.</p>
-    ${ruleBoard(EX_AFTER, { hi: { 6: '#e4572e', 7: '#e4572e' }, caption: 'The two red pits (2 + 3 = 5 seeds) go to your store.', label: 'After: two pits captured' })}
-    <h3>Special rules</h3>
-    <ul>
-      <li><b>Big pits:</b> if a pit has 12 or more seeds, you go all the way round. Skip the pit you started from.</li>
-      <li><b>Feeding:</b> if the other player has no seeds at all, you must make a move that gives them some, if you can.</li>
-      <li><b>Grand slam:</b> if a capture would take every seed in the other player's row, you still sow, but you capture nothing.</li>
-    </ul>
     <h3>How to win</h3>
+    <p class="win">The first player with 25 seeds in their store wins. 24 each is a draw.</p>
+    <h3>A tiny example</h3>
+    <p>Your yellow pit has 3 seeds. You sow them into the next three pits.</p>
+    ${ruleBoard(EX_BEFORE, { arrow: true, hi: { 4: '#ffd23f' }, label: 'Before: sow the 3 seeds from the yellow pit' })}
+    <p>The last seed makes 3 in the other row. Capture them. The pit before it now has 2. Capture those too. That is 5 seeds.</p>
+    ${ruleBoard(EX_AFTER, { hi: { 6: '#e4572e', 7: '#e4572e' }, caption: 'The two red pits (2 + 3 = 5 seeds) go to your store.', label: 'After: two pits captured' })}
+    <h3>Three special rules</h3>
     <ul>
-      <li>The first player to have 25 seeds in their store wins. 24 each is a draw.</li>
-      <li>If the other player has no seeds and you cannot give them any, the game ends. You keep the seeds in your own row.</li>
-      <li>Near the end, the same few seeds can go round and round. When only a few are left, you can both agree to tap <b>End game and count</b>. Each player keeps the seeds in their own row.</li>
+      <li><b>Big pits:</b> 12 or more seeds go all the way round. Skip the pit you started from.</li>
+      <li><b>Feed them:</b> has the other player no seeds? Then you must give them some, if you can.</li>
+      <li><b>Grand slam:</b> would you capture every seed in their row? Then you capture nothing.</li>
     </ul>
+    <h3>When the game gets stuck</h3>
+    <ul>
+      <li>The other player has no seeds, and you can't give any? The game ends. You keep the seeds in your row.</li>
+      <li>Only a few seeds left going round and round? Both agree, then tap <b>End game and count</b>. Each player keeps the seeds in their own row.</li>
+    </ul>
+    <hr>
     <h3>Tips</h3>
     <ul>
-      <li>Before you tap, count. Where will the last seed land? How many seeds will that pit have?</li>
-      <li>Pits in your row with 1 or 2 seeds are in danger: one more seed makes 2 or 3 for the other player to capture.</li>
-      <li>Saving up seeds in one pit can set up a big sweep later, when it goes all the way round.</li>
-      <li>Count the empty pits in the other player's row. They can become captures for you.</li>
+      <li>Count before you tap. How many seeds will the last pit have?</li>
+      <li>Your pits with 1 or 2 seeds are in danger. One more makes 2 or 3 for the other player.</li>
+      <li>Save up seeds in one pit. Later it can go all the way round and sweep up captures.</li>
+      <li>Empty pits in the other row can become captures for you.</li>
+      <li>The "In hand" sign shows how many seeds are left to drop. In a hurry? Tap <b>Skip to the end</b>.</li>
     </ul>
-    <h3>Playing an adult vs a child</h3>
-    <p>The child goes first and plays with Show moves on. The adult plays with Show moves off and does not use Undo. If that is still too easy for the adult, the child may undo two moves per game.</p>
-    <h3>History</h3>
-    <p>Oware belongs to a big family of seed games called <b>mancala</b>, played across Africa and Asia for a very long time. Pallanguzhi, from South India, is a cousin. The rules here are called <b>Abapa</b>; they are the ones used in Ghana and in tournaments. Oware travelled to the Caribbean, where it is still played, for example as Warri in Antigua. A story told in Ghana says a man and a woman played Oware for so long that they got married, so they could keep on playing.</p>
+    <h3>Head start for the child</h3>
+    <p>The child goes first and plays with Show moves on. The adult turns Show moves off and never uses Undo. Still too easy for the adult? The child may undo two moves per game.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Try the quick game with 3 seeds per pit (pick it on the setup screen). Then you need 19 to win. Is it more fun or less?</li>
-      <li>Invent a house rule, for example: you may also capture pits with exactly 4. Play it with real seeds, coins or buttons and decide if it is better.</li>
-    </ul>`;
+      <li>Try the quick game with 3 seeds per pit. Pick it on the setup screen. You need 19 seeds to win. Is it more fun?</li>
+      <li>Invent a house rule. Maybe you can also capture pits with 4. Try it with real seeds or buttons. Is it better?</li>
+    </ul>
+    <h3>Where it comes from</h3>
+    <p>Oware is one of the mancala games, played across Africa and Asia for a very long time. Pallanguzhi from South India is a cousin. These rules are called <b>Abapa</b>. People use them in Ghana and in contests. Oware also travelled to the Caribbean. In Antigua it is called Warri. A story from Ghana says a man and a woman played for so long that they got married, so they could keep playing.</p>`;
 
   const CSS = `
 .game-oware .ow-play { --bh: calc(100dvh - 300px); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+/* iPad upright, lying flat between two players: centre the board so both ends of the table get the same space */
+@media (orientation: portrait) and (min-width: 600px) { .game-oware .ow-play { min-height: calc(100dvh - 170px); justify-content: center; } }
 .game-oware .ow-status { --pc: #888; width: 100%; max-width: 900px; min-height: 60px; display: flex; align-items: center; justify-content: center;
   text-align: center; font-weight: 800; font-size: 1.08rem; border-radius: 14px; padding: 7px 14px; background: #efe5d3; color: #5a3a1c; line-height: 1.25;
   transition: background .25s, color .25s; }
@@ -208,7 +206,9 @@
       const { h } = TD;
       const NS = 'http://www.w3.org/2000/svg';
       const SAVE = 'oware:game';
-      const SPEEDS = { slow: { seed: 260, pick: 420, cap: 750 }, fast: { seed: 75, pick: 150, cap: 350 } };
+      // seed = one seed's trip (the hand glides to the next pit, then the seed drops in); pick = picking up; cap = a capture
+      const SPEEDS = { slow: { seed: 300, pick: 420, cap: 750 }, fast: { seed: 120, pick: 150, cap: 350 }, instant: { seed: 0, pick: 0, cap: 0 } };
+      const still = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
       let token = { dead: false };
       let face = TD.store.get('oware:face', true);
       let seedsPer = TD.store.get('oware:seeds', 4);
@@ -267,6 +267,7 @@
         const flip = S.face !== false;
         let busy = false, over = false, sel = -1, undoArm = false, endArm = false;
         let view = null; // pits shown during an animation
+        let sower = 0; // the move is saved before it is shown, so S.turn already names the next player while seeds move
         let hand = 0, activePit = -1, flash = {}, preview = null, justDropped = -1;
 
         // geometry (viewBox 640 x 420)
@@ -337,8 +338,15 @@
           g.addEventListener('click', () => tap(i));
           pitEls.push({ g, ring, mark, dots, big, badge, x, y });
         }
-        const handPill = el('rect', { x: 250, y: 197, width: 140, height: 28, rx: 14, fill: '#fff6e6', stroke: '#6e4020', 'stroke-width': 2, visibility: 'hidden' }, svg);
-        const handText = el('text', { x: 320, y: 217, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 800, fill: '#3d220d' }, svg);
+        // The hand: a pill on the line between the rows. While sowing it glides to the next pit and a seed drops in.
+        const HAND_Y = 210;
+        const handG = el('g', { 'pointer-events': 'none', visibility: 'hidden' }, svg);
+        el('rect', { x: -62, y: -15, width: 124, height: 30, rx: 15, fill: '#fff6e6', stroke: '#6e4020', 'stroke-width': 2.5 }, handG);
+        const handText = el('text', { x: 0, y: 7, 'text-anchor': 'middle', 'font-size': 19, 'font-weight': 800, fill: '#3d220d' }, handG);
+        const flyG = el('g', { 'pointer-events': 'none' }, svg);
+        let handX = W / 2;
+        const placeHand = (x) => { handX = x; handG.setAttribute('transform', `translate(${x.toFixed(1)},${HAND_Y})`); };
+        placeHand(handX);
 
         const seedPos = (k, n) => {
           if (n === 1) return [0, 0];
@@ -359,6 +367,32 @@
             drawSeed(g, cx + dx, cy + dy, (k * 47 + salt * 19) % 180, newOne && k === n - 1 ? 'ow-new' : '');
           }
         };
+
+        // One step of sowing: the hand glides above pit j, then a seed drops from it into the pit.
+        // Resolves after `ms` (rejects if the game was left); with motion turned off it still waits, so the pace stays the same.
+        const sowStep = (j, ms) => new Promise((res, rej) => {
+          const t = token, P = pitEls[j], x0 = handX;
+          if (ms < 60 || still()) { placeHand(P.x); setTimeout(() => (t.dead ? rej(new Error('stopped')) : res()), ms); return; }
+          const seed = el('g', { visibility: 'hidden' }, flyG);
+          drawSeed(seed, 0, 0, 30);
+          const t0 = performance.now(), glide = 0.5;
+          const frame = (now) => {
+            if (t.dead) { seed.remove(); rej(new Error('stopped')); return; }
+            const f = Math.min(1, (now - t0) / ms);
+            if (f < glide) {
+              const e = f / glide, k = e * e * (3 - 2 * e);
+              placeHand(x0 + (P.x - x0) * k);
+            } else {
+              placeHand(P.x);
+              const e = (f - glide) / (1 - glide), k = e * e;
+              seed.setAttribute('visibility', 'visible');
+              seed.setAttribute('transform', `translate(${P.x},${(HAND_Y + (P.y - HAND_Y) * k).toFixed(1)})`);
+            }
+            if (f < 1) requestAnimationFrame(frame);
+            else { seed.remove(); res(); }
+          };
+          requestAnimationFrame(frame);
+        });
 
         const legalNow = () => (over || busy ? [] : legalMoves(S.pits, S.turn));
 
@@ -400,7 +434,8 @@
             }
           }
           handText.textContent = hand > 0 ? 'In hand: ' + hand : '';
-          handPill.setAttribute('visibility', hand > 0 ? 'visible' : 'hidden');
+          handText.setAttribute('transform', flip && sower === 1 ? 'rotate(180)' : ''); // faces the player who is sowing
+          handG.setAttribute('visibility', hand > 0 ? 'visible' : 'hidden');
           justDropped = -1;
         }
 
@@ -423,7 +458,9 @@
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
         root.appendChild(h('div', { class: 'ow-play' }, topStatus, svg, botStatus, controls, overBox));
 
-        const sp = () => SPEEDS[speed] || SPEEDS.slow;
+        let skipping = false; // "Skip to the end": the rest of this sowing happens at once; a capture still shows at normal speed
+        const sp = () => (skipping ? SPEEDS.instant : SPEEDS[speed] || SPEEDS.slow);
+        const spEnd = () => SPEEDS[speed] || SPEEDS.slow;
         const boardSeeds = () => S.pits.reduce((a, b) => a + b, 0);
         function drawControls() {
           root.dataset.state = over ? 'over' : busy ? 'busy' : 'idle';
@@ -448,7 +485,9 @@
           controls.appendChild(h('button', {
             class: 'btn ghost', onclick: () => { showMoves = !showMoves; TD.store.set('oware:show', showMoves); sel = -1; preview = null; render(); drawControls(); startStatus(); },
           }, 'Show moves: ' + (showMoves ? 'on' : 'off')));
-          controls.appendChild(h('button', {
+          // while seeds move, the Undo slot holds "Skip to the end", so the row does not jump about
+          if (busy) controls.appendChild(h('button', { class: 'btn sun', disabled: skipping, onclick: () => { skipping = true; drawControls(); } }, '⏩ Skip to the end'));
+          else controls.appendChild(h('button', {
             class: 'btn ' + (undoArm ? 'sun' : 'ghost'), disabled: busy || !S.hist.length,
             onclick: () => {
               if (!undoArm) { undoArm = true; drawControls(); setTimeout(() => { if (undoArm) { undoArm = false; drawControls(); } }, 3000); return; }
@@ -480,14 +519,14 @@
         function startStatus() {
           if (over || busy) return;
           const me = S.turn, them = 1 - me, name = players[me].name;
-          if (sideSum(S.pits, them) === 0) setStatus(players[them].name + ' has no seeds. ' + name + ', you must give some.', me);
-          else if (S.msc >= 50 && boardSeeds() > 6) setStatus(name + "'s turn. No captures for a long time: you can agree to end and count.", me);
-          else if (boardSeeds() <= 6) setStatus(name + "'s turn. Few seeds left: you can agree to end and count.", me);
+          if (sideSum(S.pits, them) === 0) setStatus(players[them].name + ' has no seeds. ' + name + ': tap a pit that reaches their row.', me);
+          else if (S.msc >= 50 && boardSeeds() > 6) setStatus(name + ': tap a pit. No captures for ages? You can both agree to End game and count.', me);
+          else if (boardSeeds() <= 6) setStatus(name + ': tap a pit. Few seeds left? You can both agree to End game and count.', me);
           else setStatus(name + ': tap a pit in your row', me);
         }
 
         function startTurn() {
-          busy = false; activePit = -1; hand = 0; flash = {}; view = null; sel = -1; preview = null;
+          busy = false; skipping = false; activePit = -1; hand = 0; flash = {}; view = null; sel = -1; preview = null;
           const end = endCheck(S);
           if (end) { endGame(end); return; }
           save();
@@ -534,6 +573,7 @@
         async function doMove(i) {
           busy = true; undoArm = false; endArm = false; sel = -1; preview = null;
           const me = S.turn, name = players[me].name, them = players[1 - me].name;
+          sower = me;
           const before = snap();
           const { r, next } = applyMove(S, i);
           // commit first, so leaving mid-animation keeps the move
@@ -548,16 +588,17 @@
           S.stores = before.stores.slice();
           try {
             hand = disp[i]; disp[i] = 0; activePit = i;
+            placeHand(pitEls[i].x);
             TD.beep('tick');
             setStatus(name + ' picks up ' + hand, me);
             render();
             await sleep(sp().pick);
             for (const j of r.path) {
-              disp[j]++; hand--; activePit = j; justDropped = j;
-              if (speed === 'slow') TD.beep('tick');
+              await sowStep(j, sp().seed);
+              disp[j]++; hand--; activePit = j;
+              if (speed === 'slow' && !skipping) TD.beep('tick');
               setStatus(name + ' is sowing: ' + hand + ' left', me);
               render();
-              await sleep(sp().seed);
             }
             activePit = -1;
             if (r.grandSlam) {
@@ -565,18 +606,18 @@
               setStatus('Grand slam: that would take all of ' + them + "'s seeds, so nothing is captured.", me);
               TD.beep('bad');
               render();
-              await sleep(sp().cap * 2.5);
+              await sleep(spEnd().cap * 2.5);
             } else if (r.caught.length) {
               flash = {};
               r.caught.forEach((c) => { flash[c] = players[me].color; });
               setStatus(name + ' captures ' + r.got + ' seeds', me);
               render();
-              await sleep(sp().cap);
+              await sleep(spEnd().cap);
               r.caught.forEach((c) => { disp[c] = 0; });
               S.stores = storesNow;
               TD.beep('good');
               render();
-              await sleep(sp().cap);
+              await sleep(spEnd().cap);
             } else {
               await sleep(sp().pick);
             }

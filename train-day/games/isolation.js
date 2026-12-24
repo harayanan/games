@@ -108,6 +108,16 @@
 .game-isolation .btn.tgl.on { background: #dcecf0; }
 .game-isolation .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; box-shadow: 0 3px 0 #a73a18; }
 .game-isolation .iso-resume { max-width: 520px; margin: 0 auto 14px; }
+.game-isolation .iso-chip b { color: color-mix(in srgb, var(--pc) 78%, black); }
+.game-isolation .btn.tgl.on { border-color: var(--rail); box-shadow: 0 3px 0 var(--rail); }
+@media (orientation: landscape) and (min-width: 900px) {
+  .game-isolation .iso-lay .turn { font-size: 1.1rem; }
+  .game-isolation .iso-chips, .game-isolation .iso-counts { justify-content: flex-start; }
+  .game-isolation .iso-status { justify-content: flex-start; text-align: left; min-height: 4em; margin: 2px 0 6px; }
+  .game-isolation .iso-ctrl { justify-content: flex-start; margin-top: 4px; }
+  .game-isolation .iso-lay .game-over { text-align: left; }
+  .game-isolation .iso-lay .game-over .row { justify-content: flex-start; }
+}
 @media (max-width: 520px) {
   .game-isolation .iso-wrap { margin: 0 -10px; }
   .game-isolation .iso-ctrl { gap: 6px; }
@@ -174,52 +184,46 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
       'If you played again, where would you try to go first?',
     ],
     rules: `
-      <h3>What you need</h3>
-      <p>This iPad and 2 or 3 players.</p>
       <h3>Goal</h3>
-      <p>Be the last player who can still move.</p>
+      <p class="goal">Be the last player who can still move.</p>
       <h3>Setting up</h3>
-      <ul>
-        <li>Each player has one piece. With 2 players the board is 7 by 7 and the pieces start in opposite corners. With 3 players the board is 8 by 8 and the pieces start in three corners.</li>
-        <li>Choose how pieces move. <b>Knight</b> is the usual game. <b>Queen</b> is a longer game. <b>Queen for orange</b> lets the orange player move like a queen while everyone else moves like a knight.</li>
-      </ul>
-      <h3>How pieces move</h3>
-      <ul>
-        <li>A <b>knight</b> moves in an L shape: two squares one way, then one square to the side. It jumps, so holes and pieces in between don't stop it.</li>
-        <li>A <b>queen</b> slides any number of squares in a straight line: across, up and down, or on a slant. It can't pass over a hole or another piece.</li>
-        <li>You must always land on an open square. You can't land on a hole or on another piece.</li>
-      </ul>
+      <p>2 or 3 players share this iPad. Each player has one piece in a corner. Pick <b>Knight</b> for your first game.</p>
       <h3>On your turn</h3>
       <ol>
-        <li>Check the coloured bar to see whose turn it is. Your piece glows.</li>
-        <li>Tap a lit square to move your piece there.</li>
-        <li>The square you left becomes a <b>hole</b>. Nobody can land on it for the rest of the game.</li>
+        <li>Look at the coloured bar. It shows whose turn it is.</li>
+        <li>Tap a dot to move your piece there.</li>
+        <li>The square you left falls away. It is now a <b>hole</b>.</li>
         <li>Pass the iPad to the next player.</li>
       </ol>
+      <p>A <b>knight</b> jumps in an L: two squares one way, then one to the side. It can jump over holes.</p>
+      <p>A <b>queen</b> slides in a straight line or on a slant. Holes and pieces stop her.</p>
+      <p>You can never land on a hole or on another piece.</p>
       <h3>How to win</h3>
-      <p>If it is your turn and your piece has no square to move to, you are out. Your piece stays on the board and still blocks. The last player still able to move wins. There are no draws.</p>
-      <h3>Example</h3>
+      <p class="win">No move on your turn? You are out. The last player who can move wins.</p>
+      <h3>Pictures</h3>
       ${D1}
-      <p class="rdc-isolation">The orange knight can reach the 7 dots. The dark squares are holes. The knight jumps right over the hole above it. The hole in the bottom row would have been an 8th move, but you can't land on a hole.</p>
+      <p class="rdc-isolation">The orange knight can jump to the 7 dots. It jumps over the hole above it. It can't land on the hole at the bottom.</p>
       ${D2}
-      <p class="rdc-isolation">The orange queen can slide to any dot. She can't go up or down-right because holes are in the way, and the green piece stops her on the right.</p>
+      <p class="rdc-isolation">The orange queen can slide to any dot. Holes block her up and down-right. The green piece blocks her on the right.</p>
+      <hr>
       <h3>Tips</h3>
       <ul>
-        <li>Count your moves and the other player's moves. Try to keep yours bigger.</li>
-        <li>Corners and edges are traps. A knight in a corner has only 2 moves at most.</li>
-        <li>Sometimes the best move is the one that takes a square the other player needs.</li>
+        <li>Count your moves. Count the other player's moves. Keep yours bigger.</li>
+        <li>Corners and edges are traps. A knight in a corner has 2 moves at most.</li>
+        <li>Sometimes the best move takes a square the other player needs.</li>
+        <li>An out player's piece stays on the board. It still blocks squares.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
-      <p>Choose <b>Queen for orange</b> and give the child the orange colour. Her queen can go much further than the adult's knight. Also let her go first.</p>
-      <h3>Fun fact</h3>
-      <p>A knight can visit every square of an 8 by 8 board exactly once without landing on any square twice. This puzzle is called a <b>knight's tour</b>, and people have been solving it for more than a thousand years.</p>
+      <p>Pick <b>Queen for orange</b> and give the child orange. Her queen goes much further than a knight. Let her go first too.</p>
       <h3>Make it yours</h3>
       <ul>
-        <li>King game: on squared paper, play with king moves (one step in any direction). Cross out each square you leave. Does it last longer or shorter?</li>
-        <li>Two holes: on paper, after you move, also cross out one extra open square anywhere. How does that change your plans?</li>
+        <li>King game: play on squared paper. Move one step any way. Cross out each square you leave. Is it longer or shorter?</li>
+        <li>Extra hole: on paper, after you move, cross out one more open square. How does that change your plans?</li>
       </ul>
+      <h3>Fun fact</h3>
+      <p>A knight can visit all 64 squares of a chessboard, each one once. This puzzle is called a <b>knight's tour</b>. People have solved it for over a thousand years.</p>
       <h3>Undo and saving</h3>
-      <p>Undo takes back the last move. Tap it twice so nobody does it by accident. If you close the app, the game waits for you: tap Continue next time.</p>`,
+      <p>Tap Undo twice to take back the last move. If you close the app, tap Continue next time.</p>`,
 
     engine: { compute, legal, starts, sizeFor },
 
@@ -345,12 +349,12 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => play({ players: players.slice(1).concat(players[0]), mode: gmode, moves: [] }) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
-        root.appendChild(banner);
-        root.appendChild(chips);
-        root.appendChild(status);
-        root.appendChild(wrap);
-        root.appendChild(ctrl);
-        root.appendChild(over);
+        // Stacked on a phone and in portrait; on a landscape iPad the board sits left at full height (style.css .td-lay).
+        wrap.classList.add('td-board');
+        root.appendChild(h('div', { class: 'td-lay iso-lay' },
+          h('div', { class: 'td-side' }, banner, chips, status),
+          wrap,
+          h('div', { class: 'td-bot' }, ctrl, over)));
 
         let armed = null, armT = 0;
         const disarm = () => { armed = null; clearTimeout(armT); paintCtrl(); };
@@ -374,8 +378,11 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
         function layout() {
           if (!svg.isConnected) return;
           const top = svg.getBoundingClientRect().top + window.scrollY;
-          const maxH = window.innerHeight - top - ctrl.offsetHeight - 22;
-          const w = Math.floor(Math.max(260, Math.min(wrap.clientWidth, maxH, 760)));
+          const side = matchMedia('(orientation: landscape) and (min-width: 900px)').matches;
+          const lay = wrap.parentNode;
+          const maxH = window.innerHeight - top - (side ? 16 : ctrl.offsetHeight + 22);
+          const maxW = side ? lay.clientWidth - 322 : wrap.clientWidth;
+          const w = Math.floor(Math.max(260, Math.min(maxW, maxH, 760)));
           svg.style.width = w + 'px';
         }
         onResize = layout;
@@ -436,7 +443,7 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
             });
             if (!text) {
               text = newOuts.length ? outNames(newOuts) + (newOuts.length > 1 ? ' have no moves and are out. ' : ' has no moves and is out. ') : '';
-              text += showMoves ? 'Tap a dot to move your ' + word(st.mover) + '.' : 'Move your ' + word(st.mover) + ' to an open square.';
+              text += showMoves ? 'Tap a dot to move your ' + word(st.mover) + '.' : 'Tap an open square to move your ' + word(st.mover) + ' there.';
               if (st.options.length === 1) text += ' Only one move left.';
             }
           }
@@ -452,12 +459,12 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
 
         function tap(i) {
           if (st.over) return;
-          if (i === st.pos[st.mover]) { msg = 'That is your ' + word(st.mover) + '. Tap a square to move it to.'; TD.beep('tick'); paint(); return; }
+          if (i === st.pos[st.mover]) { msg = 'That is your ' + word(st.mover) + '. Tap ' + (showMoves ? 'a dot' : 'an open square') + ' to move it.'; TD.beep('tick'); paint(); return; }
           if (!st.options.includes(i)) {
             TD.beep('bad');
-            msg = st.removed[i] ? 'That square is a hole. Pick an open square.'
-              : st.pos.includes(i) ? 'Another piece is there.'
-                : queenOf(st.mover) ? 'A queen can\'t reach there in one straight line.' : 'A knight can\'t jump there. Remember the L shape.';
+            msg = st.removed[i] ? 'That square is a hole. Tap ' + (showMoves ? 'a dot' : 'an open square') + '.'
+              : st.pos.includes(i) ? 'Another piece is there. Tap ' + (showMoves ? 'a dot' : 'an open square') + '.'
+                : queenOf(st.mover) ? 'A queen can\'t reach there in one straight line. Tap ' + (showMoves ? 'a dot' : 'another square') + '.' : 'A knight can\'t jump there. Remember the L shape. Tap ' + (showMoves ? 'a dot' : 'another square') + '.';
             paint();
             return;
           }

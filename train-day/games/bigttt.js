@@ -23,6 +23,19 @@
 
   const CSS = `
 .game-bigttt .bt-wrap { display: flex; justify-content: center; padding-top: 4px; }
+.game-bigttt .bt-game { display: flex; flex-direction: column; }
+.game-bigttt .bt-side { display: contents; }
+.game-bigttt .bt-game > .bt-wrap { order: 4; }
+.game-bigttt .bt-side > .scorebar { order: 1; } .game-bigttt .bt-side > .turn { order: 2; } .game-bigttt .bt-side > .bt-status { order: 3; }
+.game-bigttt .bt-side > .bt-controls { order: 5; } .game-bigttt .bt-side > .game-over { order: 6; }
+.game-bigttt .bt-game.side { flex-direction: row; align-items: flex-start; justify-content: center; gap: 22px; }
+.game-bigttt .bt-game.side > .bt-wrap { order: 0; padding: 6px 0 0 6px; }
+.game-bigttt .bt-game.side .bt-side { display: flex; flex-direction: column; width: 270px; flex: none; padding-top: 6px; }
+.game-bigttt .bt-game.side .bt-side > * { order: 0; }
+.game-bigttt .bt-game.side .scorebar { flex-direction: column; }
+.game-bigttt .bt-game.side .bt-status { margin: 0 0 6px; justify-content: flex-start; text-align: left; min-height: 3.9em; }
+.game-bigttt .bt-game.side .bt-controls { justify-content: flex-start; margin-top: 4px; }
+.game-bigttt .bt-game.side .game-over .row { justify-content: flex-start; }
 .game-bigttt .bt-big { --pc: #888; --pt: #fff; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
   gap: 7px; padding: 7px; border-radius: 18px; width: 360px; height: 360px;
   background: repeating-linear-gradient(93deg, rgba(255,255,255,.06) 0 2px, rgba(0,0,0,0) 2px 9px, rgba(60,30,5,.07) 9px 11px, rgba(0,0,0,0) 11px 17px),
@@ -204,68 +217,63 @@
       'Next time, would you go for the middle board or the corners first?',
     ],
     rules: `
-      <h3>What you need</h3>
-      <p>This iPad or phone and 2 players. It helps to know ordinary tic-tac-toe: take turns, and three in a row wins.</p>
       <h3>Goal</h3>
       <p>Win three small boards in a row on the big board.</p>
-      <h3>Special words</h3>
-      <ul>
-        <li><b>Big board</b>: the whole wooden tray.</li>
-        <li><b>Small board</b>: one of the nine little tic-tac-toe boards on the tray.</li>
-        <li><b>Glowing board</b>: a small board that lights up in your colour. You must play in a glowing board.</li>
-        <li><b>Send</b>: the square you pick tells the other player which small board to play in next.</li>
-      </ul>
-      <h3>Setting up</h3>
-      <ol>
-        <li>Type both names. The orange player draws crosses (✕). The green player draws rings (◯).</li>
-        <li>For a first game, turn on Starter mode for the newer player (see below).</li>
-        <li>Tap Start. The first name goes first and may play in any small board.</li>
-      </ol>
+      <h3>Setup</h3>
+      <p>The big board holds nine small boards. Orange plays crosses (✕), green plays rings (◯). The first name starts, in any small board.</p>
       <h3>On your turn</h3>
       <ol>
-        <li>Find the board that glows in your colour. The line under the banner says why it glows.</li>
-        <li>Tap an empty square in it. A pale mark appears, and a dashed line goes round the board it would send the other player to. Tap the same square again to play it, or tap another square. (Turn <b>Look first</b> off to play with one tap.)</li>
-        <li>Look at where that square sits inside its small board: top-left, middle, bottom-right and so on.</li>
-        <li>The other player must play next in the small board in that same spot on the big board. It glows for them.</li>
+        <li>Find the small board that glows in your colour. You must play there.</li>
+        <li>Tap an empty square in it. A pale mark shows.</li>
+        <li>A dashed line shows where this sends the other player. Tap the same square again to play.</li>
+        <li>Your square's spot picks their board. Top-left square sends them to the top-left board.</li>
         <li>Pass the iPad.</li>
       </ol>
-      <figure class="rd-bigttt">${DIAG_SEND}
-        <figcaption><b>1.</b> Orange plays in the top-right square of the middle board. <b>2.</b> So Green must play next in the top-right board, which now glows green.</figcaption></figure>
-      <h3>Winning a small board</h3>
-      <p>Get three of your marks in a row on a small board (across, down or corner to corner). You win that board. A big mark covers it and nobody plays there again.</p>
-      <figure class="rd-bigttt">${DIAG_SMALLWIN}
-        <figcaption>Three crosses across the top: Orange wins this small board.</figcaption></figure>
-      <p>If a small board fills up with no three in a row, it is a <b>tie</b> board. It belongs to nobody.</p>
-      <h3>Sent to a closed board</h3>
-      <p>If your square sends the other player to a board that is already won or full, they may play in any open board. All the open boards glow.</p>
-      <figure class="rd-bigttt">${DIAG_FREE}
-        <figcaption>Orange played in the top-left square of a board. The top-left board is already won by Green, so Green may play in any glowing board.</figcaption></figure>
       <h3>How to win</h3>
-      <p>Win three small boards in a row on the big board: across, down or corner to corner. If every small board is won or tied and nobody has three in a row, the game is a draw.</p>
+      <p>Three in a row on a small board wins that board. Win three boards in a row to win the game.</p>
+      <figure class="rd-bigttt">${DIAG_SEND}
+        <figcaption><b>1.</b> Orange plays in the top-right square of the middle board. <b>2.</b> So Green must play next in the top-right board. It glows green.</figcaption></figure>
+      <figure class="rd-bigttt">${DIAG_SMALLWIN}
+        <figcaption>Three crosses across the top. Orange wins this small board.</figcaption></figure>
+      <hr>
+      <h3>More rules</h3>
+      <ul>
+        <li>A won small board gets one big mark. Nobody plays there again.</li>
+        <li>A full small board with no line is a <b>tie board</b>. It belongs to nobody.</li>
+        <li>Sent to a board that is won or full? Then you may play in any open board. They all glow.</li>
+        <li>All boards won or tied, and no line of three? The game is a draw.</li>
+      </ul>
+      <figure class="rd-bigttt">${DIAG_FREE}
+        <figcaption>Orange played a top-left square. The top-left board is already won, so Green may play in any glowing board.</figcaption></figure>
       <figure class="rd-bigttt">${DIAG_WIN}
-        <figcaption>Orange has won three small boards from corner to corner. Orange wins the game.</figcaption></figure>
-      <h3>Undo</h3>
-      <p>Tapped the wrong square? Tap Undo, then "Yes, take it back". You can undo more than one move.</p>
+        <figcaption>Orange has won three boards corner to corner. Orange wins the game.</figcaption></figure>
+      <h3>Helpers on the screen</h3>
+      <ul>
+        <li><b>Look first</b>: the first tap shows where you would send them. Turn it off to play with one tap.</li>
+        <li><b>Undo</b>: tap it, then "Yes, take it back". You can undo more than one move.</li>
+      </ul>
       <h3>Tips</h3>
       <ul>
-        <li>Before you tap, look at the board you will send the other player to. Don't send them to a board where they have two in a row.</li>
-        <li>Sending someone to a board that is already won lets them play anywhere. That is usually a gift.</li>
-        <li>The middle small board is in the most lines, so it is worth a lot.</li>
+        <li>Before you tap, look at the board you send them to.</li>
+        <li>Don't send them to a board where they have two in a row.</li>
+        <li>Sending them to a won board lets them play anywhere. That is usually a gift.</li>
+        <li>The middle small board is in the most lines. It is worth a lot.</li>
       </ul>
-      <h3>Playing an adult vs a child</h3>
+      <h3>Head start</h3>
       <ul>
-        <li>Turn on Starter mode and pick the child's name. She may play in any open board on every turn, while the adult must follow the sending rule.</li>
-        <li>The adult can say out loud where each move sends her: "I played top-left, so you go to the top-left board."</li>
+        <li>On the setup screen, turn on <b>Starter mode</b> and pick the child's name.</li>
+        <li>She may play in any open board, every turn. The adult must follow the sending rule.</li>
+        <li>The adult can say where each move sends her: "Top-left, so you go to the top-left board."</li>
         <li>When she starts winning, turn Starter mode off.</li>
       </ul>
-      <h3>Fun fact</h3>
-      <p>Many people call this game Ultimate Tic-Tac-Toe. Ordinary tic-tac-toe always ends in a draw if both players make no mistakes. This bigger version is much harder to work out.</p>
       <h3>Make it yours</h3>
-      <p>Try one of these, play a game, then decide together if it made the game better.</p>
+      <p>Try one of these for a game. Then decide together if it made the game better.</p>
       <ul>
-        <li><b>Most boards wins:</b> if the game ends in a draw, the player who won more small boards wins. The score strip at the top counts them.</li>
-        <li><b>Warn me:</b> before each move, the other player names the board they hope not to be sent to. Do you send them there?</li>
-      </ul>`,
+        <li><b>Most boards wins:</b> if the game is a draw, whoever won more small boards wins. The score strip counts them.</li>
+        <li><b>Warn me:</b> before each move, the other player names the board they hope to avoid. Do you send them there?</li>
+      </ul>
+      <h3>Where it comes from</h3>
+      <p>Many people call this game Ultimate Tic-Tac-Toe. Ordinary tic-tac-toe always ends in a draw if nobody makes a mistake. This bigger game is much harder to work out.</p>`,
 
     mount(root) {
       const { h } = TD;
@@ -278,7 +286,7 @@
       const seg = h('div', { class: 'seg' });
       const starterBox = h('div', { class: 'bt-starter' },
         h('h3', null, 'Starter mode'),
-        h('p', { class: 'small muted' }, 'The player you pick may play in any open board on every turn. Good for first games.'),
+        h('p', { class: 'small muted' }, 'A head start: the player you pick may always play in any open board.'),
         seg);
       let liveNames = TD.names();
       const drawSeg = () => {
@@ -311,6 +319,7 @@
       function play(players, starterSlot, startMoves) {
         unbindResize();
         TD.clear(root);
+        window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         let moves = startMoves.slice();
         let st = compute(moves);
         let confirming = false, celebrated = false, pick = null, note = '';
@@ -339,12 +348,10 @@
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => play(players.slice(1).concat(players[0]), starterSlot, []) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players')));
-        root.appendChild(bar);
-        root.appendChild(banner);
-        root.appendChild(status);
-        root.appendChild(wrap);
-        root.appendChild(controls);
-        root.appendChild(overBox);
+        // In landscape the scores, turn and buttons move to a side panel so the board can use the full height.
+        const side = h('div', { class: 'bt-side' }, bar, banner, status, controls, overBox);
+        const game = h('div', { class: 'bt-game' }, wrap, side);
+        root.appendChild(game);
 
         const slotOf = (seat) => players[seat].index;      // colour slot, also picks the mark
         const isStarter = (seat) => starterSlot >= 0 && slotOf(seat) === starterSlot;
@@ -352,10 +359,12 @@
           (st.forced === -1 || st.forced === b || isStarter(st.turn));
 
         function layout() {
+          const wide = window.innerWidth >= 900 && window.innerWidth > window.innerHeight * 1.15;
+          game.classList.toggle('side', wide);
           const top = big.getBoundingClientRect().top + window.scrollY;
-          const availH = window.innerHeight - top - 84;
+          const availH = window.innerHeight - top - (wide ? 24 : 84);
           const narrow = window.innerWidth <= 520;
-          const availW = root.clientWidth + (narrow ? 24 : 0) - 10;
+          const availW = wide ? root.clientWidth - 300 : root.clientWidth + (narrow ? 24 : 0) - 10;
           const S = Math.max(280, Math.floor(Math.min(availW, availH, 720)));
           big.style.width = S + 'px';
           big.style.height = S + 'px';
@@ -441,14 +450,14 @@
             const hyp = compute(moves.concat([pick]));
             t = hyp.over ? 'Tap the same square again to play there.'
               : hyp.forced === -1
-                ? 'This sends ' + q.name + ' to the ' + PLACE[pick.c] + ' board. It is closed, so ' + q.name + ' could play anywhere. Tap again to play here.'
-                : 'This sends ' + q.name + ' to the ' + PLACE[pick.c] + ' board (dashed). Tap again to play here.';
+                ? 'That board is closed, so ' + q.name + ' could play anywhere. Tap the same square again to play.'
+                : 'This sends ' + q.name + ' to the ' + PLACE[pick.c] + ' board (dashed). Tap the same square again to play.';
           } else if (!t) {
             const last = moves[moves.length - 1];
-            if (!last) t = p.name + ' starts and may play in any small board.';
-            else if (isStarter(st.turn)) t = 'Starter mode: ' + p.name + ' may play in any open board.';
-            else if (st.forced === -1) t = players[1 - st.turn].name + ' sent you to the ' + PLACE[last.c] + ' board. It is closed, so you may play in any glowing board.';
-            else t = q.name + ' played in a ' + PLACE[last.c] + ' square, so you play in the ' + PLACE[last.c] + ' board.';
+            if (!last) t = p.name + ' starts. Tap a square in any small board.';
+            else if (isStarter(st.turn)) t = 'Starter mode: tap a square in any open board.';
+            else if (st.forced === -1) t = 'The ' + PLACE[last.c] + ' board is closed. Tap a square in any glowing board.';
+            else t = q.name + ' played a ' + PLACE[last.c] + ' square. Tap a square in the ' + PLACE[last.c] + ' board.';
           }
           status.textContent = t;
           status.classList.toggle('warn', warn);
@@ -483,7 +492,7 @@
           if (st.over) return;
           if (!allowed(b)) {
             TD.beep('bad');
-            note = st.small[b] !== -1 ? 'That board is closed. Play in a glowing board.' : 'Not that board. Play in the glowing board.';
+            note = st.small[b] !== -1 ? 'That board is closed. Tap a square in a glowing board.' : 'Not that board. Tap a square in the glowing board.';
             pick = null; paint(false); return;
           }
           if (st.cells[b][c] >= 0) return;
