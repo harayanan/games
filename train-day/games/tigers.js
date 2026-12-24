@@ -173,10 +173,17 @@ ${g} .bg-ctrl .btn.armed{background:#fff0ea;border-color:var(--coral);color:#8a2
 ${g} .bg-ctrl .btn.on{background:#e3f3ef;border-color:var(--leaf);color:#145c41;box-shadow:0 3px 0 var(--leaf)}
 ${g} .bg-over{grid-area:over}
 /* Face to face: the far player's banner and status sit at the top edge, turned to face them */
-${g} .bg.face{grid-template-areas:"far" "info" "board" "banner" "status" "ctrl" "over"}
+/* Each player's own card sits on their side, next to their banner: the far one inside the turned block. One line each. */
+${g} .bg.face{grid-template-areas:"far" "board" "info" "banner" "status" "ctrl" "over"}
 ${g} .bg-far{grid-area:far;display:flex;flex-direction:column;gap:6px;transform:rotate(180deg)}
 ${g} .bg-far .turn{margin:0}
-${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 540px),760px)}
+${g} .bg.face .bg-pl{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;padding:4px 10px}
+${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 556px),760px)}
+/* Game over: the next game comes first, under the board (or the banner, face to face), above the fold */
+${g} .bg.done{grid-template-areas:"info" "banner" "status" "board" "over" "ctrl"}
+${g} .bg.face.done{grid-template-areas:"far" "board" "info" "banner" "over" "status" "ctrl"}
+${g} .bg-over .tg-next{margin:10px 0 6px;font-weight:700;text-align:center}
+${g} .tg-lock{pointer-events:none}
 ${g} .bg-far .bg-ctrl{min-height:44px}
 ${g} .bg-status.wait{color:var(--muted);font-weight:700}
 /* Show moves off: a dragged piece shows no rings, only the point under it */
@@ -188,12 +195,15 @@ ${g} .bg-hit{cursor:pointer}
 ${g} .pc{transform-box:fill-box;transform-origin:center}
 ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
 @keyframes tg-pulse{0%,100%{opacity:1}50%{opacity:.45}}
-@media (max-width:520px){ ${g} .bg-far{display:none} ${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 372px),760px)} ${g} .bg{gap:6px} ${g} .bg-pl{padding:5px 8px} ${g} .bg-pl .pips{display:none} ${g} .bg-status{font-size:.95rem;min-height:4.05em} ${g} .bg-ctrl .btn{padding:8px 11px} }
+@media (max-width:520px){ ${g} .bg-far{display:none} ${g} .bg.face{grid-template-areas:"far" "info" "board" "banner" "status" "ctrl" "over"} ${g} .bg.face.done{grid-template-areas:"far" "info" "board" "banner" "over" "status" "ctrl"} ${g} .bg.face .bg-pl{display:block} ${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 372px),760px)} ${g} .bg{gap:6px} ${g} .bg-pl{padding:5px 8px} ${g} .bg-pl .pips{display:none} ${g} .bg-status{font-size:.95rem;min-height:4.05em} ${g} .bg-ctrl .btn{padding:8px 11px} }
 @media (orientation:landscape) and (min-width:900px){
  ${g} .bg{max-width:none;grid-template-columns:auto minmax(260px,1fr);grid-template-areas:"board info" "board banner" "board status" "board ctrl" "board over" "board .";grid-template-rows:auto auto auto auto auto 1fr;align-items:start;column-gap:18px}
  ${g} .bg-info{flex-direction:column}
  ${g} .bg-svg, ${g} .bg.face .bg-svg{width:min(calc(100dvh - 130px),calc(min(100vw,980px) - 330px),720px)}
  ${g} .bg.face{grid-template-areas:"board far" "board info" "board banner" "board status" "board ctrl" "board over";grid-template-rows:auto auto auto auto auto 1fr}
+ ${g} .bg.done{grid-template-areas:"board info" "board banner" "board over" "board status" "board ctrl" "board ."}
+ ${g} .bg.face.done{grid-template-areas:"board far" "board info" "board banner" "board over" "board status" "board ctrl"}
+ ${g} .bg-ctrl{gap:6px} ${g} .bg-ctrl .btn{padding:8px 10px;font-size:.92rem}
 }`;
     document.head.appendChild(TD.h('style', { id: 'css-' + ID }, css));
   }
@@ -359,7 +369,7 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
           const s = saved.states[saved.states.length - 1];
           const gp = saved.players[saved.goatIdx], tp = saved.players[1 - saved.goatIdx];
           root.appendChild(h('div', { class: 'setup card' },
-            h('h2', null, 'Game in progress'),
+            h('h2', null, 'Finish your last game?'),
             h('p', null, `${gp.name} has the goats and ${tp.name} has the tigers. ${saved.moves.length} moves so far, ${s.cap} of ${s.need} goats captured.`),
             h('button', { class: 'btn primary big', onclick: () => { G = saved; drawPlay(); } }, 'Continue'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'New game')));
@@ -441,22 +451,32 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
         };
         drawNeed();
         const nextTiger = G.players[G.goatIdx].name;
+        // Game over: "Play again" first, then the next game's target under it.
         const over = h('div', { class: 'bg-over game-over hidden' },
-          h('p', { class: 'small', style: 'margin:0 0 6px;font-weight:700' }, `Next game ${nextTiger} has the tigers. Tigers win after catching:`),
-          h('div', { class: 'row center mb' }, needSeg),
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => { G = replay({ players: G.players, goatIdx: 1 - G.goatIdx, need: nextNeed, face: G.face, moves: [] }); TD.store.set(ID + ':need', nextNeed); save(); drawPlay(); } }, 'Play again (swap sides)'),
-            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'Change players')));
-        root.appendChild(h('div', { class: 'bg' + (far ? ' face' : '') }, far ? h('div', { class: 'bg-far' }, far.banner, far.status, h('div', { class: 'bg-ctrl' }, far.undo, far.aid)) : null, info, banner, status,
+            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'Change players')),
+          h('p', { class: 'small center tg-next' }, `Next game ${nextTiger} has the tigers. Tigers win after catching:`),
+          h('div', { class: 'row center' }, needSeg));
+        // Face to face, each player's card sits on their own side: the far player's inside their turned block.
+        const farCard = own ? cards.find((c) => sideP(c.side) === G.players[1]) : null;
+        if (farCard) info.removeChild(farCard.el);
+        const wrap = h('div', { class: 'bg' + (far ? ' face' : '') }, far ? h('div', { class: 'bg-far' }, farCard ? farCard.el : null, far.banner, far.status, h('div', { class: 'bg-ctrl' }, far.undo, far.aid)) : null, info, banner, status,
           h('div', { class: 'bg-board' }, svg),
-          h('div', { class: 'bg-ctrl' }, undoBtn, nearAid || hintBtn, newBtn), over));
+          h('div', { class: 'bg-ctrl' }, undoBtn, nearAid || hintBtn, newBtn), over);
+        root.appendChild(wrap);
         // static wood board, then a layer for pieces and marks
         const board = sv('g', {}, svg);
         board.innerHTML = boardSVG('tgb', sideP('t').color, sideP('g').color);
         const layer = sv('g', {}, svg);
-        ui = { cards, banner, status, svg, layer, undoBtn, hintBtn, nearAid, newBtn, over, far, own };
+        ui = { wrap, cards, banner, status, svg, layer, undoBtn, hintBtn, nearAid, newBtn, over, far, own };
         render();
         if (fresh) offerGuide(guideSteps);
+        // Face to face, the "First time?" card would cover the far player's buttons: it sits over the board instead.
+        if (guideCard && own) {
+          const r = svg.getBoundingClientRect();
+          guideCard.style.top = Math.max(70, Math.round(r.top + r.height / 2 - guideCard.offsetHeight / 2)) + 'px';
+        }
       }
       // Show moves for one player: on or off. Kept in the same setting as the cycling button ('all', a name, 'none').
       const aidHas = (k) => hintsFor === 'all' || hintsFor === G.players[k].name;
@@ -469,15 +489,25 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
         } });
       }
 
+      // A guide step for one player. Face to face, a step for the player at the top turns its bubble to face them.
+      // TD.guide has no option for this yet (asked for as `facing: 'far'`), so the step's target turns the bubble.
+      const forP = (pl, target) => {
+        const far = !!(G.face && !narrow() && pl === G.players[1]);
+        return () => {
+          if (!TD.guide.facing) { const b = document.querySelector('.td-guide-bubble'); if (b) b.style.rotate = far ? '180deg' : ''; }
+          return target();
+        };
+      };
       // The guided turn: place a goat, move a tiger, then the two ways to win.
       function guideSteps() {
         const gp = sideP('g'), tp = sideP('t');
         const hit = (p) => () => ui && ui.layer.querySelector('[data-hit="' + p + '"]');
+        const far = (pl) => (G.face && pl === G.players[1] ? 'far' : 'near');
         return [
-          { target: hit(12), text: gp.name + ' has the goats 🐐. Goats go first. Tap the middle point to put a goat there.' },
-          { target: hit(0), text: 'Now ' + tp.name + ' has a go with the tigers 🐯. Tap this tiger.' },
-          { target: hit(1), text: 'A tiger steps along a line to the next point. Tap the glowing point.' },
-          { target: () => ui && ui.svg, next: true, text: 'A tiger catches a goat by jumping over it to an empty point. Goats win by trapping every tiger. Your go, ' + gp.name + '.' },
+          { target: forP(gp, hit(12)), facing: far(gp), text: gp.name + ' has the goats 🐐. Goats go first. Tap the middle point to put a goat there.' },
+          { target: forP(tp, hit(0)), facing: far(tp), text: tp.name + ', your go with the tigers 🐯. Tap this tiger.' },
+          { target: forP(tp, hit(1)), facing: far(tp), text: 'A tiger steps along a line to the next point. Tap the glowing point.' },
+          { target: forP(gp, () => ui && ui.svg), facing: far(gp), next: true, text: 'A tiger catches a goat by jumping over it to an empty point. Goats win by trapping every tiger. Your go, ' + gp.name + '.' },
         ];
       }
 
@@ -523,7 +553,7 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
             const stuck = E.trapped(s);
             const facts = r.winner === 't' ? (s.hand ? ' ' + s.hand + ' 🐐 were still waiting to be placed.' : '')
               : r.winner === 'g' ? ' ' + stuck + ' of 4 🐯 stuck, ' + s.cap + ' 🐐 lost.' : '';
-            if (r.draw) TD.gameOver({ title: "It's a draw", sub: r.why, color: '#66707a', winner: null, players: G.players });
+            if (r.draw) { TD.gameOver({ title: "It's a draw", sub: r.why, color: '#66707a', winner: null, players: G.players }); drawEmoji(); }
             else TD.gameOver({ title: sideP(r.winner).name + ' wins!', sub: sideP(r.winner).name + ' had the ' + roleName(r.winner).toLowerCase() + '. ' + r.why + facts, color: sideP(r.winner).color, winner: sideP(r.winner), players: G.players });
           }, r.draw ? 300 : 900);
           endT = t;
@@ -532,6 +562,8 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
         Promise.resolve(moving).then(show);
       }
 
+      // A draw gets a handshake on the end card, not a party popper.
+      const drawEmoji = () => { const e = document.querySelector('.td-over .celebrate-emoji'); if (e) e.textContent = '🤝'; };
       const pieceAt = (p) => ui && ui.layer.querySelector(`.tg-pt[data-hit="${p}"] .pc`);
       const ptAt = (p) => ui && ui.layer.querySelector(`.tg-pt[data-hit="${p}"]`);
       // Not allowed: the piece gives a small shake (just a sound with reduced motion); the reason is in the status line.
@@ -582,14 +614,14 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
             if (hints && sel < 0 && E.moves(s).some((m) => m.over != null)) parts.push('One of your tigers can jump a goat. Which one?');
           }
         }
-        if (s.hand === 0 && s.quiet >= QUIET_WARN) parts.push(`<span class="warn">No capture for ${s.quiet} moves. At ${QUIET_DRAW} it is a draw.</span>`);
+        if (s.hand === 0 && s.quiet >= QUIET_WARN) parts.push(`No capture for ${s.quiet} moves. At ${QUIET_DRAW} it is a draw.`);
         return parts.join(' ');
       }
       // The line for the player who is waiting: no hints meant for the other side.
       function waitHTML(s) {
         const parts = [`Wait for ${TD.esc(sideP(s.turn).name)}'s move.`];
         if (s.passed) parts.push('The goats have no moves, so they pass.');
-        if (s.hand === 0 && s.quiet >= QUIET_WARN) parts.push(`<span class="warn">No capture for ${s.quiet} moves. At ${QUIET_DRAW} it is a draw.</span>`);
+        if (s.hand === 0 && s.quiet >= QUIET_WARN) parts.push(`No capture for ${s.quiet} moves. At ${QUIET_DRAW} it is a draw.`);
         return parts.join(' ');
       }
 
@@ -605,8 +637,9 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
             c.sub.textContent = `Goats · ${s.hand} 🐐 to place · ${s.cap} lost`;
             c.pips.textContent = '🐐'.repeat(Math.min(s.hand, 20)) || ' ';
           } else {
-            c.sub.textContent = `Tigers · caught ${s.cap} of ${s.need} 🐐 · ${E.trapped(s)} 🐯 stuck`;
-            c.pips.textContent = '🐐'.repeat(s.cap) + '◽'.repeat(Math.max(0, s.need - s.cap));
+            c.sub.textContent = `Tigers · caught ${s.cap} of ${s.need} 🐐 · ${E.trapped(s)} of 4 🐯 trapped`;
+            // caught goats, then faded goats for the ones still to catch
+            c.pips.innerHTML = '🐐'.repeat(s.cap) + '<span style="opacity:.3">🐐</span>'.repeat(Math.max(0, s.need - s.cap));
           }
           c.el.classList.toggle('on', c.side === turnSide);
         });
@@ -623,8 +656,11 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
         ui.status.innerHTML = split && mover === 1 ? wait : msg;
         ui.status.classList.toggle('wait', split && mover === 1);
         ui.over.classList.toggle('hidden', !s.result);
+        // Once the game is over, the next game comes first: in-play buttons step aside, Take back stays.
+        ui.wrap.classList.toggle('done', !!s.result);
+        [ui.hintBtn, ui.nearAid, ui.newBtn, ui.far && ui.far.aid].forEach((b) => { if (b) b.classList.toggle('hidden', !!s.result); });
         ui.undoBtn.disabled = G.states.length < 2;
-        ui.hintBtn.textContent = 'Show moves: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor);
+        ui.hintBtn.textContent = '💡 Show moves: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor);
         ui.hintBtn.classList.toggle('on', hintsFor !== 'none');
         const ownLabel = (b, k) => { if (!b) return; b.textContent = '💡 Show moves: ' + (aidHas(k) ? 'on' : 'off'); b.classList.toggle('on', aidHas(k)); };
         ownLabel(ui.nearAid, 0);
@@ -655,11 +691,14 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
           sv('path', { d: `M${x - 12} ${y - 12}L${x + 12} ${y + 12}M${x + 12} ${y - 12}L${x - 12} ${y + 12}`, stroke: '#b3261e', 'stroke-width': 6, 'stroke-linecap': 'round', opacity: 0.8 }, L);
         }
         const color = sideP(s.turn).color;
+        const jumps = [];
         if (sel >= 0) {
           sv('circle', { cx: X(sel), cy: Y(sel), r: 45, fill: 'none', stroke: '#ffd23f', 'stroke-width': 8, class: 'sel-ring' }, L);
           if (hints) for (const m of ms) if (m.from === sel) {
             if (m.over != null) sv('circle', { cx: X(m.over), cy: Y(m.over), r: 42, fill: 'none', stroke: '#b3261e', 'stroke-width': 6, 'stroke-dasharray': '10 6' }, L);
-            sv('circle', { cx: X(m.to), cy: Y(m.to), r: m.over != null ? 20 : 16, fill: color, opacity: 0.8, stroke: '#fff', 'stroke-width': 4 }, L);
+            // a jump lands on a red-ringed dot behind the goat; a plain step on a white-ringed one
+            sv('circle', { cx: X(m.to), cy: Y(m.to), r: m.over != null ? 20 : 16, fill: color, opacity: m.over != null ? 0.9 : 0.8, stroke: m.over != null ? '#b3261e' : '#fff', 'stroke-width': m.over != null ? 6 : 4 }, L);
+            if (m.over != null) jumps.push(m);
           }
         }
         // One group per point: a clear hit circle and the piece on it. Taps (and the guided turn) use the group;
@@ -668,9 +707,25 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
           const v = s.b[p];
           const g = sv('g', { class: 'tg-pt', 'data-hit': p, 'data-td-shape': 'circle' }, L);
           let html = `<circle cx="${X(p)}" cy="${Y(p)}" r="50" fill="transparent" class="bg-hit"/>`;
-          if (v !== '.') html += pieceSVG('tgb', v, p, `class="pc" data-p="${p}" data-td-shape="circle" opacity="${v === 't' && !canTigerMove(s.b, p) ? 0.55 : 1}"`);
+          const stuck = v === 't' && !canTigerMove(s.b, p);
+          if (v !== '.') html += pieceSVG('tgb', v, p, `class="pc" data-p="${p}" data-td-shape="circle" opacity="${stuck ? 0.55 : 1}"`);
+          // a trapped tiger wears a small padlock, so the goats' progress shows from both sides of the table
+          if (stuck) html += `<g class="tg-lock"><circle cx="${X(p) + 27}" cy="${Y(p) - 27}" r="15" fill="#fff" stroke="#4a2f17" stroke-width="2.5"/>` +
+            `<rect x="${X(p) + 20}" y="${Y(p) - 28}" width="14" height="11" rx="2" fill="#4a2f17"/><path d="M${X(p) + 22.5} ${Y(p) - 28}v-4a4.5 4.5 0 0 1 9 0v4" fill="none" stroke="#4a2f17" stroke-width="2.5"/></g>`;
           g.innerHTML = html;
           g.addEventListener('click', () => { if (performance.now() - dragEnd > 350) onTap(p); });
+        }
+        // the jump drawn as a faint arc from the tiger, over the goat, to where it lands
+        for (const m of jumps) {
+          const x1 = X(m.from), y1 = Y(m.from), x2 = X(m.to), y2 = Y(m.to), mx = X(m.over), my = Y(m.over);
+          const len = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
+          // bulge towards the middle of the board, so the arc never leaves it
+          const k = Math.hypot(mx + nx * 110 - W / 2, my + ny * 110 - W / 2) < Math.hypot(mx - nx * 110 - W / 2, my - ny * 110 - W / 2) ? 1 : -1;
+          const cx = mx + nx * 110 * k, cy = my + ny * 110 * k;
+          // start at the tiger's rim and stop at the landing dot's rim
+          const trim = (x, y, d) => { const l = Math.hypot(cx - x, cy - y) || 1; return [x + (cx - x) / l * d, y + (cy - y) / l * d]; };
+          const [ax, ay] = trim(x1, y1, 42), [bx, by] = trim(x2, y2, 24);
+          sv('path', { d: `M${ax} ${ay} Q${cx} ${cy} ${bx} ${by}`, fill: 'none', stroke: '#b3261e', 'stroke-width': 5, 'stroke-dasharray': '3 9', 'stroke-linecap': 'round', opacity: 0.7, 'pointer-events': 'none' }, L);
         }
         ui.svg.style.setProperty('--td-legal', color);
         ui.svg.classList.toggle('nohint', !hints);

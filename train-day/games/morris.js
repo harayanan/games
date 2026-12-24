@@ -112,7 +112,7 @@
   TD.register({
   id: 'morris',
   title: "Nine Men's Morris",
-  icon: '⚪',
+  icon: '⭕',
   kind: 'board',
   players: '2',
   time: '15 min',
@@ -171,7 +171,15 @@
 .game-morris .mo-p .nm { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .game-morris .mo-p .pcs { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; min-height: 14px; }
 .game-morris .mo-p .pcs i { width: 13px; height: 13px; border-radius: 50%; background: var(--pc); box-shadow: inset -2px -2px 0 rgba(0,0,0,.2); }
-.game-morris .mo-p .pcs i.off { background: transparent; box-shadow: inset 0 0 0 2px #d8cfbf; }
+.game-morris .mo-p .pcs i.off { background: transparent; box-shadow: inset 0 0 0 2.5px var(--pc); }
+/* a taken piece: grey with a cross */
+.game-morris .mo-p .pcs i.gone { background: #e4ddd0; box-shadow: none; position: relative; }
+.game-morris .mo-p .pcs i.gone::before, .game-morris .mo-p .pcs i.gone::after { content: ''; position: absolute; left: 1px; right: 1px; top: 5.5px; height: 2px; background: #8a7f70; border-radius: 1px; transform: rotate(45deg); }
+.game-morris .mo-p .pcs i.gone::after { transform: rotate(-45deg); }
+/* Face to face: each player's card sits on their own edge (the far one turned with the far strip) */
+.game-morris .mo-far .mo-p { width: 100%; }
+.game-morris .mo-play.face .mo-players .mo-p.farc { display: none; }
+@media (max-width: 520px) { .game-morris .mo-play.face .mo-players .mo-p.farc { display: block; } }
 .game-morris .mo-p .sub { font-size: .82rem; color: var(--muted); font-weight: 700; }
 .game-morris .mo-status { min-height: 2.6em; text-align: center; font-weight: 700; color: #5a3a1c; line-height: 1.3; }
 .game-morris .mo-svg { display: block; width: min(100%, calc(100dvh - 350px), 760px); min-width: 300px; height: auto; touch-action: manipulation; }
@@ -194,18 +202,18 @@
 .game-morris .mo-play.face .mo-far { order: 0; } .game-morris .mo-play.face .mo-players { order: 1; }
 .game-morris .mo-play.face .mo-svg { order: 2; width: min(100%, calc(100dvh - 530px), 760px); }
 .game-morris .mo-play.face > .turn { order: 3; } .game-morris .mo-play.face > .mo-status { order: 4; }
-.game-morris .mo-play.face .mo-controls { order: 5; } .game-morris .mo-play.face .game-over { order: 6; }
+.game-morris .mo-play.face .mo-controls { order: 6; } .game-morris .mo-play.face .game-over { order: 5; }
 @media (max-width: 520px) { .game-morris .mo-svg, .game-morris .mo-play.face .mo-svg { width: 100%; } .game-morris .mo-far { display: none; } .game-morris .mo-status { min-height: 3.9em; } }
 @media (orientation: landscape) and (min-width: 900px) {
   .game-morris .mo-play { display: grid; grid-template-columns: auto minmax(260px, 340px); justify-content: center; align-items: start; column-gap: 18px; row-gap: 8px;
-    grid-template-areas: "board players" "board banner" "board status" "board ctrl" "board over" "board ."; grid-template-rows: auto auto auto auto auto 1fr; }
+    grid-template-areas: "board players" "board banner" "board status" "board over" "board ctrl" "board ."; grid-template-rows: auto auto auto auto auto 1fr; }
   .game-morris .mo-players { grid-area: players; flex-direction: column; }
   .game-morris .mo-play .turn { grid-area: banner; }
   .game-morris .mo-status { grid-area: status; text-align: left; min-height: 6.5em; } /* room for the longest message, so the buttons below never move */
   .game-morris .mo-svg { grid-area: board; width: min(calc(100dvh - 120px), calc(100vw - 400px), 700px); }
   .game-morris .mo-controls { grid-area: ctrl; justify-content: flex-start; }
   .game-morris .mo-play .game-over { grid-area: over; }
-  .game-morris .mo-play.face { grid-template-areas: "board far" "board players" "board banner" "board status" "board ctrl" "board over"; grid-template-rows: auto auto auto auto auto 1fr; }
+  .game-morris .mo-play.face { grid-template-areas: "board far" "board players" "board banner" "board status" "board over" "board ctrl"; grid-template-rows: auto auto auto auto auto 1fr; }
   .game-morris .mo-far { grid-area: far; }
   .game-morris .mo-far .mo-status { min-height: 2.6em; }
   /* face to face: the side panel also holds the far player's strip, so the board gives it a little more width */
@@ -213,6 +221,13 @@
   .game-morris .mo-play.face > .mo-status { min-height: 5.2em; }
   .game-morris .mo-play.face .mo-controls .btn { padding: 6px 10px; font-size: .92rem; }
 }
+/* face to face on an iPad: the near player's card sits under the board, by their banner */
+@media (min-width: 521px) { .game-morris .mo-play.face > .mo-players { order: 3; }
+  /* one line per card, so the two cards take no more room than the shared row did */
+  .game-morris .mo-play.face .mo-p { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; padding: 5px 12px; }
+  .game-morris .mo-play.face .mo-p .pcs { margin: 0; }
+}
+@media (min-width: 521px) and (orientation: portrait) { .game-morris .mo-play.face .mo-svg { width: min(100%, calc(100dvh - 570px), 760px); } }
 `));
     }
 
@@ -314,12 +329,18 @@
       const save = () => TD.store.set(SAVE, { players, S, face: sitFace, undo: undo.slice(-60) });
 
       // ----- layout -----
-      const pcards = players.map((p) => {
+      // Face to face, the far player's card is drawn twice: once in the turned far strip (iPad) and once in the
+      // shared row (phone, where the far strip is hidden). CSS shows one of them.
+      const mkCard = (p, extra) => {
         const pcs = h('div', { class: 'pcs' });
         const sub = h('div', { class: 'sub' });
-        const card = h('div', { class: 'mo-p', style: '--pc:' + p.color }, h('div', { class: 'nm' }, p.name), pcs, sub);
+        const card = h('div', { class: 'mo-p' + (extra || ''), style: '--pc:' + p.color }, h('div', { class: 'nm' }, p.name), pcs, sub);
         return { card, pcs, sub };
-      });
+      };
+      const pcards = players.map((p, k) => mkCard(p, sitFace && k === 1 ? ' farc' : ''));
+      const farCard = sitFace ? mkCard(players[1]) : null;
+      // the card of player p that is on screen now
+      const cardOf = (p) => (p === 1 && farCard && farCard.card.offsetParent ? farCard : pcards[p]);
       const banner = TD.turnBanner();
       const status = h('div', { class: 'mo-status' });
       const svg = document.createElementNS(NS, 'svg');
@@ -335,8 +356,8 @@
       // to face them.
       const far = sitFace ? { banner: TD.turnBanner(), status: h('div', { class: 'mo-status' }), controls: h('div', { class: 'mo-controls' }) } : null;
       root.appendChild(h('div', { class: 'mo-play' + (far ? ' face' : '') },
-        far ? h('div', { class: 'mo-far' }, far.banner, far.status, far.controls) : null,
-        h('div', { class: 'mo-players' }, pcards.map((c) => c.card)), banner, status, svg, controls, overBox));
+        far ? h('div', { class: 'mo-far' }, farCard.card, far.banner, far.status, far.controls) : null,
+        h('div', { class: 'mo-players' }, pcards.map((c) => c.card)), banner, status, svg, overBox, controls));
       // Each player reads their own line: the mover gets the hints and reasons, the other player is asked to wait.
       const setLines = (msg, waitMsg) => {
         const split = !!far && !narrow() && !S.over;
@@ -397,6 +418,7 @@
         c.addEventListener('click', () => tap(i));
         hits.push(c);
       }
+      const barLayer = el('g', { 'pointer-events': 'none' }, svg); // the gold bar along a new mill
       const pieceLayer = el('g', {}, svg);
       const markLayer = el('g', { 'pointer-events': 'none' }, svg);
       const fxLayer = el('g', { 'pointer-events': 'none' }, svg); // pieces on their way off the board
@@ -436,18 +458,32 @@
           else if (a.kind === 'slide') all.push(TD.fx.move(e, null, { from: a.from, sound: 'slide' }));
         }
         // a taken piece flies off to the card of the player who took it
-        if (a.gone) all.push(TD.fx.capture(a.gone, pcards[a.by].card, { sound: 'capture' }).then(() => a.gone.remove()));
+        if (a.gone) all.push(TD.fx.capture(a.gone, cardOf(a.by).card, { sound: 'capture' }).then(() => a.gone.remove()));
         let p = Promise.all(all);
         if (a.mill) {
           const g0 = gen;
           p = p.then(() => {
             if (gen !== g0) return null;
             const pcs = a.mill.map((k) => els[k]).filter((x) => x && x.isConnected);
+            millBar(a.mill, a.again);
             return TD.fx.glowLine(pcs, null, { sound: 'pop' });
           });
         }
         const done = p.then(() => { if (moving === done) moving = null; });
         moving = done;
+      }
+      // A thick gold bar along the mill's line for a moment, so the row reads as one thing. A mill made again on the
+      // same line (a swing mill) rings a second chime.
+      function millBar(line, again) {
+        TD.clear(barLayer);
+        const a = line[0], b = line[line.length - 1];
+        const bar = el('line', { x1: X(a), y1: Y(a), x2: X(b), y2: Y(b), stroke: '#ffd23f', 'stroke-width': 30, 'stroke-linecap': 'round', 'stroke-opacity': 0.85 }, barLayer);
+        if (again) timers.push(setTimeout(() => TD.sound('chime'), 260));
+        const gsap = window.gsap;
+        if (gsap && !TD.fx.still()) {
+          gsap.fromTo(bar, { attr: { 'stroke-opacity': 0 } }, { attr: { 'stroke-opacity': 0.85 }, duration: 0.15 });
+          gsap.to(bar, { attr: { 'stroke-opacity': 0 }, duration: 0.25, delay: 0.6, onComplete: () => bar.remove() });
+        } else timers.push(setTimeout(() => bar.remove(), 750));
       }
       // Not allowed: the piece gives a small shake (just a sound with reduced motion); the reason is in the line.
       const nope = (e) => { if (e && !TD.fx.still()) TD.fx.shake(e, { sound: 'nope' }); else TD.sound('nope'); };
@@ -457,12 +493,22 @@
         const t = S.turn;
         if (S.last) {
           if (S.last.from != null) el('circle', { cx: X(S.last.from), cy: Y(S.last.from), r: 20, fill: 'none', stroke: '#fff6e6', 'stroke-width': 4, 'stroke-dasharray': '6 6' }, hintLayer);
-          if (S.last.to != null && S.board[S.last.to] >= 0) el('circle', { cx: X(S.last.to), cy: Y(S.last.to), r: 9, fill: '#fff', stroke: 'rgba(0,0,0,.35)', 'stroke-width': 2 }, markLayer);
+          // the piece that moved last gets a light outline in its own colour (no mark on an empty point)
+          const lp = S.last.to != null ? S.board[S.last.to] : -1;
+          if (lp >= 0) el('circle', { cx: X(S.last.to), cy: Y(S.last.to), r: 41, fill: 'none', stroke: shade(players[lp].color, 0.6), 'stroke-width': 5, class: 'mo-lastmv' }, hintLayer);
         }
         if (S.over) return; // the winning pieces glow (TD.fx.glowLine)
         if (S.removing) {
           // a white dashed ring, so it is not mixed up with the gold glow of the mill just made
-          removable(1 - t).forEach((i) => el('circle', { cx: X(i), cy: Y(i), r: 43, fill: 'none', stroke: '#fff6e6', 'stroke-width': 6, 'stroke-dasharray': '10 7', class: 'mo-pulse' }, markLayer));
+          const free = removable(1 - t);
+          free.forEach((i) => el('circle', { cx: X(i), cy: Y(i), r: 43, fill: 'none', stroke: '#fff6e6', 'stroke-width': 6, 'stroke-dasharray': '10 7', class: 'mo-pulse' }, markLayer));
+          // pieces safe in a mill get the lock from the rules picture
+          S.board.forEach((v, i) => {
+            if (v !== 1 - t || free.includes(i)) return;
+            const g = el('g', { class: 'mo-lock' }, markLayer);
+            el('circle', { cx: X(i), cy: Y(i), r: 19, fill: '#fff6e6', 'fill-opacity': 0.92, stroke: 'rgba(0,0,0,.3)', 'stroke-width': 2 }, g);
+            el('text', { x: X(i), y: Y(i) + 8, 'text-anchor': 'middle', 'font-size': 22 }, g).textContent = '🔒';
+          });
           return;
         }
         if (sel >= 0) {
@@ -513,12 +559,15 @@
 
       function paint() {
         const t = S.turn;
+        overBox.classList.toggle('hidden', !S.over);
         showMoves = aidOn(t);
-        pcards.forEach((c, p) => {
+        // One slot per piece: filled = still to place, outline = on the board, grey with a cross = taken.
+        (farCard ? pcards.concat([farCard]) : pcards).forEach((c, q) => {
+          const p = q > 1 ? 1 : q, inHand = S.hand[p], on = count(p), gone = Math.max(0, B.pieces - inHand - on);
           c.card.classList.toggle('on', !S.over && p === t);
           TD.clear(c.pcs);
-          for (let k = 0; k < B.pieces; k++) c.pcs.appendChild(h('i', { class: k < S.hand[p] ? '' : 'off' }));
-          c.sub.textContent = S.hand[p] ? S.hand[p] + ' to place · ' + count(p) + ' on board' : count(p) + ' on board' + (flying(p) ? ' · can fly' : '');
+          for (let k = 0; k < B.pieces; k++) c.pcs.appendChild(h('i', { class: k < inHand ? '' : k < inHand + on ? 'off' : 'gone' }));
+          c.sub.textContent = (inHand ? inHand + ' to place · ' : '') + on + ' on board' + (gone ? ' · ' + gone + ' taken' : '') + (flying(p) ? ' · can fly' : '');
         });
         drawMarks();
         drawControls();
@@ -532,7 +581,7 @@
             const o2 = 1 - t, n = count(o2);
             const inMill = S.board.filter((v, k) => v === o2 && millAt(k, o2)).length;
             st = inMill === 0 ? 'Tap a ringed piece to take it off the board.'
-              : inMill < n ? 'Pieces in a mill are safe. Tap a ringed piece.'
+              : inMill < n ? 'Pieces with a lock are in a mill, so they are safe. Tap a ringed piece.'
                 : 'All their pieces are in mills, so you can take any of them.';
           }
         } else if (placing(t)) {
@@ -540,16 +589,16 @@
           if (!st) st = 'Tap any empty point.';
         } else if (flying(t)) {
           msg = p.name + ': move a piece. You can fly';
-          if (!st) st = sel >= 0 ? 'Tap any empty point. With 3 pieces, you can fly there.' : 'Tap or drag one of your pieces. With 3 pieces, it can fly to any empty point.';
+          if (!st) st = sel >= 0 ? 'Tap any empty point. With 3 pieces, you can fly there.' : 'Tap or drag a piece. With 3 pieces, it can fly to any empty point.';
         } else {
           msg = p.name + ': move a piece';
-          if (!st) st = sel >= 0 ? 'Tap where it should go.' : 'Tap one of your pieces, then tap where it should go. Or drag it.';
+          if (!st) st = sel >= 0 ? 'Tap where it should go.' : 'Your move: tap or drag one of your pieces.';
         }
         if (!S.removing && !hint && sel < 0 && showMoves) {
           // A question first; the answer waits behind "Show me".
           const mineN = millSpots(t).length, theirN = millSpots(1 - t).length;
           if (reveal) st = (mineN ? 'Filled circle: you can make a mill there. ' : '') + (theirN ? 'Dashed circle: ' + o.name + ' can make one there next turn.' : '');
-          else if (mineN || theirN) st += mineN ? ' Can you make a row of three this turn?' : ' Can ' + o.name + ' make a row of three next turn?';
+          else if (mineN || theirN) st += mineN ? ' Can you make a row of three?' : ' Can ' + o.name + ' make a row of three next turn?';
         }
         let wait = S.removing ? p.name + ' made a mill and takes one of your pieces.' : 'Wait for ' + p.name + "'s move.";
         if (!placing(0) && !placing(1) && S.noMill >= DRAW_AFTER - 15 && !hint) {
@@ -575,7 +624,6 @@
         if (far && !split) TD.clear(far.controls);
         for (const [box, k] of rows) {
           TD.clear(box);
-          if (S.over) continue;
           const edge = k === 1 ? 'far' : 'near';
           if (confirming === edge) {
             box.appendChild(h('div', { class: 'mo-confirm' },
@@ -585,6 +633,7 @@
             continue;
           }
           box.appendChild(h('button', { class: 'btn ghost', disabled: undo.length === 0 || !!confirming, onclick: () => { settle(); confirming = edge; paint(); } }, '↶ Take back'));
+          if (S.over) continue; // after the end: Take back only, so both rows keep their height
           const mover = k < 0 || k === S.turn;
           if (mover && showMoves && !S.removing && sel < 0 && (millSpots(S.turn).length || millSpots(1 - S.turn).length)) box.appendChild(h('button', {
             class: 'btn ' + (reveal ? 'ghost' : 'sun'), disabled: reveal,
@@ -637,8 +686,8 @@
         if (placing(t)) {
           if (v >= 0) return bad('That point is taken. Tap an empty point.', els[i]);
           // the piece comes from the player's own pile on their card
-          const dot = pcards[t].pcs.children[S.hand[t] - 1];
-          const from = TD.fx.where(dot || pcards[t].card);
+          const dot = cardOf(t).pcs.children[S.hand[t] - 1];
+          const from = TD.fx.where(dot || cardOf(t).card);
           undo.push(snap());
           S.board[i] = t; S.hand[t]--; S.last = { to: i }; justRemoved = false;
           afterAction(i, { kind: 'place', to: i, from });
@@ -671,6 +720,9 @@
           S.noMill = 0; millLine = line;
           if (S.mode === 'three') { act(a); finish(t, 'Three in a row.', line); return; }
           a.mill = line; // the three pieces light up before the "take a piece" step
+          a.again = !!(S.lastMill && S.lastMill[t] === line.join(','));
+          S.lastMill = S.lastMill || [null, null];
+          S.lastMill[t] = line.join(',');
           act(a);
           S.removing = true;
           save();
@@ -701,8 +753,6 @@
         sel = -1; confirming = '';
         TD.store.del(SAVE);
         paint();
-        controls.classList.add('hidden');
-        if (far) far.controls.classList.add('hidden');
         // why, then the piece count for each player
         const tally = S.mode === 'three' ? '' : ' Pieces left: ' + players.map((p, k) => p.name + ' ' + (count(k) + S.hand[k])).join(', ') + '.';
         if (w < 0) banner.set(null, "It's a draw");

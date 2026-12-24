@@ -74,8 +74,8 @@
       if (st.mover < 0) return null;
       const c0 = E.groups(st.b, 1) === 1, c1 = E.groups(st.b, 2) === 1;
       if (c0 && c1) return { winner: st.mover, why: 'That move joined up both players at once. {w} made the move, so {w} wins.' };
-      if (c0) return { winner: 0, why: 'All of {w}’s pieces are joined in one group.' };
-      if (c1) return { winner: 1, why: 'All of {w}’s pieces are joined in one group.' };
+      if (c0) return { winner: 0, why: 'All of {w}\'s pieces are joined in one group.' };
+      if (c1) return { winner: 1, why: 'All of {w}\'s pieces are joined in one group.' };
       if (!E.legal(st).length) return { draw: true, why: 'Nobody can move, so the game is a draw.' };
       return null;
     },
@@ -121,7 +121,7 @@
     'The orange piece on the left has 2 pieces on its row, so it would move 2 squares. The green piece is in the way. You can never jump over the other player, so this move is not allowed.');
   const DIAG3 = miniSvg(5, 4, [[0, 0, 0], [1, 1, 0], [1, 2, 0], [2, 2, 0], [3, 3, 0], [2, 4, 0], [0, 3, 1], [3, 0, 1]],
     { top: '' },
-    'All 6 orange pieces are one group. Each one touches another, side to side or corner to corner. If these are all of orange’s pieces, orange has won.');
+    'All 6 orange pieces are one group. Each one touches another, side to side or corner to corner. If these are all of orange\'s pieces, orange has won.');
 
   const RULES = `
     <p>A game of joining up, for 2 players. Sit side by side or across the table.</p>
@@ -273,6 +273,10 @@ ${p} .nohint .td-fx-mark:not(.hover){stroke:transparent}
  @supports (height:100dvh){${p} .bsvg{width:min(calc(min(100vw,980px) - 352px),calc((100dvh - 104px) * ${aspect}),700px)}}
  ${p} .status{text-align:left;justify-content:flex-start;align-items:flex-start;min-height:5.4em}
  ${p} .controls{justify-content:flex-start}
+ /* the side panel is 300 px: score cells stack, and two buttons fit on a row */
+ ${p} .scorebar{flex-direction:column;gap:4px}
+ ${p} .pscore{padding:3px 10px}
+ ${p} .controls .btn{padding:6px 10px;font-size:.9rem}
 }
 .rd-${id}{display:block;margin:10px auto;max-width:100%;height:auto}
 .rd-${id}-cap{text-align:center;font-size:.9rem;color:var(--muted);margin-top:-4px}
@@ -316,7 +320,7 @@ ${more || ''}`;
       };
       draw();
       return h('div', null, h('h3', { class: 'mt' }, 'How are you sitting?'), seg,
-        h('p', { class: 'muted small mt' }, 'Face to face: lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.'));
+        h('p', { class: 'muted small mt' }, 'Face to face: lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.' + (G.max > 2 ? ' (2 players only.)' : '')));
     };
 
     function setup() {
@@ -324,7 +328,7 @@ ${more || ''}`;
       const saved = TD.store.get(SAVE, null);
       if (saved && saved.state && saved.players) {
         root.appendChild(h('div', { class: 'setup card' },
-          h('h2', null, 'A game is waiting'),
+          h('h2', null, 'Finish your last game?'),
           h('p', null, saved.players.map((p) => p.name).join(' vs ') + '. ' + (G.savedLine ? G.savedLine(saved.state, saved.players) : '')),
           h('button', { class: 'btn primary big', onclick: () => play(saved.players, saved.state, saved.hist || [], false, saved.face) }, 'Continue'),
           h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); fresh(); } }, 'New game')));
@@ -333,6 +337,8 @@ ${more || ''}`;
     function fresh() {
       TD.clear(root);
       const extra = h('div', null, G.extra ? G.extra() : null, G.face ? faceBox() : null, guideBox());
+      // a first game starts with the game's own player count (stored once the family picks one)
+      if (G.defCount && TD.store.get('count:' + G.id, null) == null) TD.store.set('count:' + G.id, G.defCount);
       TD.playerSetup(root, { id: G.id, min: G.min, max: G.max, extra },
         (ps) => play(ps, G.init(ps.length), [], true));
     }
@@ -374,7 +380,7 @@ ${more || ''}`;
       const narrow = () => !!(window.matchMedia && matchMedia('(max-width: 520px)').matches);
       // Face to face: the player at the top gets a copy of the banner, their own line and their own buttons, turned
       // to face them. The player at the bottom gets their own Show moves button.
-      const far = sitFace ? { banner: TD.turnBanner(), status: h('div', { class: 'status' }), undo: twoTap('↶ Take back', 'Tap again to take back', undo), aid: aidBtn(1) } : null;
+      const far = sitFace ? { bar: G.score ? TD.scorebar(players) : null, banner: TD.turnBanner(), status: h('div', { class: 'status' }), undo: twoTap('↶ Take back', 'Tap again to take back', undo), aid: aidBtn(1), extra: h('span', { style: 'display:contents' }) } : null;
       const nearAid = sitFace && !narrow() ? aidBtn(0) : null;
       const newBtn = twoTap('New game', 'Tap again: new game', () => { TD.store.del(SAVE); fresh(); });
       const overEl = h('div', { class: 'game-over hidden' },
@@ -386,6 +392,11 @@ ${more || ''}`;
       const ctx = {
         players,
         get state() { return cur.state; },
+        prev: () => cur.hist[cur.hist.length - 1] || null,
+        result: () => result,
+        // true when player p sits at the top, face to face, so words on the board for them turn round
+        flipFor: (p) => !!far && !narrow() && p === 1,
+        extraFar: far ? far.extra : null,
         show: () => showFor === 'all' || (!!players[cur.state.turn] && showFor === players[cur.state.turn].name),
         over: () => !!result,
         extraCtl,
@@ -406,7 +417,8 @@ ${more || ''}`;
               endT = setTimeout(() => {
                 if (cur.hist.length !== n || !result) return;
                 const w = r.winner;
-                if (w != null) TD.gameOver({ title: players[w].name + ' wins!', sub: r.why, color: players[w].color, winner: players[w], players });
+                const facts = G.facts ? G.facts(cur.hist.concat([cur.state]), players) : '';
+                if (w != null) TD.gameOver({ title: players[w].name + ' wins!', sub: r.why + facts, color: players[w].color, winner: players[w], players });
                 else TD.gameOver({ title: 'A draw', sub: r.why, color: '#6b7780', winner: null, players });
               }, r.winner != null ? 900 : 300);
               timers.push(endT);
@@ -459,18 +471,25 @@ ${more || ''}`;
         } else {
           banner.set(players[st.turn]);
           msg = board.status() || G.status(st, players) || '';
+          // a warning before a repeat ends the game
+          if (G.key) {
+            const k = G.key(st);
+            if (cur.hist.some((s) => G.key(s) === k)) msg += ' This board has come up twice. Once more and it is a draw.';
+          }
         }
         // Each player reads their own line: the mover gets the hints, the other player is asked to wait.
         const split = !!far && !narrow() && !result;
-        const wait = split ? 'Wait for ' + players[st.turn].name + '’s move.' : '';
+        const wait = split ? 'Wait for ' + players[st.turn].name + '\'s move.' : '';
         statusEl.textContent = split && st.turn === 1 ? wait : msg;
         statusEl.classList.toggle('wait', split && st.turn === 1);
-        if (bar) bar.update(G.score(st), result ? -1 : st.turn);
+        if (bar) bar.update(G.score(st, cur.hist[cur.hist.length - 1]), result ? -1 : st.turn);
+        // after the end: Play again comes first; the in-play buttons step aside (Take back stays)
+        [showBtn, nearAid, newBtn, far && far.aid].forEach((b) => { if (b) b.classList.toggle('hidden', !!result); });
         overEl.classList.toggle('hidden', !result);
         undoBtn.disabled = !cur.hist.length;
-        showBtn.textContent = '👀 Show moves: ' + (showFor === 'all' ? 'everyone' : showFor === 'none' ? 'nobody' : showFor);
+        showBtn.textContent = '💡 Show moves: ' + (showFor === 'all' ? 'everyone' : showFor === 'none' ? 'nobody' : showFor);
         showBtn.classList.toggle('on', showFor !== 'none');
-        const ownLabel = (b, k) => { if (!b) return; b.textContent = '👀 Show moves: ' + (aidHas(k) ? 'on' : 'off'); b.classList.toggle('on', aidHas(k)); };
+        const ownLabel = (b, k) => { if (!b) return; b.textContent = '💡 Show moves: ' + (aidHas(k) ? 'on' : 'off'); b.classList.toggle('on', aidHas(k)); };
         ownLabel(nearAid, 0);
         board.render();
         if (far) {
@@ -478,15 +497,16 @@ ${more || ''}`;
           far.status.textContent = split && st.turn === 0 ? wait : msg;
           far.status.classList.toggle('wait', split && st.turn === 0);
           far.undo.disabled = !cur.hist.length;
+          if (far.bar) far.bar.update(G.score(st, cur.hist[cur.hist.length - 1]), result ? -1 : st.turn);
           ownLabel(far.aid, 1);
         }
       }
 
       root.appendChild(h('div', { class: 'lay' + (far ? ' face' : '') },
-        far ? h('div', { class: 'far' }, far.banner, far.status, h('div', { class: 'row controls' }, far.undo, far.aid)) : null,
+        far ? h('div', { class: 'far' }, far.bar, far.banner, far.status, h('div', { class: 'row controls' }, far.extra, far.undo, far.aid)) : null,
         h('div', { class: 'top' }, bar, banner, statusEl),
         h('div', { class: 'bw' }, board.el),
-        h('div', { class: 'bot' }, h('div', { class: 'row controls' }, extraCtl, undoBtn, nearAid || showBtn, newBtn), overEl)));
+        h('div', { class: 'bot' }, overEl, h('div', { class: 'row controls' }, extraCtl, undoBtn, nearAid || showBtn, newBtn))));
       result = computeResult();
       save();
       paint();
@@ -534,7 +554,7 @@ ${more || ''}`;
       if (sel >= 0) {
         const mv = E.movesFrom(st.b, sel).find((m) => m.to === i);
         if (mv) { move(mv); return; }
-        msg = 'That piece can’t go there. Count the pieces on the line, then move exactly that far.';
+        msg = 'That piece can\'t go there. Count the pieces on the line, then move exactly that far.';
         ctx.paint(); nope(pieceAt(sel)); return;
       }
       msg = 'Tap one of your own pieces first.';
@@ -548,7 +568,9 @@ ${more || ''}`;
       TD.clear(svg);
       boardDefs(svg, pre, players.map((p) => p.color));
       S('rect', { x: 0, y: 0, width: W, height: W, rx: 28, fill: `url(#${pre}-wood)` }, svg);
-      grain(svg, 10, 6, W - 20, W - 12, 14);
+      // grain only on the top and bottom rails, as long lines (short stubs on the side rails looked like ruler ticks)
+      grain(svg, 12, 4, W - 24, M - 8, 2);
+      grain(svg, 12, W - M + 4, W - 24, M - 8, 2);
       S('rect', { x: M - 6, y: M - 6, width: N * C + 12, height: N * C + 12, rx: 8, fill: '#6e4020' }, svg);
       for (let r = 0; r < N; r++) for (let c = 0; c < N; c++)
         S('rect', { x: M + c * C, y: M + r * C, width: C, height: C, fill: `url(#${pre}-${(r + c) % 2 ? 'dark' : 'lite'})` }, svg);
@@ -560,6 +582,18 @@ ${more || ''}`;
           const [x, y] = xy(k);
           S('rect', { x: x - C / 2 + 4, y: y - C / 2 + 4, width: C - 8, height: C - 8, rx: 10, fill: col, 'fill-opacity': op, stroke: col, 'stroke-width': 4, 'stroke-opacity': 0.7 }, svg);
         }
+      }
+      // Gold links between touching pieces: the whole winning group at the end, or the links the last move made
+      // when it joined two groups.
+      const res = ctx.result(), linkLayer = S('g', { 'pointer-events': 'none' }, svg);
+      const link = (a, c) => { const [x1, y1] = xy(a), [x2, y2] = xy(c); S('line', { x1, y1, x2, y2, stroke: '#f2b632', 'stroke-width': 16, 'stroke-linecap': 'round', 'stroke-opacity': 0.9 }, linkLayer); };
+      const nbrs = (j, p) => DIRS.map(([dr, dc]) => [(j >> 3) + dr, (j & 7) + dc]).filter(([rr, cc]) => inside(rr, cc) && b[rr * 8 + cc] === p).map(([rr, cc]) => rr * 8 + cc);
+      if (res && res.winner != null) {
+        const p = res.winner + 1;
+        for (let j = 0; j < 64; j++) if (b[j] === p) nbrs(j, p).forEach((k) => { if (k > j) link(j, k); });
+      } else if (st.last && ctx.prev()) {
+        const p = st.mover + 1;
+        if (E.groups(ctx.prev().b, p) > E.groups(b, p)) nbrs(st.last.to, p).forEach((k) => link(st.last.to, k));
       }
       const moves = sel >= 0 ? E.movesFrom(b, sel) : [];
       if (sel >= 0) {
@@ -583,6 +617,9 @@ ${more || ''}`;
       }
       // marks on top never catch a tap: it goes to the square under them
       const top = S('g', { 'pointer-events': 'none' }, svg);
+      // a piece was captured on the last move: a small ✕ in the other colour stays in the square's corner until the
+      // next move
+      if (st.last && st.last.cap && !anim) capMark(st.last.to, 1 - st.mover, top);
       if (sel >= 0) {
         const [x, y] = xy(sel);
         S('circle', { cx: x, cy: y, r: 44, fill: 'none', stroke: '#fff7d6', 'stroke-width': 7 }, top);
@@ -593,16 +630,7 @@ ${more || ''}`;
           else S('circle', { cx: mx, cy: my, r: 16, fill: col, 'fill-opacity': 0.85, stroke: '#fff', 'stroke-width': 4 }, top);
         }
         // move-count numbers round the selected piece (with Show moves on; off, she counts the lines herself)
-        const r0 = sel >> 3, c0 = sel & 7;
-        if (ctx.show()) for (const [dr, dc] of DIRS) {
-          if (!inside(r0 + dr, c0 + dc)) continue;
-          const n = E.lineCount(b, r0, c0, dr, dc);
-          const bx = x + dc * C * 0.62, by = y + dr * C * 0.62;
-          const ok = moves.some((m) => m.to === (r0 + dr * n) * 8 + c0 + dc * n);
-          S('circle', { cx: bx, cy: by, r: 19, fill: ok ? '#23303a' : '#8b949b', stroke: '#fff', 'stroke-width': 3 }, top);
-          const t = S('text', { x: bx, y: by + 8, 'text-anchor': 'middle', 'font-size': 23, 'font-weight': 800, fill: '#fff' }, top);
-          t.textContent = n;
-        }
+        if (ctx.show()) counts(sel, top);
       }
       // Drag: the player to move drags a piece; the squares it may go to are ringed (not with Show moves off).
       svg.style.setProperty('--td-legal', players[st.turn].color);
@@ -612,10 +640,11 @@ ${more || ''}`;
         const to = E.movesFrom(b, i);
         TD.fx.drag(cellG(i), {
           targets: () => to.map((m) => cellG(m.to)),
-          onStart: settle,
+          // the count numbers stay on the piece's lines while it is held
+          onStart: () => { settle(); if (ctx.show() && sel !== i) { const g = S('g', { 'pointer-events': 'none', class: 'loa-held' }, svg); counts(i, g); } },
           onDrop: (t) => { const mv = to.find((m) => m.to === +t.dataset.cell); if (mv) move(mv, true); },
           onCancel: () => {
-            msg = to.length ? 'That piece can’t go there. Count the pieces on the line, then move exactly that far.' : 'This piece has no move. Try another one.';
+            msg = to.length ? 'That piece can\'t go there. Count the pieces on the line, then move exactly that far.' : 'This piece has no move. Try another one.';
             TD.sound('nope'); ctx.paint();
           },
         });
@@ -632,7 +661,7 @@ ${more || ''}`;
           const gh = S('g', { 'pointer-events': 'none' });
           svg.insertBefore(gh, cellG(m.to));
           const ghost = drawPiece(gh, tx, ty, 36, m.cap - 1, pre, players[m.cap - 1].color);
-          all.push(TD.fx.wait(m.dropped ? 0 : 160).then(() => TD.fx.capture(ghost, null, { sound: 'capture' })).then(() => gh.remove()));
+          all.push(TD.fx.wait(m.dropped ? 0 : 160).then(() => TD.fx.capture(ghost, null, { sound: 'capture' })).then(() => { gh.remove(); if (svg.contains(top)) capMark(m.to, m.cap - 1, top); }));
         }
         const done = Promise.all(all).then(() => { if (moving === done) moving = null; });
         moving = done;
@@ -640,17 +669,38 @@ ${more || ''}`;
       anim = null;
     }
 
+    // The move-count numbers round piece i. On a phone they are drawn bigger, so they stay readable.
+    function counts(i, parent) {
+      const b = ctx.state.b, moves = E.movesFrom(b, i), [x, y] = xy(i), r0 = i >> 3, c0 = i & 7;
+      const small = svg.getBoundingClientRect().width < 520, R = small ? 25 : 19, F = small ? 31 : 23;
+      for (const [dr, dc] of DIRS) {
+        if (!inside(r0 + dr, c0 + dc)) continue;
+        const n = E.lineCount(b, r0, c0, dr, dc);
+        const bx = x + dc * C * 0.62, by = y + dr * C * 0.62;
+        const ok = moves.some((m) => m.to === (r0 + dr * n) * 8 + c0 + dc * n);
+        S('circle', { cx: bx, cy: by, r: R, fill: ok ? '#23303a' : '#8b949b', stroke: '#fff', 'stroke-width': 3 }, parent);
+        S('text', { x: bx, y: by + F * 0.35, 'text-anchor': 'middle', 'font-size': F, 'font-weight': 800, fill: '#fff' }, parent).textContent = n;
+      }
+    }
+    function capMark(i, p, parent) {
+      const [x, y] = xy(i), bx = x + C * 0.33, by = y - C * 0.33;
+      const g = S('g', { class: 'loa-cap' }, parent);
+      S('circle', { cx: bx, cy: by, r: 15, fill: ctx.players[p].color, stroke: '#fff', 'stroke-width': 3 }, g);
+      S('path', { d: `M${bx - 6} ${by - 6} L${bx + 6} ${by + 6} M${bx + 6} ${by - 6} L${bx - 6} ${by + 6}`, stroke: '#fff', 'stroke-width': 4, 'stroke-linecap': 'round' }, g);
+      return g;
+    }
     // The winner's pieces, which now form one group, light up one after another from the last move.
     function win(r) {
       if (r.winner == null) return;
-      const b = ctx.state.b, me = r.winner + 1, start = ctx.state.last ? ctx.state.last.to : b.indexOf(me);
+      const b = ctx.state.b, me = r.winner + 1, lt = ctx.state.last ? ctx.state.last.to : -1, start = b[lt] === me ? lt : b.indexOf(me);
       const order = [], seen = new Set([start]), q = [start];
       while (q.length) {
         const j = q.shift(); if (b[j] === me) order.push(j);
         for (const [dr, dc] of DIRS) { const rr = (j >> 3) + dr, cc = (j & 7) + dc, k = rr * 8 + cc; if (inside(rr, cc) && b[k] === me && !seen.has(k)) { seen.add(k); q.push(k); } }
       }
       const els = order.map(pieceAt).filter(Boolean);
-      TD.fx.glowLine(els, null, { gap: 0.06, sound: 'chime' });
+      // the whole group lights within 0.7 s, so it is all lit when the end card comes
+      TD.fx.glowLine(els, null, { total: 0.7, sound: 'chime' });
       if (els[0]) TD.fx.burst(els[0], ctx.players[r.winner].color);
     }
 
@@ -679,10 +729,18 @@ ${more || ''}`;
     status(st, players) {
       const me = st.turn + 1, n = E.count(st.b, me), g = E.groups(st.b, me);
       let s = '';
-      if (st.passed >= 0) s = players[st.passed].name + ' has no move and passes. ';
+      if (st.last && st.last.cap && st.mover >= 0 && st.mover !== st.turn) s = players[st.mover].name + ' captured one of your pieces. ';
+      if (st.passed >= 0) s += players[st.passed].name + ' has no move and passes. ';
       return s + 'Tap a piece to move, or drag it. You have ' + n + ' pieces in ' + g + (g === 1 ? ' group.' : ' groups. Join them into one.');
     },
     savedLine(st, players) { return players[st.turn].name + ' is next.'; },
+    // Each player's group count by their name; a move that changes it shows "3 → 2 groups".
+    score(st, prev) {
+      return [1, 2].map((p) => {
+        const g = E.groups(st.b, p), was = prev ? E.groups(prev.b, p) : g;
+        return (was !== g ? was + ' → ' : '') + g + (g === 1 ? ' group' : ' groups');
+      });
+    },
     board: makeBoard,
     face: true,
     // The guided turn: count a line, move exactly that far, then the goal.
@@ -717,7 +775,7 @@ ${more || ''}`;
       'Which of your pieces is furthest from the others? How could it get closer?',
       'How many groups does the other player have? Which piece could join them up next turn?',
       'If you capture here, does it help the other player join up?',
-      'Can you put a piece where it blocks the other player’s lonely piece?',
+      'Can you put a piece where it blocks the other player\'s lonely piece?',
       'After your move, the counts on that line change. What will they be?',
     ],
     debrief: [
@@ -729,7 +787,8 @@ ${more || ''}`;
     rules: RULES,
     engine: E,
     mount(root) {
-      injectCss(ID, 1);
+      // the group counts sit in compact score cells; face to face on an upright iPad, the board leaves room for both
+      injectCss(ID, 1, '.game-loa .pscore{padding:3px 10px} .game-loa .pscore b{font-size:1.02rem;color:#23303a} @media (orientation:portrait) and (min-width:521px){.game-loa .lay.face .bsvg{width:min(calc(100vw - 32px),calc(100dvh - 545px),860px)}} .game-loa .pscore b{white-space:nowrap}');
       return shell(root, G);
     },
   });

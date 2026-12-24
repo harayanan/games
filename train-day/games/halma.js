@@ -193,7 +193,7 @@
   const tipCells = TIP['z-'].map((i) => [CELLS[i].x, CELLS[i].z]);
   const DIAG3 = patchSvg(tipCells, 40, tipCells.map(([x, z], k) => [x, z, k === 6 ? 1 : 0]), {
     under: `<polygon points="${ptsAttr(tipTriangle('z-', 40, 26))}" fill="#e4572e" fill-opacity=".25" stroke="#e4572e" stroke-width="3" stroke-linejoin="round"/>`,
-  }, 'Orange’s target point is full: 9 orange pegs and 1 green peg that never left. Every hole is filled and some are orange, so orange wins.', 34);
+  }, 'Orange\'s target point is full: 9 orange pegs and 1 green peg that never left. Every hole is filled and some are orange, so orange wins.', 34);
 
   const RULES = `
     <p>A race across a star, for 2 or 3 players. Sit where everyone can see the board.</p>
@@ -348,6 +348,10 @@ ${p} .nohint .td-fx-mark:not(.hover){stroke:transparent}
  @supports (height:100dvh){${p} .bsvg{width:min(calc(min(100vw,980px) - 352px),calc((100dvh - 104px) * ${aspect}),700px)}}
  ${p} .status{text-align:left;justify-content:flex-start;align-items:flex-start;min-height:5.4em}
  ${p} .controls{justify-content:flex-start}
+ /* the side panel is 300 px: score cells stack, and two buttons fit on a row */
+ ${p} .scorebar{flex-direction:column;gap:4px}
+ ${p} .pscore{padding:3px 10px}
+ ${p} .controls .btn{padding:6px 10px;font-size:.9rem}
 }
 .rd-${id}{display:block;margin:10px auto;max-width:100%;height:auto}
 .rd-${id}-cap{text-align:center;font-size:.9rem;color:var(--muted);margin-top:-4px}
@@ -391,7 +395,7 @@ ${more || ''}`;
       };
       draw();
       return h('div', null, h('h3', { class: 'mt' }, 'How are you sitting?'), seg,
-        h('p', { class: 'muted small mt' }, 'Face to face: lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.'));
+        h('p', { class: 'muted small mt' }, 'Face to face: lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.' + (G.max > 2 ? ' (2 players only.)' : '')));
     };
 
     function setup() {
@@ -399,7 +403,7 @@ ${more || ''}`;
       const saved = TD.store.get(SAVE, null);
       if (saved && saved.state && saved.players) {
         root.appendChild(h('div', { class: 'setup card' },
-          h('h2', null, 'A game is waiting'),
+          h('h2', null, 'Finish your last game?'),
           h('p', null, saved.players.map((p) => p.name).join(' vs ') + '. ' + (G.savedLine ? G.savedLine(saved.state, saved.players) : '')),
           h('button', { class: 'btn primary big', onclick: () => play(saved.players, saved.state, saved.hist || [], false, saved.face) }, 'Continue'),
           h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); fresh(); } }, 'New game')));
@@ -408,6 +412,8 @@ ${more || ''}`;
     function fresh() {
       TD.clear(root);
       const extra = h('div', null, G.extra ? G.extra() : null, G.face ? faceBox() : null, guideBox());
+      // a first game starts with the game's own player count (stored once the family picks one)
+      if (G.defCount && TD.store.get('count:' + G.id, null) == null) TD.store.set('count:' + G.id, G.defCount);
       TD.playerSetup(root, { id: G.id, min: G.min, max: G.max, extra },
         (ps) => play(ps, G.init(ps.length), [], true));
     }
@@ -449,7 +455,7 @@ ${more || ''}`;
       const narrow = () => !!(window.matchMedia && matchMedia('(max-width: 520px)').matches);
       // Face to face: the player at the top gets a copy of the banner, their own line and their own buttons, turned
       // to face them. The player at the bottom gets their own Show moves button.
-      const far = sitFace ? { banner: TD.turnBanner(), status: h('div', { class: 'status' }), undo: twoTap('↶ Take back', 'Tap again to take back', undo), aid: aidBtn(1) } : null;
+      const far = sitFace ? { bar: G.score ? TD.scorebar(players) : null, banner: TD.turnBanner(), status: h('div', { class: 'status' }), undo: twoTap('↶ Take back', 'Tap again to take back', undo), aid: aidBtn(1), extra: h('span', { style: 'display:contents' }) } : null;
       const nearAid = sitFace && !narrow() ? aidBtn(0) : null;
       const newBtn = twoTap('New game', 'Tap again: new game', () => { TD.store.del(SAVE); fresh(); });
       const overEl = h('div', { class: 'game-over hidden' },
@@ -461,6 +467,11 @@ ${more || ''}`;
       const ctx = {
         players,
         get state() { return cur.state; },
+        prev: () => cur.hist[cur.hist.length - 1] || null,
+        result: () => result,
+        // true when player p sits at the top, face to face, so words on the board for them turn round
+        flipFor: (p) => !!far && !narrow() && p === 1,
+        extraFar: far ? far.extra : null,
         show: () => showFor === 'all' || (!!players[cur.state.turn] && showFor === players[cur.state.turn].name),
         over: () => !!result,
         extraCtl,
@@ -481,7 +492,8 @@ ${more || ''}`;
               endT = setTimeout(() => {
                 if (cur.hist.length !== n || !result) return;
                 const w = r.winner;
-                if (w != null) TD.gameOver({ title: players[w].name + ' wins!', sub: r.why, color: players[w].color, winner: players[w], players });
+                const facts = G.facts ? G.facts(cur.hist.concat([cur.state]), players) : '';
+                if (w != null) TD.gameOver({ title: players[w].name + ' wins!', sub: r.why + facts, color: players[w].color, winner: players[w], players });
                 else TD.gameOver({ title: 'A draw', sub: r.why, color: '#6b7780', winner: null, players });
               }, r.winner != null ? 900 : 300);
               timers.push(endT);
@@ -534,18 +546,25 @@ ${more || ''}`;
         } else {
           banner.set(players[st.turn]);
           msg = board.status() || G.status(st, players) || '';
+          // a warning before a repeat ends the game
+          if (G.key) {
+            const k = G.key(st);
+            if (cur.hist.some((s) => G.key(s) === k)) msg += ' This board has come up twice. Once more and it is a draw.';
+          }
         }
         // Each player reads their own line: the mover gets the hints, the other player is asked to wait.
         const split = !!far && !narrow() && !result;
-        const wait = split ? 'Wait for ' + players[st.turn].name + '’s move.' : '';
+        const wait = split ? 'Wait for ' + players[st.turn].name + '\'s move.' : '';
         statusEl.textContent = split && st.turn === 1 ? wait : msg;
         statusEl.classList.toggle('wait', split && st.turn === 1);
-        if (bar) bar.update(G.score(st), result ? -1 : st.turn);
+        if (bar) bar.update(G.score(st, cur.hist[cur.hist.length - 1]), result ? -1 : st.turn);
+        // after the end: Play again comes first; the in-play buttons step aside (Take back stays)
+        [showBtn, nearAid, newBtn, far && far.aid].forEach((b) => { if (b) b.classList.toggle('hidden', !!result); });
         overEl.classList.toggle('hidden', !result);
         undoBtn.disabled = !cur.hist.length;
-        showBtn.textContent = '👀 Show moves: ' + (showFor === 'all' ? 'everyone' : showFor === 'none' ? 'nobody' : showFor);
+        showBtn.textContent = '💡 Show moves: ' + (showFor === 'all' ? 'everyone' : showFor === 'none' ? 'nobody' : showFor);
         showBtn.classList.toggle('on', showFor !== 'none');
-        const ownLabel = (b, k) => { if (!b) return; b.textContent = '👀 Show moves: ' + (aidHas(k) ? 'on' : 'off'); b.classList.toggle('on', aidHas(k)); };
+        const ownLabel = (b, k) => { if (!b) return; b.textContent = '💡 Show moves: ' + (aidHas(k) ? 'on' : 'off'); b.classList.toggle('on', aidHas(k)); };
         ownLabel(nearAid, 0);
         board.render();
         if (far) {
@@ -553,15 +572,16 @@ ${more || ''}`;
           far.status.textContent = split && st.turn === 0 ? wait : msg;
           far.status.classList.toggle('wait', split && st.turn === 0);
           far.undo.disabled = !cur.hist.length;
+          if (far.bar) far.bar.update(G.score(st, cur.hist[cur.hist.length - 1]), result ? -1 : st.turn);
           ownLabel(far.aid, 1);
         }
       }
 
       root.appendChild(h('div', { class: 'lay' + (far ? ' face' : '') },
-        far ? h('div', { class: 'far' }, far.banner, far.status, h('div', { class: 'row controls' }, far.undo, far.aid)) : null,
+        far ? h('div', { class: 'far' }, far.bar, far.banner, far.status, h('div', { class: 'row controls' }, far.extra, far.undo, far.aid)) : null,
         h('div', { class: 'top' }, bar, banner, statusEl),
         h('div', { class: 'bw' }, board.el),
-        h('div', { class: 'bot' }, h('div', { class: 'row controls' }, extraCtl, undoBtn, nearAid || showBtn, newBtn), overEl)));
+        h('div', { class: 'bot' }, overEl, h('div', { class: 'row controls' }, extraCtl, undoBtn, nearAid || showBtn, newBtn))));
       result = computeResult();
       save();
       paint();
@@ -586,9 +606,14 @@ ${more || ''}`;
     // Not allowed: the peg gives a small shake (just a sound with reduced motion); the reason is in the status line.
     const nope = (el) => { if (el && !TD.fx.still()) TD.fx.shake(el, { sound: 'nope' }); else TD.sound('nope'); };
     const endBtn = TD.h('button', { class: 'btn primary hidden', onclick: () => endChain() }, '✓ End turn');
-    const overBtn = TD.h('button', { class: 'btn ghost hidden', onclick: () => { if (chain) { settle(); sel = chain.start; chain = null; msg = null; TD.sound('slide'); ctx.paint(); } } }, '↩ Start over');
+    const startOver = () => { if (chain) { settle(); sel = chain.start; chain = null; msg = null; TD.sound('slide'); ctx.paint(); } };
+    const overBtn = TD.h('button', { class: 'btn ghost hidden', onclick: startOver }, '↩ Start over');
     ctx.extraCtl.appendChild(endBtn);
     ctx.extraCtl.appendChild(overBtn);
+    // face to face, the top player gets their own copies on their edge
+    const endFar = TD.h('button', { class: 'btn primary hidden', onclick: () => endChain() }, '✓ End turn');
+    const overFar = TD.h('button', { class: 'btn ghost hidden', onclick: startOver }, '↩ Start over');
+    if (ctx.extraFar) { ctx.extraFar.appendChild(endFar); ctx.extraFar.appendChild(overFar); }
 
     svg.addEventListener('click', (e) => {
       if (ctx.over()) return;
@@ -623,7 +648,7 @@ ${more || ''}`;
           if (!chainJumps().size) { endChain(); return; }
           ctx.paint(); return;
         }
-        msg = st.b[i] === me ? 'Finish this turn first: tap End turn.' : 'You can only hop from here, over a peg next to you. Or tap End turn.';
+        msg = st.b[i] === me ? 'Finish this turn first: tap your hopping peg to stop.' : 'You can only hop from here, over a peg next to you. Or tap your peg to stop.';
         ctx.paint(); nope(pegAt(chain.at)); return;
       }
       if (st.b[i] === me) { sel = sel === i ? -1 : i; TD.sound('tap'); ctx.paint(); return; }
@@ -645,7 +670,7 @@ ${more || ''}`;
           if (!chainJumps().size) { endChain(); return; }
           ctx.paint(); return;
         }
-        msg = 'That hole can’t be reached. Step to a hole next door, or hop over a peg.';
+        msg = 'That hole can\'t be reached. Step to a hole next door, or hop over a peg.';
         ctx.paint(); nope(pegAt(sel)); return;
       }
       msg = 'Tap one of your own pegs first.';
@@ -712,6 +737,14 @@ ${more || ''}`;
       };
       if (chain) {
         ring(chain.at);
+        const hops = chain.path.length - 1;
+        if (hops >= 2) {
+          // "3 hops" floats above the peg (turned for the player at the top, face to face)
+          const [x, y] = XY[chain.at], up = ctx.flipFor(st.turn) ? 1 : -1, ty = y + up * D * 0.78;
+          const g = S('g', { transform: ctx.flipFor(st.turn) ? `rotate(180 ${x} ${ty})` : null }, top);
+          S('rect', { x: x - D * 0.75, y: ty - D * 0.28, width: D * 1.5, height: D * 0.56, rx: D * 0.28, fill: '#23303a', 'fill-opacity': 0.88 }, g);
+          S('text', { x, y: ty + D * 0.13, 'text-anchor': 'middle', 'font-size': D * 0.36, 'font-weight': 800, fill: '#fff' }, g).textContent = hops + ' hops';
+        }
         // only the next hop: finding the long chain is her job
         if (ctx.show()) for (const k of E.hops1(chain.wb, chain.at, chain.path)) dot(k, true);
       } else if (sel >= 0) {
@@ -732,7 +765,7 @@ ${more || ''}`;
           onStart: settle,
           onDrop: (t) => { if (!chain) sel = i; tap(+t.dataset.cell, true); },
           onCancel: () => {
-            msg = chain ? 'You can only hop from here, over a peg next to you. Or tap End turn.'
+            msg = chain ? 'You can only hop from here, over a peg next to you. Or tap your peg to stop.'
               : to.length ? 'A peg steps to a hole next door, or hops over one peg.' : 'This peg is stuck. Try another one.';
             TD.sound('nope'); ctx.paint();
           },
@@ -758,22 +791,33 @@ ${more || ''}`;
         }
       }
       anim = null;
-      endBtn.classList.toggle('hidden', !chain);
-      overBtn.classList.toggle('hidden', !chain);
+      // each edge shows the chain buttons only to the player who is hopping
+      const farMover = ctx.flipFor(st.turn);
+      endBtn.classList.toggle('hidden', !chain || farMover);
+      overBtn.classList.toggle('hidden', !chain || farMover);
+      endFar.classList.toggle('hidden', !chain || !farMover);
+      overFar.classList.toggle('hidden', !chain || !farMover);
+      // the score cells say what the number counts
+      const lay = svg.closest('.lay');
+      if (lay) lay.style.setProperty('--hl-of', '" of ' + (st.n === 6 ? 6 : 10) + ' home"');
     }
 
     // The winner's pegs in the target point light up, then the end card.
     function win(r) {
       if (r.winner == null) return;
       const st = ctx.state;
-      const els = E.target(st.P, r.winner, st.n).filter((i) => st.b[i] === r.winner + 1).map(pegAt).filter(Boolean);
-      TD.fx.glowLine(els, null, { gap: 0.06, sound: 'chime' });
+      const els = E.target(st.P, r.winner, st.n).filter((i) => st.b[i] > 0).map(pegAt).filter(Boolean);
+      // every peg lights within 0.7 s, so the whole point is lit when the end card comes
+      TD.fx.glowLine(els, null, { total: 0.7, sound: 'chime' });
       if (els.length) TD.fx.burst(els[els.length - 1], ctx.players[r.winner].color);
     }
 
     function status() {
       if (msg) return msg;
-      if (chain) return ctx.show() ? 'Tap a ring to hop again, or tap End turn to stop here.' : 'Hop again, or tap End turn to stop here.';
+      if (chain) {
+        const n = chain.path.length - 1, so = n >= 2 ? n + ' hops so far. ' : '';
+        return so + (ctx.show() ? 'Tap a ring to hop again, or tap your peg to stop here.' : 'Hop again, or tap your peg to stop here.');
+      }
       if (sel >= 0) return ctx.show() ? 'Tap a dot to step, or a ring to hop. After a hop, look for the next one.' : 'Tap a hole next door, or hop over a peg.';
       return null;
     }
@@ -786,13 +830,14 @@ ${more || ''}`;
 
   const G = {
     id: ID, min: 2, max: 3,
-    init: (P) => E.init(P, TD.store.get(ID + ':pegs', 10)),
+    face: true, defCount: 2,
+    init: (P) => E.init(P, TD.store.get(ID + ':pegs', 6)),
     extra() {
       const { h } = TD;
       const seg = h('div', { class: 'seg' });
       const note = h('p', { class: 'muted small mt' });
       const draw = () => {
-        const n = TD.store.get(ID + ':pegs', 10);
+        const n = TD.store.get(ID + ':pegs', 6);
         TD.clear(seg);
         [[6, '6 pegs (quick)'], [10, '10 pegs (full game)']].forEach(([k, label]) => seg.appendChild(h('button', {
           class: 'seg-btn' + (n === k ? ' on' : ''), onclick: () => { TD.store.set(ID + ':pegs', k); draw(); },
@@ -806,6 +851,16 @@ ${more || ''}`;
     key: E.key,
     result: E.result,
     score: (st) => Array.from({ length: st.P }, (_, p) => E.home(st.b, st.P, p, st.n)),
+    // For the end card: the longest chain of hops in the game (no record is kept across games).
+    facts(states, players) {
+      let best = 0, who = -1;
+      for (const s of states) {
+        if (!s.last || s.mover < 0) continue;
+        const pth = s.last.path, step = pth.length === 2 && NB[pth[0]].includes(pth[1]);
+        if (!step && pth.length - 1 > best) { best = pth.length - 1; who = s.mover; }
+      }
+      return best >= 2 ? ' Longest chain: ' + players[who].name + ', ' + best + ' hops.' : '';
+    },
     status(st, players) {
       let s = '';
       if (st.passed && st.passed.length) s = st.passed.map((p) => players[p].name).join(' and ') + ' had no move and passed. ';
@@ -847,14 +902,14 @@ ${more || ''}`;
     ],
     debrief: [
       'What was the longest chain of hops in the game? Who made it?',
-      'Did you use the other player’s pegs as ladders? Did they use yours?',
+      'Did you use the other player\'s pegs as ladders? Did they use yours?',
       'Which peg was the last to get home? Why was it slow?',
       'Would you start differently next time? Which pegs would you move first?',
     ],
     rules: RULES,
     engine: E,
     mount(root) {
-      injectCss(ID, (14.1 / 15.9).toFixed(4), '.game-halma .bsvg{filter:drop-shadow(0 6px 8px rgba(60,35,10,.22))}', 350);
+      injectCss(ID, (14.1 / 15.9).toFixed(4), '.game-halma .bsvg{filter:drop-shadow(0 6px 8px rgba(60,35,10,.22))} .game-halma .pscore b::after{content:var(--hl-of,"");font-size:.8rem;font-weight:700;color:#5d6b75}', 350);
       return shell(root, G);
     },
   });

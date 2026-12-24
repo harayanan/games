@@ -164,7 +164,7 @@
     if (corner) for (const p of CORNERS) {
       const x = X(p), y = Y(p);
       s += `<rect x="${x - S / 2 + 3}" y="${y - S / 2 + 3}" width="${S - 6}" height="${S - 6}" rx="6" fill="#7a4f27" opacity=".45"/>` +
-        `<circle cx="${x}" cy="${y}" r="12" fill="url(#${pre}gold)" opacity=".85"/>`;
+        `<path d="M${x - 15} ${y + 10} L${x - 17} ${y - 8} L${x - 7} ${y} L${x} ${y - 13} L${x + 7} ${y} L${x + 17} ${y - 8} L${x + 15} ${y + 10} Z" fill="#fff6dc" fill-opacity=".35" stroke="url(#${pre}gold)" stroke-width="3.5" stroke-linejoin="round"/>`;
     }
     const tx = P + (N - 1) / 2 * S, ty = tx, cx = tx + S / 2, cy = ty + S / 2;
     s += `<rect x="${tx + 3}" y="${ty + 3}" width="${S - 6}" height="${S - 6}" rx="6" fill="#7a4f27" opacity=".55"/>`;
@@ -247,10 +247,15 @@ ${g} .bg-ctrl .btn.armed{background:#fff0ea;border-color:var(--coral);color:#8a2
 ${g} .bg-ctrl .btn.on{background:#e3f3ef;border-color:var(--leaf);color:#145c41;box-shadow:0 3px 0 var(--leaf)}
 ${g} .bg-over{grid-area:over}
 /* Face to face: the far player's banner and status sit at the top edge, turned to face them */
-${g} .bg.face{grid-template-areas:"far" "info" "board" "banner" "status" "ctrl" "over"}
+/* Each player's own card sits on their side, next to their banner: the far one inside the turned block. One line each. */
+${g} .bg.face{grid-template-areas:"far" "board" "info" "banner" "status" "ctrl" "over"}
 ${g} .bg-far{grid-area:far;display:flex;flex-direction:column;gap:6px;transform:rotate(180deg)}
 ${g} .bg-far .turn{margin:0}
-${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 530px),760px)}
+${g} .bg.face .bg-pl{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;padding:4px 10px}
+${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 546px),760px)}
+/* Game over: the next game comes first, under the board (or the banner, face to face), above the fold */
+${g} .bg.done{grid-template-areas:"info" "banner" "status" "board" "over" "ctrl"}
+${g} .bg.face.done{grid-template-areas:"far" "board" "info" "banner" "over" "status" "ctrl"}
 ${g} .bg-far .bg-ctrl{min-height:44px}
 ${g} .bg-status.wait{color:var(--muted);font-weight:700}
 /* Show moves off: a dragged piece shows no rings, only the square under it */
@@ -262,12 +267,15 @@ ${g} .bg-hit{cursor:pointer}
 ${g} .pc{transform-box:fill-box;transform-origin:center}
 ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
 @keyframes tb-pulse{0%,100%{opacity:1}50%{opacity:.45}}
-@media (max-width:520px){ ${g} .bg-far{display:none} ${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 340px),760px)} ${g} .bg{gap:7px} ${g} .bg-pl{padding:5px 8px} ${g} .bg-status{min-height:4.05em} } /* three lines on a phone, so the board does not jump */
+@media (max-width:520px){ ${g} .bg-far{display:none} ${g} .bg.face{grid-template-areas:"far" "info" "board" "banner" "status" "ctrl" "over"} ${g} .bg.face.done{grid-template-areas:"far" "info" "board" "banner" "over" "status" "ctrl"} ${g} .bg.face .bg-pl{display:block} ${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 340px),760px)} ${g} .bg{gap:7px} ${g} .bg-pl{padding:5px 8px} ${g} .bg-status{min-height:4.05em} } /* three lines on a phone, so the board does not jump */
 @media (orientation:landscape) and (min-width:900px){
  ${g} .bg{max-width:none;grid-template-columns:auto minmax(260px,1fr);grid-template-areas:"board info" "board banner" "board status" "board ctrl" "board over" "board .";grid-template-rows:auto auto auto auto auto 1fr;align-items:start;column-gap:18px}
  ${g} .bg-info{flex-direction:column}
  ${g} .bg-svg, ${g} .bg.face .bg-svg{width:min(calc(100dvh - 130px),calc(min(100vw,980px) - 330px),720px)}
  ${g} .bg.face{grid-template-areas:"board far" "board info" "board banner" "board status" "board ctrl" "board over";grid-template-rows:auto auto auto auto auto 1fr}
+ ${g} .bg.done{grid-template-areas:"board info" "board banner" "board over" "board status" "board ctrl" "board ."}
+ ${g} .bg.face.done{grid-template-areas:"board far" "board info" "board banner" "board over" "board status" "board ctrl"}
+ ${g} .bg-ctrl{gap:6px} ${g} .bg-ctrl .btn{padding:8px 10px;font-size:.92rem}
 }`;
     document.head.appendChild(TD.h('style', { id: 'css-' + ID }, css));
   }
@@ -383,12 +391,14 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
       const offerGuide = (steps) => {
         if (guideCard) { guideCard.remove(); guideCard = null; }
         if (!TD.guide) return;
-        const run = () => TD.guide(steps(), { id: ID });
+        const run = () => TD.guide(steps(), { id: ID }).then(() => { if (guideCorners) { guideCorners = false; render(); } });
         if (guideAsk) { guideAsk = false; setTimeout(run, 300); } else guideCard = TD.offerGuide(ID, run);
       };
       const endGuide = () => { if (guideCard) guideCard.remove(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       let G = null; // { players, attIdx, states, moves }
       let sel = -1, flash = '', anim = null;
+      let reveal = false; // "Show me" was tapped this turn: the king's way out is drawn in gold
+      let guideCorners = false; // the guided turn's last step rings the four corners
       let moving = null, endT = 0; // the move being shown (a Promise), and the win's pending end card
       // A drag that ends (dropped or sent back) can be followed by a click on the redrawn piece; that click is ignored.
       let dragEnd = 0;
@@ -442,7 +452,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         if (saved) {
           const ap = saved.players[saved.attIdx], dp = saved.players[1 - saved.attIdx];
           root.appendChild(h('div', { class: 'setup card' },
-            h('h2', null, 'Game in progress'),
+            h('h2', null, 'Finish your last game?'),
             h('p', null, `${saved.n === 7 ? 'Small board. ' : ''}${ap.name} has the attackers and ${dp.name} has the defenders. The king escapes to ${saved.corner ? 'a corner' : 'the edge'}. ${saved.moves.length} moves so far.`),
             h('button', { class: 'btn primary big', onclick: () => { G = saved; drawPlay(); } }, 'Continue'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'New game')));
@@ -527,22 +537,34 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         // Face to face: the player at the top gets a copy of the banner, their own line and their own buttons, turned
         // to face them. Each player's Show moves button switches their own help on or off.
         const own = G.face && !narrow();
-        const far = G.face ? { banner: TD.turnBanner(), status: h('div', { class: 'bg-status' }), undo: twoTap('↶ Take back', 'Tap again to take back', undo), aid: aidBtn(1) } : null;
+        // "Show me" (defenders, when the king has a way out): on the mover's own edge
+        const showBtn = () => h('button', { class: 'btn sun hidden', onclick: () => { settle(); reveal = true; sel = -1; flash = ''; TD.sound('tap'); render(); } }, '🔎 Show me');
+        const far = G.face ? { banner: TD.turnBanner(), status: h('div', { class: 'bg-status' }), undo: twoTap('↶ Take back', 'Tap again to take back', undo), aid: aidBtn(1), showMe: showBtn() } : null;
         const nearAid = own ? aidBtn(0) : null;
+        const showMeBtn = showBtn();
         const newBtn = twoTap('New game', 'Tap again: new game', () => { TD.store.del(ID + ':game'); setup(); });
         const over = h('div', { class: 'bg-over game-over hidden' },
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => { G = replay({ players: G.players, attIdx: 1 - G.attIdx, corner: G.corner, n: G.n, face: G.face, moves: [] }); save(); drawPlay(); } }, 'Play again (swap sides)'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'Change players')));
-        root.appendChild(h('div', { class: 'bg' + (far ? ' face' : '') }, far ? h('div', { class: 'bg-far' }, far.banner, far.status, h('div', { class: 'bg-ctrl' }, far.undo, far.aid)) : null, info, banner, status,
+        // Face to face, each player's card sits on their own side: the far player's inside their turned block.
+        const farCard = own ? cards.find((c) => sideP(c.side) === G.players[1]) : null;
+        if (farCard) info.removeChild(farCard.el);
+        const wrap = h('div', { class: 'bg' + (far ? ' face' : '') }, far ? h('div', { class: 'bg-far' }, farCard ? farCard.el : null, far.banner, far.status, h('div', { class: 'bg-ctrl' }, far.showMe, far.undo, far.aid)) : null, info, banner, status,
           h('div', { class: 'bg-board' }, svg),
-          h('div', { class: 'bg-ctrl' }, undoBtn, nearAid || hintBtn, newBtn), over));
+          h('div', { class: 'bg-ctrl' }, showMeBtn, undoBtn, nearAid || hintBtn, newBtn), over);
+        root.appendChild(wrap);
         const board = sv('g', {}, svg);
         board.innerHTML = boardSVG('tbb', sideP('a').color, sideP('d').color, G.corner);
         const layer = sv('g', {}, svg);
-        ui = { cards, banner, status, svg, layer, undoBtn, hintBtn, nearAid, newBtn, over, far, own };
+        ui = { wrap, cards, banner, status, svg, layer, undoBtn, hintBtn, nearAid, newBtn, showMeBtn, over, far, own };
         render();
         if (fresh) offerGuide(guideSteps);
+        // Face to face, the "First time?" card would cover the far player's buttons: it sits over the board instead.
+        if (guideCard && own) {
+          const r = svg.getBoundingClientRect();
+          guideCard.style.top = Math.max(70, Math.round(r.top + r.height / 2 - guideCard.offsetHeight / 2)) + 'px';
+        }
       }
       // Show moves for one player: on or off. Kept in the same setting as the cycling button ('all', a name, 'none').
       const aidHas = (k) => hintsFor === 'all' || hintsFor === G.players[k].name;
@@ -555,18 +577,43 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         } });
       }
 
-      // The guided turn: one attacker slides, then the sandwich rule and the goal.
+      // A guide step for one player. Face to face, a step for the player at the top turns its bubble to face them.
+      // TD.guide has no option for this yet (asked for as `facing: 'far'`), so the step's target turns the bubble.
+      const forP = (pl, target) => {
+        const far = !!(G.face && !narrow() && pl === G.players[1]);
+        return () => {
+          if (!TD.guide.facing) { const b = document.querySelector('.td-guide-bubble'); if (b) b.style.rotate = far ? '180deg' : ''; }
+          return target();
+        };
+      };
+      // The guided turn: the attackers' first slide, the defenders' first slide, then where the king wins.
       function guideSteps() {
         const s = cur(), ap = sideP('a'), dp = sideP('d');
+        const far = (pl) => (G.face && pl === G.players[1] ? 'far' : 'near');
         const ms = E.moves(s);
         // a slide of two or more squares shows that pieces go as far as they like
         const m = ms.find((x) => Math.abs(x.to - x.from) >= 2 && Math.abs(x.to - x.from) < G.n) || ms[0];
+        // The defenders' answer: a long slide that no attacker can sandwich next turn
+        const s1 = E.apply(s, m);
+        const safe = (dm) => {
+          const s2 = E.apply(s1, dm);
+          return !E.moves(s2).some((am) => { const b = s2.b.slice(); b[am.to] = b[am.from]; b[am.from] = '.'; return E.captures(b, 'a', am.to, s2.corner).includes(dm.to); });
+        };
+        const dms = E.moves(s1).filter((x) => s1.b[x.from] === 'd').sort((a, b) => Math.abs(b.to - b.from) % G.n + Math.floor(Math.abs(b.to - b.from) / G.n) - (Math.abs(a.to - a.from) % G.n + Math.floor(Math.abs(a.to - a.from) / G.n)));
+        const dm = dms.find(safe) || dms[0] || E.moves(s1)[0];
         const hit = (p) => () => ui && ui.layer.querySelector('[data-hit="' + p + '"]');
-        return [
-          { target: hit(m.from), text: ap.name + ' has the attackers ⚔️. Attackers go first. Tap this piece.' },
-          { target: hit(m.to), text: 'Pieces slide in a straight line, as far as you like. Tap the glowing square.' },
-          { target: () => ui && ui.svg, next: true, text: 'Trap an enemy piece between two of yours to take it. The king 👑 wins by reaching ' + (s.corner ? 'a corner' : 'the edge') + '. Your go, ' + dp.name + '.' },
+        const corner = CORNERS[3];
+        const steps = [
+          { target: forP(ap, hit(m.from)), facing: far(ap), text: ap.name + ', you have the attackers ⚔️. Attackers go first. Tap this piece.' },
+          { target: forP(ap, hit(m.to)), facing: far(ap), text: 'Pieces slide in a straight line, as far as you like. Tap the glowing square.' },
         ];
+        if (dm) steps.push(
+          { target: forP(dp, hit(dm.from)), facing: far(dp), text: dp.name + ', your go with the defenders 👑. Tap this piece.' },
+          { target: forP(dp, hit(dm.to)), facing: far(dp), text: 'Slide it to the glowing square. Watch out: a piece with an attacker on each side is taken.' });
+        if (s.corner) steps.push({ target: forP(dp, () => { if (!guideCorners) { guideCorners = true; render(); } return hit(corner)(); }), facing: far(dp), next: true,
+          text: 'The king 👑 wins here, or in any corner with a gold ring. Trap an enemy piece between two of yours to take it.' });
+        else steps.push({ target: forP(dp, () => ui && ui.svg), facing: far(dp), next: true, text: 'The king 👑 wins on any edge square. Trap an enemy piece between two of yours to take it.' });
+        return steps;
       }
 
       // dropped: the piece was dragged there, so it only settles in place
@@ -574,7 +621,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         settle();
         G.states.push(E.play(G.states, m));
         G.moves.push({ from: m.from, to: m.to });
-        sel = -1; flash = '';
+        sel = -1; flash = ''; reveal = false;
         anim = Object.assign({ dropped: !!dropped }, m);
         const s = cur();
         if (s.result) { TD.store.del(ID + ':game'); render(); finish(); }
@@ -584,7 +631,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         if (G.states.length < 2) return;
         settle(); clearTimeout(endT);
         G.states.pop(); G.moves.pop();
-        sel = -1; flash = 'Move taken back. Tap a piece to move.'; anim = null;
+        sel = -1; flash = 'Move taken back. Tap a piece to move.'; anim = null; reveal = false;
         TD.sound('slide');
         save(); render();
       }
@@ -608,7 +655,7 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
           }
           const t = setTimeout(() => {
             if (!ui || G.states.length !== n) return;
-            if (r.draw) TD.gameOver({ title: "It's a draw", sub: r.why, color: '#66707a', winner: null, players: G.players });
+            if (r.draw) { TD.gameOver({ title: "It's a draw", sub: r.why, color: '#66707a', winner: null, players: G.players }); drawEmoji(); }
             else TD.gameOver({ title: sideP(r.winner).name + ' wins!', sub: sideP(r.winner).name + ' had the ' + roleName(r.winner).toLowerCase() + '. ' + r.why + ' It took ' + G.moves.length + ' moves.', color: sideP(r.winner).color, winner: sideP(r.winner), players: G.players });
           }, r.draw ? 300 : 900);
           endT = t;
@@ -617,6 +664,8 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         Promise.resolve(moving).then(show);
       }
 
+      // A draw gets a handshake on the end card, not a party popper.
+      const drawEmoji = () => { const e = document.querySelector('.td-over .celebrate-emoji'); if (e) e.textContent = '🤝'; };
       const pieceAt = (p) => ui && ui.layer.querySelector(`.tb-pt[data-hit="${p}"] .pc`);
       const ptAt = (p) => ui && ui.layer.querySelector(`.tb-pt[data-hit="${p}"]`);
       // Not allowed: the piece gives a small shake (just a sound with reduced motion); the reason is in the status line.
@@ -646,32 +695,37 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         render(); nope(pieceAt(p));
       }
 
+      // What the last move caught, by whom: "Appa sandwiched a defender."
+      function news(s) {
+        const lc = s.last ? s.last.caps.length : 0;
+        if (!lc || G.states.length < 2) return '';
+        const by = s.turn === 'a' ? 'd' : 'a', what = by === 'a' ? 'defender' : 'attacker';
+        return `${TD.esc(sideP(by).name)} sandwiched ${lc === 1 ? 'a ' + what : lc + ' ' + what + 's'}.`;
+      }
       function statusHTML(s) {
         if (s.result) return TD.esc(s.result.why);
         const parts = [];
         if (flash) parts.push(TD.esc(flash));
         else {
-          const lc = s.last ? s.last.caps.length : 0;
-          if (lc) parts.push(`${lc === 1 ? 'One piece' : lc + ' pieces'} captured.`);
+          if (news(s)) parts.push(news(s));
           parts.push(sel >= 0 ? 'Tap a square to slide there.' : s.turn === 'a' ? 'Tap an attacker, then tap where it goes. Or drag it.' : 'Tap a defender or the king, then tap where it goes. Or drag it.');
         }
         if (hints && !flash) {
           // Questions, not answers: the hint says where to look, she finds the move.
           const esc = E.kingCanEscape(s), where = s.corner ? 'a corner' : 'the edge';
           if (esc && s.turn === 'a') parts.push(`<span class="warn">Can the king reach ${where} next turn? Look along his row and column.</span>`);
-          else if (esc && s.turn === 'd') parts.push(`<span class="good">Can the king reach ${where} this move?</span>`);
+          else if (esc && s.turn === 'd') parts.push(reveal ? '<span class="good">The gold path is the king\'s way out.</span>' : `<span class="good">Can the king reach ${where} this move?</span>`);
           else if (E.kingPressure(s.b, s.corner) === 3) parts.push(s.turn === 'a' ? '<span class="warn">The king is blocked on three sides. Can you close the last one?</span>' : '<span class="warn">The king is blocked on three sides. Can you keep the last one open?</span>');
         }
-        if (s.quiet >= QUIET_WARN) parts.push(`<span class="warn">No capture for ${s.quiet} moves. At ${QUIET_DRAW} it is a draw.</span>`);
+        if (s.quiet >= QUIET_WARN) parts.push(`No capture for ${s.quiet} moves. At ${QUIET_DRAW} it is a draw.`);
         return parts.join(' ');
       }
       // The line for the player who is waiting: no hints meant for the other side.
       function waitHTML(s) {
         const parts = [];
-        const lc = s.last ? s.last.caps.length : 0;
-        if (lc) parts.push(`${lc === 1 ? 'One piece' : lc + ' pieces'} captured.`);
+        if (news(s)) parts.push(news(s));
         parts.push(`Wait for ${TD.esc(sideP(s.turn).name)}'s move.`);
-        if (s.quiet >= QUIET_WARN) parts.push(`<span class="warn">No capture for ${s.quiet} moves. At ${QUIET_DRAW} it is a draw.</span>`);
+        if (s.quiet >= QUIET_WARN) parts.push(`No capture for ${s.quiet} moves. At ${QUIET_DRAW} it is a draw.`);
         return parts.join(' ');
       }
 
@@ -700,8 +754,15 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         ui.status.innerHTML = split && mover === 1 ? wait : msg;
         ui.status.classList.toggle('wait', split && mover === 1);
         ui.over.classList.toggle('hidden', !s.result);
+        // Once the game is over, the next game comes first: in-play buttons step aside, Take back stays.
+        ui.wrap.classList.toggle('done', !!s.result);
+        [ui.hintBtn, ui.nearAid, ui.newBtn, ui.far && ui.far.aid].forEach((b) => { if (b) b.classList.toggle('hidden', !!s.result); });
+        // "Show me" for the defenders when the king has a way out, on the mover's own edge
+        const canShow = hints && !reveal && !s.result && sel < 0 && s.turn === 'd' && E.kingCanEscape(s);
+        ui.showMeBtn.classList.toggle('hidden', !(canShow && !(split && mover === 1)));
+        if (ui.far) ui.far.showMe.classList.toggle('hidden', !(canShow && split && mover === 1));
         ui.undoBtn.disabled = G.states.length < 2;
-        ui.hintBtn.textContent = 'Show moves: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor);
+        ui.hintBtn.textContent = '💡 Show moves: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor);
         ui.hintBtn.classList.toggle('on', hintsFor !== 'none');
         const ownLabel = (b, k) => { if (!b) return; b.textContent = '💡 Show moves: ' + (aidHas(k) ? 'on' : 'off'); b.classList.toggle('on', aidHas(k)); };
         ownLabel(ui.nearAid, 0);
@@ -726,6 +787,18 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
         if (lm) {
           sv('rect', { x: X(lm.from) - S / 2 + 4, y: Y(lm.from) - S / 2 + 4, width: S - 8, height: S - 8, rx: 8, fill: 'none', stroke: '#4a2f17', 'stroke-width': 3, 'stroke-dasharray': '5 5', opacity: 0.6 }, L);
           sv('rect', { x: X(lm.to) - S / 2 + 2, y: Y(lm.to) - S / 2 + 2, width: S - 4, height: S - 4, rx: 8, fill: '#fff3c4', opacity: 0.7 }, L);
+          // a faint ✕ where a sandwiched piece was taken, until the next move
+          for (const c of lm.caps) { const x = X(c), y = Y(c); sv('path', { d: `M${x - 12} ${y - 12}L${x + 12} ${y + 12}M${x + 12} ${y - 12}L${x - 12} ${y + 12}`, stroke: '#b3261e', 'stroke-width': 5, 'stroke-linecap': 'round', opacity: 0.6 }, L); }
+        }
+        // the guided turn's last step: a gold ring on each corner, where the king wins
+        if (guideCorners) for (const c of CORNERS) sv('rect', { x: X(c) - S / 2 + 1, y: Y(c) - S / 2 + 1, width: S - 2, height: S - 2, rx: 9, fill: 'none', stroke: '#f2b632', 'stroke-width': 5 }, L);
+        // "Show me": the king's clear lanes to the goal, dotted in gold
+        if (reveal && hints && !s.result && s.turn === 'd') {
+          const K = s.b.indexOf('k');
+          for (const m of ms) if (m.from === K && goal(s, m.to)) {
+            sv('line', { x1: X(K), y1: Y(K), x2: X(m.to), y2: Y(m.to), stroke: '#f2b632', 'stroke-width': 9, 'stroke-linecap': 'round', 'stroke-dasharray': '2 14', opacity: 0.95 }, L);
+            sv('rect', { x: X(m.to) - S / 2 + 3, y: Y(m.to) - S / 2 + 3, width: S - 6, height: S - 6, rx: 8, fill: 'none', stroke: '#f2b632', 'stroke-width': 4 }, L);
+          }
         }
         if (sel >= 0) {
           sv('circle', { cx: X(sel), cy: Y(sel), r: 28, fill: 'none', stroke: '#ffd23f', 'stroke-width': 6, class: 'sel-ring' }, L);
@@ -750,11 +823,22 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
           for (let p = 0; p < NP; p++) {
             if (!mine(s.turn, s.b[p])) continue;
             const to = ms.filter((m) => m.from === p);
-            TD.fx.drag(ptAt(p), {
+            // The legal square under the finger, if any. td-fx clears the hover just before 'dragend' fires, in the same
+            // moment; a square left within the last 60 ms still counts as the drop.
+            let over = null, was = null, offAt = 0;
+            const why = () => (!to.length ? 'That piece is blocked in. Pick another.' : 'Pieces slide in a straight line over empty squares.');
+            const d = TD.fx.drag(ptAt(p), {
               targets: () => to.map((m) => ptAt(m.to)),
-              onStart: settle,
+              onStart: () => { over = was = null; settle(); },
+              onHover: (t) => { if (!t) { was = over; offAt = performance.now(); } over = t; },
               onDrop: (t) => { dragEnd = performance.now(); const m = to.find((x) => x.to === +t.dataset.hit); if (m) doMove(m, true); },
-              onCancel: () => { dragEnd = performance.now(); flash = !to.length ? 'That piece is blocked in. Pick another.' : 'Pieces slide in a straight line over empty squares.'; TD.sound('nope'); render(); },
+              onCancel: () => { dragEnd = performance.now(); flash = why(); TD.sound('nope'); render(); },
+            });
+            // Dropped off every legal square: the reason shows at once, while the piece glides back.
+            if (d && d.draggable && d.draggable.addEventListener) d.draggable.addEventListener('dragend', () => {
+              if (over || (was && performance.now() - offAt < 60)) return;
+              const mover = G.players.indexOf(sideP(s.turn)), split = !!ui.far && !narrow();
+              (split && mover === 1 ? ui.far.status : ui.status).textContent = why();
             });
           }
         }
@@ -764,8 +848,20 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
           anim = null;
           if (!el) return;
           const prev = G.states.length > 1 ? G.states[G.states.length - 2] : null;
+          let capBr = null;
           const all = [m.dropped ? TD.fx.land(el, { sound: 'place' }) : TD.fx.move(el, null, { from: TD.fx.where(ptAt(m.from)), sound: 'slide' })];
           if (prev && lm && lm.caps.length) {
+            // The sandwich, drawn: a gold bracket from the piece that moved, through the caught square, to the piece
+            // (or the throne or corner) on the other side. It fades after a moment; the ✕ stays until the next move.
+            const br = sv('g', { 'pointer-events': 'none' }, L);
+            for (const c of lm.caps) {
+              const f = 2 * c - m.to, x1 = X(m.to), y1 = Y(m.to), x2 = X(f), y2 = Y(f);
+              const ux = Math.sign(x2 - x1), uy = Math.sign(y2 - y1), r = 27, a = [x1 + ux * r, y1 + uy * r], b = [x2 - ux * r, y2 - uy * r];
+              const tick = ([x, y]) => `M${x - uy * 16} ${y - ux * 16}L${x + uy * 16} ${y + ux * 16}`;
+              sv('path', { d: `M${a[0]} ${a[1]}L${b[0]} ${b[1]}${tick(a)}${tick(b)}`, stroke: '#7a5400', 'stroke-width': 11, 'stroke-linecap': 'round', fill: 'none', opacity: 0.35 }, br);
+              sv('path', { d: `M${a[0]} ${a[1]}L${b[0]} ${b[1]}${tick(a)}${tick(b)}`, stroke: '#f2b632', 'stroke-width': 6, 'stroke-linecap': 'round', fill: 'none' }, br);
+            }
+            capBr = br;
             const tray = ui.cards.find((c) => c.side === prev.turn).el;
             lm.caps.forEach((c, k) => {
               const gh = sv('g', { 'pointer-events': 'none' }, L);
@@ -775,6 +871,13 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
           }
           const done = Promise.all(all).then(() => { if (moving === done) moving = null; });
           moving = done;
+          // The bracket stays 800 ms after the caught piece has flown off, then fades. With reduced motion it simply
+          // stays until the next move.
+          const br = capBr; capBr = null;
+          if (br && !TD.fx.still() && window.gsap) done.then(() => {
+            const t = setTimeout(() => { if (br.isConnected) window.gsap.to(br, { opacity: 0, duration: 0.3, onComplete: () => br.remove() }); }, 800);
+            timers.push(() => clearTimeout(t));
+          });
         }
       }
       setup();

@@ -224,10 +224,16 @@ ${g} .bg-ctrl .btn.armed{background:#fff0ea;border-color:var(--coral);color:#8a2
 ${g} .bg-ctrl .btn.on{background:#e3f3ef;border-color:var(--leaf);color:#145c41;box-shadow:0 3px 0 var(--leaf)}
 ${g} .bg-over{grid-area:over}
 /* Face to face: the far player's banner and status sit at the top edge, turned to face them */
-${g} .bg.face{grid-template-areas:"far" "info" "board" "banner" "status" "ctrl" "over"}
+/* Each player's own card sits on their side, next to their banner: the far one inside the turned block. One line each. */
+${g} .bg.face{grid-template-areas:"far" "board" "info" "banner" "status" "ctrl" "over"}
 ${g} .bg-far{grid-area:far;display:flex;flex-direction:column;gap:6px;transform:rotate(180deg)}
 ${g} .bg-far .turn{margin:0}
-${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 530px),760px)}
+${g} .bg.face .bg-pl{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;padding:4px 10px}
+${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 546px),760px)}
+/* Game over: the next game comes first, under the board (or the banner, face to face), above the fold */
+${g} .bg.done{grid-template-areas:"info" "banner" "status" "board" "over" "ctrl"}
+${g} .bg.face.done{grid-template-areas:"far" "board" "info" "banner" "over" "status" "ctrl"}
+${g} .bg-status .news{display:block}
 ${g} .bg-far .bg-ctrl{min-height:44px}
 ${g} .bg-status.wait{color:var(--muted);font-weight:700}
 /* Show moves off: a dragged piece shows no rings, only the point under it */
@@ -240,12 +246,15 @@ ${g} .pc{transform-box:fill-box;transform-origin:center}
 ${g} .sel-ring{animation:sk-pulse 1.2s ease-in-out infinite}
 ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
 @keyframes sk-pulse{0%,100%{opacity:1}50%{opacity:.4}}
-@media (max-width:520px){ ${g} .bg-far{display:none} ${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 350px),760px)} ${g} .bg{gap:7px} ${g} .bg-pl{padding:5px 8px} ${g} .bg-status{min-height:4.05em} } /* three lines on a phone, so the board does not jump */
+@media (max-width:520px){ ${g} .bg-far{display:none} ${g} .bg.face{grid-template-areas:"far" "info" "board" "banner" "status" "ctrl" "over"} ${g} .bg.face.done{grid-template-areas:"far" "info" "board" "banner" "over" "status" "ctrl"} ${g} .bg.face .bg-pl{display:block} ${g} .bg-board{margin:0 -8px} ${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 350px),760px)} ${g} .bg{gap:7px} ${g} .bg-pl{padding:5px 8px} ${g} .bg-status{min-height:4.05em} } /* three lines on a phone, so the board does not jump */
 @media (orientation:landscape) and (min-width:900px){
  ${g} .bg{max-width:none;grid-template-columns:auto minmax(260px,1fr);grid-template-areas:"board info" "board banner" "board status" "board ctrl" "board over" "board .";grid-template-rows:auto auto auto auto auto 1fr;align-items:start;column-gap:18px}
  ${g} .bg-info{flex-direction:column}
  ${g} .bg-svg, ${g} .bg.face .bg-svg{width:min(calc(100dvh - 130px),calc(min(100vw,980px) - 330px),720px)}
  ${g} .bg.face{grid-template-areas:"board far" "board info" "board banner" "board status" "board ctrl" "board over";grid-template-rows:auto auto auto auto auto 1fr}
+ ${g} .bg.done{grid-template-areas:"board info" "board banner" "board over" "board status" "board ctrl" "board ."}
+ ${g} .bg.face.done{grid-template-areas:"board far" "board info" "board banner" "board over" "board status" "board ctrl"}
+ ${g} .bg-ctrl{gap:6px} ${g} .bg-ctrl .btn{padding:8px 10px;font-size:.92rem}
 }`;
     document.head.appendChild(TD.h('style', { id: 'css-' + ID }, css));
   }
@@ -408,7 +417,7 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         if (saved) {
           const s = saved.states[saved.states.length - 1];
           root.appendChild(h('div', { class: 'setup card' },
-            h('h2', null, 'Game in progress'),
+            h('h2', null, 'Finish your last game?'),
             h('p', null, `${saved.players[0].name} has ${s.cnt[0]} pieces and ${saved.players[1].name} has ${s.cnt[1]}. ${saved.moves.length} moves so far.`),
             h('button', { class: 'btn primary big', onclick: () => { G = saved; drawPlay(); } }, 'Continue'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'New game')));
@@ -455,25 +464,36 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         // Face to face: the player at the top gets a copy of the banner, their own line and their own buttons, turned
         // to face them. Each player's Show moves button switches their own help on or off.
         const own = G.face && !narrow();
-        const far = G.face ? { banner: TD.turnBanner(), status: h('div', { class: 'bg-status' }), undo: twoTap('↶ Take back', 'Tap again to take back', undo), aid: aidBtn(1) } : null;
+        // "Show me" sits on the mover's own edge: face to face, the far player has their own.
+        const showBtn = () => h('button', { class: 'btn sun hidden', onclick: showMe }, '🔎 Show me');
+        const far = G.face ? { banner: TD.turnBanner(), status: h('div', { class: 'bg-status' }), undo: twoTap('↶ Take back', 'Tap again to take back', undo), aid: aidBtn(1), showMe: showBtn() } : null;
         const nearAid = own ? aidBtn(0) : null;
         const stopBtn = twoTap('Stop and count', 'Both agree? Tap again', stopCount);
-        const showMeBtn = h('button', { class: 'btn sun hidden', onclick: () => { settle(); reveal = true; sel = -1; flash = ''; TD.sound('tap'); render(); } }, '🔎 Show me');
+        const showMeBtn = showBtn();
         const newBtn = twoTap('New game', 'Tap again: new game', () => { TD.store.del(ID + ':game'); setup(); });
         const over = h('div', { class: 'bg-over game-over hidden' },
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => { G = replay({ players: G.players, first: 1 - G.first, face: G.face, moves: [] }); save(); drawPlay(); } }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'Change players')));
-        root.appendChild(h('div', { class: 'bg' + (far ? ' face' : '') }, far ? h('div', { class: 'bg-far' }, far.banner, far.status, h('div', { class: 'bg-ctrl' }, far.undo, far.aid)) : null, info, banner, status,
+        // Face to face, each player's card sits on their own side: the far player's inside their turned block.
+        const farCard = own ? cards[1] : null;
+        if (farCard) info.removeChild(farCard.el);
+        const wrap = h('div', { class: 'bg' + (far ? ' face' : '') }, far ? h('div', { class: 'bg-far' }, farCard ? farCard.el : null, far.banner, far.status, h('div', { class: 'bg-ctrl' }, far.showMe, far.undo, far.aid)) : null, info, banner, status,
           h('div', { class: 'bg-board' }, svg),
-          h('div', { class: 'bg-ctrl' }, showMeBtn, undoBtn, nearAid || hintBtn, stopBtn, newBtn), over));
+          h('div', { class: 'bg-ctrl' }, showMeBtn, undoBtn, nearAid || hintBtn, stopBtn, newBtn), over);
+        root.appendChild(wrap);
         const board = sv('g', {}, svg);
         board.innerHTML = boardSVG('skb', G.players[0].color, G.players[1].color);
         const layer = sv('g', {}, svg);
         const fx = sv('g', {}, svg);
-        ui = { cards, banner, status, svg, layer, fx, undoBtn, hintBtn, nearAid, stopBtn, newBtn, showMeBtn, over, far, own };
+        ui = { wrap, cards, banner, status, svg, layer, fx, undoBtn, hintBtn, nearAid, stopBtn, newBtn, showMeBtn, over, far, own };
         render();
         if (fresh) offerGuide(guideSteps);
+        // Face to face, the "First time?" card would cover the far player's buttons: it sits over the board instead.
+        if (guideCard && own) {
+          const r = svg.getBoundingClientRect();
+          guideCard.style.top = Math.max(70, Math.round(r.top + r.height / 2 - guideCard.offsetHeight / 2)) + 'px';
+        }
       }
       // Show moves for one player: on or off. Kept in the same setting as the cycling button ('all', a name, 'none').
       const aidHas = (k) => hintsFor === 'all' || hintsFor === G.players[k].name;
@@ -487,17 +507,48 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         } });
       }
 
+      // A guide step for one player. Face to face, a step for the player at the top turns its bubble to face them.
+      // TD.guide has no option for this yet (asked for as `facing: 'far'`), so the step's target turns the bubble.
+      const forP = (pl, target) => {
+        const far = !!(G.face && !narrow() && pl === G.players[1]);
+        return () => {
+          if (!TD.guide.facing) { const b = document.querySelector('.td-guide-bubble'); if (b) b.style.rotate = far ? '180deg' : ''; }
+          return target();
+        };
+      };
       // The guided turn: one step, then how a capture travels round a loop.
       function guideSteps() {
         const s = cur(), me = G.players[s.turn], other = G.players[1 - s.turn];
         const steps = E.moves(s).filter((m) => !m.cap);
         const m = steps[Math.floor(steps.length / 2)];
         const hit = (p) => () => ui && ui.layer.querySelector('[data-hit="' + p + '"]');
+        const far = (pl) => (G.face && pl === G.players[1] ? 'far' : 'near');
         return [
-          { target: hit(m.from), text: me.name + ' goes first. Tap this piece.' },
-          { target: hit(m.to), text: 'A piece steps to any point next to it, even on the slant. Tap the glowing point.' },
-          { target: () => ui && ui.svg, next: true, text: 'To capture, a piece travels along a coloured line and round a loop. It lands on an enemy piece. Your go, ' + other.name + '.' },
+          { target: forP(me, hit(m.from)), facing: far(me), text: me.name + ' goes first. Tap this piece.' },
+          { target: forP(me, hit(m.to)), facing: far(me), text: 'A piece steps to any point next to it, even on the slant. Tap the glowing point.' },
+          { target: forP(other, () => ui && ui.svg), facing: far(other), next: true, text: 'To capture, a piece travels along a coloured line and round a loop. It lands on an enemy piece. Your go, ' + other.name + '.' },
         ];
+      }
+
+      // "Show me": a small dot runs each capture's route round its loop once (about 1 s), then the pieces that can
+      // capture get their rings. A tap meanwhile finishes it. With reduced motion the rings come at once.
+      function showMe() {
+        settle();
+        sel = -1; flash = ''; TD.sound('tap');
+        const s = cur(), g = window.gsap;
+        const caps = [], seen = new Set();
+        for (const m of E.moves(s)) if (m.cap && !seen.has(m.from)) { seen.add(m.from); caps.push(m); }
+        if (TD.fx.still() || !g || !window.MotionPathPlugin || !caps.length) { reveal = true; render(); return; }
+        const fxL = ui.fx, col = G.players[s.turn].color;
+        tl = g.timeline({ onComplete: () => { tl = null; while (fxL.firstChild) fxL.removeChild(fxL.firstChild); reveal = true; render(); } });
+        caps.forEach((m) => {
+          const d = polyD(pathGeom(m.path));
+          sv('path', { d, stroke: col, 'stroke-width': 6, 'stroke-opacity': 0.45, 'stroke-dasharray': '2 10', fill: 'none', 'stroke-linecap': 'round' }, fxL);
+          const dot = sv('circle', { cx: 0, cy: 0, r: 11, fill: '#f2b632', stroke: '#fff', 'stroke-width': 3 }, fxL);
+          g.set(dot, { x: X(m.from), y: Y(m.from) });
+          tl.to(dot, { motionPath: { path: d }, duration: 1, ease: 'power1.inOut' }, 0);
+        });
+        render(); // with the trip running, the Show me button stays hidden
       }
 
       // dropped: the piece was dragged there. A dragged capture stays where it was dropped; its route still draws.
@@ -614,7 +665,7 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
           }
           const t = setTimeout(() => {
             if (!ui || G.states.length !== n) return;
-            if (r.draw) TD.gameOver({ title: "It's a draw", sub: r.why, color: '#66707a', winner: null, players: G.players });
+            if (r.draw) { TD.gameOver({ title: "It's a draw", sub: r.why, color: '#66707a', winner: null, players: G.players }); drawEmoji(); }
             else TD.gameOver({ title: G.players[r.winner].name + ' wins!', sub: r.why, color: G.players[r.winner].color, winner: G.players[r.winner], players: G.players });
           }, r.draw ? 300 : 1000);
           endT = t;
@@ -625,6 +676,8 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         wait().then(show);
       }
 
+      // A draw gets a handshake on the end card, not a party popper.
+      const drawEmoji = () => { const e = document.querySelector('.td-over .celebrate-emoji'); if (e) e.textContent = '🤝'; };
       const pieceAt = (p) => ui && ui.layer.querySelector(`.sk-pt[data-hit="${p}"] .pc`);
       const ptAt = (p) => ui && ui.layer.querySelector(`.sk-pt[data-hit="${p}"]`);
       // Not allowed: the piece gives a small shake (just a sound with reduced motion); the reason is in the status line.
@@ -657,13 +710,19 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         render(); nope(pieceAt(p));
       }
 
+      // Who caught whom with the last move, as its own first line, said to the player reading it (k).
+      function news(s, k) {
+        if (!s.last || !s.last.cap) return '';
+        const by = s.passed ? s.turn : 1 - s.turn, nm = (i) => TD.esc(G.players[i].name);
+        return '<span class="news">' + (by === k ? `You captured one of ${nm(1 - by)}'s pieces.` : `${nm(by)} captured one of your pieces.`) + '</span>';
+      }
       function statusHTML(s) {
         if (s.result) return TD.esc(s.result.why);
         const parts = [];
         if (flash) parts.push(TD.esc(flash));
         if (s.passed) parts.push(`${TD.esc(G.players[1 - s.turn].name)} has no moves: pass.`);
         if (!flash) {
-          if (s.last && s.last.cap) parts.push('Captured!');
+          if (news(s, s.turn)) parts.push(news(s, s.turn));
           // Questions first. The pulsing rings only come after "Show me".
           const tips = [];
           if (hints && sel < 0 && E.moves(s).some((m) => m.cap)) tips.push(reveal ? '<span class="good">The pulsing pieces can capture.</span>' : '<span class="good">You have a capture. Can you find it?</span>');
@@ -672,16 +731,16 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
           else if (!tips.length) parts.push('Tap a piece, or drag it. Step one point, or travel round a loop to capture.');
           parts.push(...tips);
         }
-        if (s.quiet >= QUIET_WARN) parts.push(`<span class="warn">No capture for ${s.quiet} moves. At ${QUIET_END} the pieces are counted.</span>`);
+        if (s.quiet >= QUIET_WARN) parts.push(`No capture for ${s.quiet} moves. At ${QUIET_END} the pieces are counted.`);
         return parts.join(' ');
       }
       // The line for the player who is waiting: no hints meant for the other side.
       function waitHTML(s) {
         const parts = [];
-        if (s.last && s.last.cap) parts.push('Captured!');
+        if (news(s, 1 - s.turn)) parts.push(news(s, 1 - s.turn));
         if (s.passed) parts.push(`${TD.esc(G.players[1 - s.turn].name)} has no moves: pass.`);
         parts.push(`Wait for ${TD.esc(G.players[s.turn].name)}'s move.`);
-        if (s.quiet >= QUIET_WARN) parts.push(`<span class="warn">No capture for ${s.quiet} moves. At ${QUIET_END} the pieces are counted.</span>`);
+        if (s.quiet >= QUIET_WARN) parts.push(`No capture for ${s.quiet} moves. At ${QUIET_END} the pieces are counted.`);
         return parts.join(' ');
       }
 
@@ -692,7 +751,8 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         hints = hintsFor === 'all' || hintsFor === G.players[s.turn].name;
         ui.cards.forEach((c) => {
           const p = G.players[c.side];
-          c.nm.textContent = p.name + (c.side === 0 ? ' · bottom' : ' · top');
+          // a phone has no room for the seat words
+          c.nm.textContent = p.name + (narrow() ? '' : c.side === 0 ? ' · bottom' : ' · top');
           c.sub.textContent = `${s.cnt[c.side]} ${s.cnt[c.side] === 1 ? 'piece' : 'pieces'} · caught ${12 - s.cnt[1 - c.side]}`;
           c.el.classList.toggle('on', c.side === turnSide);
         });
@@ -707,10 +767,16 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         ui.status.innerHTML = split && mover === 1 ? wait : msg;
         ui.status.classList.toggle('wait', split && mover === 1);
         ui.over.classList.toggle('hidden', !s.result);
+        // Once the game is over, the next game comes first: in-play buttons step aside, Take back stays.
+        ui.wrap.classList.toggle('done', !!s.result);
+        [ui.hintBtn, ui.nearAid, ui.newBtn, ui.stopBtn, ui.far && ui.far.aid].forEach((b) => { if (b) b.classList.toggle('hidden', !!s.result); });
         ui.undoBtn.disabled = G.states.length < 2;
         ui.stopBtn.disabled = !!s.result;
-        ui.hintBtn.textContent = 'Show moves: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor);
-        ui.showMeBtn.classList.toggle('hidden', !(hints && !reveal && !s.result && sel < 0 && E.moves(s).some((m) => m.cap)));
+        ui.hintBtn.textContent = '💡 Show moves: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor);
+        // "Show me" on the mover's own edge only
+        const canShow = hints && !reveal && !tl && !s.result && sel < 0 && E.moves(s).some((m) => m.cap);
+        ui.showMeBtn.classList.toggle('hidden', !(canShow && !(split && mover === 1)));
+        if (ui.far) ui.far.showMe.classList.toggle('hidden', !(canShow && split && mover === 1));
         ui.hintBtn.classList.toggle('on', hintsFor !== 'none');
         const ownLabel = (b, k) => { if (!b) return; b.textContent = '💡 Show moves: ' + (aidHas(k) ? 'on' : 'off'); b.classList.toggle('on', aidHas(k)); };
         ownLabel(ui.nearAid, 0);

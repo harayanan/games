@@ -78,7 +78,7 @@
     <p>Each player has a row of 7 pits and a long store. The row nearest you is yours. Every pit starts with 5 seeds.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Tap a pit in your row. Count where its last seed will land. Then tap the same pit again.</li>
+      <li>Tap a pit in your row. Count where its last seed will land. Tap that pit to guess. Then tap your pit again.</li>
       <li>The seeds go round the board, one in each pit. They go right along your row, then back along the other row.</li>
       <li>When the last seed drops, look at the next pit. Does it have seeds? Pick them up and keep going.</li>
       <li>Is the next pit empty? Then you win all the seeds in the pit after it. Your turn ends.</li>
@@ -105,8 +105,10 @@
       <li>Look at the other row too. Don't leave an empty pit just before a big pile.</li>
       <li>Check my count only tells you about the first trip round. After that, follow the seeds yourself.</li>
       <li>The dashed ring shows where the last turn started.</li>
+      <li>Your guess gets a pencil dot. When the last seed lands, the board tells you if you counted right. Changed your mind? Tap <b>Other pit</b>. Or tap another of your pits twice to play it.</li>
+      <li>After Check my count, the white ring is where the last seed lands. The white arrow points at the next pit.</li>
       <li>Count fast? Tap <b>Count first</b> until it says nobody. Then one tap plays. It can also be on for one player only.</li>
-      <li>The "In hand" sign shows how many seeds are left to drop. In a hurry? Tap <b>Skip to the end</b>.</li>
+      <li>The "In hand" sign shows how many seeds are left to drop. In a hurry? Tap <b>Skip</b>, or tap the board.</li>
     </ul>
     <h3>Head start for the child</h3>
     <p>The adult says out loud where their last seed will land, before they tap. Tap <b>Count first</b> until it shows the child's name: the adult then plays with one tap and no Check my count. Or the child may take back one move per game.</p>
@@ -145,6 +147,7 @@
 
   mount(root) {
     const { h } = TD;
+    const seedsWord = (n) => n + (n === 1 ? ' seed' : ' seeds');
     const NS = 'http://www.w3.org/2000/svg';
     const SAVE = 'pallanguzhi:game';
     // seed = one seed's trip (the hand glides to the next pit, then the seed drops in); pick = picking up; cap = a win or pasu
@@ -177,7 +180,9 @@
 /* iPad upright, lying flat between two players: centre the board so both ends of the table get the same space */
 @media (orientation: portrait) and (min-width: 600px) { .game-pallanguzhi .pz-play { min-height: calc(100dvh - 170px); justify-content: center; }
   /* room for two rows of buttons, so the centred board stays still when "Check my count" appears */
-  .game-pallanguzhi .pz-controls { min-height: 114px; align-content: flex-start; } }
+  .game-pallanguzhi .pz-controls { min-height: 114px; align-content: flex-start; }
+  /* the end row takes the place of the play buttons at the same height, so the board stays put */
+  .game-pallanguzhi .pz-play .game-over { min-height: 114px; } }
 .game-pallanguzhi .pz-status { --pc: #888; width: 100%; max-width: 980px; min-height: 74px; display: flex; align-items: center; justify-content: center;
   gap: 8px; text-align: center; font-weight: 800; font-size: 1.1rem; border-radius: 14px; padding: 8px 14px;
   background: #efe5d3; color: #5a3a1c; border: 3px solid transparent; line-height: 1.25; }
@@ -190,6 +195,10 @@
 .td-fx-token.pz-tok { background: none; box-shadow: none; filter: drop-shadow(1px 2px 1px rgba(0, 0, 0, .3)); }
 .game-pallanguzhi .pz-svg { display: block; width: min(100%, calc((100dvh - 350px) * 1.85)); height: auto; touch-action: manipulation; }
 .game-pallanguzhi .pz-pit { cursor: pointer; }
+.game-pallanguzhi .pz-badge { font-size: 22px; }
+/* at the end the far row keeps its height (Play again, turned), so the board does not jump */
+.game-pallanguzhi .pz-far.pz-end { min-height: 60px; }
+.game-pallanguzhi .game-over .row { flex-wrap: wrap; }
 .game-pallanguzhi .pz-controls { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
 .game-pallanguzhi .pz-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; font-weight: 800; }
 .game-pallanguzhi .pz-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -199,6 +208,8 @@
   .game-pallanguzhi .pz-status { font-size: .95rem; min-height: 80px; padding: 6px 10px; }
   .game-pallanguzhi .pz-svg, .game-pallanguzhi .pz-play.face .pz-svg { width: 100%; }
   .game-pallanguzhi .pz-far { display: none; }
+  /* the counts under the pits stay readable (about 14 px on screen) */
+  .game-pallanguzhi .pz-badge { font-size: 29px; }
 }`));
     }
 
@@ -212,7 +223,7 @@
       if (saved && saved.players && saved.pits) {
         root.appendChild(h('div', { class: 'card pz-resume' },
           h('h2', null, 'Finish your last game?'),
-          h('p', null, saved.players[0].name + ' has ' + saved.stores[0] + ' 🌰, ' + saved.players[1].name + ' has ' + saved.stores[1] + ' 🌰.'),
+          h('p', null, saved.players[0].name + ' has ' + saved.stores[0] + ' seeds, ' + saved.players[1].name + ' has ' + saved.stores[1] + ' seeds.'),
           h('div', { class: 'row' },
             h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.starter, saved) }, 'Continue'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
@@ -293,14 +304,14 @@
       const storeEls = [0, 1].map((p) => {
         const y = p === 0 ? 326 : 14;
         const g = el('g', {}, svg);
-        el('rect', { x: 30, y, width: 680, height: 60, rx: 30, fill: 'url(#pz-pit)', stroke: players[p].color, 'stroke-width': 5 }, g);
+        const rect = el('rect', { x: 30, y, width: 680, height: 60, rx: 30, fill: 'url(#pz-pit)', stroke: players[p].color, 'stroke-width': 5 }, g);
         const dots = el('g', {}, g);
         // the turn is on a wrapper, so the label itself can be lit up (pop) at the end without losing it
         const turn = el('g', { transform: p === 1 && flip ? `rotate(180 ${370} ${y + 30})` : '' }, g);
         const label = el('text', {
           x: 690, y: y + 40, 'text-anchor': 'end', 'font-size': 28, 'font-weight': 800, fill: '#fff6e6',
         }, turn);
-        return { g, dots, label, y };
+        return { g, rect, dots, label, y, turn };
       });
 
       const seedColors = ['#7a3b1d', '#a0471f', '#8c2f22', '#6b3a1a', '#b5562f', '#923a2a'];
@@ -317,14 +328,23 @@
         }, g);
         const by = owner(i) === 0 ? 312 : 88;
         const badge = el('text', {
-          x, y: by + 8, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 800, fill: '#3d220d', 'pointer-events': 'none',
+          x, y: by + 8, 'text-anchor': 'middle', class: 'pz-badge', 'font-weight': 800, fill: '#3d220d', 'pointer-events': 'none',
           transform: owner(i) === 1 && flip ? `rotate(180 ${x} ${by})` : '',
         }, svg);
         const last = el('circle', { cx: x, cy: y, r: R - 9, fill: 'none', stroke: '#fff6e6', 'stroke-width': 3, 'stroke-dasharray': '7 6', 'pointer-events': 'none', visibility: 'hidden' }, g);
+        // her guess for the last seed: a pencil dot at the pit's outer edge
+        const gy = owner(i) === 0 ? y + R - 8 : y - R + 8;
+        const guess = el('g', { 'pointer-events': 'none', visibility: 'hidden' }, g);
+        el('circle', { cx: x + 30, cy: gy, r: 11, fill: '#fff6e6', stroke: '#3d220d', 'stroke-width': 2.5 }, guess);
+        el('circle', { cx: x + 30, cy: gy, r: 4.5, fill: '#4a4a4a' }, guess);
+        // "the next pit" (Check my count): a white arrow on the middle line, pointing at the pit
+        const ny = owner(i) === 0 ? 1 : -1;
+        const next = el('path', { d: `M${x - 13} ${200 - 7 * ny} L${x + 13} ${200 - 7 * ny} L${x} ${200 + 9 * ny} Z`, fill: '#fff6e6', stroke: '#3d220d', 'stroke-width': 2, 'stroke-linejoin': 'round', 'pointer-events': 'none', visibility: 'hidden' }, svg);
         el('circle', { cx: x, cy: y, r: R + 6, fill: 'transparent' }, g); // hit area
         g.addEventListener('click', () => tap(i));
-        pitEls.push({ g, ring, dots, big, badge, x, y, last });
+        pitEls.push({ g, ring, dots, big, badge, x, y, last, guess, next });
       }
+      pitEls.forEach((P) => svg.appendChild(P.next)); // the arrows sit above every pit
       // The hand: a pill on the line between the rows. It follows the seeds and says how many are left to drop.
       const HAND_Y = 200;
       const handG = el('g', { 'pointer-events': 'none', visibility: 'hidden' }, svg);
@@ -363,6 +383,7 @@
 
       let activePit = -1, hand = 0, flash = {};
       let sel = -1, preview = null; // count first: picked pit, and the answer once she asks for it
+      let guess = -1; // count first: the pit she thinks the last seed lands in (a pencil dot); checked when it lands
       let news = ''; // what the last turn did, shown in front of the next player's prompt
       function renderPit(i) {
         const P = pitEls[i], n = S.pits[i];
@@ -374,14 +395,19 @@
         for (let i = 0; i < 14; i++) {
           const P = pitEls[i], n = S.pits[i];
           let stroke = 'transparent';
+          // At most three kinds of ring at once: gold = the chosen (or sowing) pit, white = where the last seed lands,
+          // player colour = pits you can tap. "The next pit" is an arrow, her guess a pencil dot.
           if (flash[i]) stroke = flash[i];
           else if (i === activePit || i === sel) stroke = '#ffd23f';
-          else if (preview && (i === preview.land || i === preview.next)) stroke = '#ffffff';
-          else if (showMoves && !busy && !over && owner(i) === S.turn && n > 0) stroke = players[S.turn].color;
+          else if (preview && i === preview.land) stroke = '#ffffff';
+          else if (showMoves && !busy && !over && sel < 0 && owner(i) === S.turn && n > 0) stroke = players[S.turn].color;
           P.ring.setAttribute('stroke', stroke);
           P.ring.setAttribute('stroke-width', i === activePit || i === sel || flash[i] ? 9 : preview && i === preview.land ? 8 : 5);
-          P.ring.setAttribute('stroke-dasharray', preview && i === preview.next && i !== sel ? '10 7' : '');
-          P.last.setAttribute('visibility', i === S.lastPit && !busy && !over ? 'visible' : 'hidden');
+          P.ring.setAttribute('stroke-dasharray', '');
+          P.next.setAttribute('visibility', preview && i === preview.next && !busy ? 'visible' : 'hidden');
+          P.guess.setAttribute('visibility', i === guess && !over ? 'visible' : 'hidden');
+          // where the last turn started: hidden once she picks a pit, so two dashed marks never meet
+          P.last.setAttribute('visibility', i === S.lastPit && !busy && !over && sel < 0 ? 'visible' : 'hidden');
           P.g.style.cursor = !busy && !over && owner(i) === S.turn && n > 0 ? 'pointer' : 'default';
         }
       }
@@ -430,7 +456,7 @@
         // own: the message is only for that player (a prompt or a hint); face to face, the other one is asked to wait.
         // pre: news for both players, shown first (what the last turn did).
         [[botStatus, 0], [topStatus, 1]].forEach(([elx, p]) => {
-          const wait = own && split() && who !== p && who >= 0 && who < 2;
+          const wait = !!(own && split() && who !== p && who >= 0 && who < 2); // a real boolean: toggle(x, undefined) flips the class
           elx.textContent = (pre ? pre + ' ' : '') + (wait ? 'Wait for ' + players[who].name + "'s move." : msg);
           elx.classList.toggle('on', !wait && (who === p || who === 2));
           elx.classList.toggle('wait', wait);
@@ -474,6 +500,10 @@
             renderRings(); drawControls();
           },
         }, '🔍 Check my count'));
+        if (sel >= 0 && !busy && (k < 0 || k === S.turn)) row.push(h('button', {
+          class: 'btn ghost',
+          onclick: () => { if (busy) return; sel = -1; preview = null; guess = -1; TD.sound('tap'); setStatus(players[S.turn].name + ': tap a pit in your row', S.turn, true); renderRings(); drawControls(); },
+        }, '↺ Other pit'));
         // while seeds move, the Take back slot holds "Skip", so the row does not jump about
         if (busy) row.push(h('button', { class: 'btn sun', disabled: skipping, onclick: skip }, '⏩ Skip'));
         else row.push(h('button', { class: 'btn ghost', disabled: !undo.length, onclick: () => { confirming = true; confirmAt = k < 0 ? 0 : k; drawControls(); } }, '↶ Take back'));
@@ -500,7 +530,14 @@
       }
       function drawControls() {
         TD.clear(controls); TD.clear(farControls);
-        if (over) return;
+        farControls.classList.toggle('pz-end', over);
+        if (over) {
+          // The far player gets their own Play again and Take back, turned to face them; the near ones are under the board.
+          if (split() && ended) farControls.append(
+            h('button', { class: 'btn primary', onclick: playAgain }, 'Play again'),
+            h('button', { class: 'btn ghost', disabled: !undo.length, onclick: doUndo }, '↶ Take back'));
+          return;
+        }
         if (split()) {
           ctlRow(0).forEach((b) => controls.appendChild(b));
           ctlRow(1).forEach((b) => farControls.appendChild(b));
@@ -509,6 +546,19 @@
       }
       function doUndo() {
         confirming = false;
+        if (over) {
+          // Take back after the end: the game goes on from before the last turn.
+          if (!ended || !undo.length) return;
+          clearTimeout(endTimer);
+          over = false; busy = false; ended = false;
+          overBox.classList.add('hidden');
+          controls.classList.remove('hidden');
+          const card = document.querySelector('.celebrate.td-over');
+          if (card) card.remove();
+          pitEls.forEach((P) => { P.g.style.opacity = ''; });
+          storeEls.forEach((st, p) => { st.rect.setAttribute('stroke', players[p].color); st.rect.setAttribute('stroke-width', 5); });
+          if (endLabel) { endLabel.remove(); endLabel = null; }
+        }
         if (busy || !undo.length) return;
         const u = undo.pop();
         S.pits = u.pits; S.stores = u.stores; S.turn = u.turn; S.lastPit = u.lastPit;
@@ -517,10 +567,14 @@
         startTurn();
       }
 
+      const playAgain = () => play(players, 1 - S.starter, null);
+      let ended = false, announced = false, endLabel = null; // ended: the end flights are done and the result is shown
+      const overUndo = h('button', { class: 'btn ghost', onclick: doUndo }, '↶ Take back');
       const overBox = h('div', { class: 'game-over hidden' },
         h('div', { class: 'row center' },
-          h('button', { class: 'btn primary big', onclick: () => play(players, 1 - S.starter, null) }, 'Play again'),
-          h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
+          h('button', { class: 'btn primary big', onclick: playAgain }, 'Play again'),
+          h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players'),
+          overUndo));
 
       root.appendChild(h('div', { class: 'pz-play' + (flip ? ' face' : '') },
         flip ? farControls : null,
@@ -543,15 +597,16 @@
         while (n > 0) { j = (j + 1) % 14; p[j]++; n--; if (p[j] === 4) { p[j] = 0; pasu++; } }
         const nx = (j + 1) % 14, m = (nx + 1) % 14;
         let msg = j === i ? 'The last seed lands back in the pit you started from. ' : 'The last seed lands in the white ring. ';
-        if (p[nx] > 0) msg += 'The next pit has ' + p[nx] + ', so you keep sowing.';
-        else if (p[m] > 0) msg += 'The next pit is empty, so you win the ' + p[m] + ' after it.';
+        if (p[nx] > 0) msg += 'The next pit (white arrow) has ' + p[nx] + ', so you keep sowing.';
+        else if (p[m] > 0) msg += 'The next pit (white arrow) is empty, so you win the ' + p[m] + ' after it.';
         else msg += 'The next two pits are empty, so your turn ends.';
+        if (guess >= 0) msg += guess === j ? ' Your pencil dot is right.' : ' Your pencil dot is somewhere else.';
         if (pasu) msg += ' Pasu on the way.';
         return { land: j, next: nx, msg: msg + ' Tap again to sow.' };
       }
 
       function startTurn() {
-        busy = false; skipping = false; activePit = -1; hand = 0; flash = {}; sel = -1; preview = null;
+        busy = false; skipping = false; activePit = -1; hand = 0; flash = {}; sel = -1; preview = null; guess = -1;
         showMoves = aidOn(S.turn);
         const mine = S.pits.slice(S.turn * 7, S.turn * 7 + 7).reduce((a, b) => a + b, 0);
         if (mine === 0) { endGame(); return; }
@@ -568,24 +623,37 @@
         if (over) return;
         if (busy) { if (performance.now() - moveT0 > 300) skip(); return; } // the next tap finishes the sowing
         if (confirming) return;
-        if (owner(i) !== S.turn) { nope(i); setStatus(players[S.turn].name + ': pick a pit in your own row', S.turn, true); return; }
-        if (S.pits[i] === 0) { nope(i); setStatus('That pit is empty. Pick one with seeds 🌰', S.turn, true); return; }
-        if (showMoves && sel !== i) {
-          // Count first: she says where the last seed lands. The answer waits behind "Check my count".
-          sel = i; preview = null;
-          const n = S.pits[i];
+        if (showMoves && sel >= 0 && i !== sel) {
+          // Count first: any other pit is her guess for the last seed (a pencil dot). Tapping the dot again takes it
+          // away, or, on a pit she could play, plays that pit instead (two taps on a pit play it, as before).
+          const mine = owner(i) === S.turn && S.pits[i] > 0;
+          if (guess === i && mine) { guess = -1; sel = i; preview = null; tap(i); return; } // plays that pit
+          guess = guess === i ? -1 : i;
           TD.sound('tap');
-          setStatus(n + ' 🌰. Where will the last one land? Count, then tap again to sow.', S.turn, true);
+          setStatus(guess < 0 ? seedsWord(S.pits[sel]) + '. Tap the pit where the last one will land. Then tap your gold pit again to sow.'
+            : 'Your guess has a pencil dot. Tap your gold pit again to sow and see.' + (mine ? ' Or tap the dot again to play that pit.' : ''), S.turn, true);
           renderRings(); drawControls();
           return;
         }
+        if (owner(i) !== S.turn) { nope(i); setStatus(players[S.turn].name + ': pick a pit in your own row', S.turn, true); return; }
+        if (S.pits[i] === 0) { nope(i); setStatus('That pit is empty. Pick one with seeds.', S.turn, true); return; }
+        if (showMoves && sel !== i) {
+          // Count first: she says where the last seed lands, by tapping that pit. The answer waits behind "Check my count".
+          sel = i; preview = null; guess = -1;
+          const n = S.pits[i];
+          TD.sound('tap');
+          setStatus(seedsWord(n) + '. Where will the last one land? Tap that pit. Then tap your gold pit again to sow.', S.turn, true);
+          renderRings(); drawControls();
+          return;
+        }
+        const myGuess = showMoves ? guess : -1;
         sel = -1; preview = null; news = '';
         undo.push({ pits: S.pits.slice(), stores: S.stores.slice(), turn: S.turn, lastPit: S.lastPit });
         S.lastPit = i;
         busy = true; skipping = false; moveT0 = performance.now();
         drawControls();
         try {
-          await sow(i);
+          await sow(i, myGuess);
           S.turn = 1 - S.turn;
           await pause(200);
         } catch (e) {
@@ -596,7 +664,15 @@
 
       // Waits and flights that stop when the game is left, and take no time once "Skip" was tapped.
       const alive = () => { if (tok.dead) throw new Error('stopped'); };
-      async function pause(ms) { if (!skipping && ms > 0) await TD.fx.wait(ms); alive(); }
+      // With reduced motion td-fx effects end at once, but sowing is the information here: the counts still change
+      // pit by pit, so these waits use a plain timer then (Skip or leaving still ends them).
+      const rm = () => TD.fx.reduced() && !!TD.fx.speed;
+      const sleep = (ms) => new Promise((res) => {
+        const t0 = performance.now();
+        const tick = () => { if (skipping || tok.dead || performance.now() - t0 >= ms) res(); else setTimeout(tick, Math.min(40, ms)); };
+        tick();
+      });
+      async function pause(ms) { if (!skipping && ms > 0) await (rm() ? sleep(ms) : TD.fx.wait(ms)); alive(); }
       // screen centre of pit i (the board does not move while seeds fly)
       const pitPt = (i) => {
         const m = svg.getScreenCTM(), q = svg.createSVGPoint();
@@ -617,48 +693,74 @@
         S.stores[p] = before + n;
         renderStore(p);
       }
+      // A short label over the board ("Pasu! 4 → Appa", "Kept by Appa: 3"), turned to face `face` (0 or 1).
+      function boardLabel(x, y, text, face, color) {
+        const g = el('g', { 'pointer-events': 'none', transform: `translate(${x},${y})` }, svg);
+        const inner = el('g', { transform: flip && face === 1 ? 'rotate(180)' : '' }, g);
+        const w = Math.max(120, text.length * 15 + 30);
+        el('rect', { x: -w / 2, y: -22, width: w, height: 44, rx: 22, fill: color || '#fff6a8', stroke: '#6e4020', 'stroke-width': 3 }, inner);
+        el('text', { x: 0, y: 9, 'text-anchor': 'middle', 'font-size': 26, 'font-weight': 800, fill: '#3d220d' }, inner).textContent = text;
+        TD.fx.pop(g, { scale: 1.12 });
+        return g;
+      }
 
-      // Plays one turn. Seeds hop pit to pit, one at a time; each pit's number goes up as its seed lands. A long
-      // turn is fitted into about 2.5 s (Slow) or 1.5 s (Fast): the more seeds, the quicker each hop.
-      async function sow(start) {
+      // Plays one turn. Seeds hop pit to pit, one at a time; each pit's number goes up as its seed lands. Every seed
+      // gets at least 220 ms (Slow) or 120 ms (Fast), and each pick-up pauses with the pit pulsing and "+n" in the
+      // hand, so she can follow a relay. Only laps after the second are sped up, to keep a turn near 8 s (Slow) or 4 s
+      // (Fast). With reduced motion no seeds fly: the counts change pit by pit, 200 ms each. "Skip" ends it at once.
+      async function sow(start, myGuess) {
         const me = S.turn, name = players[me].name;
-        // a dry run, to know how many hops, pick-ups and pasus the turn has
-        const plan = (() => {
-          const p = S.pits.slice();
-          let drops = 0, picks = 1, pasus = 0, hd = p[start], i = start;
+        // a dry run, to know the laps (seeds dropped and pasus in each)
+        const laps = (() => {
+          const p = S.pits.slice(), out = [];
+          let hd = p[start], i = start;
           p[start] = 0;
           for (let guard = 0; guard < 200; guard++) {
-            while (hd > 0) { i = (i + 1) % 14; p[i]++; hd--; drops++; if (p[i] === 4) { p[i] = 0; pasus++; } }
+            const lap = { drops: 0, pasus: 0 };
+            while (hd > 0) { i = (i + 1) % 14; p[i]++; hd--; lap.drops++; if (p[i] === 4) { p[i] = 0; lap.pasus++; } }
+            out.push(lap);
             const n = (i + 1) % 14;
-            if (p[n] > 0) { hd = p[n]; p[n] = 0; i = n; picks++; continue; }
+            if (p[n] > 0) { hd = p[n]; p[n] = 0; i = n; continue; }
             break;
           }
-          return { drops, picks, pasus };
+          return out;
         })();
-        const base = speed === 'fast' ? { seed: 95, pick: 170, pasu: 380, cap: 420 } : { seed: 190, pick: 320, pasu: 460, cap: 520 };
-        // Each step's time is its share of the time that is left, so frame delays never push the turn past the budget.
-        const deadline = performance.now() + (speed === 'fast' ? 1500 : 2500) - 260 - 200;
-        let todo = plan.drops * base.seed + plan.picks * base.pick + plan.pasus * base.pasu + base.cap;
-        const share = (kind, floor) => {
-          const f = Math.min(1, Math.max(0, deadline - performance.now()) / Math.max(1, todo));
-          todo -= base[kind];
-          return Math.max(floor, base[kind] * f);
-        };
+        const slow = speed !== 'fast';
+        const base = rm() ? { seed: 200, pick: 450, pasu: 800, cap: 700 }
+          : slow ? { seed: 220, pick: 450, pasu: 800, cap: 700 } : { seed: 120, pick: 260, pasu: 500, cap: 450 };
+        const capMs = slow ? 8000 : 4000;
+        const lapMs = (l, k) => l.drops * base.seed + l.pasus * base.pasu + (k ? base.pick : 0);
+        const firstMs = laps.slice(0, 2).reduce((t, l, k) => t + lapMs(l, k), 0) + base.cap;
+        const restMs = laps.slice(2).reduce((t, l, k) => t + lapMs(l, k + 2), 0);
+        // laps 3 and on share what is left of the cap (never quicker than 0.3 of the normal pace)
+        const fRest = restMs > 0 && firstMs + restMs > capMs ? Math.max(0.3, (capMs - firstMs) / restMs) : 1;
+        const t0 = performance.now();
+        // a slow device far past the cap: the rest lands at once
+        const late = () => performance.now() - t0 > capMs + 4000;
+        let lap = 0;
+        const pace = () => (lap < 2 ? 1 : fRest);
         const said = [];
         let k = 0;
-        // Seeds leave one at a time, t ms apart, by the clock; each hop takes a little longer than t, so in a quick
-        // turn a short stream of seeds is in the air. A pit's number goes up when its seed lands.
+        // Seeds leave one at a time, t ms apart, by the clock; each hop takes a little longer than t, so a short
+        // stream of seeds is in the air. A pit's number goes up when its seed lands.
         const inflight = [];
         let clock = 0;
         const frame = () => new Promise((r) => requestAnimationFrame(r));
         const flush = async () => { await Promise.all(inflight.splice(0)); alive(); };
         const hop = async (a, b) => {
-          const t = share('seed', 16);
-          // skipped, reduced motion, or a slow device already past the budget: the seed lands at once
-          if (skipping || TD.fx.still() || performance.now() > deadline + 120) { renderPit(b); alive(); return; }
+          const t = base.seed * pace();
+          if (skipping || late()) { renderPit(b); alive(); return; }
+          if (rm()) {
+            // reduced motion: the count changes and the gold outline moves on, one pit at a time
+            moveHand(pitEls[b].x, 0);
+            renderPit(b); renderRings();
+            await sleep(t);
+            alive();
+            return;
+          }
+          if (TD.fx.still()) { renderPit(b); alive(); return; }
           moveHand(pitEls[b].x, t * 0.9);
-          const d = Math.min(260, Math.max(90, t * 1.6));
-          // a soft click per seed only when they are far enough apart
+          const d = Math.min(320, Math.max(90, t * 1.4));
           // along a row the seed hops a little; round the end of the board it goes straight across
           const pa = pitPt(a), pb = pitPt(b), cross = Math.abs(pa.y - pb.y) > 20;
           inflight.push(TD.fx.arc(seedTok(k++), pa, pb, { duration: d / 1000, height: cross ? -Math.abs(pa.y - pb.y) / 2 : 26, scale: 1.25, sound: t >= 70 ? 'wood-click' : null })
@@ -672,8 +774,8 @@
         moveHand(pitEls[start].x, 0);
         renderPit(start); renderRings(); renderHand();
         TD.sound('pick');
-        setStatus(name + ' picks up ' + hand + ' 🌰', me);
-        await pause(share('pick', 50));
+        setStatus(name + ' picks up ' + hand + (hand === 1 ? ' seed' : ' seeds'), me);
+        await pause(base.pick * 0.6);
         let i = start, pickups = 0;
         for (;;) {
           while (hand > 0) {
@@ -683,47 +785,73 @@
             i = j;
             renderHand(); renderRings();
             if (S.pits[j] === 4) {
-              // pasu: the 4 seeds go to the owner of that row
+              // pasu: the 4 seeds go to the owner of that row, and the board names it
               await flush();
               const o = owner(j);
               flash = { [j]: '#fff6a8' }; renderRings();
-              setStatus('Pasu: 4 🌰 for ' + players[o].name, o);
-              S.pits[j] = 0; renderPit(j);
-              await flyToStore(j, o, 4, share('pasu', 140));
-              said.push('Pasu gave ' + players[o].name + ' 4 🌰.');
+              setStatus('Pasu: 4 seeds for ' + players[o].name, o);
+              let tag = null;
+              if (!skipping && !late()) {
+                tag = boardLabel(pitEls[j].x, o === 0 ? pitEls[j].y - 64 : pitEls[j].y + 64, 'Pasu! 4 → ' + players[o].name, me);
+                TD.sound('place');
+              }
+              try {
+                await pause(base.pasu * 0.45 * pace());
+                S.pits[j] = 0; renderPit(j);
+                await flyToStore(j, o, 4, base.pasu * 0.55 * pace());
+              } finally { if (tag) tag.remove(); }
+              said.push('Pasu gave ' + players[o].name + ' 4 seeds.');
               flash = {}; renderRings();
-            } else setStatus(name + ' is sowing: ' + hand + ' 🌰 left', me);
+            }
+            if (hand > 0) setStatus(name + ' is sowing: ' + hand + ' left in hand', me);
           }
           await flush();
+          if (lap === 0 && myGuess >= 0) {
+            // Her guess is checked the moment the first lap's last seed lands. Nothing is kept.
+            const sp = (myGuess - start + 14) % 14 || 14, sl = (i - start + 14) % 14 || 14, d = sl - sp;
+            const right = d === 0;
+            flash = { [i]: right ? '#7bd389' : '#ffffff' }; renderRings();
+            pitEls[myGuess].guess.setAttribute('visibility', 'hidden');
+            guess = -1;
+            setStatus(right ? '✓ ' + name + ' counted right. The last seed is on the pencil dot.'
+              : 'The last seed landed ' + Math.abs(d) + (Math.abs(d) === 1 ? ' pit ' : ' pits ') + (d > 0 ? 'after' : 'before') + ' the pencil dot. Count again next time.', me);
+            if (right) { said.push(name + ' counted right.'); TD.sound('chime'); }
+            await pause(right ? 900 : 1300);
+            flash = {}; renderRings();
+          }
           const n = (i + 1) % 14;
           if (S.pits[n] > 0 && pickups < 200) {
-            // the next pit has seeds: pick them up and keep going
-            pickups++;
-            const tPick = share('pick', 50);
-            await pause(tPick * 0.4);
+            // the next pit has seeds: pick them up and keep going. The pit pulses and the hand shows "+n" first.
+            pickups++; lap++;
+            const tPick = base.pick * Math.max(0.6, pace());
             hand = S.pits[n]; S.pits[n] = 0; activePit = n; i = n;
-            if (!skipping) moveHand(pitEls[n].x, tPick * 0.4);
-            renderPit(n); renderHand(); renderRings();
+            flash = { [n]: '#ffd23f' };
+            moveHand(pitEls[n].x, skipping ? 0 : tPick * 0.3);
+            renderPit(n); renderRings();
+            handText.textContent = 'In hand: +' + hand; handG.setAttribute('visibility', 'visible');
+            handText.setAttribute('transform', flip && S.turn === 1 ? 'rotate(180)' : '');
+            if (!skipping) { TD.fx.pop(pitEls[n].g, { scale: 1.12 }); TD.fx.pop(handG, { scale: 1.15 }); }
             TD.sound('pick');
-            setStatus(name + ' picks up ' + hand + ' 🌰 from the next pit', me);
-            await pause(tPick * 0.6);
+            setStatus('The next pit has ' + hand + '. ' + name + (hand === 1 ? ' picks it up' : ' picks them up') + ' and keeps going.', me);
+            await pause(tPick);
+            flash = {}; renderHand(); renderRings();
             continue;
           }
           const m = (n + 1) % 14;
           activePit = -1; hand = 0; renderHand();
-          const tCap = share('cap', 220);
+          const tCap = base.cap * Math.max(0.6, pace());
           if (S.pits[n] === 0 && S.pits[m] > 0) {
             const got = S.pits[m];
             flash = { [n]: '#ffffff', [m]: players[me].color }; renderRings();
-            setStatus('Next pit empty. ' + name + ' wins ' + got + ' 🌰', me);
-            await pause(tCap * 0.35);
+            setStatus('Next pit empty. ' + name + ' wins the ' + got + ' after it.', me);
+            await pause(tCap * 0.45);
             S.pits[m] = 0; renderPit(m);
-            await flyToStore(m, me, got, tCap * 0.65);
-            said.push(name + ' won ' + got + ' 🌰.');
+            await flyToStore(m, me, got, tCap * 0.55);
+            said.push(name + ' won ' + got + (got === 1 ? ' seed.' : ' seeds.'));
           } else {
             flash = { [n]: '#ffffff', [m]: '#ffffff' }; renderRings();
             setStatus('Two empty pits. ' + name + "'s turn ends", me);
-            await pause(tCap * 0.6);
+            await pause(tCap * 0.7);
             said.push('Two empty pits: ' + name + ' won nothing.');
           }
           flash = {}; renderRings();
@@ -733,39 +861,54 @@
       }
 
       async function endGame() {
-        over = true; busy = true;
+        over = true; busy = true; ended = false;
         TD.store.del(SAVE);
         const other = 1 - S.turn;
-        activePit = -1; hand = 0; flash = {};
+        activePit = -1; hand = 0; flash = {}; sel = -1; preview = null; guess = -1;
         render();
         drawControls();
-        // the seeds still in the other row go to their owner's store, on the board
+        // The seeds still in the other row go to their owner's store, on the board: first a label says who keeps
+        // them, then they fly one pit at a time.
         let left = 0;
-        const flights = [];
-        for (let i = 0; i < 14; i++) if (owner(i) === other && S.pits[i] > 0) {
-          const n = S.pits[i];
-          left += n; S.pits[i] = 0; renderPit(i);
-          flights.push(flyToStore(i, other, n, 420).catch(() => null));
+        for (let i = 0; i < 14; i++) if (owner(i) === other) left += S.pits[i];
+        if (left) {
+          endLabel = boardLabel(370, other === 0 ? 250 : 150, 'Kept by ' + players[other].name + ': ' + left, other);
+          setStatus(players[S.turn].name + "'s row is empty, so the game ends. " + players[other].name + ' keeps the ' + seedsWord(left) + ' in their row.', 2);
+          await sleep(TD.fx.still() && !rm() ? 0 : 1100);
+          if (tok.dead) return;
+          if (endLabel) { endLabel.remove(); endLabel = null; }
+          for (let i = 0; i < 14; i++) if (owner(i) === other && S.pits[i] > 0) {
+            const n = S.pits[i];
+            S.pits[i] = 0; renderPit(i);
+            try { await flyToStore(i, other, n, 360); } catch (e) { return; }
+          }
         }
-        await Promise.all(flights);
-        if (tok.dead) return;
+        if (tok.dead || !over) return;
+        ended = true;
         const [a, b] = S.stores;
         const w = a === b ? -1 : a > b ? 0 : 1;
-        const msg = w < 0 ? 'A tie: ' + a + ' 🌰 each' : players[w].name + ' wins';
+        const msg = w < 0 ? 'A tie: ' + a + ' seeds each' : players[w].name + ' wins';
         // Why it ended, then who kept what, then the count
         const sub = players[S.turn].name + "'s row was empty, so the game ended. " +
-          (left ? players[other].name + ' kept the last ' + left + ' 🌰. ' : '') +
-          players[0].name + ' ' + a + ' 🌰, ' + players[1].name + ' ' + b + ' 🌰.';
-        setStatus(msg + '. ' + players[0].name + ' ' + a + ' 🌰, ' + players[1].name + ' ' + b + ' 🌰.', w < 0 ? 2 : w);
-        // The win is seen on the board first: the winner's store count lights up, then the end card.
+          (left ? players[other].name + ' kept the last ' + seedsWord(left) + '. ' : '') +
+          players[0].name + ' ' + a + ' seeds, ' + players[1].name + ' ' + b + ' seeds.';
+        setStatus(msg + '. ' + players[0].name + ' ' + a + ' seeds, ' + players[1].name + ' ' + b + ' seeds.', w < 0 ? 2 : w);
+        drawControls();
+        // The win is seen on the board first: the winner's store gets a gold outline and its count lights up.
         if (w >= 0) {
-          const label = storeEls[w].label; // the winner's name and count light up on their store
-          TD.fx.glowLine([label], null, { sound: 'chime' });
-          TD.fx.burst(label, players[w].color);
+          const st = storeEls[w];
+          st.rect.setAttribute('stroke', '#ffd23f'); st.rect.setAttribute('stroke-width', 8);
+          TD.fx.pop(st.label, { scale: 1.12 });
+          TD.sound('chime');
+          TD.fx.burst(st.label, players[w].color);
         }
         const t = setTimeout(() => {
-          if (tok.dead) return;
-          TD.gameOver({ title: msg + (w < 0 ? '' : '!'), sub, color: w < 0 ? '#b9860f' : players[w].color, winner: w < 0 ? null : players[w], players });
+          if (tok.dead || !over) return;
+          if (!announced) TD.gameOver({ title: msg + (w < 0 ? '' : '!'), sub, color: w < 0 ? '#b9860f' : players[w].color, winner: w < 0 ? null : players[w], players });
+          if (w < 0) { const e = document.querySelector('.td-over .celebrate-emoji'); if (e) e.textContent = '🤝'; }
+          announced = true; // Take back, then the end again: one card per game
+          overUndo.disabled = !undo.length;
+          controls.classList.add('hidden');
           overBox.classList.remove('hidden');
         }, w < 0 ? 300 : 900);
         endTimer = t;
@@ -779,7 +922,9 @@
         const pick = mine[Math.floor(mine.length / 2)];
         const pit = () => pitEls[pick].g;
         const steps = [{ target: pit, text: players[me].name + ': tap a pit on your side. Your row is the one nearest you.' }];
-        if (showMoves) steps.push({ target: pit, text: 'Count first. ' + S.pits[pick] + ' 🌰 go one by one into the next pits. Where does the last one land? Tap the pit again to sow.' });
+        // The whole board is the target here, so the bubble sits above or below it and never covers the counts; the
+        // step moves on once the seeds start to move (a guess tap on another pit does not end it).
+        if (showMoves) steps.push({ target: () => svg, until: () => busy, wait: 200, text: 'Count first. ' + S.pits[pick] + ' seeds go one by one into the next pits. Where does the last one land? Tap that pit to guess. Then tap your gold pit again to sow.' });
         steps.push({ target: () => svg, next: true, text: 'Watch the seeds. Next pit full? Pick it up and keep going. Next pit empty? You win the pit after it. Then it is ' + other + "'s go." });
         return steps;
       }
@@ -787,6 +932,11 @@
       render();
       startTurn();
       if (!saved && !over && mineOK()) offerGuide(guideSteps);
+      // Face to face, the "First time?" card would cover the far player's buttons: it sits over the board instead.
+      if (guideCard && split()) {
+        const r = svg.getBoundingClientRect();
+        guideCard.style.top = Math.max(70, Math.round(r.top + r.height / 2 - guideCard.offsetHeight / 2)) + 'px';
+      }
       function mineOK() { return S.pits.slice(S.turn * 7, S.turn * 7 + 7).some((n) => n > 0); }
     }
 
