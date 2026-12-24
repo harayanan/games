@@ -32,6 +32,7 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
     rulesLen: (g.rules || '').length, rulesSvg: /<svg/i.test(g.rules || ''), makeIt: /make it yours/i.test(g.rules || ''),
     skills: g.skills || [], coach: (g.coach || []).length, debrief: (g.debrief || []).length,
   })));
+  const ONLY = (process.env.TD_ONLY || '').split(',').filter(Boolean);
   const files = await p0.evaluate(() => (window.TD_FILES || []).filter((f) => f.startsWith('games/')).length);
   if (errs0.length) fail('home', 'page errors: ' + errs0.join(' | '));
   if (games.length !== files) fail('registry', `${games.length} games registered but ${files} game files`);
@@ -55,6 +56,7 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
     if (!/TD\.gameOver\(/.test(src)) warn.push(`${f}: never calls TD.gameOver`);
   }
   await ctx0.close();
+  if (ONLY.length) games.splice(0, games.length, ...games.filter((g) => ONLY.includes(g.id)));
 
   // 2. each game at each size
   for (const [sz, w, h] of SIZES) {
@@ -65,6 +67,8 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
       p.on('pageerror', (e) => errs.push(e.message));
       p.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
       await p.goto(BASE + 'index.html#/g/' + g.id);
+      await p.waitForFunction((id) => window.TD && TD.current && TD.current.id === id, g.id, { timeout: 15000 })
+        .catch(() => fail(g.id, sz + ': game page never opened'));
       await p.waitForTimeout(250);
       const start = await p.$('main button.btn.primary.big');
       if (start) { await start.click().catch(() => {}); await p.waitForTimeout(350); }
@@ -73,7 +77,7 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
       const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       if (over > 2) fail(g.id, `${sz}: page scrolls sideways by ${over}px`);
       if (sz === 'ipad') {
-        await p.click('#rules-btn');
+        await p.click('#rules-btn', { timeout: 5000 }).catch((e) => fail(g.id, 'rules button not clickable: ' + e.message.split('\n')[0]));
         await p.waitForTimeout(150);
         const ok = await p.$('.rules-panel .rules-body');
         if (!ok) fail(g.id, 'rules drawer did not open');
@@ -92,7 +96,7 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
     p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(BASE + 'index.html#/manual'); await p.waitForTimeout(400);
     const n = await p.$$eval('.manual-game', (a) => a.length);
-    if (n !== games.length) fail('manual', `rule book shows ${n} of ${games.length} games`);
+    if (!ONLY.length && n !== games.length) fail('manual', `rule book shows ${n} of ${games.length} games`);
     if (errs.length) fail('manual', errs.join(' | '));
     await ctx.close();
   }
@@ -107,7 +111,7 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
     await ctx.setOffline(true);
     await p.reload(); await p.waitForTimeout(800);
     const n = await p.evaluate(() => (window.TD ? TD.games.length : 0));
-    if (n !== games.length) fail('offline', `offline reload shows ${n} games`);
+    if (!ONLY.length && n !== games.length) fail('offline', `offline reload shows ${n} games`);
     await p.goto(BASE + '#/g/chess').catch(() => {}); await p.waitForTimeout(400);
     await ctx.close();
   }
@@ -119,7 +123,7 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
     p.on('pageerror', (e) => errs.push(e.message));
     await p.goto('file://' + path.resolve('download/train-day.html')); await p.waitForTimeout(600);
     const n = await p.evaluate(() => (window.TD ? TD.games.length : 0));
-    if (n !== games.length) fail('single-file', `shows ${n} games`);
+    if (!ONLY.length && n !== games.length) fail('single-file', `shows ${n} games`);
     if (errs.length) fail('single-file', errs.join(' | '));
     await ctx.close();
   }

@@ -10,6 +10,7 @@
   const coachBtn = document.getElementById('coach-btn');
   let cleanup = null;
   let current = null;
+  const trail = []; // hashes visited in this session, newest last
 
   // Home page sections, in display order. Games not listed fall into the last section.
   const GROUPS = [
@@ -24,24 +25,30 @@
     ['Maths games', 'Each has a Medium and an Advanced level.', ['target', 'factorgrab', 'productfour', 'fifteen', 'pig', 'gridhunt', 'digitdash', 'numberline', 'showdown', 'takeaway']],
   ];
 
-  // Suggested plan for a 7-hour ride. [time, gameId or null, text]
+  // Suggested plan for a 7-hour ride. [time, gameId | [gameIds] | null, text]. null rows are device-free breaks.
   const PLAN = [
-    ['0:00', 'spotter', 'Window Spotter while the train pulls out. Keep the card going all day.'],
-    ['0:15', 'goodguess', 'Good Guess: five questions to wake up the brain.'],
-    ['0:35', 'pallanguzhi', 'Pallanguzhi or Hex: best of three. The loser picks the next game.'],
-    ['1:15', 'robot', 'Robot Parent: Shakti writes the code, a parent runs it.'],
+    ['0:00', 'spotter', 'Start as the train pulls out. Keep the card going all day.'],
+    ['0:15', 'goodguess', 'Five questions to wake up the brain.'],
+    ['0:35', ['pallanguzhi', 'hex'], 'Best of three. The loser picks the next game.'],
+    ['1:15', 'robot', 'Shakti writes the code, a parent runs it.'],
     ['1:35', null, 'Snack break. Devices away.'],
-    ['1:55', 'inventor', 'Game Inventor: Shakti designs a game, you two playtest it.'],
-    ['2:40', 'npat', 'Name Place Animal Thing: three rounds.'],
+    ['1:55', 'inventor', 'Shakti designs a game, you two playtest it.'],
+    ['2:40', 'npat', 'Three rounds.'],
     ['3:00', null, 'Lunch. Devices away.'],
-    ['3:45', 'mystery', 'Mystery on the Night Train: the big one, about an hour.'],
+    ['3:45', 'mystery', 'The big one, about an hour.'],
     ['4:45', null, 'Quiet time: read, nap, look out of the window.'],
-    ['5:15', 'seabattle', 'Sea Battle: parents against Shakti, then swap.'],
-    ['5:45', 'pitch', 'Inventor’s Pitch: two problems, sketch and pitch.'],
-    ['6:10', 'secretrule', 'Secret Rule: Shakti sets the first rule.'],
-    ['6:30', 'sketch', 'Sketch and Guess or Seated Charades until the last stop.'],
-    ['6:50', 'talk', 'Table Talk: everyone shares the best moment of the day.'],
+    ['5:15', 'seabattle', 'Parents against Shakti, then swap.'],
+    ['5:45', ['target', 'pig'], 'A maths game. Shakti picks the game and the level.'],
+    ['6:10', 'secretrule', 'Shakti sets the first rule.'],
+    ['6:30', ['sketch', 'charades'], 'Until the last stop.'],
+    ['6:50', 'talk', 'Everyone shares the best moment of the day.'],
   ];
+  PLAN.forEach(([, ids]) => [].concat(ids || []).forEach((id) => { if (!TD.get(id)) console.warn('PLAN: no game called ' + id); }));
+
+  // Short labels for the top bar on a phone, so the game's name still fits.
+  backBtn.innerHTML = '‹ <span class="lbl-long">Games</span>';
+  rulesBtn.innerHTML = '<span class="lbl-long">How to play</span><span class="lbl-short">Rules</span>';
+  rulesBtn.setAttribute('aria-label', 'How to play');
 
   function setTop(title, isGame) {
     topTitle.textContent = title;
@@ -69,6 +76,7 @@
     checkOffline(pill);
 
     const tilesEl = h('div');
+    const jumpEl = h('div', { class: 'jumps row mt', 'aria-label': 'Jump to a section' });
     const seg = h('div', { class: 'seg' });
     const fits = (g) => filter === 'all' || (filter === '3p' ? /3/.test(g.players || '') : g.kind === filter);
     const drawTiles = () => {
@@ -80,12 +88,15 @@
       });
       const rest = TD.games.filter((g) => !listed.has(g.id));
       if (rest.length) groups.push(['More', '', rest]);
-      for (const [t, sub, gs] of groups) {
+      TD.clear(jumpEl);
+      groups.forEach(([t, sub, gs], k) => {
         const shown = gs.filter(fits);
-        if (!shown.length) continue;
-        tilesEl.appendChild(h('h2', { class: 'section-title' }, t, sub ? h('span', { class: 'muted small section-sub' }, sub) : null));
+        if (!shown.length) return;
+        const head = h('h2', { class: 'section-title', id: 'sec-' + k }, t, sub ? h('span', { class: 'muted small section-sub' }, sub) : null);
+        tilesEl.appendChild(head);
         tilesEl.appendChild(h('div', { class: 'tiles' }, shown.map(tile)));
-      }
+        jumpEl.appendChild(h('button', { class: 'chip jump', onclick: () => head.scrollIntoView({ behavior: 'smooth' }) }, t + ' · ' + shown.length));
+      });
       TD.clear(seg);
       [['all', 'All'], ['table', 'Play together'], ['board', 'Pass the iPad'], ['3p', 'Good for 3']].forEach(([k, label]) => {
         seg.appendChild(h('button', { class: 'seg-btn' + (filter === k ? ' on' : ''), onclick: () => { filter = k; TD.store.set('filter', k); drawTiles(); } }, label));
@@ -93,11 +104,16 @@
     };
     drawTiles();
 
-    const planRows = PLAN.map(([t, id, text]) => {
-      const g = id && TD.get(id);
-      return h('tr', { class: id ? '' : 'break' }, h('td', null, t),
-        h('td', null, g ? h('a', { href: '#/g/' + id }, g.icon + ' ' + g.title) : '', g ? h('br') : null,
-          h('span', { class: g ? 'muted small' : '' }, text)));
+    const planRows = PLAN.map(([t, ids, text]) => {
+      const gs = [].concat(ids || []).map(TD.get).filter(Boolean);
+      const links = [];
+      gs.forEach((g, i) => {
+        if (i) links.push(' or ');
+        links.push(h('a', { href: '#/g/' + g.id }, g.icon + ' ' + g.title));
+      });
+      return h('tr', { class: gs.length ? '' : 'break' }, h('td', null, t),
+        h('td', null, links, gs.length ? h('br') : null,
+          h('span', { class: gs.length ? 'muted small' : '' }, text)));
     });
 
     app.appendChild(h('div', null,
@@ -119,7 +135,7 @@
           h('li', null, h('b', null, 'Make it yours. '), 'Change a rule and play again. House rules are inventions.'),
           h('li', null, h('b', null, 'Fair and hard for everyone. '), 'Grown-ups take an open handicap; they never lose on purpose.'),
           h('li', null, h('b', null, 'Switch often. '), 'After three games of one thing, try something different or look out of the window.'))),
-      h('div', { class: 'filters mt' }, seg),
+      h('div', { class: 'filters mt' }, seg, jumpEl),
       tilesEl,
       h('details', { class: 'card mt' },
         h('summary', null, '📲 Save for offline'),
@@ -153,7 +169,9 @@
       for (const g of gs) {
         body.appendChild(h('article', { class: 'card manual-game', id: 'm-' + g.id },
           h('div', { class: 'row between' }, h('h2', null, (g.icon || '') + ' ' + g.title),
-            h('a', { class: 'btn ghost', href: '#/g/' + g.id }, 'Play')),
+            h('div', { class: 'row' },
+              h('a', { class: 'btn ghost', href: '#/manual', onclick: (e) => { e.preventDefault(); toc.scrollIntoView({ behavior: 'smooth' }); } }, '↑ Contents'),
+              h('a', { class: 'btn ghost', href: '#/g/' + g.id }, 'Play'))),
           h('div', { class: 'row mb' },
             h('span', { class: 'chip' }, '👥 ' + (g.players || '2–3')),
             g.time ? h('span', { class: 'chip' }, '⏱ ' + g.time) : null,
@@ -167,27 +185,46 @@
       h('div', { class: 'card mb' }, toc), body));
   }
 
-  async function checkOffline(pill) {
+  // The pill on the home page says whether every file is saved on this device. It stops checking once the
+  // home page is gone, and it gives up waiting for the service worker after a while instead of spinning forever.
+  async function checkOffline(pill, tries) {
+    tries = tries || 0;
+    if (!pill.isConnected && tries > 0) return;
+    if (location.protocol === 'file:') {
+      pill.textContent = '✓ Single-file copy: works without internet';
+      pill.className = 'offline-pill ok';
+      return;
+    }
     if (!('serviceWorker' in navigator) || !window.caches) {
       pill.textContent = 'This browser cannot save games for offline use';
       pill.className = 'offline-pill warn';
       return;
     }
     try {
-      await navigator.serviceWorker.ready;
+      const ready = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(() => r(null), 8000))]);
+      if (!pill.isConnected) return;
+      if (!ready) {
+        pill.textContent = 'Not saved for offline yet. Open Train Day once with internet.';
+        pill.className = 'offline-pill warn';
+        return;
+      }
       const keys = await caches.keys();
-      const name = keys.find((k) => k.startsWith('train-day-'));
+      const name = keys.find((k) => k === 'train-day-' + (window.TD_VERSION || '')) || keys.find((k) => k.startsWith('train-day-'));
       const cache = name && (await caches.open(name));
       const files = window.TD_FILES || [];
       let have = 0;
       for (const f of files) if (cache && (await cache.match(f))) have++;
+      if (!pill.isConnected) return;
       if (files.length && have === files.length) {
         pill.textContent = '✓ Ready offline (' + TD.games.length + ' games saved on this device)';
         pill.className = 'offline-pill ok';
+      } else if (tries > 40) {
+        pill.textContent = 'Only ' + have + ' of ' + files.length + ' files saved. Reload once with internet.';
+        pill.className = 'offline-pill warn';
       } else {
         pill.textContent = 'Saving for offline… ' + have + ' of ' + files.length + ' files';
         pill.className = 'offline-pill warn';
-        setTimeout(() => checkOffline(pill), 1500);
+        setTimeout(() => checkOffline(pill, tries + 1), 1500);
       }
     } catch (e) {
       pill.textContent = 'Offline copy not ready yet';
@@ -242,14 +279,28 @@
     coachBtn.classList.add('hidden');
     TD.clear(app);
     window.scrollTo(0, 0);
+    trail.push(location.hash);
+    if (trail.length > 50) trail.splice(0, trail.length - 50);
     const m = location.hash.match(/^#\/g\/([\w-]+)/);
     if (m) gamePage(m[1]); else if (location.hash === '#/manual') manual(); else home();
   }
 
-  backBtn.onclick = () => (location.hash = '#/');
+  // Back: return to the screen we came from when that was the home page or the rule book, so the browser's own
+  // back gesture doesn't bounce into a game again. Otherwise (opened straight into a game) go home.
+  backBtn.onclick = () => {
+    const prev = trail[trail.length - 2];
+    const here = trail[trail.length - 1] || '';
+    const isHome = (x) => x === '' || x === '#' || x === '#/';
+    if (prev !== undefined && (isHome(prev) || (prev === '#/manual' && here.startsWith('#/g/')))) history.back();
+    else location.hash = '#/';
+  };
   rulesBtn.onclick = () => current && showRules(current);
   coachBtn.onclick = () => TD.coach(current);
-  const paintSound = () => { soundBtn.textContent = TD.muted() ? '🔇' : '🔊'; };
+  const paintSound = () => {
+    soundBtn.textContent = TD.muted() ? '🔇' : '🔊';
+    soundBtn.setAttribute('aria-pressed', String(!TD.muted()));
+    soundBtn.title = TD.muted() ? 'Sound is off' : 'Sound is on';
+  };
   soundBtn.onclick = () => { TD.store.set('muted', !TD.muted()); paintSound(); };
   paintSound();
   window.addEventListener('hashchange', route);

@@ -140,9 +140,10 @@
 .rd-fifteen { display: block; width: 100%; max-width: 440px; height: auto; margin: 10px auto; background: #fffdf8; border: 2px solid #e4dccd; border-radius: 14px; }
 `;
 
-  // Example diagram for the manual: Orange holds 3, 8, 9; Green holds 5, 6; Orange takes 4.
+  // Example diagram for the manual: Orange holds 3, 8, 9; Green holds 1, 5, 6 (three each, so it is Orange's
+  // turn); Orange takes 4.
   const RULE_SVG = (() => {
-    const own = { 3: 0, 8: 0, 9: 0, 5: 1, 6: 1, 4: 2 };
+    const own = { 3: 0, 8: 0, 9: 0, 1: 1, 5: 1, 6: 1, 4: 2 };
     const col = ['#e4572e', '#2a9d8f', '#e4572e'];
     let s = '';
     for (let v = 1; v <= 9; v++) {
@@ -152,7 +153,7 @@
       s += `<text x="${x + 20}" y="49" text-anchor="middle" font-size="20" font-weight="800" fill="${o == null ? '#4a2c10' : '#fff'}">${v}</text>`;
     }
     return `<svg class="rd-fifteen" viewBox="0 0 440 150" role="img" aria-label="Example: Orange takes 4 and makes 3 + 4 + 8 = 15">
-      <text x="220" y="14" text-anchor="middle" font-size="12" fill="#66707a">Orange has 3, 8, 9. Green has 5, 6. Orange takes 4 (gold ring).</text>
+      <text x="220" y="14" text-anchor="middle" font-size="12" fill="#66707a">Orange has 3, 8, 9. Green has 1, 5, 6. Orange takes 4 (gold ring).</text>
       ${s}
       <text x="220" y="96" text-anchor="middle" font-size="22" font-weight="800" fill="#e4572e">3 + 4 + 8 = 15</text>
       <text x="220" y="122" text-anchor="middle" font-size="13" fill="#66707a">Orange wins. The 9 does not matter:</text>
@@ -186,7 +187,7 @@
     <h3>What you need</h3>
     <p>Just this screen. 2 players, or 1 player against the iPad (with a grown-up watching).</p>
     <h3>Goal</h3>
-    <p>Be the first to hold three numbers that add up to exactly 15.</p>
+    <p>Be the first to hold three numbers that add up to exactly 15 (in Advanced, four numbers that add up to 34).</p>
     <h3>Setting up</h3>
     <p>Type your names. Pick a level. <b>Medium</b> uses the numbers 1 to 9 and the magic total is 15. <b>Advanced</b> uses 1 to 16 and you need <b>four</b> numbers that add up to 34. Tap Start.</p>
     <h3>On your turn</h3>
@@ -208,7 +209,7 @@
       <li>The best move makes two threats at once. The other player can only block one.</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
-    <p>The child goes first every game, and the adult plays without hints. Against the iPad on Medium, a draw is a good result: the iPad never makes a mistake at that level.</p>
+    <p>The child may use <b>Hint</b> and the adult may not. Type the child's name first so she goes first in game one (after that, players take turns going first). Against the iPad on Medium, a draw is a good result: the iPad never makes a mistake at that level.</p>
     <h3>The maths inside</h3>
     <p>You practise adding three numbers and finding the missing one: if you have 9 and 4, you need 15 − 9 − 4 = 2. There is also a hidden pattern. Play a few games first, then tap <b>Secret</b> at the end of a game.</p>
     <details><summary><b>For grown-ups (spoiler)</b></summary>

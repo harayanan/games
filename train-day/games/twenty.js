@@ -73,23 +73,23 @@
     ['🐶', 'dog', 'animal mammal legs4 pet meat', ''],
     ['🐱', 'cat', 'animal mammal legs4 pet meat climb', ''],
     ['🐘', 'elephant', 'animal mammal legs4 ride bigcar', ''],
-    ['🦒', 'giraffe', 'animal mammal legs4', 'bigcar'],
+    ['🦒', 'giraffe', 'animal mammal legs4 bigcar', ''],
     ['🦁', 'lion', 'animal mammal legs4 meat', 'climb'],
     ['🐴', 'horse', 'animal mammal legs4 ride', 'pet'],
     ['🐰', 'rabbit', 'animal mammal legs4 pet', ''],
     ['🐭', 'mouse', 'animal mammal legs4 hand', 'pet meat climb'],
     ['🦅', 'eagle', 'animal feathers fly meat', ''],
     ['🦜', 'parrot', 'animal feathers fly pet', 'hand green climb red'],
-    ['🐧', 'penguin', 'animal feathers meat', 'water'],
+    ['🐧', 'penguin', 'animal feathers meat water', ''],
     ['🐝', 'bee', 'animal fly hand', ''],
     ['🦋', 'butterfly', 'animal fly hand', 'green'],
     ['🐍', 'snake', 'animal meat', 'pet hand green climb'],
     ['🦈', 'shark', 'animal water meat', 'bigcar hand'],
     ['🐳', 'whale', 'animal mammal water bigcar meat', ''],
     ['🐬', 'dolphin', 'animal mammal water meat', ''],
-    ['🐠', 'goldfish', 'animal pet water hand', 'meat'],
+    ['🐠', 'goldfish', 'animal pet water hand', 'meat red'],
     ['🌳', 'tree', 'plant bigcar green', ''],
-    ['🌻', 'sunflower', 'plant', ''],
+    ['🌻', 'sunflower', 'plant', 'food'],
     ['🌵', 'cactus', 'plant green', 'bigcar hand'],
     ['🍎', 'apple', 'plant food sweet hand kitchen', 'green red'],
     ['🍌', 'banana', 'plant food sweet hand kitchen', ''],
@@ -106,7 +106,7 @@
     ['🚗', 'car', 'made metal wheels ride', 'power'],
     ['🚲', 'bicycle', 'made metal wheels ride', ''],
     ['🚂', 'train', 'made metal wheels ride bigcar', 'power'],
-    ['✈️', 'plane', 'made metal wheels ride fly bigcar', 'power'],
+    ['✈️', 'plane', 'made metal ride fly bigcar', 'wheels power'],
     ['🚢', 'ship', 'made metal ride water bigcar', 'power'],
     ['🛹', 'skateboard', 'made new wheels ride', 'toy'],
     ['📱', 'mobile phone', 'made new power hand', 'metal'],
@@ -141,7 +141,6 @@
     'Build on a yes: if it is an animal, what is the next big split?',
     'What would a "sometimes" answer tell you?',
   ];
-  const COACH_HTML = '<ul>' + COACH.map((q) => '<li>' + TD.esc(q) + '</li>').join('') + '</ul>';
   const TIPS = [
     'Start big. "Is it alive?" or "Is it bigger than me?" splits things roughly in half.',
     'Build on a yes. If it is an animal, ask "Does it live in water?"',
@@ -154,7 +153,7 @@
   const DIAGRAM = (() => {
     const dot = (x, y, on) => `<circle cx="${x}" cy="${y}" r="7" fill="${on ? '#2a9d8f' : '#e4dccd'}"/>`;
     const grid = (ox, n) => { let s = ''; for (let i = 0; i < 16; i++) s += dot(ox + (i % 4) * 18, 62 + Math.floor(i / 4) * 18, i < n); return s; };
-    return `<svg class="rd-twenty" viewBox="0 0 360 170" role="img" aria-label="Example: a good question halves the possible things">
+    return `<svg class="rd-twenty" style="display:block;width:100%;max-width:380px;height:auto;margin:10px auto;background:#fffdf8;border:2px solid #e4dccd;border-radius:14px" viewBox="0 0 360 170" role="img" aria-label="Example: a good question halves the possible things">
       <text x="14" y="22" font-size="12" font-weight="800" fill="#66707a">START: 16 THINGS</text>
       <text x="200" y="22" font-size="12" font-weight="800" fill="#66707a">"Is it an animal?"</text>
       <text x="200" y="38" font-size="12" font-weight="800" fill="#e4572e">Answer: No</text>
@@ -214,11 +213,12 @@
       <h3>Example</h3>
       ${DIAGRAM}
       <p class="small">There are 16 possible things. The family asks "Is it an animal?" The answer is No. Now only 8 things are left: half of them are gone with one question. A question like "Is it a cat?" would only have ruled out one thing.</p>
+      <h3>"Sometimes"</h3>
+      <p>Some questions have no clear yes or no. Is an apple red? Some are, some are green. Then the answer is <b>Sometimes</b>. A "sometimes" still tells you something: it rules out everything that is always yes or always no.</p>
       <h3>Tips</h3>
-      <ul>${TIPS.map((t) => '<li>' + TD.esc(t) + '</li>').join('')}</ul>
-      <h3>Thinking cap questions</h3>
-      <p>Ask these out loud while you play. The 🧢 button at the top of the screen shows them one at a time.</p>
-      ${COACH_HTML}
+      <ul>${TIPS.map((t) => '<li>' + TD.esc(t) + '</li>').join('')}<li>Tap 🧢 at the top of the screen for a thinking question to ask out loud. They are also listed at the end of these rules.</li></ul>
+      <h3>Playing an adult vs a child</h3>
+      <p>A grown-up may only name a thing ("Is it a cat?") after question 10. A child can name a thing at any time.</p>
       <h3>Fun fact</h3>
       <p>With 20 yes-or-no questions that each cut the choices exactly in half, you could find one thing out of more than a million (1,048,576).</p>
       <h3>Make it yours</h3>
@@ -436,7 +436,7 @@
 
       // ================= Mode B: the iPad holds the card =================
       function ipad(players) {
-        const secret = TD.pick(ITEMS);
+        const secret = TD.deck('twenty-ipad', ITEMS).next();
         const B = { asked: [], alive: ITEMS.slice(), turn: 0, last: null, guesses: [], hint: 0, done: false };
         const used = () => B.asked.length + B.guesses.length;
         draw();
@@ -457,6 +457,7 @@
             h('button', { class: 'btn primary big', onclick: askSheet }, '❔ Ask a question'),
             h('button', { class: 'btn sun big', onclick: guessSheet }, '🎯 Make a guess')));
           if (B.alive.length === 1) left.appendChild(h('p', { class: 'center', style: 'font-weight:800' }, 'Only one thing is left. Make your guess.'));
+          else if (n === 19) left.appendChild(h('p', { class: 'center', style: 'font-weight:800' }, 'One question left. Use it for your guess.'));
           const field = h('div', { class: 'tw-field', 'aria-label': 'Possible things' }, ITEMS.map((it) =>
             h('div', { class: 'tw-it' + (B.alive.includes(it) ? '' : ' out'), title: it.w }, h('span', { class: 'e' }, it.e), h('span', { class: 'n' }, it.w))));
           root.appendChild(h('div', { class: 'tw-layout' }, left, h('div', { class: 'card' }, field)));

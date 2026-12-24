@@ -5,6 +5,7 @@ TD.register({
   title: 'Game Inventor',
   icon: '🛠️',
   kind: 'table',
+  coop: true,
   players: '3',
   time: '30–40 min',
   needs: 'deck of cards, paper, coins',
@@ -38,7 +39,7 @@ TD.register({
     <h3>Step by step</h3>
     <ol>
       <li><b>Design</b> (15 minutes). Make up the rules on paper. Tick off the checklist: setup, a turn, how to win, what happens if…</li>
-      <li><b>Playtest</b>. Teach the rules. Play one whole game. Then answer the four playtest questions together.</li>
+      <li><b>Playtest</b>. Teach the rules. Play one whole game. Then answer the playtest questions together.</li>
       <li><b>Revise</b> (5 minutes). Change one or two things that didn't work. Playtest again if you want.</li>
       <li><b>Write it down</b>. Fill in the rulebook and tap <b>Save</b>. It goes into your games library.</li>
     </ol>
@@ -256,7 +257,7 @@ TD.register({
 
     function newDraft() {
       draft = { kit: {}, redeals: { materials: 2, goal: 2, twist: 2, theme: 2 }, useTheme: TD.store.get('inventor:theme', true), dealt: false,
-        step: 0, maxStep: 0, checks: {}, notes: '', fb: { best: '', confused: '', length: '', change: '' }, changes: '', tests: 0, form: null };
+        step: 0, maxStep: 0, checks: {}, notes: '', fb: { best: '', confused: '', choice: '', length: '', change: '' }, changes: '', tests: 0, form: null };
       KIT_KEYS.forEach((k) => { draft.kit[k] = TD.pick(KIT[k].opts); });
       saveDraft();
     }
@@ -414,6 +415,8 @@ TD.register({
         fb.appendChild(area(draft.fb, 'best', ''));
         fb.appendChild(h('label', { class: 'inv-l' }, '❓ Where did someone get confused?'));
         fb.appendChild(area(draft.fb, 'confused', ''));
+        fb.appendChild(h('label', { class: 'inv-l' }, '🤔 Did players make real choices, or did the game play itself?'));
+        fb.appendChild(area(draft.fb, 'choice', 'For example: I could choose to trade or draw, and it mattered'));
         fb.appendChild(h('label', { class: 'inv-l' }, '⏱️ Was it too long or too short?'));
         const seg = h('div', { class: 'seg' });
         const drawSeg = () => {
@@ -438,7 +441,7 @@ TD.register({
         root.appendChild(mkTimer({ seconds: 5 * 60, label: 'Revise time', small: true }));
         const f = draft.fb;
         const recap = h('div', { class: 'card mt' }, h('h3', null, 'The testers said'));
-        [['⭐ Best moment', f.best], ['❓ Confusing', f.confused], ['⏱️ Length', f.length], ['🔧 Try', f.change]].forEach(([k, v]) =>
+        [['⭐ Best moment', f.best], ['❓ Confusing', f.confused], ['🤔 Real choices?', f.choice], ['⏱️ Length', f.length], ['🔧 Try', f.change]].forEach(([k, v]) =>
           recap.appendChild(h('div', { class: 'inv-fb' }, h('b', null, k), v ? v : h('span', { class: 'muted' }, '(nothing written)'))));
         root.appendChild(recap);
         root.appendChild(h('div', { class: 'card' }, h('label', { class: 'inv-l' }, 'What I changed'), area(draft, 'changes', 'For example: you can only trade once per turn', 3)));
@@ -455,6 +458,12 @@ TD.register({
         }
         root.appendChild(h('h2', null, '4 · Write it down'));
         root.appendChild(h('p', { class: 'muted' }, 'Write it so someone who has never played could learn it.'));
+        if ((draft.notes || '').trim() || (draft.changes || '').trim()) {
+          const det = h('details', { class: 'card', open: true }, h('summary', null, '🗒️ Your notes from earlier'));
+          if ((draft.notes || '').trim()) det.appendChild(h('div', { class: 'inv-fb' }, h('b', null, 'Rough notes'), h('span', { style: 'white-space:pre-wrap' }, draft.notes)));
+          if ((draft.changes || '').trim()) det.appendChild(h('div', { class: 'inv-fb' }, h('b', null, 'What I changed'), h('span', { style: 'white-space:pre-wrap' }, draft.changes)));
+          root.appendChild(det);
+        }
         root.appendChild(formEl(draft.form, saveDraft));
         const msg = h('div', { class: 'inv-msg' });
         root.appendChild(msg);
@@ -552,10 +561,10 @@ TD.register({
         }) }, '🗑️ Delete'));
       const after = h('div', null, actions, msg);
       root.appendChild(after);
-      if (g.playtest && (g.playtest.best || g.playtest.confused || g.playtest.change || g.playtest.changes)) {
+      if (g.playtest && (g.playtest.best || g.playtest.confused || g.playtest.choice || g.playtest.change || g.playtest.changes)) {
         const p = g.playtest;
         const det = h('details', { class: 'card mt' }, h('summary', null, '🗒️ Playtest notes'));
-        [['⭐ Best moment', p.best], ['❓ Confusing', p.confused], ['⏱️ Length', p.length], ['🔧 Change to try', p.change], ['✅ What changed', p.changes]]
+        [['⭐ Best moment', p.best], ['❓ Confusing', p.confused], ['🤔 Real choices?', p.choice], ['⏱️ Length', p.length], ['🔧 Change to try', p.change], ['✅ What changed', p.changes]]
           .forEach(([k, v]) => { if (v) det.appendChild(h('div', { class: 'inv-fb' }, h('b', null, k), v)); });
         if (g.kit) det.appendChild(h('div', { class: 'inv-fb' }, h('b', null, '🧰 The kit'),
           [g.kit.materials, g.kit.goal, g.kit.twist, g.kit.theme].filter(Boolean).join(' · ')));

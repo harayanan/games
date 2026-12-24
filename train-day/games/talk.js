@@ -4,6 +4,7 @@ TD.register({
   title: 'Table Talk',
   icon: '💬',
   kind: 'table',
+  coop: true,
   players: '2–3',
   time: 'any time',
   blurb: 'Question cards for chatting. Everyone answers, grown-ups too.',
@@ -394,7 +395,7 @@ TD.register({
         if (!list.length) { favList.appendChild(h('p', { class: 'muted mt' }, 'Nothing saved yet. Tap the heart on a card.')); return; }
         list.forEach((x) => favList.appendChild(h('div', { class: 'talk-fav' },
           h('span', null, CATS[x.cat].icon + ' ' + x.q),
-          h('button', { class: 'btn ghost', onclick: () => { first = (first + 1) % players.length; show(x, true); window.scrollTo({ top: 0, behavior: 'smooth' }); } }, 'Ask'),
+          h('button', { class: 'btn ghost', onclick: () => { first = (first + 1) % players.length; history.push({ c: x, first }); seen++; show(x, true); window.scrollTo({ top: 0, behavior: 'smooth' }); } }, 'Ask'),
           h('button', { class: 'btn ghost', 'aria-label': 'Remove', onclick: () => toggleFav(x.q) }, '✕'))));
       }
 

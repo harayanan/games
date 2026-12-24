@@ -275,7 +275,8 @@
     if (!list.length) return null;
     list.sort((a, b) => VAL[b[1]] - VAL[a[1]]);
     const parts = list.slice(0, 2).map(([sq, t]) => NAME[t] + ' on ' + sqName(sq));
-    return 'Your ' + parts.join(' and your ') + (parts.length > 1 ? ' can be taken.' : ' can be taken.') + ' Still move?';
+    // squares: where the pieces in danger would stand after the move
+    return { text: 'Your ' + parts.join(' and your ') + ' could be taken for free. Still move?', squares: list.slice(0, 2).map((x) => x[0]) };
   }
 
   const ENGINE = { START, startState, fromFEN, legal, make, inCheck, attacked, insufficient, replay, newRecord, push, findMove, status, hanging, hangWarning, sqName, san };
@@ -430,7 +431,7 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
 <h3>Helpers on the screen</h3>
 <ul>
 <li><b>Show moves</b> (on to start): dots for where the chosen piece can go.</li>
-<li><b>Teaching mode</b>: before your move, the app warns you if it leaves one of your bigger pieces where it can be taken for free. You can still make the move.</li>
+<li><b>Teaching mode</b>: if your move leaves one of your bigger pieces where it can be taken for free, the app stops you with a question: can the other player take something? Look for it yourself. Tap <b>Show me</b> only if you are stuck. You can still make the move.</li>
 <li><b>Undo</b> takes back the last move, after you both agree.</li>
 <li>The move list uses chess shorthand: K king, Q queen, R rook, B bishop, N knight, nothing for a pawn. "x" means a capture and "+" means check.</li>
 </ul>
@@ -591,7 +592,7 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
         const extra = h('div', { class: 'ch-setopt' },
           h('p', { class: 'small muted' }, 'Player 1 plays white and moves first. "Play again" swaps colours.'),
           h('h3', null, 'Teaching mode'),
-          h('p', { class: 'small muted' }, 'Warns before a move that leaves a piece where it can be taken for free.'),
+          h('p', { class: 'small muted' }, 'Before a move that leaves a piece where it can be taken for free, asks you to check first.'),
           teachSeg,
           h('h3', { class: 'mt' }, 'Head start'),
           h('p', { class: 'small muted' }, 'The stronger player can start with one piece fewer.'),
@@ -725,7 +726,8 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
                 : `<circle cx="${x + 50}" cy="${y + 50}" r="15" fill="#1f4e5f" fill-opacity=".6"/>`;
             }
           }
-          if (ask && ask.target != null) { const [x, y] = xy(ask.target); M += `<rect x="${x + 4}" y="${y + 4}" width="${SQ - 8}" height="${SQ - 8}" rx="10" fill="none" stroke="#e4572e" stroke-width="8"/>`; }
+          if (ask && ask.target != null) { const [x, y] = xy(ask.target); M += `<rect x="${x + 4}" y="${y + 4}" width="${SQ - 8}" height="${SQ - 8}" rx="10" fill="none" stroke="#1f4e5f" stroke-width="8" stroke-dasharray="16 10"/>`; }
+          if (ask && ask.danger) for (const q of ask.danger) { const [x, y] = xy(q); M += `<circle cx="${x + 50}" cy="${y + 50}" r="46" fill="none" stroke="#e4572e" stroke-width="9"/>`; }
           mk.innerHTML = M;
         }
 
@@ -738,6 +740,7 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
         }
 
         function paint(anim) {
+          if (promo) { promo.remove(); promo = null; } // a choice box must never outlive the position it was made for
           const s = rec.s, c = s.turn, p = players[seatOf(c)];
           paintBoard(anim);
           paintStrip(flip ? botStrip : topStrip, 'b');
@@ -807,6 +810,7 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
             controls.appendChild(h('span', { class: 'ch-ask' }, ask.text));
             controls.appendChild(h('button', { class: 'btn primary', onclick: () => { const a = ask; ask = null; a.yes(); } }, ask.yesLabel));
             controls.appendChild(h('button', { class: 'btn ghost', onclick: () => { const a = ask; ask = null; if (a.no) a.no(); paint(); } }, ask.noLabel || 'No'));
+            if (ask.more) controls.appendChild(h('button', { class: 'btn sun', onclick: () => ask.more() }, ask.moreLabel));
             return;
           }
           controls.appendChild(h('button', { class: 'btn ghost', disabled: !rec.moves.length, onclick: () => {
@@ -865,7 +869,14 @@ ${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: '
           if (opts.teach) {
             const w = ENGINE.hangWarning(rec.s, m);
             if (w) {
-              ask = { text: w, target: m.to, yesLabel: 'Yes, move', noLabel: 'No, think again', yes: () => commit(m), no: () => { sel = -1; } };
+              // Question first. The answer (which piece, ringed) only comes with a second tap.
+              const opp = players[seatOf(other(rec.s.turn))].name;
+              ask = { text: 'Stop and check: after this move, can ' + opp + ' take one of your pieces for free?',
+                target: m.to, yesLabel: 'Move anyway', noLabel: 'Think again', yes: () => commit(m), no: () => { sel = -1; },
+                moreLabel: 'Show me', more: () => {
+                  ask = { text: w.text, target: m.to, danger: w.squares, yesLabel: 'Yes, move', noLabel: 'No, think again', yes: () => commit(m), no: () => { sel = -1; } };
+                  paint();
+                } };
               paint();
               return;
             }

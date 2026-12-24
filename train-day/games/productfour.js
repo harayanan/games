@@ -41,9 +41,11 @@
       });
       return out;
     }
-    function lineAt(owner, c) {
+    // need: cells in a row needed to win, per player (default 4 each; a handicap can ask one player for 5).
+    function lineAt(owner, c, need) {
       const p = owner[c];
       if (c < 0 || p < 0) return null;
+      const want = (need && need[p]) || 4;
       const r0 = Math.floor(c / SIZE), c0 = c % SIZE;
       for (const [dr, dc] of DIRS) {
         const cells = [c];
@@ -51,12 +53,12 @@
           let r = r0 + dr * s, cc = c0 + dc * s;
           while (r >= 0 && r < SIZE && cc >= 0 && cc < SIZE && owner[r * SIZE + cc] === p) { cells.push(r * SIZE + cc); r += dr * s; cc += dc * s; }
         }
-        if (cells.length >= 4) return cells.sort((a, b) => a - b);
+        if (cells.length >= want) return cells.sort((a, b) => a - b);
       }
       return null;
     }
-    function result(st) {
-      const line = lineAt(st.owner, st.lastCell);
+    function result(st, need) {
+      const line = lineAt(st.owner, st.lastCell, need);
       if (line) return { winner: st.owner[st.lastCell], line };
       if (phase(st) === 'move' && moves(st).length === 0) return { winner: -1, line: null };
       return null;
@@ -185,7 +187,7 @@
     </ol>
     <p>The square for the product must be free. If it is already taken, choose a different move. Both markers may sit on the same number: 5 × 5 = 25.</p>
     <h3>How to win</h3>
-    <p>Four of your counters in a line wins. If no move can claim a free square, nobody can play, and the game is a draw. A full board with no line is also a draw.</p>
+    <p>Four of your counters in a line wins (five, for a player with the handicap). If no move can claim a free square, nobody can play, and the game is a draw. A full board with no line is also a draw.</p>
     <h3>Example</h3>
     ${RULE_SVG}
     <h3>Show moves</h3>
@@ -197,12 +199,12 @@
       <li>The squares in the middle of the board are part of more lines than the corners. Test it.</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
-    <p>The child plays with Show moves on, the adult with it off. If the child still loses, the adult must win with five in a row instead of four (say it out loud at the start).</p>
+    <p>On the setup screen, pick <b>Player 2 needs five</b> and type the adult's name second. The child needs four in a row, the adult needs five, and the iPad checks both. The adult can also turn <b>Show moves</b> off for their own turns.</p>
     <h3>The maths inside</h3>
     <p>Each move is a times-table fact. The board has 36 squares because the 1 to 9 times table has exactly 36 different answers. Some answers can be made more than one way, like 12 = 2 × 6 = 3 × 4, but each answer is on the board once, so every move claims exactly one square. In Advanced, a negative times a negative is positive (−3 × −4 = 12), and a negative times a positive is negative (−3 × 4 = −12). That gives 18 positive and 18 negative answers: 36 again.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Play to three in a row for a quick game, or five in a row for a long one (agree on it and check by eye).</li>
+      <li>Play to three in a row for a quick game. The iPad only stops at four, so check three by eye and call it out.</li>
       <li>Play on paper: draw the 6×6 board and use two paper clips on a strip of numbers.</li>
     </ul>
     <h3>Where it comes from</h3>
@@ -214,6 +216,7 @@
       const SAVE = 'productfour:game';
       let level = TD.store.get('productfour:level', 'medium');
       let showMoves = TD.store.get('productfour:show', true);
+      let hcap = TD.store.get('productfour:hcap', false);
       let onResize = null;
       const stopAll = () => { if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
       const seg = (options, value, onPick) => {
@@ -234,10 +237,14 @@
               h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
         }
-        const extra = h('div', null, h('h3', null, 'Level'),
-          seg([['medium', 'Medium'], ['advanced', 'Advanced']], level, (v) => { level = v; TD.store.set('productfour:level', v); setup(); }),
-          h('p', { class: 'muted small mt' }, LEVELS[level].desc));
-        TD.playerSetup(root, { id: 'productfour', min: 2, max: 2, extra }, (ps) => play({ level, players: ps, starter: 0, hist: [] }));
+        const extra = h('div', { class: 'stack' },
+          h('div', null, h('h3', null, 'Level'),
+            seg([['medium', 'Medium'], ['advanced', 'Advanced']], level, (v) => { level = v; TD.store.set('productfour:level', v); setup(); }),
+            h('p', { class: 'muted small mt' }, LEVELS[level].desc)),
+          h('div', null, h('h3', null, 'Line to win'),
+            seg([[false, 'Four for both'], [true, 'Player 2 needs five']], hcap, (v) => { hcap = v; TD.store.set('productfour:hcap', v); setup(); }),
+            h('p', { class: 'muted small mt' }, hcap ? 'A handicap: the second name (a grown-up) must make five in a row. The first name needs four.' : 'Both players need four in a row.')));
+        TD.playerSetup(root, { id: 'productfour', min: 2, max: 2, extra }, (ps) => play({ level, players: ps, starter: 0, hist: [], need: hcap ? [4, 5] : [4, 4] }));
       }
 
       function play(cfg) {
@@ -245,12 +252,14 @@
         TD.clear(root);
         const key = cfg.level, G = LOGIC[key], F = G.F, n = F.length;
         const { players, starter } = cfg;
+        const need = cfg.need || [4, 4];
+        const result = (s) => G.result(s, need);
         const hist = cfg.hist.map((x) => x.slice());
         let st = G.replay(starter, hist);
         let preview = null, confirming = false, msg = '', newCell = -1;
         const ownerAt = (i) => (starter + i) % 2;
         const turnOf = () => ownerAt(hist.length);
-        const save = () => TD.store.set(SAVE, { level: key, players, starter, hist });
+        const save = () => TD.store.set(SAVE, { level: key, players, starter, hist, need });
 
         const banner = TD.turnBanner();
         const grid = h('div', { class: 'pf-grid' });
@@ -336,7 +345,7 @@
 
         function drawWin() {
           while (winSvg.firstChild) winSvg.removeChild(winSvg.firstChild);
-          const res = G.result(st);
+          const res = result(st);
           if (!res || !res.line) { if (winSvg.parentNode) winSvg.remove(); return; }
           const cs = parseFloat(grid.style.getPropertyValue('--cs')) || 60, gap = 6, T = 6 * cs + 5 * gap;
           winSvg.setAttribute('viewBox', `0 0 ${T} ${T}`);
@@ -359,7 +368,7 @@
         };
 
         function paint() {
-          const res = G.result(st), t = turnOf(), ph = G.phase(st);
+          const res = result(st), t = turnOf(), ph = G.phase(st);
           const legal = res ? [] : G.moves(st);
           cells.forEach((b, i) => {
             const o = st.owner[i];
@@ -409,6 +418,7 @@
           const ph = G.phase(st);
           controls.appendChild(h('div', { class: 'pf-note' }, msg || (ph === 'placeA' ? 'First move: tap any number. No square yet.'
             : ph === 'placeB' ? 'Tap any number. You claim gold × blue.' : 'Tap above a number (gold) or below it (blue), or tap a square.')));
+          if (need[0] !== need[1]) controls.appendChild(h('div', { class: 'muted small center' }, players[0].name + ' needs ' + need[0] + ' in a row. ' + players[1].name + ' needs ' + need[1] + '.'));
           controls.appendChild(h('div', { class: 'row center' },
             h('button', { class: 'btn ghost', disabled: !hist.length, onclick: () => { confirming = true; drawControls(); } }, '↩ Undo'),
             h('button', { class: 'btn ghost', 'aria-pressed': String(showMoves), onclick: () => { showMoves = !showMoves; TD.store.set('productfour:show', showMoves); paint(); } }, showMoves ? '● Show moves: on' : '○ Show moves: off')));
@@ -417,7 +427,7 @@
         function choose(mv) { preview = mv; msg = ''; confirming = false; TD.beep('tick'); paint(); }
 
         function tapSlot(fi, m) {
-          if (G.result(st)) return;
+          if (result(st)) return;
           const ph = G.phase(st);
           const legal = G.moves(st);
           if (ph === 'placeA') return choose(legal.find((mv) => mv.fi === fi));
@@ -441,7 +451,7 @@
         }
 
         function tapCell(i) {
-          if (G.result(st)) return;
+          if (result(st)) return;
           const ph = G.phase(st);
           if (ph === 'placeA') { msg = 'First put the gold marker on a number in the strip below.'; paint(); return; }
           if (st.owner[i] >= 0) { msg = fmt(G.P[i]) + ' is already taken.'; preview = null; paint(); return; }
@@ -459,7 +469,7 @@
           hist.push([mv.m, mv.fi]);
           st = G.replay(starter, hist);
           preview = null; msg = ''; newCell = mv.cell;
-          const res = G.result(st);
+          const res = result(st);
           TD.beep(mv.cell >= 0 ? 'good' : 'tick');
           if (res) { finish(res); return; }
           save();
@@ -485,7 +495,7 @@
           if (res.winner >= 0) {
             const w = players[res.winner];
             title = w.name + ' wins!';
-            sub = 'Four in a row: ' + res.line.map((c) => fmt(G.P[c])).join(', ') + '.';
+            sub = (need[res.winner] === 5 ? 'Five' : 'Four') + ' in a row: ' + res.line.map((c) => fmt(G.P[c])).join(', ') + '.';
             color = w.color;
             banner.set(w, title);
           } else {
@@ -499,7 +509,7 @@
           over.classList.remove('hidden');
           over.appendChild(h('p', { style: 'font-weight:800' }, sub));
           over.appendChild(h('div', { class: 'row center mt' },
-            h('button', { class: 'btn primary big', onclick: () => play({ level: key, players, starter: 1 - starter, hist: [] }) }, 'Play again'),
+            h('button', { class: 'btn primary big', onclick: () => play({ level: key, players, starter: 1 - starter, hist: [], need }) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players')));
         }
 
@@ -507,7 +517,7 @@
         window.addEventListener('resize', onResize);
         paint();
         fit();
-        const res0 = G.result(st);
+        const res0 = result(st);
         if (res0) finish(res0);
       }
 

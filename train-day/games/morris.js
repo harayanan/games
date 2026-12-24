@@ -149,7 +149,7 @@
 .game-morris .mo-p .pcs i { width: 13px; height: 13px; border-radius: 50%; background: var(--pc); box-shadow: inset -2px -2px 0 rgba(0,0,0,.2); }
 .game-morris .mo-p .pcs i.off { background: transparent; box-shadow: inset 0 0 0 2px #d8cfbf; }
 .game-morris .mo-p .sub { font-size: .82rem; color: var(--muted); font-weight: 700; }
-.game-morris .mo-status { min-height: 1.5em; text-align: center; font-weight: 700; color: #5a3a1c; line-height: 1.3; }
+.game-morris .mo-status { min-height: 2.6em; text-align: center; font-weight: 700; color: #5a3a1c; line-height: 1.3; }
 .game-morris .mo-svg { display: block; width: min(100%, calc(100dvh - 350px), 640px); min-width: 300px; height: auto; touch-action: manipulation; }
 .game-morris .mo-pt { cursor: pointer; }
 .game-morris .mo-piece { transition: transform .32s ease-in-out, opacity .25s; }
@@ -164,6 +164,16 @@
 .game-morris .mo-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; font-weight: 800; }
 .game-morris .mo-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 520px) { .game-morris .mo-svg { width: 100%; } }
+@media (orientation: landscape) and (min-width: 900px) {
+  .game-morris .mo-play { display: grid; grid-template-columns: auto minmax(260px, 340px); justify-content: center; align-items: start; column-gap: 18px; row-gap: 8px;
+    grid-template-areas: "board players" "board banner" "board status" "board ctrl" "board over" "board ."; grid-template-rows: auto auto auto auto auto 1fr; }
+  .game-morris .mo-players { grid-area: players; flex-direction: column; }
+  .game-morris .mo-play .turn { grid-area: banner; }
+  .game-morris .mo-status { grid-area: status; text-align: left; min-height: 2.6em; }
+  .game-morris .mo-svg { grid-area: board; width: min(calc(100dvh - 120px), calc(100vw - 400px), 700px); }
+  .game-morris .mo-controls { grid-area: ctrl; justify-content: flex-start; }
+  .game-morris .mo-play .game-over { grid-area: over; }
+}
 `));
     }
 

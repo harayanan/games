@@ -213,7 +213,7 @@ ${g} .bg-pl.on{opacity:1;background:color-mix(in srgb,var(--pc) 12%,white);box-s
 ${g} .bg-pl .nm{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 ${g} .bg-pl .sub{font-size:.85rem;color:var(--muted);font-weight:700}
 ${g} .turn{grid-area:banner;margin:0;transition:background .25s}
-${g} .bg-status{grid-area:status;text-align:center;font-weight:700;min-height:1.5em;line-height:1.35}
+${g} .bg-status{grid-area:status;text-align:center;font-weight:700;min-height:2.7em;line-height:1.35} /* two lines kept free so the board does not jump */
 ${g} .bg-status .warn{color:#b3261e}
 ${g} .bg-status .good{color:#145c41}
 ${g} .bg-board{grid-area:board;display:flex;justify-content:center}
@@ -290,7 +290,7 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
       ${DIAG_STEP}
       <p>Here the orange piece slides left along the blue line, goes round the big top-left loop, and comes down the blue line onto the green piece. The green piece is captured.</p>
       ${DIAG_CAP}
-      <p>In the game, "Show moves" puts dots where a piece can step, rings the enemy pieces it can capture, and draws the track it would take. Pieces with a capture ready pulse gently.</p>
+      <p>In the game, "Show moves" puts dots where the chosen piece can step, rings the enemy pieces it can capture, and draws the track it would take. When you have a capture somewhere, the iPad asks if you can find it. Look first. If you are stuck, tap <b>Show me</b> and the pieces that can capture will pulse.</p>
       <h3>How to win</h3>
       <ul>
         <li>Capture every piece of the other player.</li>
@@ -321,7 +321,7 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
       injectCSS();
       let hints = TD.store.get(ID + ':hints', true);
       let G = null; // { players, first, states, moves }
-      let sel = -1, flash = '', busy = false, raf = 0;
+      let sel = -1, flash = '', busy = false, raf = 0, reveal = false; // reveal: "Show me" was tapped this turn
       const timers = [];
       let ui = null;
 
@@ -397,6 +397,7 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         const undoBtn = twoTap('↶ Undo', 'Tap again to undo', undo);
         const hintBtn = h('button', { class: 'btn ghost', onclick: () => { hints = !hints; TD.store.set(ID + ':hints', hints); render(); } });
         const stopBtn = twoTap('Stop and count', 'Both agree? Tap again', stopCount);
+        const showMeBtn = h('button', { class: 'btn sun hidden', onclick: () => { if (busy) return; reveal = true; sel = -1; flash = ''; TD.beep('tick'); render(); } }, '🔎 Show me');
         const newBtn = twoTap('New game', 'Tap again: new game', () => { TD.store.del(ID + ':game'); setup(); });
         const over = h('div', { class: 'bg-over game-over hidden' },
           h('div', { class: 'row center' },
@@ -404,12 +405,12 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'Change players')));
         root.appendChild(h('div', { class: 'bg' }, info, banner, status,
           h('div', { class: 'bg-board' }, svg),
-          h('div', { class: 'bg-ctrl' }, undoBtn, hintBtn, stopBtn, newBtn), over));
+          h('div', { class: 'bg-ctrl' }, showMeBtn, undoBtn, hintBtn, stopBtn, newBtn), over));
         const board = sv('g', {}, svg);
         board.innerHTML = boardSVG('skb', G.players[0].color, G.players[1].color);
         const layer = sv('g', {}, svg);
         const fx = sv('g', {}, svg);
-        ui = { cards, banner, status, svg, layer, fx, undoBtn, hintBtn, stopBtn, newBtn, over };
+        ui = { cards, banner, status, svg, layer, fx, undoBtn, hintBtn, stopBtn, newBtn, showMeBtn, over };
         render();
       }
 
@@ -417,7 +418,7 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         const prev = cur();
         G.states.push(E.play(G.states, m));
         G.moves.push({ from: m.from, to: m.to });
-        sel = -1; flash = '';
+        sel = -1; flash = ''; reveal = false;
         const s = cur();
         if (s.result) TD.store.del(ID + ':game'); else save();
         const pts = m.path ? pathGeom(m.path) : [[X(m.from), Y(m.from)], [X(m.to), Y(m.to)]];
@@ -475,7 +476,7 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
       function undo() {
         if (busy || G.states.length < 2) return;
         G.states.pop(); G.moves.pop();
-        sel = -1; flash = 'Move taken back.';
+        sel = -1; flash = 'Move taken back.'; reveal = false;
         save(); render();
       }
       function stopCount() {
@@ -487,6 +488,8 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
       }
       function finish() {
         const r = cur().result;
+        if (G.announced) return; // undo then win again: celebrate once per game
+        G.announced = true;
         const t = setTimeout(() => {
           if (r.draw) TD.gameOver({ title: "It's a draw", sub: r.why, color: '#66707a' });
           else TD.gameOver({ title: G.players[r.winner].name + ' wins!', sub: r.why, color: G.players[r.winner].color });
@@ -524,9 +527,13 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         if (s.passed) parts.push(`${TD.esc(G.players[1 - s.turn].name)} has no moves: pass.`);
         if (!flash) {
           if (s.last && s.last.cap) parts.push('Captured!');
-          parts.push(sel >= 0 ? 'Tap a dot to step, or a ringed piece to capture.' : 'Tap a piece. Step one point, or travel round a loop to capture.');
-          if (hints && sel < 0 && E.moves(s).some((m) => m.cap)) parts.push('<span class="good">You have a capture. Look for the pulsing piece.</span>');
-          if (hints && E.moves(s, 1 - s.turn).some((m) => m.cap)) parts.push('<span class="warn">Careful: one of your pieces can be captured.</span>');
+          // Questions first. The pulsing rings only come after "Show me".
+          const tips = [];
+          if (hints && sel < 0 && E.moves(s).some((m) => m.cap)) tips.push(reveal ? '<span class="good">The pulsing pieces can capture.</span>' : '<span class="good">You have a capture. Can you find it?</span>');
+          if (hints && E.moves(s, 1 - s.turn).some((m) => m.cap)) tips.push('<span class="warn">One of your pieces is in danger. Which one?</span>');
+          if (sel >= 0) parts.push('Tap a dot to step, or a ringed piece to capture.');
+          else if (!tips.length) parts.push('Tap a piece. Step one point, or travel round a loop to capture.');
+          parts.push(...tips);
         }
         if (s.quiet >= QUIET_WARN) parts.push(`<span class="warn">No capture for ${s.quiet} moves. At ${QUIET_END} the pieces are counted.</span>`);
         return parts.join(' ');
@@ -551,6 +558,7 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         ui.undoBtn.disabled = G.states.length < 2;
         ui.stopBtn.disabled = !!s.result;
         ui.hintBtn.textContent = 'Show moves: ' + (hints ? 'On' : 'Off');
+        ui.showMeBtn.classList.toggle('hidden', !(hints && !reveal && !s.result && sel < 0 && E.moves(s).some((m) => m.cap)));
         ui.hintBtn.classList.toggle('on', hints);
         drawPieces(s, -1);
       }
@@ -571,7 +579,7 @@ ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
         let html = '';
         for (let p = 0; p < NP; p++) if (s.b[p] !== '.' && p !== hide) html += pieceSVG('skb', s.b[p], X(p), Y(p), `class="pc" data-p="${p}"`);
         sv('g', {}, L).innerHTML = html;
-        if (hints && sel < 0 && !s.result && hide < 0) {
+        if (hints && reveal && sel < 0 && !s.result && hide < 0) {
           const ready = new Set(ms.filter((m) => m.cap).map((m) => m.from));
           for (const p of ready) sv('circle', { cx: X(p), cy: Y(p), r: 27, fill: 'none', stroke: '#f2b632', 'stroke-width': 5, 'stroke-dasharray': '7 5', class: 'can-cap' }, L);
         }

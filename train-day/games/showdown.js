@@ -203,8 +203,11 @@
       if (f === 1) { const a = ri(300, 999), b = ri(105, a - 50); const A = R(a, 100), B = R(b, 100), s = R(a - b, 100);
         return { q: `${fmtR(A)} ${MINUS} ${fmtR(B)}`, a: s, m: `Line up the points: ${fmtR(A)} ${MINUS} ${fmtR(B)} = ${fmtR(s)}.` }; }
       if (f === 2) { const a = ri(2, 9), b = ri(2, 9), w = Math.random() < 0.5; const s = w ? R(a * b, 10) : R(a * b, 100);
-        return w ? { q: `0.${a} × ${b}`, a: s, m: `${a} × ${b} = ${a * b}, and 0.${a} has one decimal place, so ${fmtR(s)}.` }
-          : { q: `0.${a} × 0.${b}`, a: s, m: `${a} × ${b} = ${a * b}. There are two decimal places in total, so ${fmtR(s)}.` }; }
+        // Write a*b with k decimal places (20 -> 2.0 or 0.20), then name the simpler form if there is one.
+        const placed = (v, k) => { const t = String(v).padStart(k + 1, '0'); return t.slice(0, -k) + '.' + t.slice(-k); };
+        const said = (k) => { const raw = placed(a * b, k); return raw === fmtR(s) ? raw : raw + ', which is ' + fmtR(s); };
+        return w ? { q: `0.${a} × ${b}`, a: s, m: `${a} × ${b} = ${a * b}, and 0.${a} has one decimal place, so ${said(1)}.` }
+          : { q: `0.${a} × 0.${b}`, a: s, m: `${a} × ${b} = ${a * b}. There are two decimal places in total, so ${said(2)}.` }; }
       const d = ri(2, 6), q = ri(11, 49); const A = R(d * q, 10), s = R(q, 10);
       return { q: `${fmtR(A)} ÷ ${d}`, a: s, m: `${d * q} ÷ ${d} = ${q}, so ${fmtR(A)} ÷ ${d} = ${fmtR(s)}.` };
     } },
@@ -322,9 +325,12 @@
     } },
   ];
 
-  const LEVELS = { medium: { name: 'Medium', secs: 30, list: MEDIUM }, advanced: { name: 'Advanced', secs: 45, list: ADVANCED } };
+  const LEVELS = { medium: { name: 'Medium', list: MEDIUM }, advanced: { name: 'Advanced', list: ADVANCED } };
+  // Seconds per question for each time setting. 'off' means no timer at all.
+  const TIMES = { relaxed: { medium: 60, advanced: 90 }, quick: { medium: 30, advanced: 45 }, off: null };
+  const secsFor = (time, lvKey) => { const t = time in TIMES ? TIMES[time] : TIMES.relaxed; return t ? t[lvKey] : 0; };
   const SAVE = 'showdown:game';
-  const BASE = 2, STREAK_AT = 3; // 2 points a correct answer; +1 for the 3rd correct in a row and after (this game only)
+  const BASE = 2; // 2 points for a correct answer. No bonus for speed or for answers in a row.
 
   function makeQ(level, seen) {
     const L = LEVELS[level].list;
@@ -446,22 +452,22 @@
       <h3>Setting up</h3>
       <ul>
         <li>Type your names and pick how many rounds to play.</li>
-        <li>Each player picks their own level. <b>Medium</b> has 30 seconds a question. <b>Advanced</b> has 45 seconds.</li>
+        <li>Each player picks their own level: <b>Medium</b> (about Grade 4–5) or <b>Advanced</b> (about Grade 6–7).</li>
+        <li>Pick the time for each question. <b>Relaxed</b> gives 60 seconds (Advanced 90). <b>Quick</b> gives 30 (Advanced 45). <b>No timer</b> lets you take as long as you need.</li>
         <li>Sit so the player whose turn it is can hold the iPad.</li>
       </ul>
       <h3>On your turn</h3>
       <ol>
-        <li>Tap <b>Show my question</b>. The little train starts moving. When it reaches the end, time is up.</li>
-        <li>Work it out. You can use paper.</li>
+        <li>Tap <b>Show my question</b>. If there is a timer, a little train moves along the track. When it reaches the end, time is up.</li>
+        <li>Read the question out loud. Work it out. You can use paper. The others can work it out quietly on paper too, but only you score.</li>
         <li>Type your answer on the number pad and tap <b>OK</b>. Use <b>−</b> for a minus number, <b>.</b> for a decimal and <b>/</b> for a fraction, like 3/4.</li>
-        <li>The iPad shows if you are right, and how to work it out. Read the method out loud.</li>
+        <li>The iPad shows if you are right. First say how you worked it out, then read the iPad's method out loud. Was yours the same?</li>
         <li>Pass the iPad to the next player.</li>
       </ol>
       <h3>Scoring</h3>
       <ul>
-        <li>A correct answer scores <b>2</b> points.</li>
-        <li>Three or more correct in a row in this game: <b>1</b> extra point each time. A wrong answer starts the count again.</li>
-        <li>Speed does not matter, only the answer. Use your time.</li>
+        <li>A correct answer scores <b>2</b> points. A wrong answer scores 0.</li>
+        <li>Speed does not matter, only the answer. Use your time and check your work.</li>
       </ul>
       <h3>How to win</h3>
       <p>After the last round, the player with the most points wins.</p>
@@ -484,11 +490,11 @@
       <h3>The maths inside</h3>
       <p>Medium covers adding, taking away, times tables, place value (what each digit is worth), rounding, fractions, time, money and the perimeter and area of rectangles. Advanced adds order of operations, negative numbers, decimals, percentages, powers, ratio, averages, equations, sequences and multi-step problems. The iPad makes new questions every time, so they never run out.</p>
       <h3>Playing an adult vs a child</h3>
-      <p>Give the adult Advanced and the child Medium. If the child is still behind, the adult can play with half the time (count down out loud from 20 instead of using the train).</p>
+      <p>Give the adult Advanced and the child Medium. If the child is still behind, the adult answers without paper, working it out in their head and saying the steps out loud.</p>
       <h3>Make it yours</h3>
       <ul>
         <li>Before answering, the player must say their method out loud. A clear method earns 1 extra point, decided by the others.</li>
-        <li>Play as a team: everyone works on every question together and you try to get 8 right in a row.</li>
+        <li>Play as a team: everyone works on every question together. How many of 10 can you get right? Talk through each one before you type.</li>
       </ul>`,
     _test: { MEDIUM, ADVANCED, parse, fmtR, R, eqR, makeQ },
 
@@ -496,6 +502,7 @@
       const { h } = TD;
       if (!document.getElementById('css-showdown')) document.head.appendChild(h('style', { id: 'css-showdown' }, CSS));
       let rounds = TD.store.get('showdown:rounds', 5);
+      let time = TD.store.get('showdown:time', 'relaxed');
       let iv = null, keyFn = null;
       const stop = () => { if (iv) { clearInterval(iv); iv = null; } };
       const cleanup = () => { stop(); if (keyFn) { document.removeEventListener('keydown', keyFn); keyFn = null; } };
@@ -520,9 +527,13 @@
               h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
         }
-        const extra = h('div', null, h('h3', null, 'Rounds'),
-          seg([[3, '3'], [5, '5'], [8, '8']], () => rounds, (v) => { rounds = v; TD.store.set('showdown:rounds', v); }),
-          h('p', { class: 'muted small mt' }, 'Each round, every player answers one question. Next you pick each player’s level.'));
+        const extra = h('div', { class: 'stack' },
+          h('div', null, h('h3', null, 'Rounds'),
+            seg([[3, '3'], [5, '5'], [8, '8']], () => rounds, (v) => { rounds = v; TD.store.set('showdown:rounds', v); }),
+            h('p', { class: 'muted small mt' }, 'Each round, every player answers one question. Next you pick each player’s level.')),
+          h('div', null, h('h3', null, 'Time for each question'),
+            seg([['relaxed', 'Relaxed'], ['quick', 'Quick'], ['off', 'No timer']], () => time, (v) => { time = v; TD.store.set('showdown:time', v); }),
+            h('p', { class: 'muted small mt' }, 'Relaxed: 60 seconds (Advanced 90). Quick: 30 seconds (Advanced 45). Speed never scores.')));
         TD.playerSetup(root, { id: 'showdown', min: 2, max: 3, extra, startLabel: 'Next: pick levels' }, levelsScreen);
       }
 
@@ -533,8 +544,8 @@
           players.map((p, i) => h('div', { class: 'name-row' },
             h('span', { class: 'who' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name),
             seg([['medium', 'Medium'], ['advanced', 'Advanced']], () => levels[i], (v) => { levels[i] = v; TD.store.set('showdown:levels', levels); }))),
-          h('p', { class: 'muted small' }, 'Medium is about Grade 4–5 (30 seconds). Advanced is about Grade 6–7 (45 seconds).'),
-          h('button', { class: 'btn primary big', onclick: () => play({ players, levels: players.map((_, i) => levels[i]), rounds, q: 0, scores: players.map(() => 0), runs: players.map(() => 0), right: players.map(() => 0), starter: 0 }) }, 'Start'),
+          h('p', { class: 'muted small' }, 'Medium is about Grade 4–5. Advanced is about Grade 6–7.'),
+          h('button', { class: 'btn primary big', onclick: () => play({ players, levels: players.map((_, i) => levels[i]), rounds, time, q: 0, scores: players.map(() => 0), right: players.map(() => 0), starter: 0 }) }, 'Start'),
           h('button', { class: 'btn ghost', onclick: setup }, 'Back'));
         root.appendChild(box);
       }
@@ -550,9 +561,10 @@
           if (g.q >= total) return over();
           TD.clear(root);
           const pi = (g.starter + g.q) % g.players.length, p = g.players[pi], lv = LEVELS[g.levels[pi]];
+          const secs = secsFor(g.time, g.levels[pi]);
           const bar = TD.scorebar(g.players); bar.update(g.scores, pi);
           const banner = TD.turnBanner(); banner.set(p, p.name + '’s question (' + lv.name + ')');
-          const meta = h('div', { class: 'sd-meta' }, h('span', { class: 'chip' }, 'Round ' + (Math.floor(g.q / g.players.length) + 1) + ' of ' + g.rounds), h('span', { class: 'chip' }, lv.name + ' · ' + lv.secs + ' s'));
+          const meta = h('div', { class: 'sd-meta' }, h('span', { class: 'chip' }, 'Round ' + (Math.floor(g.q / g.players.length) + 1) + ' of ' + g.rounds), h('span', { class: 'chip' }, lv.name + (secs ? ' · ' + secs + ' s' : ' · no timer')));
           const head = h('div', { class: 'sd-head' }, bar, meta, banner);
           const wrap = h('div', { class: 'sd-wrap', style: '--pc:' + p.color }, head);
           root.appendChild(wrap);
@@ -560,12 +572,13 @@
             h('div', { style: 'font-size:3rem' }, '⚡'),
             h('h2', null, p.name + ', ready?'),
             h('p', { class: 'muted' }, 'Round ' + (Math.floor(g.q / g.players.length) + 1) + ' of ' + g.rounds),
-            h('p', null, 'A ' + lv.name + ' question. You have ' + lv.secs + ' seconds. Speed does not score, only the answer.'),
+            h('p', null, 'A ' + lv.name + ' question. ' + (secs ? 'You have ' + secs + ' seconds. ' : 'There is no timer. ') + 'Speed does not score, only the answer.'),
+            h('p', { class: 'muted small' }, 'Read your question out loud. Everyone else can work it out quietly on paper too, then compare methods after the answer.'),
             h('button', { class: 'btn primary big', onclick: () => ask(wrap, pi) }, 'Show my question')));
         }
 
         function ask(wrap, pi) {
-          const p = g.players[pi], lvKey = g.levels[pi], lv = LEVELS[lvKey];
+          const lvKey = g.levels[pi], secs = secsFor(g.time, lvKey);
           const Q = makeQ(lvKey, seen);
           self._current = Q; // read by the self-test only
           while (wrap.children.length > 1) wrap.removeChild(wrap.lastChild);
@@ -622,7 +635,7 @@
           document.addEventListener('keydown', keyFn);
 
           let done = false;
-          const ms = lv.secs * 1000, t0 = Date.now(); let lastS = null;
+          const ms = secs * 1000, t0 = Date.now(); let lastS = null;
           const paintT = () => {
             const leftMs = Math.max(0, ms - (Date.now() - t0)), frac = leftMs / ms, s = Math.ceil(leftMs / 1000);
             fill.style.width = (frac * 100) + '%';
@@ -632,8 +645,7 @@
             if (s !== lastS) { if (s <= 5 && s > 0 && lastS != null) TD.beep('tick'); lastS = s; }
             if (leftMs <= 0) submit(true);
           };
-          paintT();
-          iv = setInterval(paintT, 200);
+          if (secs) { paintT(); iv = setInterval(paintT, 200); } else track.classList.add('hidden');
 
           function submit(timeUp) {
             if (done) return;
@@ -651,14 +663,13 @@
             done = true;
             cleanup();
             const ok = !!val && eqR(val, Q.a);
-            let pts = 0, bonus = 0;
+            let pts = 0;
             if (ok) {
-              g.runs[pi]++; g.right[pi]++;
-              bonus = g.runs[pi] >= STREAK_AT ? 1 : 0;
-              pts = BASE + bonus;
+              g.right[pi]++;
+              pts = BASE;
               g.scores[pi] += pts;
               TD.beep('good');
-            } else { g.runs[pi] = 0; TD.beep('bad'); }
+            } else TD.beep('bad');
             g.q++;
             save();
             const bar = wrap.querySelector('.scorebar');
@@ -670,8 +681,9 @@
             right.appendChild(h('div', { class: 'sd-result ' + (ok ? 'good' : 'bad') },
               h('h2', null, ok ? 'Correct: ' + shown : timeUp ? 'Time is up' : 'Not this time'),
               ok ? null : h('p', null, (timeUp ? '' : 'You said ' + input.replace(/-/g, MINUS) + '. ') + 'The answer is ', h('b', null, shown), '.'),
+              h('p', { class: 'small' }, ok ? 'How did you work it out? Tell the others, then compare with the iPad.' : 'Which step went wrong? Read the method out loud and find it.'),
               h('div', { class: 'sd-method' }, h('b', null, 'How to work it out: '), Q.m),
-              h('p', { class: 'small' }, ok ? '+' + pts + ' points' + (bonus ? ' (' + g.runs[pi] + ' in a row: +1)' : '') : 'No points. Read the method out loud, then try the next one.'),
+              h('p', { class: 'small' }, ok ? '+' + pts + ' points' : 'No points this time.'),
               h('button', { class: 'btn primary big wide mt', onclick: turn }, nextP ? 'Next: ' + nextP.name : 'Final scores')));
             track.classList.add('hidden');
           }
@@ -692,7 +704,7 @@
             h('ul', { class: 'stack mt', style: 'list-style:none' }, ranked.map(([p, i]) => h('li', { style: 'font-weight:800;color:' + p.color },
               p.name + ': ' + g.scores[i] + ' points, ' + g.right[i] + ' of ' + g.rounds + ' correct (' + LEVELS[g.levels[i]].name + ')'))),
             h('div', { class: 'row center mt' },
-              h('button', { class: 'btn primary big', onclick: () => play({ players: g.players, levels: g.levels, rounds: g.rounds, q: 0, scores: g.players.map(() => 0), runs: g.players.map(() => 0), right: g.players.map(() => 0), starter: (g.starter + 1) % g.players.length }) }, 'Play again'),
+              h('button', { class: 'btn primary big', onclick: () => play({ players: g.players, levels: g.levels, rounds: g.rounds, time: g.time, q: 0, scores: g.players.map(() => 0), right: g.players.map(() => 0), starter: (g.starter + 1) % g.players.length }) }, 'Play again'),
               h('button', { class: 'btn ghost', onclick: setup }, 'Change players'))));
           TD.gameOver({ title, sub: best + ' points', color: winners[0].color });
         }

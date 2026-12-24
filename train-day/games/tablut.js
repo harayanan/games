@@ -1,5 +1,6 @@
 // games/tablut.js — Tablut (Viking hnefatafl family, 9×9), pass-the-iPad, 2 players.
-// Ruleset: edge escape, armed king, king captured on 4 sides (or 3 + throne), only the king may
+// Ruleset: edge escape, armed king, king captured on 4 sides (or 3 + throne; in the corner game the board
+// edge and the corners also count as a blocked side), only the king may
 // stop on or pass over the throne, the empty throne is hostile to everyone. Attackers move first.
 // Engine (E) is pure and exposed as _engine for headless self-play tests.
 (function () {
@@ -43,13 +44,19 @@
       }
       return out;
     },
-    kingTrapped(b) {
-      const K = b.indexOf('k');
-      return K >= 0 && DIRS.every((d) => { const q = nb(K, d); return q >= 0 && (b[q] === 'a' || q === T); });
+    // A side of the king is blocked by an attacker or the empty throne. In the corner game the edge of the
+    // board and the corner squares count too, so a king on the edge can still be caught (by 3 attackers).
+    sideBlocked(b, q, corner) {
+      if (q < 0) return !!corner;
+      return b[q] === 'a' || q === T || (!!corner && isCorner(q));
     },
-    kingPressure(b) { // how many sides of the king are blocked by attackers or the throne
+    kingTrapped(b, corner) {
       const K = b.indexOf('k');
-      return DIRS.filter((d) => { const q = nb(K, d); return q >= 0 && (b[q] === 'a' || q === T); }).length;
+      return K >= 0 && DIRS.every((d) => E.sideBlocked(b, nb(K, d), corner));
+    },
+    kingPressure(b, corner) { // how many sides of the king are blocked
+      const K = b.indexOf('k');
+      return DIRS.filter((d) => E.sideBlocked(b, nb(K, d), corner)).length;
     },
     captures(b, side, to, corner) {
       const caps = [];
@@ -77,7 +84,7 @@
       if (side === 'd' && pc === 'k' && goal(s, m.to)) { n.result = { winner: 'd', why: s.corner ? 'The king escaped to a corner.' : 'The king escaped to the edge.' }; return n; }
       if (side === 'a') {
         const K = n.b.indexOf('k');
-        if (DIRS.some((d) => nb(K, d) === m.to) && E.kingTrapped(n.b)) { n.result = { winner: 'a', why: 'The attackers captured the king.' }; return n; }
+        if (DIRS.some((d) => nb(K, d) === m.to) && E.kingTrapped(n.b, s.corner)) { n.result = { winner: 'a', why: 'The attackers captured the king.' }; return n; }
       }
       if (!E.moves(n).length) { n.result = { winner: side, why: (n.turn === 'a' ? 'The attackers' : 'The defenders') + ' have no moves left.' }; return n; }
       if (n.quiet >= QUIET_DRAW) n.result = { draw: true, why: QUIET_DRAW + ' moves with no capture.' };
@@ -199,7 +206,7 @@ ${g} .bg-pl.on{opacity:1;background:color-mix(in srgb,var(--pc) 12%,white);box-s
 ${g} .bg-pl .nm{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 ${g} .bg-pl .sub{font-size:.85rem;color:var(--muted);font-weight:700}
 ${g} .turn{grid-area:banner;margin:0;transition:background .25s}
-${g} .bg-status{grid-area:status;text-align:center;font-weight:700;min-height:1.5em;line-height:1.35}
+${g} .bg-status{grid-area:status;text-align:center;font-weight:700;min-height:2.7em;line-height:1.35} /* two lines kept free so the board does not jump */
 ${g} .bg-status .warn{color:#b3261e}
 ${g} .bg-status .good{color:#145c41}
 ${g} .bg-board{grid-area:board;display:flex;justify-content:center}
@@ -285,8 +292,8 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
       <p>Here the king has a clear row to the left edge. Sliding there wins for the defenders.</p>
       ${DIAG_ESC}
       <h3>Harder game: corner escape</h3>
-      <p>On the setup screen you can choose "A corner". Then the king must reach one of the four corner squares, and reaching another edge square does not count. Only the king may go into a corner, and the corners count as enemies for everyone, like the empty throne. This is much harder for the defenders.</p>
-      <p>In the game, "Show moves" puts dots where your piece can slide. A red ring shows a piece you would capture. A gold dot shows an escape square for the king.</p>
+      <p>On the setup screen you can choose "A corner". Then the king must reach one of the four corner squares, and reaching another edge square does not count. Only the king may go into a corner, and the corners count as enemies for everyone, like the empty throne. The edge of the board counts as an enemy side for the king, so a king on the edge is caught by 3 attackers. This is much harder for the defenders.</p>
+      <p>In the game, "Show moves" puts dots where your piece can slide. It does not tell you which moves capture: that is for you to spot. When something big is about to happen, the line under the banner asks you a question, such as "Can the king reach the edge this move?"</p>
       <h3>Tips</h3>
       <ul>
         <li>Defenders: get the king out of the middle early and look for an empty row or column to the edge.</li>
@@ -441,6 +448,8 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
       }
       function finish() {
         const r = cur().result;
+        if (G.announced) return; // undo then win again: celebrate once per game
+        G.announced = true;
         const t = setTimeout(() => {
           if (r.draw) TD.gameOver({ title: "It's a draw", sub: r.why, color: '#66707a' });
           else TD.gameOver({ title: sideP(r.winner).name + ' wins!', sub: r.why, color: sideP(r.winner).color });
@@ -477,11 +486,12 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
           if (lc) parts.push(`${lc === 1 ? 'One piece' : lc + ' pieces'} captured.`);
           parts.push(sel >= 0 ? 'Tap a square to slide there.' : s.turn === 'a' ? 'Tap an attacker, then tap where it goes.' : 'Tap a defender or the king, then tap where it goes.');
         }
-        if (hints) {
-          const esc = E.kingCanEscape(s);
-          if (esc && s.turn === 'a') parts.push(`<span class="warn">Watch out: the king has a clear path to ${s.corner ? 'a corner' : 'the edge'}.</span>`);
-          if (esc && s.turn === 'd') parts.push(`<span class="good">The king can reach ${s.corner ? 'a corner' : 'the edge'} this move.</span>`);
-          if (E.kingPressure(s.b) === 3) parts.push('<span class="warn">The king is blocked on three sides.</span>');
+        if (hints && !flash) {
+          // Questions, not answers: the hint says where to look, she finds the move.
+          const esc = E.kingCanEscape(s), where = s.corner ? 'a corner' : 'the edge';
+          if (esc && s.turn === 'a') parts.push(`<span class="warn">Can the king reach ${where} next turn? Look along his row and column.</span>`);
+          else if (esc && s.turn === 'd') parts.push(`<span class="good">Can the king reach ${where} this move?</span>`);
+          else if (E.kingPressure(s.b, s.corner) === 3) parts.push(s.turn === 'a' ? '<span class="warn">The king is blocked on three sides. Can you close the last one?</span>' : '<span class="warn">The king is blocked on three sides. Can you keep the last one open?</span>');
         }
         if (s.quiet >= QUIET_WARN) parts.push(`<span class="warn">No capture for ${s.quiet} moves. At ${QUIET_DRAW} it is a draw.</span>`);
         return parts.join(' ');
@@ -544,12 +554,8 @@ ${g} .sel-ring{animation:tb-pulse 1.2s ease-in-out infinite}
           sv('circle', { cx: X(sel), cy: Y(sel), r: 28, fill: 'none', stroke: '#ffd23f', 'stroke-width': 6, class: 'sel-ring' }, L);
           if (hints) {
             const color = sideP(s.turn).color;
-            for (const m of ms) if (m.from === sel) {
-              const n = E.apply(s, m);
-              for (const c of n.last.caps) sv('circle', { cx: X(c), cy: Y(c), r: 27, fill: 'none', stroke: '#b3261e', 'stroke-width': 5, 'stroke-dasharray': '8 5' }, L);
-              const escape = s.b[sel] === 'k' && goal(s, m.to);
-              sv('circle', { cx: X(m.to), cy: Y(m.to), r: escape || n.last.caps.length ? 13 : 10, fill: escape ? '#f2b632' : color, opacity: 0.85, stroke: '#fff', 'stroke-width': 3 }, L);
-            }
+            // Dots show where the piece can slide. Which slide captures or escapes is for the player to spot.
+            for (const m of ms) if (m.from === sel) sv('circle', { cx: X(m.to), cy: Y(m.to), r: 10, fill: color, opacity: 0.85, stroke: '#fff', 'stroke-width': 3 }, L);
           }
         }
         for (let p = 0; p < NP; p++) {

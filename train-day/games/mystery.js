@@ -135,7 +135,7 @@
           <p>A small book with a blue cloth cover and a silver clasp. Rosa’s grandmother started it 100 years ago.</p>
           <p>Grandmother wrote in <b style="color:#7a4a1e">brown ink</b>. Rosa writes in <b>black ink</b>. Ivy Marsh, Rosa’s assistant, writes in <b style="color:#1d8a4a">green ink</b>: she copies recipes in when Rosa’s hands are covered in flour.</p>
           <p><b>Page 12</b> is the Lemon Cloud Cake, the cake that won the Golden Whisk prize last year.</p></div></div>` },
-        { id: 'keys', icon: '🔑', title: 'Mr Hart on keys', body: say(portrait('👨‍✈️', '#1f4e5f'), 'Mr Sol Hart', 'The conductor', '“Every compartment door locks with a key, and each passenger gets one key. I have a master key that opens every door. It is on a chain on my belt, and it has not left me all evening. I was in the guard’s van at the front of the train from Fennick to Oxley.<br><br>This afternoon Chef Bell asked for a spare key to compartment 3 for her assistant, Miss Marsh. I gave it to her.”') },
+        { id: 'keys', icon: '🔑', title: 'Mr Hart on keys', body: say(portrait('👨‍✈️', '#1f4e5f'), 'Mr Sol Hart', 'The conductor', '“Every compartment door locks with a key, and each passenger gets one key. I have a master key that opens every door. It is on a chain on my belt, and it has not left me all evening. I was in the guard’s van at the front of the train from Fennick to Oxley.<br><br>This afternoon Chef Bell asked for a spare key to compartment 3 for her assistant, Miss Ivy Marsh. I gave the spare key to Miss Marsh myself.”') },
         { id: 'oxley', icon: '🚉', title: 'Mr Hart on the Oxley stop', body: say(portrait('👨‍✈️', '#1f4e5f'), 'Mr Sol Hart', 'The conductor', '“We stopped at Oxley from 22:10 to 22:20. Only one door was open, and I stood next to it the whole time. Two sacks of post came on. Nobody got off. So the Blue Book is still on this train.”') },
       ],
       notebook: 'Write <b>CASE NOTEBOOK</b> on the cover. On the first page draw a long line for a <b>timeline</b> (a line that shows when things happened, in order). Write 20:00 at the left end and 23:00 at the right end. Mark the tunnel (21:35 to 21:45) and the Oxley stop (22:10 to 22:20). When you solve the puzzle, mark when Chef Bell left and when she came back.',
@@ -218,7 +218,7 @@
         ['p', [
           'Professor Quill smiles. “You read my code. Good. Now I will tell you what I saw.” He takes you to the end of the corridor, away from the others, and speaks very quietly.']],
         ['k', [
-          'So the person went into a compartment at the carriage 4 end. But whose? Mr Hart’s list of who sleeps where is no help: Biscuit knocked his water bowl over it.',
+          'Read what he tells you on the first clue card. To follow the person he saw, you need to know who sleeps where. But Mr Hart’s list of passengers is no help: Biscuit knocked his water bowl over it.',
           'You could just ask, “Who sleeps in number 4?” But then the thief would know what you know, and might hide the book somewhere harder to find. Better to work it out quietly.',
           'Luckily, Mr Hart remembers what each passenger told him when he checked their tickets this afternoon.']],
         ['p', [
@@ -297,7 +297,7 @@
       { key: 'who', q: 'Who took the Blue Book?', right: 'ivy', opts: [
         ['felix', '🧑‍🍳 Felix Crumb', 'Tomas and Chef Bell both saw Felix in the dining car during the tunnel. His story fits.'],
         ['ivy', '👩 Ivy Marsh', ''],
-        ['quill', '👴 Professor Otto Quill', 'Look at the chocolate smudge on the spare key. Whose door opened for a hot chocolate?'],
+        ['quill', '👴 Professor Otto Quill', 'The professor sleeps in 2. The person he saw hurried the other way, to the carriage 4 end. And whose door opened for the hot chocolate on the key?'],
         ['nina', '👩‍💼 Nina Park', 'You saw Nina in the observation car yourselves, and her camera agrees.'],
         ['dora', '👵 Mrs Dora Pim', 'Mrs Pim sleeps in 1, at the dining car end. The person the professor saw went the other way.'],
         ['biscuit', '🐶 Biscuit the dog', 'Biscuit is a very small dog, and the door was locked. Try again.'],
@@ -356,6 +356,14 @@
   const ALL = {};
   CH.forEach((c, i) => c.clues.forEach((cl) => { ALL[cl.id] = Object.assign({ ch: i + 1 }, cl); }));
   const MAP_ANS = { 1: 'dora', 2: 'quill', 4: 'felix', 5: 'ivy', 6: 'nina' };
+  // What each passenger told Mr Hart, as a test on a finished map (at(id) -> compartment number).
+  // If all four hold, the map is the answer, so every wrong map breaks at least one.
+  const MAP_SAID = [
+    ['dora', (at) => at('dora') === 1, 'Your map does not fit what Mrs Pim told Mr Hart. She said she sleeps right next to the dining car door. Is she there on your map?'],
+    ['quill', (at) => Math.abs(at('quill') - at('dora')) === 1, 'Your map does not fit what Professor Quill told Mr Hart. He said Mrs Pim’s dog is his next-door neighbour. Is it, on your map?'],
+    ['felix', (at) => Math.abs(at('felix') - 3) === 1, 'Your map does not fit what Felix told Mr Hart. He said Chef Bell’s compartment is right next to his. Is it, on your map?'],
+    ['ivy', (at) => at('ivy') !== 1 && at('ivy') !== 6, 'Your map does not fit what Ivy told Mr Hart. She said she is not at either end of the carriage. Check your map.'],
+  ];
   const MAP_NAMES = [['felix', 'Felix'], ['ivy', 'Ivy'], ['quill', 'Prof. Quill'], ['nina', 'Nina'], ['dora', 'Mrs Pim']];
 
   const wheelSVG = (s) => {
@@ -597,14 +605,6 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
 <li>A <b>red herring</b> is a clue that points the wrong way. Not every suspicious person is the thief.</li>
 <li>The Clues button shows every clue you have found, so you can look back.</li>
 </ul>
-<h3>Thinking cap questions</h3>
-<ul>
-<li>What do we know for sure, and what is someone only saying?</li>
-<li>Who could prove this person’s story? Did anyone see them?</li>
-<li>Put the times in order. Does anything happen at the same time?</li>
-<li>Which clue surprised you? Why might it matter?</li>
-<li>If this person did it, which clue would not make sense?</li>
-</ul>
 <h3>Grown-ups and kids together</h3>
 <p>Grown-ups: ask “How do you know?” instead of giving answers. Let the youngest detective hold the pencil and decide when to tap Check. Use hints freely; they are part of the game.</p>
 <h3>Fun fact</h3>
@@ -621,6 +621,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
     title: 'Mystery on the Night Train',
     icon: '🕵️',
     kind: 'table',
+    coop: true,
     players: '2–3',
     time: '45–60 min',
     needs: 'pencil and paper',
@@ -685,7 +686,6 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         }
         bar.appendChild(h('span', { class: 'md-sp' }));
         bar.appendChild(h('button', { class: 'md-nclues' + (st.view === 'clues' ? ' on' : ''), onclick: () => go('clues') }, '🗂️ Clues ' + st.rev.length));
-        bar.appendChild(h('button', { 'aria-label': 'Thinking cap', onclick: () => TD.coach(TD.get('mystery')) }, '🧢'));
         bar.appendChild(h('button', { onclick: () => go('title') }, 'Menu'));
         return bar;
       }
@@ -836,8 +836,12 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
               const filled = [1, 2, 4, 5, 6].filter((n) => st.map[n]).length;
               if (filled < 5) { TD.beep('bad'); feedback(fb, 'Choose a name for every compartment first. ' + filled + ' of 5 done.', false); return; }
               const right = [1, 2, 4, 5, 6].filter((n) => st.map[n] === MAP_ANS[n]).length;
-              if (right === 5) solve(pz, chNo);
-              else { TD.beep('bad'); feedback(fb, right + ' of 5 compartments are right. Go through what each person said, one at a time.', false); }
+              if (right === 5) { solve(pz, chNo); return; }
+              // Point to the first thing a passenger said that this map breaks, instead of a score to guess against.
+              TD.beep('bad');
+              const at = (id) => +Object.keys(st.map).find((k) => st.map[k] === id);
+              const broken = MAP_SAID.find(([, ok]) => !ok(at));
+              feedback(fb, broken ? broken[2] : 'Go through what each person told Mr Hart, one at a time.', false);
             },
           }, 'Check the map')));
         } else if (pz.type === 'pair') {
@@ -970,15 +974,12 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         scene(ENDING).forEach((e) => root.appendChild(e));
         const hints = CH.reduce((a, c) => a + (st.hints[c.puzzle.id] || 0), 0);
         const shown = CH.filter((c) => st.shown[c.puzzle.id]).length;
-        const pts = hints + shown * 2;
-        const [badge, rank, line] = pts === 0 ? ['🏅', 'Master Detectives', 'Four puzzles and not a single hint.']
-          : pts <= 3 ? ['🎖️', 'Chief Inspectors', 'You needed only a little help.']
-            : pts <= 6 ? ['🔍', 'Inspectors', 'You used the hints well and cracked the case.']
-              : ['🕵️', 'Detectives', 'You kept going all the way to the end. Real detectives ask for help when they need it.'];
+        // A case file, not a rank: hints are part of the game (see the rules), so they are not marked down.
         root.appendChild(h('div', { class: 'card md-score mt stack' },
-          h('div', { class: 'md-badge' }, badge), h('div', { class: 'small', style: 'opacity:.8' }, 'Your detective rank for this case'),
-          h('h2', null, rank), h('p', null, line),
-          h('p', { class: 'small', style: 'opacity:.85' }, 'Hints used: ' + hints + (shown ? ' · Answers shown: ' + shown : '') + '. The code from Professor Quill says WELL DONE.')));
+          h('div', { class: 'md-badge' }, '🕵️'), h('div', { class: 'small', style: 'opacity:.8' }, 'Case file'),
+          h('h2', null, 'Case closed'),
+          h('p', null, 'Puzzles you cracked yourselves: ' + (4 - shown) + ' of 4. Hints you asked for: ' + hints + '.'),
+          h('p', { class: 'small', style: 'opacity:.85' }, 'Detectives ask questions and check each other’s thinking. Which clue did each of you find first? And can you decode the professor’s last note?')));
         root.appendChild(h('div', { class: 'row center mt' },
           h('button', { class: 'btn', onclick: () => go('clues') }, '🗂️ Look at all the clues'),
           h('button', { class: 'btn ghost', onclick: startOver }, 'Play the case again')));

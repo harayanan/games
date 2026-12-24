@@ -320,7 +320,12 @@
     const own = (game && game.coach) || [];
     const pool = own.concat(own, TD.COACH); // game-specific questions come up more often
     const q = TD.h('div', { class: 'prompt coach-q' });
-    const next = () => { q.textContent = TD.pick(pool); };
+    let lastQ = TD.coach.lastQ;
+    const next = () => { // never the same question twice in a row
+      const opts = pool.filter((x) => x !== lastQ);
+      lastQ = TD.coach.lastQ = TD.pick(opts.length ? opts : pool);
+      q.textContent = lastQ;
+    };
     next();
     const ov = TD.h('div', { class: 'celebrate', style: '--pc:#1f4e5f' },
       TD.h('div', { class: 'celebrate-in' },
@@ -339,7 +344,11 @@
   TD.gameOver = function (opts) {
     opts = opts || {};
     const g = TD.current || {};
-    if (g.id === streakId) streakN++; else { streakId = g.id; streakN = 1; }
+    // A second call while the first card is still up (e.g. undo, then win again) replaces the card and
+    // doesn't count as another game in a row.
+    const prev = document.querySelector('.celebrate.td-over');
+    if (prev) prev.remove();
+    else if (g.id === streakId) streakN++; else { streakId = g.id; streakN = 1; }
     TD.beep('win');
     const own = TD.shuffle(g.debrief || []);
     // The game's own questions first; general ones only fill gaps. opts.questions overrides both.
@@ -347,13 +356,13 @@
     const qs = (opts.questions || own.concat(generic)).slice(0, 2);
     const others = TD.games.filter((x) => x.kind === 'table' && x.id !== g.id);
     const sugg = others.length ? TD.pick(others) : null;
-    const ov = TD.h('div', { class: 'celebrate', style: '--pc:' + (opts.color || '#f2b632') },
+    const ov = TD.h('div', { class: 'celebrate td-over', style: '--pc:' + (opts.color || '#f2b632') },
       TD.h('div', { class: 'celebrate-in' },
         TD.h('div', { class: 'celebrate-emoji' }, '🎉'),
         TD.h('h2', null, opts.title || 'Game over'), opts.sub ? TD.h('p', null, opts.sub) : null,
         TD.h('div', { class: 'talk-card' },
           TD.h('h3', null, '💬 Talk about it'),
-          TD.h('p', { class: 'small' }, 'Everyone answers, winner and loser.'),
+          TD.h('p', { class: 'small' }, g.coop ? 'Everyone answers.' : 'Everyone answers, winner and loser.'),
           TD.h('ol', null, qs.map((x) => TD.h('li', null, x)))),
         streakN >= 3 ? TD.h('div', { class: 'talk-card switch' },
           TD.h('b', null, 'That was ' + streakN + ' games of ' + (g.title || 'this') + ' in a row. '),

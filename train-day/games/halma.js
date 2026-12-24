@@ -58,6 +58,17 @@
       return path;
     },
     steps(b, i) { return NB[i].filter((k) => k >= 0 && !b[k]); },
+    // Holes one hop away from i (over a peg into the empty hole behind it), skipping holes in `visited`.
+    hops1(b, i, visited) {
+      const out = [];
+      for (let d = 0; d < 6; d++) {
+        const m = NB[i][d];
+        if (m < 0 || !b[m]) continue;
+        const t = NB[m][d];
+        if (t >= 0 && !b[t] && !(visited && visited.includes(t))) out.push(t);
+      }
+      return out;
+    },
     movesFrom(b, i) {
       const out = E.steps(b, i).map((k) => ({ from: i, to: k, path: [i, k] }));
       const w = b.slice(); w[i] = 0;
@@ -198,7 +209,7 @@
       <li>After a hop you may hop again, and again, in any direction, as long as there is a peg to hop over. This is a <b>chain</b>.</li>
       <li>Stop whenever you like: tap “End turn”, or tap your peg. You can’t take a step after hopping.</li>
     </ol>
-    <p>Nothing is ever captured. The rings show every hole your peg can reach, even at the end of a long chain.</p>
+    <p>Nothing is ever captured. With Show moves on, dots show the steps and rings show the holes you can hop to next. After each hop, new rings show where you can hop from there. Spotting a long chain before you start is up to you.</p>
     <h3>How to win</h3>
     <p>You win when every hole in your target point is filled. If someone else’s pegs are still sitting in your target, they count for you too. So nobody can stop you by leaving a peg at home. With 3 players, the first one to finish wins.</p>
     <p>If nobody can move, the game is a draw. If the same position comes back three times, it is also a draw.</p>
@@ -375,7 +386,7 @@ ${more || ''}`;
     function play(players, state0, hist0) {
       TD.clear(root);
       const cur = { state: state0, hist: hist0 };
-      let result = null;
+      let result = null, announced = false; // announced: TD.gameOver shown once per game, even after undo
       const banner = TD.turnBanner();
       const statusEl = h('div', { class: 'status', 'aria-live': 'polite' });
       const bar = G.score ? TD.scorebar(players) : null;
@@ -402,14 +413,15 @@ ${more || ''}`;
           result = computeResult();
           save();
           paint();
-          if (result) {
+          if (result && !announced) {
+            announced = true;
             const w = result.winner;
             const t = setTimeout(() => {
               if (w != null) TD.gameOver({ title: players[w].name + ' wins!', sub: result.why, color: players[w].color });
               else TD.gameOver({ title: 'A draw', sub: result.why, color: '#6b7780' });
             }, 450);
             timers.push(t);
-          } else TD.beep(sound || 'tick');
+          } else if (!result) TD.beep(sound || 'tick');
         },
       };
       const board = G.board(ctx);
@@ -518,7 +530,7 @@ ${more || ''}`;
           if (!chainJumps().size) { endChain(); return; }
           ctx.paint(); return;
         }
-        msg = st.b[i] === me ? 'Finish this turn first: tap End turn.' : 'You can only hop from here. Tap a ringed hole, or tap End turn.';
+        msg = st.b[i] === me ? 'Finish this turn first: tap End turn.' : 'You can only hop from here, over a peg next to you. Or tap End turn.';
         TD.beep('bad'); ctx.paint(); return;
       }
       if (st.b[i] === me) { sel = sel === i ? -1 : i; TD.beep('tick'); ctx.paint(); return; }
@@ -598,13 +610,14 @@ ${more || ''}`;
       };
       if (chain) {
         ring(chain.at);
-        if (ctx.show()) for (const k of chainJumps().keys()) dot(k, true);
+        // only the next hop: finding the long chain is her job
+        if (ctx.show()) for (const k of E.hops1(chain.wb, chain.at, chain.path)) dot(k, true);
       } else if (sel >= 0) {
         ring(sel);
         if (ctx.show()) {
           E.steps(b, sel).forEach((k) => dot(k, false));
           const w = b.slice(); w[sel] = 0;
-          for (const k of E.jumps(w, sel).keys()) dot(k, true);
+          for (const k of E.hops1(w, sel)) dot(k, true);
         }
       }
       if (anim && anim.path.length > 1) {
@@ -622,7 +635,7 @@ ${more || ''}`;
     function status() {
       if (msg) return msg;
       if (chain) return 'Hop again (rings show where), or tap End turn to stop here.';
-      if (sel >= 0) return ctx.show() ? 'Dots are steps. Dots with rings can be reached by hopping.' : 'Step to a hole next door, or hop over a peg.';
+      if (sel >= 0) return ctx.show() ? 'Dots are steps. Rings are hops. After a hop, look for the next one.' : 'Step to a hole next door, or hop over a peg.';
       return null;
     }
     return { el: svg, render, status, reset() { sel = -1; chain = null; msg = null; anim = null; } };

@@ -109,7 +109,7 @@
     </ol>
     <h3>On your turn</h3>
     <ol>
-      <li>Tap a pit in your row that has seeds. (With Show moves on, the iPad first shows where the last seed will land. Tap the same pit again to play.)</li>
+      <li>Tap a pit in your row that has seeds. With Show moves on, the pit is picked out first and the iPad asks you where the last seed will land. Count, then tap the same pit again to play. If you want to check your count first, tap <b>Check my count</b>.</li>
       <li>All the seeds in that pit are picked up.</li>
       <li>They are <b>sown</b>: dropped one at a time into the next pits, going anticlockwise (along your row to the right, then along the other row to the left).</li>
       <li>Look at the pit where the last seed landed. If it is in the other player's row and now has exactly 2 or 3 seeds, you capture them.</li>
@@ -151,7 +151,7 @@
 
   const CSS = `
 .game-oware .ow-play { --bh: calc(100dvh - 300px); display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.game-oware .ow-status { --pc: #888; width: 100%; max-width: 900px; min-height: 50px; display: flex; align-items: center; justify-content: center;
+.game-oware .ow-status { --pc: #888; width: 100%; max-width: 900px; min-height: 60px; display: flex; align-items: center; justify-content: center;
   text-align: center; font-weight: 800; font-size: 1.08rem; border-radius: 14px; padding: 7px 14px; background: #efe5d3; color: #5a3a1c; line-height: 1.25;
   transition: background .25s, color .25s; }
 .game-oware .ow-status.on { background: var(--pc); color: #fff; box-shadow: 0 3px 0 color-mix(in srgb, var(--pc) 70%, black); }
@@ -170,7 +170,7 @@
 .game-oware .ow-opts { display: flex; flex-direction: column; gap: 12px; }
 @media (orientation: landscape) and (max-height: 900px) { .game-oware .ow-play { --bh: calc(100dvh - 280px); } }
 @media (max-width: 520px) {
-  .game-oware .ow-status { font-size: .98rem; min-height: 46px; padding: 6px 10px; }
+  .game-oware .ow-status { font-size: .95rem; min-height: 70px; padding: 6px 10px; } /* fixed height: the board must not move between taps */
   .game-oware .ow-svg { width: 100%; }
   .game-oware .ow-controls .btn, .game-oware .ow-controls .seg-btn { font-size: .88rem; padding: 6px 10px; }
 }
@@ -434,6 +434,17 @@
             class: 'seg-btn' + (speed === k ? ' on' : ''), onclick: () => { speed = k; TD.store.set('oware:speed', k); drawControls(); },
           }, label)));
           controls.appendChild(seg);
+          if (sel >= 0 && !busy) controls.appendChild(h('button', {
+            class: 'btn ' + (preview ? 'ghost' : 'sun'), disabled: !!preview,
+            onclick: () => {
+              if (sel < 0 || busy) return;
+              const pv = describePreview(sel);
+              preview = { last: pv.r.last, caught: pv.r.caught };
+              TD.beep('tick');
+              setStatus(pv.msg, S.turn);
+              render(); drawControls();
+            },
+          }, '🔍 Check my count'));
           controls.appendChild(h('button', {
             class: 'btn ghost', onclick: () => { showMoves = !showMoves; TD.store.set('oware:show', showMoves); sel = -1; preview = null; render(); drawControls(); startStatus(); },
           }, 'Show moves: ' + (showMoves ? 'on' : 'off')));
@@ -491,7 +502,7 @@
           const n = S.pits[i];
           let msg = `${n} ${n === 1 ? 'seed' : 'seeds'}. `;
           if (owner(r.last) === me) msg += 'The last one lands in your own row.';
-          else if (r.grandSlam) msg += `That would capture all of ${them}'s seeds. Grand slam: no capture.`;
+          else if (r.grandSlam) msg += `That takes all of ${them}'s seeds: grand slam, no capture.`;
           else if (r.got) msg += `The last one makes ${r.lastCount} in ${them}'s row: you capture ${r.got}.`;
           else msg += `The last one makes ${r.lastCount} in ${them}'s row: no capture.`;
           return { r, msg: msg + ' Tap again to sow.' };
@@ -508,12 +519,13 @@
             return;
           }
           if (showMoves && sel !== i) {
-            sel = i;
-            const pv = describePreview(i);
-            preview = { last: pv.r.last, caught: pv.r.caught };
+            // Question first: she counts. The answer waits behind "Check my count".
+            sel = i; preview = null;
+            const n = S.pits[i];
             TD.beep('tick');
-            setStatus(pv.msg, me);
+            setStatus(`${n} ${n === 1 ? 'seed' : 'seeds'}. Where will the last one land? Count, then tap again to sow.`, me);
             render();
+            drawControls();
             return;
           }
           doMove(i);

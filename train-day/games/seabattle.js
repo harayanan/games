@@ -290,7 +290,7 @@ TD.register({
       alive = true;
       TD.clear(root);
       const saved = TD.store.get(KEY, null);
-      if (saved && saved.v === 1 && saved.phase !== 'over' && Array.isArray(saved.players)) {
+      if (saved && saved.v === 1 && (saved.phase !== 'over' || saved.pending) && Array.isArray(saved.players)) {
         const where = saved.phase === 'place' ? 'hiding boats' : 'shot ' + saved.shotCount;
         root.appendChild(h('div', { class: 'card sb-resume mb' },
           h('h2', null, 'A game is saved'),
@@ -468,7 +468,7 @@ TD.register({
           play.appendChild(h('div', { class: 'seg sb-tabs' }, opps.map((i) => h('button', {
             class: 'seg-btn' + (i === target ? ' on' : ''), style: '--pc:' + P(i).color,
             onclick: () => { target = i; S.aim[me] = i; save(); TD.beep('tick'); paint(); },
-          }, h('span', { class: 'dot', style: 'background:' + P(i).color }), ' ' + P(i).name + "'s sea"))));
+          }, h('span', { class: 'dot', style: 'background:' + P(i).color }), ' ' + P(i).name))));
         }
         info.appendChild(h('div', { class: 'sb-target-head' },
           h('b', null, P(target).name + "'s boats"), fleetChips(target)));

@@ -269,3 +269,19 @@ details.card[open] summary::after { content: ' ▴'; }
 .celebrate-in { max-height: 100%; overflow-y: auto; }
 .principles { padding-left: 20px; }
 .principles li + li { margin-top: 6px; }
+
+/* top bar labels: shorter on a phone so the game's name still fits */
+.lbl-short { display: none; }
+@media (max-width: 520px) {
+  .topbar { padding-left: 10px; padding-right: 10px; }
+  .topbar-in { gap: 6px; }
+  .lbl-long { display: none; }
+  .lbl-short { display: inline; }
+  .topbar .title { font-size: 1.05rem; }
+}
+
+/* home: jump to a section */
+.jumps { gap: 6px; }
+.chip.jump { border: 0; min-height: 36px; padding: 4px 12px; font-size: .85rem; cursor: pointer; }
+.chip.jump:active { background: #e2d7c2; }
+.section-title, .manual-game, .manual-toc { scroll-margin-top: 80px; }

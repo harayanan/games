@@ -398,6 +398,7 @@ ${more || ''}`;
         if (bar) bar.update(G.score(st), result ? -1 : st.turn);
         overEl.classList.toggle('hidden', !result);
         undoBtn.disabled = !cur.hist.length;
+        newBtn.classList.toggle('hidden', !!result);
         showBtn.textContent = showMoves ? '👀 Show moves: on' : '👀 Show moves: off';
         showBtn.classList.toggle('on', showMoves);
         board.render();
@@ -546,8 +547,8 @@ ${more || ''}`;
       }
       if (anim && anim.arrow) {
         const [a, z] = anim.arrow, [fx, fy] = xy(a), [tx, ty] = xy(z);
-        const streak = S('line', { x1: fx, y1: fy, x2: tx, y2: ty, stroke: '#fff3c4', 'stroke-width': 6, 'stroke-linecap': 'round', class: 'pc' }, svg);
-        fadeAway(streak, 450);
+        const arrowTrail = S('line', { x1: fx, y1: fy, x2: tx, y2: ty, stroke: '#fff3c4', 'stroke-width': 6, 'stroke-linecap': 'round', class: 'pc' }, svg);
+        fadeAway(arrowTrail, 450);
         if (els[z]) popIn(els[z], 320, 120);
       }
       anim = null;

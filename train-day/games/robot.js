@@ -159,7 +159,7 @@ TD.register({
       // Draw
       { lvl: 'draw', name: 'A square', note: 'Each side about 5 cm.', svg: S('<rect x="50" y="50" width="100" height="100"/>') },
       { lvl: 'draw', name: 'A smiley face', note: 'A circle about 6 cm wide, two dot eyes, a smile.', svg: S('<circle cx="100" cy="100" r="72"/><circle cx="74" cy="82" r="7" fill="#23303a"/><circle cx="126" cy="82" r="7" fill="#23303a"/><path d="M64 120 Q100 158 136 120"/>') },
-      { lvl: 'draw', name: 'A house', note: 'A square, a triangle roof on top and a door.', svg: S('<rect x="50" y="90" width="100" height="80"/><path d="M40 90 L100 36 L160 90 Z"/><rect x="88" y="130" width="24" height="40"/>') },
+      { lvl: 'draw', name: 'A house', note: 'A box, a triangle roof on top and a door.', svg: S('<rect x="50" y="90" width="100" height="80"/><path d="M40 90 L100 36 L160 90 Z"/><rect x="88" y="130" width="24" height="40"/>') },
       { lvl: 'draw', name: 'A staircase', note: 'Four steps going up to the right. Each step about 1 cm.', svg: S('<path d="M30 170 H170 V30 H135 V65 H100 V100 H65 V135 H30 Z"/>') },
       { lvl: 'draw', name: 'A star', note: 'A five-pointed star drawn with straight lines.', svg: S(star) },
       { lvl: 'draw', name: 'A train engine', note: 'A long box, a cab at the back, a chimney at the front and two wheels.', svg: S('<rect x="30" y="92" width="120" height="50"/><rect x="118" y="54" width="32" height="38"/><rect x="48" y="66" width="16" height="26"/><circle cx="62" cy="156" r="14"/><circle cx="120" cy="156" r="14"/>') },

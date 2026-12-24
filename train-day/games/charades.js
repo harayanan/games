@@ -49,7 +49,7 @@
     return out;
   }
 
-  const DIAGRAM = `<svg class="rd-charades" viewBox="0 0 360 190" role="img" aria-label="Example: Shakti sits and pretends to row a boat while Mum guesses">
+  const DIAGRAM = `<svg class="rd-charades" style="display:block;width:100%;max-width:380px;height:auto;margin:10px auto;background:#fffdf8;border:2px solid #e4dccd;border-radius:14px" viewBox="0 0 360 190" role="img" aria-label="Example: Shakti sits and pretends to row a boat while Mum guesses">
     <defs><filter id="rdch-sh" x="-10%" y="-10%" width="130%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="2" flood-opacity=".2"/></filter></defs>
     <g filter="url(#rdch-sh)"><rect x="14" y="20" width="96" height="130" rx="12" fill="#fff" stroke="#23303a" stroke-width="2"/>
     <path d="M14 32 a12 12 0 0 1 12 -12 h72 a12 12 0 0 1 12 12 v10 h-96 z" fill="#7b5ea7"/></g>
@@ -82,7 +82,6 @@
     'Which part of the action is the one nobody could mistake?',
     'How could you act a long word one piece at a time?',
   ];
-  const COACH_HTML = '<ul>' + COACH.map((q) => '<li>' + TD.esc(q) + '</li>').join('') + '</ul>';
 
   TD.register({
     id: 'charades',
@@ -119,21 +118,20 @@
         <li>No talking and no mouthing words. Nodding and pointing are fine.</li>
         <li>The others guess out loud.</li>
         <li>When someone says the word, tap <b>Guessed by</b> and their name. Stuck? Tap <b>Skip</b> for a new word. The clock keeps going.</li>
+        <li>Before the next turn, the guesser says what gave it away. The iPad shows a question to help.</li>
       </ol>
       <h3>How to win</h3>
       <p>Each correct guess gives 1 point to the guesser and 1 point to the actor. After everyone has acted the same number of times, the most points wins. With 2 players, try to beat the number of words you got last time.</p>
       <h3>Example</h3>
       ${DIAGRAM}
-      <p class="small">Shakti gets "rowing a boat". She sits still, holds two pretend oars and pulls them back again and again. Mum says "Rowing a boat!" Mum and Shakti both get 1 point.</p>
+      <p class="small">Shakti gets "rowing a boat". She sits still, holds two pretend oars and pulls them back again and again. Mum says "Rowing a boat!" Mum and Shakti both get 1 point. Then Mum says what gave it away: pulling both arms back together.</p>
       <h3>Tips</h3>
       <ul>
-        <li>Show the category first: flap your hands like ears for an animal, point at your face for a feeling.</li>
+        <li>Tap 🧢 at the top of the screen for a thinking question to ask out loud. They are also listed at the end of these rules.</li>
+        <li>Agree on category signs before you start, then show the category first: hands like paws for an animal, point at your face for a feeling.</li>
         <li>Make your actions big and slow so people can see them.</li>
         <li>On a train, keep your arms inside your own space.</li>
       </ul>
-      <h3>Thinking cap questions</h3>
-      <p>Ask these out loud while you play. The 🧢 button at the top of the screen shows them one at a time.</p>
-      ${COACH_HTML}
       <h3>Fun fact</h3>
       <p>Charades started in France about 250 years ago as a word riddle. Acting it out without words came later, as a party game in Britain.</p>
       <h3>Make it yours</h3>
@@ -183,6 +181,7 @@ ${g} .gx-who .btn { min-height:64px; font-size:1.15rem; }
 ${g} .gx-count { font-size:4rem; font-weight:800; line-height:1; color:var(--leaf); }
 ${g} .gx-msg { font-size:1.2rem; font-weight:800; }
 ${g} .gx-seg-note { margin-top:6px; }
+${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; border-radius:14px; padding:8px 12px; text-align:left; }
 @keyframes gx-flip { from { transform: perspective(800px) rotateY(85deg); opacity:.3; } to { transform:none; opacity:1; } }
 @keyframes gx-deal { from { transform: translateY(-30px) rotate(-4deg); opacity:0; } to { transform:none; opacity:1; } }
 @media (max-width: 520px) { ${g} .gx-card { min-height:190px; padding-top:48px; } ${g} .gx-back { min-height:140px; padding-top:14px; } ${g} .gx-ring { width:72px; height:72px; font-size:2rem; margin-bottom:6px; } ${g} .gx-card .word { font-size:1.9rem; } ${g} .gx-card .art { width:64px; height:64px; font-size:2.1rem; } }
@@ -317,19 +316,22 @@ ${g} .gx-seg-note { margin-top:6px; }
         G.scores[gi]++; G.scores[di]++;
         TD.beep('good');
         G.turn++;
-        result(di, item, players[gi].name + ' guessed it.', '+1 ' + players[gi].name + ', +1 ' + players[di].name);
+        result(di, item, players[gi].name + ' guessed it.', '+1 ' + players[gi].name + ', +1 ' + players[di].name,
+          players[gi].name + ', what gave it away? ' + players[di].name + ', what did you ' + cfg.verb + ' first?');
       }
       function timeUp(di, item) {
         document.querySelectorAll('.pass-cover').forEach((n) => n.remove());
         stopAll();
         G.turn++;
-        result(di, item, "Time's up.", 'No points this turn. What would have helped?');
+        result(di, item, "Time's up.", 'No points this turn.',
+          'Everyone: how else could ' + players[di].name + ' have shown "' + item.w + '"? Try one idea each.');
       }
-      function result(di, item, title, sub) {
+      function result(di, item, title, sub, talk) {
         head(-1, title, null);
         root.appendChild(h('div', { class: 'gx-layout' }, faceCard(item),
           h('div', { class: 'card stack center' },
             h('div', { class: 'gx-msg' }, title), h('p', null, sub),
+            talk ? h('p', { class: 'gx-talk' }, '💬 ' + talk) : null,
             h('button', { class: 'btn primary big wide', onclick: intro }, G.turn >= G.total ? 'See results' : 'Next turn ›'))));
       }
       function over() {
@@ -410,6 +412,7 @@ ${g} .gx-seg-note { margin-top:6px; }
         const msg = C.got === 0 ? 'No words this time' : 'You got ' + C.got + (C.got === 1 ? ' word' : ' words') + ' together!';
         root.appendChild(h('div', { class: 'card game-over' }, h('h2', null, msg),
           C.words.length ? h('p', null, C.words.join(' · ')) : null,
+          C.words.length ? h('p', { class: 'gx-talk' }, '💬 Pick one word each. How did the other person show it?') : null,
           h('p', { class: 'muted' }, C.got === 0 ? 'Try Easy words and keep each one simple.' : 'Play again and try to beat ' + C.got + '.'),
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => coop(players.slice(1).concat(players[0])) }, 'Play again'),

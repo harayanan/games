@@ -15,7 +15,7 @@
   const cat = (k) => CATS.find((c) => c[0] === k);
 
   const COACH = [
-    'Think of the alphabet song in your head for names: who do you know whose name starts with this letter?',
+    'Stuck on Name? Think of your class, your cousins, then people in books and films.',
     'For Place, try countries, then cities, then rivers and mountains.',
     'Which answer would nobody else think of? Unusual answers score 10.',
     'Stuck on Animal? Think of a zoo, a farm, the sea, then insects.',
@@ -67,6 +67,7 @@
   .game-npat .np-table { width:100%; border-collapse:collapse; margin:10px 0; font-variant-numeric:tabular-nums; }
   .game-npat .np-table th, .game-npat .np-table td { padding:6px 8px; border-bottom:1px solid var(--line); text-align:center; }
   .game-npat .np-table tfoot td { font-weight:900; font-size:1.2rem; border-bottom:0; }
+  .game-npat .np-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; border-radius:14px; padding:8px 12px; margin:0 auto 12px; max-width:640px; }
   .rd-npat { display:block; width:100%; max-width:480px; height:auto; margin:10px auto; }
   @media (max-width:520px) { .game-npat .np-cats { grid-template-columns:repeat(3, 1fr); gap:8px; } .game-npat .np-cat .ce { font-size:1.6rem; } .game-npat .np-cat .cn { font-size:.82rem; } }`;
 
@@ -101,10 +102,10 @@
       </ol>
       <h3>On each round</h3>
       <ol>
-        <li>The spinner taps "Spin for a letter". The iPad shows who the spinner is.</li>
+        <li>The <b>spinner</b> is the player who picks the letter this round. It changes every round, and the iPad shows whose turn it is. The spinner taps "Spin for a letter".</li>
         <li>Tap "Start" on the timer. Everyone writes one word for each category starting with that letter. For the letter B you might write Bella, Berlin, Bear, Ball.</li>
         <li>When the time runs out, pencils down. If everyone has finished early, you can stop sooner.</li>
-        <li>Take turns reading your answers out loud, one category at a time.</li>
+        <li>Take turns reading your answers out loud, one category at a time. Then each player names the cleverest answer someone else wrote.</li>
         <li>Tap "Score this round" and give each answer its points.</li>
       </ol>
       <h3>Points</h3>
@@ -125,7 +126,7 @@
       <p>After the last round, the player with the most points wins.</p>
       <h3>Example</h3>
       <p>The letter is B. Here is how the iPad score sheet looks after the round:</p>
-      <svg class="rd-npat" viewBox="0 0 480 210" role="img" aria-label="Example score sheet for the letter B">
+      <svg class="rd-npat" style="display:block;width:100%;max-width:480px;height:auto;margin:10px auto;background:#fffdf8;border:2px solid #e4dccd;border-radius:14px" viewBox="0 0 480 210" role="img" aria-label="Example score sheet for the letter B">
         <rect x="1" y="1" width="478" height="208" rx="16" fill="#fffdf8" stroke="#e4dccd" stroke-width="2"/>
         <g font-size="15" font-weight="800" fill="#66707a" text-anchor="middle">
           <text x="140" y="30">🙂 Name</text><text x="230" y="30">🗺️ Place</text><text x="320" y="30">🐾 Animal</text><text x="410" y="30">🧸 Thing</text>
@@ -153,12 +154,11 @@
       <p>Both wrote Bear, so each gets 5. Everything else was different, so it gets 10. Dad left Thing blank, so he gets 0 there.</p>
       <h3>Tips</h3>
       <ul>
+        <li>Tap 🧢 at the top of the screen for a thinking question to ask out loud. They are also listed at the end of these rules.</li>
         <li>Fill in the easy categories first, then go back to the hard ones.</li>
         <li>An unusual answer is worth more. Everyone writes Bear for B. Who will think of Beaver or Butterfly?</li>
         <li>For Place, a town, a river, a mountain or a country all count.</li>
       </ul>
-      <h3>Thinking cap questions</h3>
-      <ul>${COACH.map((c) => '<li>' + c + '</li>').join('')}</ul>
       <h3>Playing an adult vs a child</h3>
       <p>Grown-ups know more words. Try this: a child may leave out hard letters, or grown-ups must write answers with at least 5 letters.</p>
       <h3>Make it yours</h3>
@@ -316,6 +316,7 @@
           h('span', { class: 'chip' }, 'Letter ' + game.letter)));
         root.appendChild(h('h2', { class: 'center' }, 'Score this round'));
         root.appendChild(h('p', { class: 'center muted small' }, 'Read your answers out loud, one category at a time. Then tap the points.'));
+        root.appendChild(h('p', { class: 'center np-talk' }, '💬 Each player names the cleverest answer someone else wrote, and says why.'));
         root.appendChild(h('div', { class: 'np-key' },
           h('span', null, h('b', null, '10'), ' nobody else wrote it'),
           h('span', null, h('b', null, '5'), ' someone else wrote it too'),

@@ -318,7 +318,7 @@
             save();
             paint();
             if (ev.type === 'win') {
-              TD.gameOver({ title: p.name + ' wins!', sub: S.scores[ev.p] + ' points. ' + players.filter((_, i) => i !== ev.p).map((q) => q.name + ' ' + S.scores[q.index]).join(', ') + '.', color: p.color });
+              TD.gameOver({ title: p.name + ' wins!', sub: S.scores[ev.p] + ' points. ' + players.map((q, i) => (i === ev.p ? null : q.name + ' ' + S.scores[i])).filter(Boolean).join(', ') + '.', color: p.color });
             }
           }, reduce ? 120 : 950);
         }

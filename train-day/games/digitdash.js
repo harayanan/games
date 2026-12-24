@@ -20,7 +20,7 @@
       short: 'Biggest 4-digit number.',
       level: 'medium', icon: '⬆️', title: 'Biggest number', n: 4, tpl: [[0, 1, 2, 3]],
       text: 'Make the biggest 4-digit number you can.',
-      hint: 'A 6 comes first. Is 6 big enough for the first box, or could a bigger digit still come?',
+      hint: 'Say the first digit is a 6. Is 6 big enough for the first box, or could a bigger digit still come?',
       ev: (d) => { const v = numOf(d, 0, 4); return { bad: [-v, 1], line: strOf(d, 0, 4) + (d[0] === 0 ? ' (that is ' + v + ')' : '') }; },
     },
     small4: {
@@ -48,13 +48,13 @@
       short: '2-digit × 2-digit. Biggest answer.',
       level: 'advanced', icon: '✖️', title: 'Biggest product', n: 4, tpl: [[0, 1], '×', [2, 3]],
       text: 'Make two 2-digit numbers. Multiply them. The answer should be as big as you can make it.',
-      hint: 'You have the two biggest digits in the tens boxes. Where should the next one go: with the bigger tens digit or the smaller one?',
+      hint: 'Say the two tens boxes hold the two biggest digits. Where should the next digit go: with the bigger tens digit or the smaller one?',
       ev: (d) => { const a = numOf(d, 0, 2), b = numOf(d, 2, 4), v = a * b; return { bad: [-v, 1], line: strOf(d, 0, 2) + ' × ' + strOf(d, 2, 4) + ' = ' + v }; },
     },
     frac1: {
-      short: 'Digit over a 2-digit number. Closest to 1.',
+      short: 'One box over two boxes. Closest to 1.',
       level: 'advanced', icon: '½', title: 'Close to 1', n: 3, tpl: [{ frac: [[0], [1, 2]] }, '≈ 1'],
-      text: 'Make a fraction: one digit on top, a 2-digit number below. Get it as close to 1 as you can.',
+      text: 'Make a fraction: one box on top, two boxes below. Get it as close to 1 as you can. A 0 in the first bottom box is allowed: 7 over 07 is 7/7.',
       hint: 'A fraction is 1 when the top and bottom are equal. What must the first bottom box be for that to happen?',
       ev: (d) => {
         const top = d[0], bot = numOf(d, 1, 3), f = d[0] + '/' + strOf(d, 1, 3);
@@ -74,7 +74,7 @@
     diff1000: {
       short: '4-digit minus 3-digit. Closest to 1000.',
       level: 'advanced', icon: '➖', title: 'Difference of 1000', n: 7, tpl: [[0, 1, 2, 3], MINUS, [4, 5, 6], '≈ 1000'],
-      text: 'Make a 4-digit number and take away a 3-digit number. Get the answer as close to 1000 as you can.',
+      text: 'Make a 4-box number and take away a 3-box number. Get the answer as close to 1000 as you can. A 0 in a first box is allowed.',
       hint: 'If the top number starts with 1, what must the bottom number be close to? What if it starts with 2?',
       ev: (d) => {
         const a = numOf(d, 0, 4), b = numOf(d, 4, 7), v = a - b, off = Math.abs(v - 1000);
@@ -166,7 +166,7 @@
     <ol>
       <li>Read the goal and look at the boxes.</li>
       <li>Tap <b>Spin</b>. The wheel picks a digit from 0 to 9. The same digit can come up again.</li>
-      <li>Each player, one after the other, taps an empty box in their own row to put the digit there.</li>
+      <li>Each player, one after the other, taps an empty box in their own row to put the digit there. While you place, the other rows show only dots, so nobody can copy. Everyone's numbers appear at the end of the round.</li>
       <li>Once a digit is in a box, it stays there. (Tapped the wrong box? Undo works until the next spin.)</li>
       <li>Spin again until every box is full.</li>
     </ol>
@@ -451,9 +451,9 @@
             const b = h('button', {
               class: 'dd-slot' + (v != null ? ' full' : '') + (opts.active && v == null ? ' open' : '') + (last ? ' pop' : '') + (s === G.n ? ' rej' : ''),
               disabled: !opts.active || v != null,
-              'aria-label': (s === G.n ? 'Reject box' : 'Box ' + (s + 1)) + (v != null ? ': ' + v : ''),
+              'aria-label': (s === G.n ? 'Reject box' : 'Box ' + (s + 1)) + (v != null ? (opts.hide ? ': filled' : ': ' + v) : ''),
               onclick: () => opts.onTap && opts.onTap(s),
-            }, v != null ? String(v) : '');
+            }, v != null ? (opts.hide ? '•' : String(v)) : '');
             return b;
           };
           const grp = (arr) => h('div', { class: 'dd-grp' }, arr.map(slotEl));
@@ -522,7 +522,8 @@
               rowsBox.appendChild(h('div', { class: 'dd-prow live' + (active ? ' active' : ''), style: '--pc:' + p.color },
                 h('div', { class: 'dd-pname' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name,
                   doneThis ? h('span', { class: 'small muted' }, ' ✓ placed') : null),
-                tpl(id, D.boards[pi], { active, onTap: (s) => place(pi, s), lastSlot: popNext && D.lastSlot && D.lastSlot[0] === pi ? D.lastSlot[1] : null })));
+                // Only the player placing now sees their digits, so nobody can copy. All rows show at the end of the round.
+                tpl(id, D.boards[pi], { active, hide: !active && D.order.length > 1, onTap: (s) => place(pi, s), lastSlot: popNext && D.lastSlot && D.lastSlot[0] === pi ? D.lastSlot[1] : null })));
             });
           }
           popNext = false;

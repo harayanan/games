@@ -213,6 +213,7 @@ ${diagram(START_PIECES, { cap: 'The start. Orange (Player 1) moves up the board.
 <li>If your piece jumped and can jump again, it must keep going. Tap the next dot.</li>
 <li>Pass the iPad. The coloured banner shows whose turn it is.</li>
 </ol>
+<p><b>Undo</b> takes back a whole turn, all the jumps of a multi-jump together.</p>
 <h3>Moving</h3>
 <p>A normal piece (called a <b>man</b>) moves one square diagonally forward, onto an empty dark square. Men never move backwards.</p>
 <h3>Jumping (capturing)</h3>
@@ -534,9 +535,9 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
             overBox.classList.add('hidden');
             let msg = note, cls = note ? 'info' : '';
             if (!msg && res.chain) { msg = forced ? 'Keep jumping! Your piece can jump again.' : 'Your piece can jump again. Jump, or end your turn.'; cls = 'alert'; }
-            if (!msg && res.mustCapture) { msg = 'You must jump. The ringed pieces can jump.'; cls = 'alert'; }
+            if (!msg && res.mustCapture) { msg = opts.show ? 'You must jump. The ringed pieces can jump.' : 'You must jump this turn. Which of your pieces can?'; cls = 'alert'; }
             if (!msg && st.quiet >= 60) { msg = 'No jump and no new king for ' + Math.floor(st.quiet / 2) + ' moves each. At 40 each, the game is a draw.'; cls = 'info'; }
-            if (!msg) msg = log.length ? 'Tap a ringed piece, then tap a dot.' : p.name + ' goes first. Tap a ringed piece, then tap a dot.';
+            if (!msg) msg = (log.length ? '' : p.name + ' goes first. ') + (opts.show ? 'Tap a ringed piece, then tap a dot.' : 'Tap a piece, then tap where it should go.');
             statusEl.textContent = msg;
             if (cls) statusEl.classList.add(cls);
           }
@@ -553,7 +554,7 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
             return;
           }
           controls.appendChild(h('button', { class: 'btn ghost', disabled: !log.length, onclick: () => {
-            ask = { text: 'Take back the last move?', yesLabel: 'Yes, take it back', yes: undo };
+            ask = { text: 'Take back ' + undoWho() + "'s last move?", yesLabel: 'Yes, take it back', yes: undo };
             paintControls();
           } }, '↩ Undo'));
           if (res.chain && !forced) controls.appendChild(h('button', { class: 'btn sun', onclick: () => step({ stop: 1 }) }, 'End my turn'));
@@ -618,9 +619,27 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
           paint(anim);
         }
 
+        // Undo takes back a whole turn: every jump of a multi-jump goes back together. In the middle of a
+        // multi-jump, it goes back to the start of the current turn.
+        function turnStart() {
+          let s0 = ENGINE.startState(first, hcInfo), k = 0;
+          const starts = [0];
+          for (const mv of log) {
+            s0 = mv.stop ? ENGINE.apply(s0, mv) : ENGINE.apply(s0, ENGINE.options(s0, forced).find((o) => o.f === mv.f && o.t === mv.t) || mv);
+            k++;
+            if (s0.chain < 0) starts.push(k);
+          }
+          // starts = step counts where a turn had just ended; the last one is `log.length` unless mid-jump
+          const n = log.length;
+          return starts.filter((x) => x < n).pop() || 0;
+        }
+        function undoWho() {
+          // whose move Undo takes back: the player in the middle of a jump, or the one who just moved
+          return st.chain >= 0 ? players[st.turn].name : players[1 - st.turn].name;
+        }
         function undo() {
           if (!log.length) return;
-          const r = ENGINE.replay(log.slice(0, -1), first, forced, hcInfo);
+          const r = ENGINE.replay(log.slice(0, turnStart()), first, forced, hcInfo);
           st = r.st; log = r.log;
           res = ENGINE.status(st, forced);
           sel = st.chain >= 0 ? st.chain : -1; note = ''; ask = null;

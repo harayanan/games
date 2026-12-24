@@ -209,7 +209,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
       <ul>
         <li>Picture a cube made of 4 flat boards stacked on top of each other. Each board is a <b>layer</b>. Each layer has 4 rows of 4 cells.</li>
         <li>The iPad shows the four layers next to each other. Layer 1 is the top of the cube and layer 4 is the bottom.</li>
-        <li>The first player is a cross. The second player is a ring.</li>
+        <li>The first name on the setup screen plays crosses (✕) and goes first. The second name plays rings (◯). "Play again" lets the other player go first; everyone keeps their mark.</li>
       </ul>
       ${cubeDiagram}
       <p class="rdc-cubettt">The four layers stacked up. The dashed line goes from the top corner of layer 1, through the middle, to the opposite corner of layer 4.</p>
@@ -243,7 +243,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
         <li>Try to make two lines that each need just one more cell. The other player can only block one.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
-      <p>The child goes first, because going first is an advantage. For a bigger head start, the adult may not use the 16 dotted cells for their first 4 moves.</p>
+      <p>The child goes first, because going first is an advantage. Play again lets the other player start, so tap Change players and keep her name first instead. For a bigger head start, the adult may not use the 16 dotted cells for their first 4 moves.</p>
       <h3>Fun fact</h3>
       <p>In 1980 Oren Patashnik used a computer to show that the first player can always win 4 by 4 by 4 tic-tac-toe with perfect play. The winning plan is far too long to remember, so people still play it for fun.</p>
       <h3>Make it yours</h3>
@@ -342,17 +342,18 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
 
         function layout() {
           if (!layersEl.isConnected) return;
-          const rowMode = window.innerWidth > window.innerHeight * 1.05;
-          layersEl.classList.toggle('row', rowMode);
           const narrow = window.innerWidth <= 520;
           const gap = narrow ? 6 : 12;
           const availW = wrap.clientWidth;
           const top = layersEl.getBoundingClientRect().top + window.scrollY;
           const availH = window.innerHeight - top - ctrl.offsetHeight - 30;
           const label = 24, shadow = 10;
-          const L = rowMode
-            ? Math.min((availW - 3 * gap) / 4, availH - label - shadow)
-            : Math.min((availW - gap) / 2, (availH - gap - 2 * (label + shadow)) / 2);
+          // Four layers in a row, or two by two: whichever gives bigger cells on this screen.
+          const Lrow = Math.min((availW - 3 * gap) / 4, availH - label - shadow);
+          const Lgrid = Math.min((availW - gap) / 2, (availH - gap - 2 * (label + shadow)) / 2);
+          const rowMode = Lrow * 1.1 > Lgrid; // a row shows the stacking order best, so it wins ties
+          layersEl.classList.toggle('row', rowMode);
+          const L = rowMode ? Lrow : Lgrid;
           layersEl.style.setProperty('--L', Math.floor(Math.max(150, Math.min(L, 420))) + 'px');
         }
         onResize = layout;

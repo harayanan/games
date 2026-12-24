@@ -15,6 +15,7 @@
     : `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="52" cy="54" r="28" stroke="#3b2a1a" stroke-opacity=".2" stroke-width="15" fill="none"/>` +
       `<circle cx="50" cy="50" r="28" stroke="${color}" stroke-width="15" fill="none"/>` +
       `<path d="M30 38 A24 24 0 0 1 50 26" stroke="#fff" stroke-opacity=".4" stroke-width="4" stroke-linecap="round" fill="none"/></svg>`;
+  const PLACE = ['top-left', 'top-middle', 'top-right', 'middle-left', 'middle', 'middle-right', 'bottom-left', 'bottom-middle', 'bottom-right'];
   const tint = (hex, a) => {
     const n = parseInt(hex.slice(1), 16);
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
@@ -50,6 +51,14 @@
 .game-bigttt .bt-over svg { width: 94%; height: 94%; animation: bt-in .4s cubic-bezier(.3,1.5,.6,1); }
 .game-bigttt .bt-over.tie { font-weight: 800; color: #7a6a50; font-size: 1.1rem; letter-spacing: .05em;
   background: repeating-linear-gradient(45deg, rgba(122,106,80,.16) 0 6px, rgba(255,250,240,.85) 6px 12px); }
+.game-bigttt .bt-status { min-height: 2.7em; margin: -4px 0 6px; display: flex; align-items: center; justify-content: center; text-align: center;
+  font-weight: 700; color: var(--muted); line-height: 1.25; font-size: .98rem; }
+.game-bigttt .bt-status.warn { color: #b23a12; }
+.game-bigttt .bt-small.dest { outline: 5px dashed var(--dc); outline-offset: 2px; z-index: 2; }
+.game-bigttt .bt-small.dest::after { opacity: 0; }
+.game-bigttt .bt-cell.pick { box-shadow: inset 0 0 0 3px var(--pc); background: #fff; }
+.game-bigttt .bt-cell.pick svg { opacity: .45; }
+.game-bigttt .btn.tog.on { background: #dcecf0; border-color: var(--rail); }
 .game-bigttt .bt-controls { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 16px; min-height: 52px; }
 .game-bigttt .bt-controls .btn { min-height: 46px; padding: 8px 18px; }
 .game-bigttt .bt-ask { font-weight: 800; }
@@ -214,8 +223,8 @@
       </ol>
       <h3>On your turn</h3>
       <ol>
-        <li>Find the board that glows in your colour.</li>
-        <li>Tap an empty square in it. Your mark appears.</li>
+        <li>Find the board that glows in your colour. The line under the banner says why it glows.</li>
+        <li>Tap an empty square in it. A pale mark appears, and a dashed line goes round the board it would send the other player to. Tap the same square again to play it, or tap another square. (Turn <b>Look first</b> off to play with one tap.)</li>
         <li>Look at where that square sits inside its small board: top-left, middle, bottom-right and so on.</li>
         <li>The other player must play next in the small board in that same spot on the big board. It glows for them.</li>
         <li>Pass the iPad.</li>
@@ -304,11 +313,13 @@
         TD.clear(root);
         let moves = startMoves.slice();
         let st = compute(moves);
-        let confirming = false, celebrated = false;
+        let confirming = false, celebrated = false, pick = null, note = '';
+        let preview = TD.store.get('bigttt:preview', true);
         const save = () => TD.store.set(SAVE, { players, starter: starterSlot, moves });
 
         const bar = TD.scorebar(players);
         const banner = TD.turnBanner();
+        const status = h('div', { class: 'bt-status', 'aria-live': 'polite' });
         const big = h('div', { class: 'bt-big' });
         const smallEls = [], cellEls = [];
         for (let b = 0; b < 9; b++) {
@@ -330,6 +341,7 @@
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players')));
         root.appendChild(bar);
         root.appendChild(banner);
+        root.appendChild(status);
         root.appendChild(wrap);
         root.appendChild(controls);
         root.appendChild(overBox);
@@ -381,8 +393,15 @@
               }
               cell.classList.toggle('last', !!(last && last.b === b && last.c === c));
               cell.classList.toggle('new', !!(newMove && last && last.b === b && last.c === c));
+              const isPick = !!(pick && pick.b === b && pick.c === c && !st.over);
+              if (isPick !== cell.classList.contains('pick')) {
+                cell.classList.toggle('pick', isPick);
+                if (v < 0) cell.innerHTML = isPick ? markSVG(slotOf(st.turn), p.color) : '';
+              }
             }
+            sm.classList.toggle('dest', !!(pick && pick.c === b && !st.over));
           }
+          big.style.setProperty('--dc', players[1 - st.turn].color);
           const won = [0, 1].map((s) => st.small.filter((v) => v === s).length);
           bar.update(won, st.over ? -1 : st.turn);
           big.dataset.turn = String(st.turn);
@@ -400,14 +419,40 @@
             celebrated = true;
             overBox.classList.remove('hidden');
             TD.store.del(SAVE);
+            status.textContent = st.winner >= 0 ? 'The gold glow shows the three boards in a row.' : 'Every small board is won or tied.';
+            status.classList.remove('warn');
           } else {
             const free = st.forced === -1 || isStarter(st.turn);
-            banner.set(p, p.name + "'s turn: " + (free ? 'play in any glowing board' : 'play in the glowing board'));
+            // Short banner (it must fit one line on a phone); the status line under it says why the boards glow.
+            banner.set(p, p.name + "'s turn" + (free ? ': any glowing board' : ''));
+            paintStatus();
             const mk = h('span', { class: 'bt-mark', html: markSVG(slotOf(st.turn), p.color) });
             banner.appendChild(mk);
             overBox.classList.add('hidden');
           }
           paintControls();
+        }
+
+        // One plain sentence: why the glowing boards glow, or where the picked square would send the other player.
+        function paintStatus() {
+          const p = players[st.turn], q = players[1 - st.turn];
+          let t = note, warn = !!note;
+          if (!t && pick) {
+            const hyp = compute(moves.concat([pick]));
+            t = hyp.over ? 'Tap the same square again to play there.'
+              : hyp.forced === -1
+                ? 'This sends ' + q.name + ' to the ' + PLACE[pick.c] + ' board. It is closed, so ' + q.name + ' could play anywhere. Tap again to play here.'
+                : 'This sends ' + q.name + ' to the ' + PLACE[pick.c] + ' board (dashed). Tap again to play here.';
+          } else if (!t) {
+            const last = moves[moves.length - 1];
+            if (!last) t = p.name + ' starts and may play in any small board.';
+            else if (isStarter(st.turn)) t = 'Starter mode: ' + p.name + ' may play in any open board.';
+            else if (st.forced === -1) t = players[1 - st.turn].name + ' sent you to the ' + PLACE[last.c] + ' board. It is closed, so you may play in any glowing board.';
+            else t = q.name + ' played in a ' + PLACE[last.c] + ' square, so you play in the ' + PLACE[last.c] + ' board.';
+          }
+          status.textContent = t;
+          status.classList.toggle('warn', warn);
+          note = '';
         }
 
         function paintControls() {
@@ -424,6 +469,10 @@
             class: 'btn ghost', disabled: !moves.length,
             onclick: () => { confirming = true; paintControls(); },
           }, '↩ Undo'));
+          controls.appendChild(h('button', {
+            class: 'btn ghost tog' + (preview ? ' on' : ''), 'aria-pressed': String(preview),
+            onclick: () => { preview = !preview; TD.store.set('bigttt:preview', preview); pick = null; paint(false); },
+          }, 'Look first: ' + (preview ? 'on' : 'off')));
           if (starterSlot >= 0) {
             const sp = players.find((q) => q.index === starterSlot);
             if (sp) controls.appendChild(h('span', { class: 'chip' }, 'Starter mode: ' + sp.name + ' can play anywhere'));
@@ -432,8 +481,15 @@
 
         function tap(b, c) {
           if (st.over) return;
-          if (!allowed(b)) { TD.beep('bad'); return; }
+          if (!allowed(b)) {
+            TD.beep('bad');
+            note = st.small[b] !== -1 ? 'That board is closed. Play in a glowing board.' : 'Not that board. Play in the glowing board.';
+            pick = null; paint(false); return;
+          }
           if (st.cells[b][c] >= 0) return;
+          // Look first: the first tap shows where the move sends the other player; the second tap plays it.
+          if (preview && !(pick && pick.b === b && pick.c === c)) { pick = { b, c }; confirming = false; TD.beep('tick'); paint(false); return; }
+          pick = null;
           const before = st.small[b];
           moves.push({ b, c });
           confirming = false;
@@ -446,7 +502,7 @@
         function undo() {
           if (!moves.length) return;
           moves.pop();
-          confirming = false;
+          confirming = false; pick = null;
           st = compute(moves);
           save();
           TD.beep('tick');

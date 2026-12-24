@@ -409,15 +409,16 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
           TD.clear(chips);
           players.forEach((p, seat) => chips.appendChild(h('div', {
             class: 'iso-chip' + (!st.over && seat === st.mover ? ' active' : '') + (st.alive[seat] ? '' : ' out'), style: '--pc:' + p.color,
-          }, h('span', null, p.name), h('b', null, st.alive[seat] ? st.counts[seat] + ' moves' : 'out'))));
+          }, h('span', null, p.name), h('b', null, st.over && seat === st.winner ? 'wins' : st.alive[seat] ? st.counts[seat] + (st.counts[seat] === 1 ? ' move' : ' moves') : 'out'))));
           let text = msg;
           msg = '';
           const k = moves.length;
           const newOuts = st.outs.filter((o) => o.after === k && k > 0);
+          const outNames = (list) => list.map((o) => players[o.seat].name).join(' and ');
           if (st.over) {
             const w = players[st.winner];
             banner.set(w, w.name + ' wins!');
-            text = text || (newOuts.length ? newOuts.map((o) => players[o.seat].name).join(' and ') + ' has no moves left. ' : '') + w.name + ' is the last one able to move.';
+            text = text || (newOuts.length ? outNames(newOuts) + (newOuts.length > 1 ? ' have' : ' has') + ' no moves left. ' : '') + w.name + ' is the last one able to move.';
             if (!celebrated) end(w.name + ' wins!', 'The last one able to move.', w.color);
             celebrated = true;
             TD.store.del(SAVE);
@@ -434,7 +435,7 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
               el('circle', { cx: X(t) + S / 2, cy: Y(t) + S / 2, r: 15, fill: 'none', stroke: '#fff', 'stroke-width': 3, opacity: '.8' }, markG);
             });
             if (!text) {
-              text = newOuts.length ? newOuts.map((o) => players[o.seat].name).join(' and ') + ' has no moves and is out. ' : '';
+              text = newOuts.length ? outNames(newOuts) + (newOuts.length > 1 ? ' have no moves and are out. ' : ' has no moves and is out. ') : '';
               text += showMoves ? 'Tap a dot to move your ' + word(st.mover) + '.' : 'Move your ' + word(st.mover) + ' to an open square.';
               if (st.options.length === 1) text += ' Only one move left.';
             }

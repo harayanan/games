@@ -55,6 +55,10 @@
 .game-popchain .pc-cell.got { animation: pc-got .22s ease-out; }
 .game-popchain .pc-fly { position: absolute; border-radius: 50%; pointer-events: none; z-index: 3; }
 .game-popchain .pc-grid.busy .pc-cell { cursor: wait; }
+.game-popchain .pc-cell.last::after { content: ''; position: absolute; inset: -4px; border-radius: 32%; border: 3px dashed rgba(255,255,255,.85); pointer-events: none; }
+.game-popchain .pc-ctrl { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+.game-popchain .pc-ctrl .btn { min-height: 46px; padding: 8px 16px; }
+.game-popchain .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; box-shadow: 0 3px 0 #a73a18; }
 .game-popchain .pc-msg { text-align: center; margin-top: 12px; font-weight: 800; min-height: 1.5em; color: var(--muted); }
 .game-popchain .pc-resume { max-width: 520px; margin: 0 auto 14px; }
 .game-popchain .pscore.out { opacity: .35; text-decoration: line-through; }
@@ -256,8 +260,8 @@
             h('h3', null, 'A game is still going'),
             h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(', ') + ' on the ' + SIZES[saved.size].label.toLowerCase() + ' board.'),
             h('div', { class: 'row center mt' },
-              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved) }, 'Keep playing'),
-              h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Throw it away'))));
+              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved) }, 'Continue'),
+              h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
         }
         TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => { TD.store.del(SAVE); play(ps, null); });
       }
@@ -283,6 +287,11 @@
         let moved = saved ? saved.moved.slice() : Array(P).fill(false);
         let alive = saved ? saved.alive.slice() : Array(P).fill(true);
         let busy = false, over = false;
+        // Undo history: the board before each turn (kept short so the save stays small).
+        let hist = saved && Array.isArray(saved.hist) ? saved.hist.slice() : [];
+        let lastTap = saved && saved.last != null ? saved.last : -1;
+        const snap = () => ({ owner: owner.slice(), n: n.slice(), turn, moved: moved.slice(), alive: alive.slice(), last: lastTap });
+        const persist = () => TD.store.set(SAVE, { size, players, owner, n, turn, moved, alive, hist, last: lastTap });
 
         const bar = TD.scorebar(players);
         const banner = TD.turnBanner();
@@ -307,7 +316,34 @@
         root.appendChild(banner);
         root.appendChild(frame);
         root.appendChild(msg);
+        const ctrl = h('div', { class: 'pc-ctrl' });
+        root.appendChild(ctrl);
         root.appendChild(over_);
+        let armed = null, armT = 0;
+        const disarm = () => { armed = null; clearTimeout(armT); timers.delete(armT); paintCtrl(); };
+        const arm = (k) => { armed = k; clearTimeout(armT); armT = setTimeout(disarm, 3500); timers.add(armT); paintCtrl(); };
+        function paintCtrl() {
+          TD.clear(ctrl);
+          ctrl.appendChild(h('button', {
+            class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: busy || !hist.length,
+            onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
+          }, armed === 'undo' ? 'Tap again to undo' : '↶ Undo'));
+          if (!over) ctrl.appendChild(h('button', {
+            class: 'btn ghost' + (armed === 'new' ? ' armed' : ''), disabled: busy,
+            onclick: () => (armed === 'new' ? (disarm(), TD.store.del(SAVE), setup()) : arm('new')),
+          }, armed === 'new' ? 'Tap again: new game' : 'New game'));
+        }
+        function undo() {
+          if (busy || !hist.length) return;
+          const b = hist.pop();
+          owner = b.owner; n = b.n; turn = b.turn; moved = b.moved; alive = b.alive; lastTap = b.last;
+          if (over) { over = false; over_.classList.add('hidden'); delete grid.dataset.winner; }
+          TD.beep('tick');
+          say('Took back the last turn.');
+          paintAll();
+          persist();
+          paintCtrl();
+        }
 
         // ----- layout: portrait board, turned sideways on wide screens -----
         let cs = 60;
@@ -322,7 +358,7 @@
           }
           const gap = 5, pad = 14 + 6; // frame padding + border, plus a little room for the glow
           const top = frame.getBoundingClientRect().top + window.scrollY;
-          const availH = window.innerHeight - top - 2 * pad - 34;
+          const availH = window.innerHeight - top - 2 * pad - 34 - (ctrl.offsetHeight || 54) - 8;
           const availW = root.clientWidth - 2 * pad;
           cs = Math.floor(Math.min((availW - gap * (dc - 1)) / dc, (availH - gap * (dr - 1)) / dr, 104));
           cs = Math.max(cs, 40);
@@ -340,6 +376,7 @@
           el.classList.toggle('own', o >= 0);
           el.classList.toggle('ready', o >= 0 && k === L - 1);
           el.classList.toggle('full', k >= L);
+          el.classList.toggle('last', i === lastTap);
           el.dataset.owner = String(o);
           const slots = el.children;
           for (let j = 0; j < slots.length; j++) slots[j].classList.toggle('on', j < k);
@@ -404,7 +441,14 @@
             say("That square belongs to " + players[owner[i]].name + '.');
             return;
           }
+          if (armed) disarm();
+          hist.push(snap());
+          if (hist.length > 40) hist.shift();
+          const prevLast = lastTap;
+          lastTap = i;
+          if (prevLast >= 0) paintCell(prevLast);
           busy = true; grid.classList.add('busy'); grid.dataset.busy = '1';
+          paintCtrl();
           moved[turn] = true;
           owner[i] = turn; n[i]++;
           paintCell(i); flash(cellEls[i], 'got', 220);
@@ -447,10 +491,11 @@
           if (out.length) { TD.beep('bad'); say(out.join(' and ') + (out.length > 1 ? ' are' : ' is') + ' out.'); }
           const left = alive.map((a, i) => (a ? i : -1)).filter((i) => i >= 0);
           busy = false; grid.classList.remove('busy'); grid.dataset.busy = '0';
-          if (left.length === 1) { finish(left[0]); return; }
+          if (left.length === 1) { finish(left[0]); paintCtrl(); return; }
           do { turn = (turn + 1) % P; } while (!alive[turn]);
           paintStatus();
-          TD.store.set(SAVE, { size, players, owner, n, turn, moved, alive });
+          persist();
+          paintCtrl();
         }
 
         function finish(w) {
@@ -467,6 +512,7 @@
         }
 
         paintAll();
+        paintCtrl();
         layout();
         requestAnimationFrame(layout);
       }

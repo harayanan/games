@@ -178,7 +178,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
         <li>Try to make two ways to win at once. The other player can only block one of them.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
-      <p>Let the child go first in every game, because going first is an advantage. For a bigger head start, the adult may not drop into the middle column.</p>
+      <p>Let the child go first in every game, because going first is an advantage. Play again lets the next player start, so tap Change players and keep her name first instead. For a bigger head start, the adult may not drop into the middle column.</p>
       <h3>Fun fact</h3>
       <p>People have played drop-the-disc games in standing frames for about 50 years. In 1988 two computer scientists, working separately, showed that on the 7 by 6 board the first player can always win with perfect play, starting in the middle column. Nobody can remember all those moves, so the game is still fun.</p>
       <h3>Make it yours</h3>

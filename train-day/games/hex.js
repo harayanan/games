@@ -50,7 +50,7 @@
     </ul>
     <h3>On your turn</h3>
     <ol>
-      <li>Tap any empty cell. One of your stones appears there.</li>
+      <li>Tap any empty cell. One of your stones appears there. On a phone, tap it twice: the first tap shows a see-through stone.</li>
       <li>That's it. Stones never move and are never taken. Then it is the other player's turn.</li>
     </ol>
     <h3>How to win</h3>
@@ -70,7 +70,7 @@
       <li>Every stone you place both builds your path and blocks theirs. Look for a cell that does both.</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
-    <p>The child always goes first and the swap rule stays off. For a bigger head start, the adult's first stone must go on an edge cell of the board, and the child picks which one.</p>
+    <p>The child always goes first and the swap rule stays off. (Play again lets the other player start, so tap Change players and Start instead.) For a bigger head start, the adult's first stone must go on an edge cell of the board, and the child picks which one.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>Play "misère" Hex (say "miz-AIR"): the first player to join their sides <b>loses</b>. When the iPad says someone wins, they have really lost. Is it harder to play well?</li>
@@ -122,6 +122,8 @@
 .game-hex .hx-cell:active { fill: #ffe9a8; }
 .game-hex .hx-new { transform-box: fill-box; transform-origin: center; animation: hx-pop .28s ease-out; }
 @keyframes hx-pop { from { transform: scale(.3); opacity: .2; } to { transform: scale(1); opacity: 1; } }
+.game-hex .hx-status { min-height: 2.6em; display: flex; align-items: center; justify-content: center; text-align: center;
+  font-weight: 700; color: var(--muted); line-height: 1.25; font-size: .98rem; margin: -4px 0 4px; }
 .game-hex .hx-controls { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 10px; min-height: 56px; }
 .game-hex .hx-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; font-weight: 800; }
 .game-hex .hx-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -170,7 +172,7 @@
       const N = saved ? saved.size : size;
       const useSwap = saved ? saved.swap : swapOn;
       const hist = saved ? saved.hist.slice() : []; // items: [r, c] or 'swap'
-      let board, winPath = null, confirming = false;
+      let board, winPath = null, confirming = false, pend = null, note = '';
 
       const turnOf = () => (starter + hist.length) % 2;
       const rebuild = () => {
@@ -218,6 +220,7 @@
       }
 
       const banner = TD.turnBanner();
+      const statusEl = h('div', { class: 'hx-status', 'aria-live': 'polite' });
       const svg = document.createElementNS(NS, 'svg');
       svg.setAttribute('class', 'hx-svg');
       const controls = h('div', { class: 'hx-controls' });
@@ -225,7 +228,7 @@
         h('div', { class: 'row center' },
           h('button', { class: 'btn primary big', onclick: () => play(players, 1 - starter, null) }, 'Play again'),
           h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
-      root.appendChild(h('div', { class: 'hx-play' }, banner, svg, controls, overBox));
+      root.appendChild(h('div', { class: 'hx-play' }, banner, statusEl, svg, controls, overBox));
 
       const el = (tag, attrs, parent) => {
         const e = document.createElementNS(NS, tag);
@@ -269,7 +272,7 @@
         const bw = bx1 - bx0, bh = by1 - by0;
         // pick the orientation that gives bigger cells
         const availW = Math.max(240, root.clientWidth || window.innerWidth - 32);
-        const availH = Math.max(240, window.innerHeight - 250);
+        const availH = Math.max(240, window.innerHeight - 290);
         const fitStd = Math.min(availW / bw, availH / bh);
         const fitTall = Math.min(availW / bh, availH / bw);
         const tall = fitTall > fitStd;
@@ -329,6 +332,10 @@
             if (onPath.has(r * N + c)) el('circle', { cx: X, cy: Y, r: s * 0.74, fill: 'none', stroke: '#ffd23f', 'stroke-width': 5 }, stones);
           }
         }
+        if (pend && !winPath) {
+          const [X, Y] = at(pend[0], pend[1]);
+          el('circle', { cx: X, cy: Y, r: s * 0.74, fill: 'url(#hx-st' + turnOf() + ')', opacity: 0.5 }, stones);
+        }
         svg.appendChild(stones);
         if (winPath) {
           const pts = winPath.map(([r, c]) => at(r, c).map((n) => n.toFixed(1)).join(',')).join(' ');
@@ -345,7 +352,7 @@
         if (confirming) {
           controls.appendChild(h('div', { class: 'hx-confirm' },
             h('span', null, 'Take back the last move?'),
-            h('button', { class: 'btn primary', onclick: () => { confirming = false; hist.pop(); rebuild(); TD.beep('tick'); save(); paint(); } }, 'Yes, undo'),
+            h('button', { class: 'btn primary', onclick: () => { confirming = false; pend = null; hist.pop(); rebuild(); TD.beep('tick'); save(); paint(); } }, 'Yes, undo'),
             h('button', { class: 'btn ghost', onclick: () => { confirming = false; drawControls(); } }, 'No')));
           return;
         }
@@ -366,11 +373,25 @@
         banner.set(players[t], canSwap()
           ? players[t].name + ': place a stone, or swap'
           : players[t].name + "'s turn: join the " + mySides);
+        let msg = note;
+        if (!msg && pend) msg = 'Tap the same cell again to place your stone.';
+        if (!msg && hist.length === 0) msg = 'Tap any empty cell. Your sides are the ones painted ' + TD.COLOR_NAMES[players[t].index] + '.';
+        if (!msg && canSwap()) msg = 'Swap rule: ' + players[t].name + ' may take ' + players[1 - t].name + "'s first stone instead of placing one.";
+        if (!msg && hist[hist.length - 1] === 'swap') msg = players[1 - t].name + ' swapped: the first stone is now ' + TD.COLOR_NAMES[players[1 - t].index] + '. ' + players[t].name + ' moves again.';
+        statusEl.textContent = msg;
+        note = '';
         drawControls();
       }
+      // On small screens a stone is placed with two taps: the first shows a see-through stone.
+      const cellPx = () => {
+        const vb = svg.viewBox.baseVal, r = svg.getBoundingClientRect();
+        return vb && vb.width ? (r.width / vb.width) * w : 99;
+      };
 
       function place(r, c) {
         if (winPath || confirming || board[r][c] >= 0) return;
+        if (cellPx() < 40 && !(pend && pend[0] === r && pend[1] === c)) { pend = [r, c]; TD.beep('tick'); paint(); return; }
+        pend = null;
         const t = turnOf();
         hist.push([r, c]);
         board[r][c] = t;
@@ -384,6 +405,7 @@
       function doSwap() {
         if (!canSwap()) return;
         const t = turnOf();
+        pend = null;
         hist.push('swap');
         const [r, c] = hist[0];
         board[r][c] = t;
@@ -399,6 +421,7 @@
         paint();
         controls.classList.add('hidden');
         banner.set(players[t], players[t].name + ' wins!');
+        statusEl.textContent = 'The white line shows the winning chain.';
         TD.gameOver({ title: players[t].name + ' wins!', sub: 'A chain of ' + path.length + ' stones joins the two ' + TD.COLOR_NAMES[players[t].index] + ' sides.', color: players[t].color });
         overBox.classList.remove('hidden');
       }

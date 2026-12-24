@@ -45,6 +45,7 @@ TD.register({
     </ol>
     <h3>How to win</h3>
     <p>Each vote you get is one point. Play as many problems as you like. Tap <b>Finish game</b>: the most points wins.</p>
+    <p>With <b>two players</b> nobody wins on points, because you always give each other three awards. Instead, see which medals each of you collected, and talk about why.</p>
     <p>A <b>medal</b> goes to the player with the most votes for an award. If it's a tie, nobody gets that medal, but the votes still count as points.</p>
     <h3>Example</h3>
     <div class="rd-pitch">
@@ -72,7 +73,7 @@ TD.register({
       <div class="rdp-votes">
         <div><b>Votes after one problem</b></div>
         <div>🔧 Most likely to work: Shakti 2 votes. Shakti gets the medal.</div>
-        <div>😂 Funniest: Dad 1, Mum 1. A tie, so no medal.</div>
+        <div>😂 Funniest: Shakti 1, Dad 1, Mum 1. A tie, so no medal.</div>
         <div>Points: Shakti 6 · Dad 5 · Mum 4</div>
       </div>
     </div>
@@ -80,7 +81,7 @@ TD.register({
     <ul>
       <li>A good pitch says three things: what it is, how it works, and who would use it.</li>
       <li>Your drawing does not need to be neat. Labels matter more than pretty lines.</li>
-      <li>With two players, each player picks the three awards that fit the other person's invention best. Every award you are given is a medal.</li>
+      <li>With two players, each player picks the three awards that fit the other person's invention best. Every award you are given is a medal. Choose carefully: the medals tell the other inventor what you thought of their idea.</li>
     </ul>
     <h3>Fun fact</h3>
     <p>Real inventors often start with a quick sketch on a scrap of paper. Many everyday things, like the paper clip and the zip, were improved again and again by different people over many years.</p>
@@ -186,7 +187,7 @@ TD.register({
       ['🚲', 'Your bike gets a flat tyre far from home.'],
       ['🧩', 'Puzzle pieces go missing under the table.'],
       ['☂️', 'Your umbrella turns inside out in the wind.'],
-      ['🔌', 'You can not tell which charger cable belongs to which device.'],
+      ['🔌', 'You cannot tell which charger cable belongs to which device.'],
       ['🦵', 'Long train rides make your legs feel stiff.'],
     ];
     const LISTENER_QS = [
@@ -442,13 +443,15 @@ TD.register({
 
     function tallyCard(title) {
       const tbody = h('tbody');
+      const duo = G.players.length === 2;
       const order = G.players.slice().sort((a, b) => G.tally[b.index] - G.tally[a.index]);
       order.forEach((p) => tbody.appendChild(h('tr', null,
         h('td', null, who(p)),
         h('td', { class: 'pitch-badges' }, G.badges[p.index].map((id) => awardById(id)).filter(Boolean).map((a) => medal(a, true))),
-        h('td', { style: 'color:' + p.color }, String(G.tally[p.index])))));
-      return h('div', { class: 'card mt' }, h('h3', null, '📊 ' + title), h('table', { class: 'pitch-tally' }, tbody),
-        h('p', { class: 'muted small mt' }, 'One point for each vote. A medal means you had the most votes for that award.'));
+        duo ? null : h('td', { style: 'color:' + p.color }, String(G.tally[p.index])))));
+      return h('div', { class: 'card mt' }, h('h3', null, '📊 ' + (duo ? 'Medals so far' : title)), h('table', { class: 'pitch-tally' }, tbody),
+        h('p', { class: 'muted small mt' }, duo ? 'With two players you always give each other three awards, so the points stay level. Look at which medals each of you has.'
+          : 'One point for each vote. A medal means you had the most votes for that award.'));
     }
 
     function finish() {
@@ -457,7 +460,8 @@ TD.register({
       TD.clear(root);
       const best = Math.max(...G.tally);
       const winners = G.players.filter((p) => G.tally[p.index] === best);
-      const msg = winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(' and ') : winners[0].name + ' wins';
+      const duo = G.players.length === 2;
+      const msg = duo ? 'Two inventors' : winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(' and ') : winners[0].name + ' wins';
       const played = G.round - 1;
       root.appendChild(h('div', { class: 'game-over' },
         h('h2', null, '💡 ' + msg),
@@ -472,7 +476,8 @@ TD.register({
         } }, 'Play again'),
         h('button', { class: 'btn ghost', onclick: () => { TD.store.del('pitch:game'); G = null; setup(); } }, 'Change players'))));
       TD.store.del('pitch:game');
-      TD.gameOver({ title: msg + '!', sub: best + ' points', color: winners[0].color });
+      TD.gameOver(duo ? { title: 'Two inventors, ' + played * 2 + ' inventions', sub: 'Which medal are you proudest of?', color: '#c9911a' }
+        : { title: msg + '!', sub: best + ' points', color: winners[0].color });
     }
 
     setup();

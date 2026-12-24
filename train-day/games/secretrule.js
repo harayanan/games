@@ -81,7 +81,7 @@
     ['thing', 'Animals with four legs.', 'dog, horse, lion', 'bird, snake, spider'],
     ['thing', 'Things that are usually red.', 'strawberry, tomato, ladybird', 'banana, grass, sky'],
     ['thing', 'Things that are alive.', 'tree, cat, mushroom', 'rock, chair, cloud'],
-    ['thing', 'Things that can fly.', 'bird, plane, kite, bee', 'car, fish, chair'],
+    ['thing', 'Things that can fly.', 'bird, plane, kite, bee', 'car, dog, chair'],
     ['thing', 'Things that are cold.', 'ice, snow, ice cream', 'soup, the sun, toast'],
     // drawings
     ['draw', 'Drawings with no curved lines.', 'a star, a triangle, a house made of straight lines', 'a circle, a smiley face, a cloud'],
@@ -126,7 +126,7 @@
   const logRow = (y, set, ok, note, col) => set.map((n, i) => tileSvg(14 + i * 40, y, n, 34)).join('') +
     `<circle cx="150" cy="${y + 15}" r="12" fill="${ok ? '#2a9d8f' : '#e4572e'}"/><text x="150" y="${y + 20}" text-anchor="middle" font-size="13" font-weight="800" fill="#fff">${ok ? '✓' : '✗'}</text>` +
     `<text x="172" y="${y + 19}" font-size="12" font-weight="700" fill="${col || '#23303a'}">${note}</text>`;
-  const DIAGRAM = `<svg class="rd-secretrule" viewBox="0 0 360 200" role="img" aria-label="Example test log: 2 4 6 fits, 6 4 2 does not, 1 2 50 fits">
+  const DIAGRAM = `<svg class="rd-secretrule" style="display:block;width:100%;max-width:380px;height:auto;margin:10px auto;background:#fffdf8;border:2px solid #e4dccd;border-radius:14px" viewBox="0 0 360 200" role="img" aria-label="Example test log: 2 4 6 fits, 6 4 2 does not, 1 2 50 fits">
     <defs><linearGradient id="rdsr-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#efe3c8"/></linearGradient></defs>
     <text x="14" y="20" font-size="12" font-weight="800" fill="#66707a">THE IPAD SHOWS</text>
     ${logRow(28, [2, 4, 6], true, 'The example. It fits.')}
@@ -144,7 +144,6 @@
     'Could a simpler rule explain every ✅ so far?',
     'Does the order of the numbers matter? How could you find out?',
   ];
-  const COACH_HTML = '<ul>' + COACH.map((q) => '<li>' + TD.esc(q) + '</li>').join('') + '</ul>';
 
   TD.register({
     id: 'secretrule',
@@ -176,7 +175,7 @@
       <h3>How to win</h3>
       <ul>
         <li>When you think you know, say the rule out loud, then tap <b>Show the rule</b>.</li>
-        <li>Not sure? Tap <b>Check my idea</b> first. The iPad gives you four sets. You say if each one fits. Get all four right and your idea is probably correct.</li>
+        <li>Not sure? Tap <b>Check my idea</b> first. The iPad gives you four sets. You say if each one fits. Get all four right and your idea is probably correct. A check counts as one test.</li>
         <li><b>Together:</b> the family tries to crack each rule in as few tests as possible.</li>
         <li><b>Race:</b> the first player to say the rule correctly gets a point. If your check goes wrong, your turn is over.</li>
       </ul>
@@ -190,18 +189,18 @@
       </ol>
       <h3>Example</h3>
       ${DIAGRAM}
-      <p class="small">Shakti thinks the rule is "add 2 each time". She tests 6, 4, 2 and gets ❌. Then she tests 1, 2, 50 and gets ✅. So it is not "add 2". It might be "going up". She should now test a set she thinks will get ❌, such as 50, 2, 1.</p>
+      <p class="small">The example is 2, 4, 6. Shakti thinks the rule is "add 2 each time". She tests 6, 4, 2 and gets ❌, so the order matters. Then she tests 1, 2, 50 and gets ✅. So the rule is not "add 2". She tests 3, 9, 70 and gets ✅ again. Now she thinks the rule is "the numbers go up". To check, she tries sets she thinks will get ❌, like 5, 5, 5 or 1, 50, 2.</p>
       <h3>Tips</h3>
       <ul>
+        <li>Tap 🧢 at the top of the screen for a thinking question to ask out loud. They are also listed at the end of these rules.</li>
         <li>Try a set you think will get ❌. That tells you more than another ✅.</li>
         <li>Change one number at a time to see what matters.</li>
         <li>Try odd ones: 0, 100, or the same number twice.</li>
       </ul>
-      <h3>Thinking cap questions</h3>
-      <p>Ask these out loud while you play. The 🧢 button at the top of the screen shows them one at a time.</p>
-      \${COACH_HTML}
+      <h3>Playing an adult vs a child</h3>
+      <p>In Race, a grown-up must pass <b>Check my idea</b> (all four right) before saying the rule out loud. A child can say the rule at any time. In Together, let the child choose the level.</p>
       <h3>Fun fact</h3>
-      <p>In 1960 a scientist called Peter Wason gave people the set 2, 4, 6 and asked them to find his rule. Most people only tested sets they expected to fit, so they never found out they were wrong. His rule was simply "numbers going up".</p>
+      <p>In 1960 a scientist called Peter Wason gave people the set 2, 4, 6 and asked them to find his rule. Most people only tested sets they expected to fit, like 8, 10, 12, so many of them said a wrong rule. His rule was simply "numbers going up".</p>
       <h3>Make it yours</h3>
       <ul>
         <li>Rule Makers can make up a rule about the players: "things Dad would like", "words that describe Mum".</li>
@@ -473,6 +472,7 @@
         function startCheck() {
           const R = G.R;
           R.check = { items: challenge(R.rule), i: 0, right: 0, answered: null, by: R.turn };
+          R.tests++; // a check counts as one test
           draw();
         }
         function checkPanel() {

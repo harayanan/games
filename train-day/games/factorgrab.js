@@ -145,7 +145,7 @@
       <li>Going first is a help. Take turns going first.</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
-    <p>The child goes first every game. The adult plays with <b>Show moves</b> off. Against the iPad, look for the moves the iPad doesn't think about: it only looks one move ahead.</p>
+    <p>Type the child's name first so she goes first in game one (after that, players take turns going first). The adult turns <b>Show moves</b> off for their own turns and back on for the child's. Against the iPad, look for the moves the iPad doesn't think about: it only looks one move ahead.</p>
     <h3>The maths inside</h3>
     <p>Every move is a question about factors: what divides into this number? You also learn why primes are special. A prime has only one factor smaller than itself, the number 1. So once 1 is gone, primes are stuck for good.</p>
     <h3>Make it yours</h3>

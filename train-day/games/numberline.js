@@ -143,7 +143,7 @@
     forms.push(decStr(v));
     if (item.type !== 'ten' && item.type !== 'tenA') forms.push(pctStr(v));
     // the form that was shown goes first
-    const shown = item.disp ? item.disp[0] + '/' + item.disp[1] : showText(v, item.kind);
+    const shown = item.disp && item.kind === 'frac' ? item.disp[0] + '/' + item.disp[1] : showText(v, item.kind);
     forms = [shown].concat(forms.filter((x) => x !== shown));
     out.push(forms.join(' = ').replace(/= ≈/g, '≈'));
     const x = v.n / v.d, lo = Math.floor(x), hi = lo + 1;
@@ -372,7 +372,7 @@
       <h3>Playing an adult vs a child</h3>
       <p>An open handicap: the adult only scores when spot on, never for just being closest. Or the adult may not use the ◀ ▶ fine-tune buttons.</p>
       <h3>Did you know?</h3>
-      <p>People who are good at placing numbers on a line also tend to be good at estimating, like guessing how long a train trip will take.</p>
+      <p>Researchers who study how children learn maths have found that children who place numbers well on a line also tend to do well in other parts of maths. Picturing where a number sits helps with everything else.</p>
       <h3>Make it yours</h3>
       <ul>
         <li>Before revealing, everyone says out loud how they found their spot. The others vote for the best reason.</li>

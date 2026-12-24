@@ -237,7 +237,7 @@
     <p>Use the six number tiles to make the target number, or get as close to it as you can.</p>
     <h3>Setting up</h3>
     <ul>
-      <li>Type your names. Pick a level, how long the timer runs and how many rounds to play.</li>
+      <li>Type your names. Pick a level, how long the timer runs (or no timer) and how many rounds to play.</li>
       <li><b>Medium</b>: one big tile (25 or 50) and five small ones. The target is from 20 to 200.</li>
       <li><b>Advanced</b>: two or more big tiles (25, 50, 75, 100). The target has three digits.</li>
     </ul>
@@ -287,7 +287,7 @@
     <h3>Playing an adult vs a child</h3>
     <p>An open handicap: the adult only scores for an exact answer. Or the adult starts working 20 seconds after everyone else.</p>
     <h3>Did you know?</h3>
-    <p>Six tiles can be put together in many thousands of ways. Before the iPad deals a round, it tries them all and keeps one way that hits the target, so every puzzle can be solved.</p>
+    <p>Six tiles can be put together in millions of different ways. Before the iPad deals a round, it works out every number the tiles can make and keeps one way that hits the target, so every puzzle can be solved.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>Allow only + and −. Does the game get easier or harder?</li>
@@ -354,7 +354,7 @@
           h('div', null, h('h3', null, 'Level'),
             seg([['medium', 'Medium'], ['advanced', 'Advanced']], () => level, (v) => { level = v; TD.store.set('target:level', v); })),
           h('div', null, h('h3', null, 'Thinking time'),
-            seg([[60, '60 s'], [90, '90 s'], [120, '120 s']], () => secs, (v) => { secs = v; TD.store.set('target:secs', v); })),
+            seg([[60, '60 s'], [90, '90 s'], [120, '120 s'], [0, 'No timer']], () => secs, (v) => { secs = v; TD.store.set('target:secs', v); })),
           h('div', null, h('h3', null, 'Rounds'),
             seg([[3, '3'], [5, '5'], [7, '7']], () => rounds, (v) => { rounds = v; TD.store.set('target:rounds', v); })));
         TD.playerSetup(root, { id: 'target', min: 2, max: 3, extra }, (players) => {
@@ -390,7 +390,7 @@
 
         TD.clear(mid);
         mid.appendChild(h('div', { class: 'center stack' },
-          h('p', null, 'Pencils ready. You will have ' + g.secs + ' seconds.'),
+          h('p', null, g.secs ? 'Pencils ready. You will have ' + g.secs + ' seconds.' : 'Pencils ready. There is no timer: tap "We\'re all done" when everyone has finished.'),
           h('button', { class: 'btn sun big', onclick: deal }, 'Deal')));
 
         function deal() {
@@ -410,6 +410,15 @@
         }
 
         function runTimer() {
+          if (!g.secs) {
+            TD.clear(mid);
+            mid.appendChild(h('div', { class: 'center stack' },
+              h('p', null, 'Work on your paper. Take the time you need.'),
+              h('div', { class: 'row center' },
+                h('button', { class: 'btn primary', onclick: () => finish(false) }, "We're all done"),
+                h('button', { class: 'btn ghost', onclick: () => TD.coach(TD.get('target')) }, '🧢 Stuck?'))));
+            return;
+          }
           const R = 70, C = 2 * Math.PI * R;
           const NS = 'http://www.w3.org/2000/svg';
           const svg = document.createElementNS(NS, 'svg');

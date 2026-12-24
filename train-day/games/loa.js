@@ -135,7 +135,7 @@
       <li>Tap one of your pieces.</li>
       <li>Pick a direction: across, up and down, or on a slant (a diagonal).</li>
       <li>Count every piece on that whole line, yours and the other player’s, from one edge of the board to the other. Count your own piece too.</li>
-      <li>Your piece must move exactly that many squares in that direction. The little numbers round your piece show the counts.</li>
+      <li>Your piece must move exactly that many squares in that direction. With Show moves on, little numbers round your piece show the counts. When you can count the lines yourself, turn Show moves off.</li>
       <li>You may jump over your own pieces. You may not jump over the other player’s pieces.</li>
       <li>If you land on the other player’s piece, you capture it (it leaves the board). You can’t land on your own piece.</li>
     </ol>
@@ -319,7 +319,7 @@ ${more || ''}`;
     function play(players, state0, hist0) {
       TD.clear(root);
       const cur = { state: state0, hist: hist0 };
-      let result = null;
+      let result = null, announced = false; // announced: TD.gameOver shown once per game, even after undo
       const banner = TD.turnBanner();
       const statusEl = h('div', { class: 'status', 'aria-live': 'polite' });
       const bar = G.score ? TD.scorebar(players) : null;
@@ -346,14 +346,15 @@ ${more || ''}`;
           result = computeResult();
           save();
           paint();
-          if (result) {
+          if (result && !announced) {
+            announced = true;
             const w = result.winner;
             const t = setTimeout(() => {
               if (w != null) TD.gameOver({ title: players[w].name + ' wins!', sub: result.why, color: players[w].color });
               else TD.gameOver({ title: 'A draw', sub: result.why, color: '#6b7780' });
             }, 450);
             timers.push(t);
-          } else TD.beep(sound || 'tick');
+          } else if (!result) TD.beep(sound || 'tick');
         },
       };
       const board = G.board(ctx);
@@ -496,9 +497,9 @@ ${more || ''}`;
           if (m.cap) S('circle', { cx: mx, cy: my, r: 42, fill: 'none', stroke: col, 'stroke-width': 8 }, svg);
           else S('circle', { cx: mx, cy: my, r: 16, fill: col, 'fill-opacity': 0.85, stroke: '#fff', 'stroke-width': 4 }, svg);
         }
-        // move-count numbers round the selected piece (always shown: the learning aid)
+        // move-count numbers round the selected piece (with Show moves on; off, she counts the lines herself)
         const r0 = sel >> 3, c0 = sel & 7;
-        for (const [dr, dc] of DIRS) {
+        if (ctx.show()) for (const [dr, dc] of DIRS) {
           if (!inside(r0 + dr, c0 + dc)) continue;
           const n = E.lineCount(b, r0, c0, dr, dc);
           const bx = x + dc * C * 0.62, by = y + dr * C * 0.62;
@@ -524,7 +525,7 @@ ${more || ''}`;
     function status() {
       if (msg) return msg;
       if (sel >= 0) {
-        if (!ctx.show()) return 'The numbers show how many pieces are on each line. Move exactly that far.';
+        if (!ctx.show()) return 'Count the pieces on each line through it, yours and theirs. Move exactly that far.';
         return E.movesFrom(ctx.state.b, sel).length
           ? 'The numbers show how far this piece moves each way. Dots show where it can land.'
           : 'This piece has no move. Try another one.';

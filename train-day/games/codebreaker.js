@@ -331,7 +331,7 @@ TD.register({
             else fitBox.appendChild(fitAnswer(entry.join('')));
           }
         }
-        play.appendChild(h('div', { class: 'cb-top' }, safePanel(entry, S.len, S.mode === 'set' ? P(S.setter).name + "'s code" : "The iPad's code"), statusEl, fitBox));
+        play.appendChild(h('div', { class: 'cb-top' }, safePanel(entry, S.len, 'Your guess at ' + (S.mode === 'set' ? P(S.setter).name + "'s code" : "the iPad's code")), statusEl, fitBox));
 
         // notes strip
         const n = notes();
@@ -566,7 +566,7 @@ TD.register({
 .game-codebreaker .cb-play {
   display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "banner" "score" "top" "log" "strip" "pad" "tools";
-  grid-template-rows: auto auto auto minmax(96px, 1fr) auto auto auto;
+  grid-template-rows: auto auto auto minmax(150px, 1fr) auto auto auto;
   height: calc(100vh - 100px); height: calc(100dvh - 100px); min-height: 640px;
 }
 .game-codebreaker .cb-banner { grid-area: banner; }
@@ -577,7 +577,7 @@ TD.register({
 .game-codebreaker .cb-padwrap { grid-area: pad; }
 .game-codebreaker .cb-tools { grid-area: tools; }
 .game-codebreaker .cb-play > .cb-log { grid-area: log; }
-.game-codebreaker .cb-play:not(.scored) { grid-template-areas: "banner" "top" "log" "strip" "pad" "tools"; grid-template-rows: auto auto minmax(96px, 1fr) auto auto auto; }
+.game-codebreaker .cb-play:not(.scored) { grid-template-areas: "banner" "top" "log" "strip" "pad" "tools"; grid-template-rows: auto auto minmax(150px, 1fr) auto auto auto; }
 @media (max-width: 520px) {
   .game-codebreaker .cb-slot { width: 50px; height: 56px; font-size: 2rem; }
   .game-codebreaker .cb-slot:not(.set)::after { margin-top: 26px; }

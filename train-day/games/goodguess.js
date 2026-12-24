@@ -9,7 +9,7 @@
 
   const QUESTIONS = [
     // ---------- trains and travel ----------
-    q('travel', 'How long is the Channel Tunnel under the sea between England and France?', 50, 'km',
+    q('travel', 'How long is the Channel Tunnel, the railway tunnel between England and France?', 50, 'km',
       'A train takes about 20 minutes to go through it. If it goes about 150 km in an hour, in 20 minutes (a third of an hour) it goes about 150 ÷ 3 = 50 km.', AB),
     q('travel', 'The longest railway tunnel in the world goes under the Alps in Switzerland. How long is it?', 57, 'km',
       'Start from something you know: the Channel Tunnel is about 50 km. A mountain range is wide, so the answer is tens of kilometres, not hundreds. It is a little longer than the Channel Tunnel.', AB),
@@ -86,7 +86,7 @@
     q('animals', 'How many teeth does a grown-up dog have?', 42, 'teeth',
       'Dogs have more teeth than grown-up people (32). They have long pointed teeth for gripping and lots of back teeth.'),
     q('animals', 'How many teeth does a grown-up cat have?', 30, 'teeth',
-      'Cats have short faces and only eat meat, so they need fewer teeth than dogs (42). A little fewer than a grown-up person.'),
+      'Cats have short faces, so there is less room for teeth than in a dog\'s long nose (42). It is a little fewer than a grown-up person (32).'),
     q('animals', 'How many hearts does an octopus have?', 3, 'hearts',
       'One heart pumps blood around the body. Two more pump blood through the gills, one for each side.'),
     q('animals', 'How many eyes does a honeybee have?', 5, 'eyes',
@@ -155,7 +155,7 @@
       'The Moon is about a quarter as wide as the Earth. 12,700 ÷ 4 is about 3,200, and the real answer is a little more.', AB),
     q('space', 'If you could drive a car to the Moon at 100 km/h without stopping, how many days would it take?', 160, 'days',
       'The Moon is about 384,000 km away. At 100 km an hour that is 3,840 hours. Divide by 24 hours in a day: about 160 days.', AB),
-    q('space', 'How many days did the astronauts take to fly from the Earth to the Moon?', 3, 'days',
+    q('space', 'On the first Moon landing trip in 1969, how many days did the astronauts take to fly from the Earth to the Moon?', 3, 'days',
       'Their rocket went much faster than a car. They left on a Wednesday and went into orbit around the Moon on Saturday.', AB),
     q('space', 'A child weighs 30 kg on Earth. What would a bathroom scale show on the Moon?', 5, 'kg',
       'The Moon pulls things down about 6 times less than the Earth does. 30 ÷ 6 = 5.', AB),
@@ -191,8 +191,8 @@
       'The statue stands on a tall stone base. Together they are about as tall as a 30-floor building. A floor is about 3 metres.'),
     q('world', 'How tall is the Eiffel Tower in Paris?', 330, 'metres',
       'It is about as tall as a building with 100 floors. A floor is about 3 metres. 100 × 3 = 300, plus the aerials on top.', AB),
-    q('world', 'How tall is the clock tower called Big Ben in London?', 96, 'metres',
-      'It is about as tall as the Statue of Liberty with its base (93 m), and about a third as tall as the Eiffel Tower.'),
+    q('world', 'How tall is the clock tower in London that people call Big Ben?', 96, 'metres',
+      'Big Ben is really the name of the biggest bell inside. The tower is about as tall as the Statue of Liberty with its base (93 m), and about a third as tall as the Eiffel Tower.'),
     q('world', 'How many oceans does the Earth have?', 5, 'oceans',
       'Pacific, Atlantic, Indian, Arctic and Southern. Count them on one hand.'),
 
@@ -228,7 +228,7 @@
     q('everyday', 'How many pieces are on a chess board at the start of a game?', 32, 'pieces',
       'Each side has 8 pawns in the front row and 8 bigger pieces in the back row. 16 × 2 = 32.'),
     q('everyday', 'At what temperature does water boil at sea level?', 100, '°C',
-      'Water freezes at 0 °C. The Celsius scale was made so that boiling is exactly 100.'),
+      'On the Celsius scale, water freezes at 0 °C. The scale was set up so that boiling at sea level is 100 °C.'),
     q('everyday', 'How tall is a normal door in a house?', 2, 'metres',
       'A tall grown-up (about 1.8 m) can walk through without bending, with a little space above their head.', AB),
     q('everyday', 'A grown-up sleeps 8 hours every night. How many hours is that in a year?', 2920, 'hours',
@@ -275,7 +275,7 @@
 
   // Wonder questions: [part of the question text, wonder]. They send attention out of the window or to a parent.
   const WONDERS = [
-    ['Channel Tunnel under the sea', 'How do you think people dug a tunnel under the sea without the water coming in? Ask a parent for their idea.'],
+    ['railway tunnel between England and France', 'How do you think people dug a tunnel under the sea without the water coming in? Ask a parent for their idea.'],
     ['longest railway tunnel in the world', 'Why would people dig a tunnel through a mountain instead of building a track over it?'],
     ['how far apart are the two rails', 'Look at the track next to yours. What would happen if the rails got closer together?'],
     ['Trans-Siberian', 'Where would you most like to go on a week-long train trip? Ask each other.'],
@@ -468,7 +468,7 @@
   .game-goodguess .gg-card { --tc:#1f4e5f; background:#fffdf8; border-radius:22px; overflow:hidden; position:relative;
     border:3px solid var(--tc); box-shadow:0 6px 0 color-mix(in srgb, var(--tc) 70%, black), 0 14px 24px rgba(0,0,0,.12); text-align:center; }
   .game-goodguess .gg-band { background:linear-gradient(135deg, var(--tc), color-mix(in srgb, var(--tc) 70%, black)); color:#fff;
-    font-weight:800; letter-spacing:.05em; text-transform:uppercase; font-size:.9rem; padding:8px 14px; display:flex; align-items:center; justify-content:center; gap:10px;
+    background-color:var(--tc); font-weight:800; letter-spacing:.05em; text-transform:uppercase; font-size:.9rem; padding:8px 14px; display:flex; align-items:center; justify-content:center; gap:10px;
     background-image:repeating-linear-gradient(45deg, rgba(255,255,255,.07) 0 10px, transparent 10px 20px), linear-gradient(135deg, var(--tc), color-mix(in srgb, var(--tc) 70%, black)); }
   .game-goodguess .gg-emoji { font-size:2rem; line-height:1; filter:drop-shadow(0 2px 2px rgba(0,0,0,.3)); }
   .game-goodguess .gg-qtext { font-size:1.55rem; font-weight:800; line-height:1.3; padding:22px 20px 8px; }
@@ -532,7 +532,6 @@
     'Could you count a small piece of it and then multiply?',
     'Say your thinking out loud before you write your number.',
   ];
-  const coachList = COACH.map((c) => '<li>' + c + '</li>').join('');
 
   TD.register({
     id: 'goodguess',
@@ -584,7 +583,7 @@
       <p>After the last question, the player with the most points wins.</p>
       <h3>Example</h3>
       <p>The question is "How many bones are in a grown-up's body?" The answer is about 206. Shakti guessed 200, Dad 150 and Mum 300.</p>
-      <svg class="rd-goodguess" viewBox="0 0 460 180" role="img" aria-label="Example number line">
+      <svg class="rd-goodguess" style="display:block;width:100%;max-width:460px;height:auto;margin:10px auto;background:#fffdf8;border:2px solid #e4dccd;border-radius:14px" viewBox="0 0 460 180" role="img" aria-label="Example number line">
         <line x1="20" y1="90" x2="440" y2="90" stroke="#c9bfae" stroke-width="6" stroke-linecap="round"/>
         <rect x="181" y="78" width="45" height="24" rx="6" fill="#2a9d8f" opacity=".18"/>
         <line x1="211" y1="34" x2="211" y2="104" stroke="#23303a" stroke-width="4"/>
@@ -603,15 +602,13 @@
       <p>Shakti is closest, so she gets 2 points. Her guess is also within 10%, so she gets 1 more: 3 points in all.</p>
       <h3>Tips</h3>
       <ul>
+        <li>Stuck? Tap "Stuck?" on the question card for a thinking question. There is a list of them at the end of these rules.</li>
         <li>Break a big question into small parts you know. "How many heartbeats in a day?" becomes beats in one minute, times 60 minutes, times 24 hours.</li>
         <li>Compare with something you know. A door is about 2 metres tall. A bus is about 12 metres long.</li>
         <li>Say your thinking out loud after the answer. Everyone learns a new way to guess.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
       <p>Grown-ups often know some of the answers. They can explain their thinking before writing, or the child can get 1 bonus point for any guess within 25%.</p>
-      <h3>Thinking cap questions</h3>
-      <p>Stuck on a question? Tap "Stuck?" on the question card, or ask yourself one of these:</p>
-      <ul>${coachList}</ul>
       <h3>Make it yours</h3>
       <ul>
         <li>Write your own question for the others. You must know the answer, or be able to check it from your seat.</li>
@@ -697,7 +694,7 @@
         TD.clear(root);
         window.scrollTo(0, 0);
         const reader = game.players[game.asked % game.players.length];
-        root.appendChild(header(reader.index));
+        root.appendChild(header(game.asked % game.players.length));
         root.appendChild(h('div', { class: 'gg-top' },
           h('span', { class: 'chip' }, 'Question ' + (game.asked + 1) + ' of ' + game.n),
           h('span', { class: 'gg-reader', style: '--pc:' + reader.color }, h('b', null, reader.name), ' reads it out')));

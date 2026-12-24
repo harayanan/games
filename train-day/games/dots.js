@@ -63,6 +63,8 @@ TD.register({
     </ul>
     <h3>Playing an adult vs a child</h3>
     <p>Start on the small board. The adult can say "careful" when the child is about to draw a third side.</p>
+    <h3>Undo and saving</h3>
+    <p>Undo takes back the last line. Tap it twice so nobody does it by accident. If you close the app, the game waits for you: tap Continue next time.</p>
     <h3>Make it yours</h3>
     <p>Try a rule change: a box in the middle is worth 2 points, or you must go again only if you close two boxes at once. Is it better?</p>
     <h3>Fun fact</h3>
@@ -70,7 +72,19 @@ TD.register({
 
   mount(root) {
     const { h } = TD;
+    const SAVE = 'dots:game';
     let size = TD.store.get('dots:size', 4);
+    const timers = [];
+    if (!document.getElementById('css-dots')) {
+      document.head.appendChild(h('style', { id: 'css-dots' }, `
+.game-dots .dots-status { text-align: center; font-weight: 700; color: var(--muted); min-height: 2.6em; display: flex; align-items: center; justify-content: center; line-height: 1.3; margin: -4px 0 6px; }
+.game-dots .dots-ctrl { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+.game-dots .dots-ctrl .btn { min-height: 46px; padding: 8px 16px; }
+.game-dots .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; box-shadow: 0 3px 0 #a73a18; }
+.game-dots .board-svg { width: min(92vw, calc(100vh - 330px), 640px); }
+@supports (height: 100dvh) { .game-dots .board-svg { width: min(92vw, calc(100dvh - 330px), 640px); } }
+.game-dots .dots-resume { max-width: 520px; margin: 0 auto 14px; }`));
+    }
     const sizes = h('div', { class: 'seg' });
     const drawSizes = () => {
       TD.clear(sizes);
@@ -80,22 +94,63 @@ TD.register({
     drawSizes();
     const extra = h('div', null, h('h3', null, 'Board size'), sizes);
 
-    const setup = () => {
-      TD.clear(root);
-      TD.playerSetup(root, { id: 'dots', min: 2, max: 3, extra }, play);
+    // The whole game is the list of lines drawn: [kind, r, c]. Everything else is worked out from it,
+    // so Undo and Continue can never get out of step.
+    function compute(game) {
+      const N = game.size, P = game.players.length;
+      const H = Array.from({ length: N + 1 }, () => Array(N).fill(-1));
+      const V = Array.from({ length: N }, () => Array(N + 1).fill(-1));
+      const B = Array.from({ length: N }, () => Array(N).fill(-1));
+      const scores = Array(P).fill(0);
+      const sides = (r, c) => (H[r][c] >= 0) + (H[r + 1][c] >= 0) + (V[r][c] >= 0) + (V[r][c + 1] >= 0);
+      let turn = 0, made = 0;
+      for (const [kind, r, c] of game.moves) {
+        const arr = kind === 'h' ? H : V;
+        if (!arr[r] || arr[r][c] !== -1) throw new Error('bad move');
+        arr[r][c] = turn;
+        made = 0;
+        const touched = kind === 'h' ? [[r - 1, c], [r, c]] : [[r, c - 1], [r, c]];
+        for (const [br, bc] of touched) {
+          if (br < 0 || bc < 0 || br >= N || bc >= N || B[br][bc] >= 0) continue;
+          if (sides(br, bc) === 4) { B[br][bc] = turn; scores[turn]++; made++; }
+        }
+        if (!made) turn = (turn + 1) % P;
+      }
+      const left = 2 * N * (N + 1) - game.moves.length;
+      return { N, H, V, B, scores, turn, made, left, over: left === 0 };
+    }
+    const loadSaved = () => {
+      const s = TD.store.get(SAVE, null);
+      if (!s || !Array.isArray(s.players) || !Array.isArray(s.moves) || !s.moves.length || ![3, 4, 5, 6].includes(s.size)) return null;
+      try { if (compute(s).over) return null; } catch (e) { return null; }
+      return s;
     };
 
-    function play(players) {
+    const setup = () => {
       TD.clear(root);
-      const N = size; // boxes per side
-      const H = Array.from({ length: N + 1 }, () => Array(N).fill(-1)); // horizontal lines [row][col], value = player
-      const V = Array.from({ length: N }, () => Array(N + 1).fill(-1)); // vertical lines [row][col]
-      const B = Array.from({ length: N }, () => Array(N).fill(-1));     // box owner
-      const scores = players.map(() => 0);
-      let turn = 0, linesLeft = 2 * N * (N + 1), last = null;
+      const saved = loadSaved();
+      if (saved) {
+        root.appendChild(h('div', { class: 'card dots-resume center' },
+          h('h3', null, 'A game is still going'),
+          h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(', ') + ': ' + saved.moves.length + ' lines drawn on the ' + saved.size + '×' + saved.size + ' board.'),
+          h('div', { class: 'row center mt' },
+            h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
+            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
+      }
+      TD.playerSetup(root, { id: 'dots', min: 2, max: 3, extra }, (ps) => { TD.store.del(SAVE); play({ players: ps, size, moves: [] }); });
+    };
+
+    function play(game) {
+      TD.clear(root);
+      const players = game.players, N = game.size;
+      const moves = game.moves.slice();
+      const gameObj = () => ({ players, size: N, moves });
+      let st = compute(gameObj()), celebrated = st.over, msg = '';
 
       const banner = TD.turnBanner();
       const bar = TD.scorebar(players);
+      const status = h('div', { class: 'dots-status', 'aria-live': 'polite' });
+      const ctrl = h('div', { class: 'dots-ctrl' });
       const S = 100, PAD = 30, W = N * S + PAD * 2;
       const NS = 'http://www.w3.org/2000/svg';
       const svg = document.createElementNS(NS, 'svg');
@@ -108,17 +163,19 @@ TD.register({
         '<filter id="dots-shadow" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#23303a" flood-opacity=".18"/></filter>';
       svg.appendChild(defs);
       svg.appendChild(el('rect', { x: 4, y: 4, width: W - 8, height: W - 8, rx: 22, fill: 'url(#dots-paper)', stroke: '#e4dccd', 'stroke-width': 2, filter: 'url(#dots-shadow)' }));
-      const boxEls = [], lineEls = { h: [], v: [] };
-      for (let r = 0; r < N; r++) { boxEls[r] = []; for (let c = 0; c < N; c++) {
+      const boxEls = [], boxText = [], lineEls = { h: [], v: [] }, hitEls = { h: [], v: [] };
+      for (let r = 0; r < N; r++) { boxEls[r] = []; boxText[r] = []; for (let c = 0; c < N; c++) {
         const b = el('rect', { x: PAD + c * S + 6, y: PAD + r * S + 6, width: S - 12, height: S - 12, rx: 10, fill: 'transparent' });
-        svg.appendChild(b); boxEls[r][c] = b;
+        const t = el('text', { x: PAD + c * S + S / 2, y: PAD + r * S + S / 2 + 12, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 800, 'pointer-events': 'none' });
+        svg.appendChild(b); svg.appendChild(t); boxEls[r][c] = b; boxText[r][c] = t;
       } }
       const mkLine = (kind, r, c, x1, y1, x2, y2) => {
-        const vis = el('line', { x1, y1, x2, y2, stroke: '#e6dfd2', 'stroke-width': 8, 'stroke-linecap': 'round' });
-        const hit = el('line', { x1, y1, x2, y2, stroke: 'transparent', 'stroke-width': 44, 'stroke-linecap': 'butt', style: 'cursor:pointer' });
+        const vis = el('line', { x1, y1, x2, y2, stroke: '#e6dfd2', 'stroke-width': 8, 'stroke-linecap': 'round', 'pointer-events': 'none' });
+        const hit = el('line', { x1, y1, x2, y2, stroke: 'transparent', 'stroke-width': 44, 'stroke-linecap': 'butt', style: 'cursor:pointer', class: 'dots-hit' });
         hit.addEventListener('click', () => move(kind, r, c));
         svg.appendChild(vis); svg.appendChild(hit);
         (lineEls[kind][r] = lineEls[kind][r] || [])[c] = vis;
+        (hitEls[kind][r] = hitEls[kind][r] || [])[c] = hit;
       };
       for (let r = 0; r <= N; r++) for (let c = 0; c < N; c++)
         mkLine('h', r, c, PAD + c * S + 10, PAD + r * S, PAD + (c + 1) * S - 10, PAD + r * S);
@@ -127,57 +184,104 @@ TD.register({
       for (let r = 0; r <= N; r++) for (let c = 0; c <= N; c++)
         svg.appendChild(el('circle', { cx: PAD + c * S, cy: PAD + r * S, r: 9, fill: '#23303a', 'pointer-events': 'none' }));
 
-      const sides = (r, c) => (H[r][c] >= 0) + (H[r + 1][c] >= 0) + (V[r][c] >= 0) + (V[r][c + 1] >= 0);
-
-      function move(kind, r, c) {
-        const arr = kind === 'h' ? H : V;
-        if (arr[r][c] >= 0 || linesLeft === 0) return;
-        arr[r][c] = turn; linesLeft--;
-        const ln = lineEls[kind][r][c];
-        ln.setAttribute('stroke', players[turn].color);
-        if (last) last.setAttribute('stroke-width', 8);
-        ln.setAttribute('stroke-width', 11); last = ln;
-        const touched = kind === 'h' ? [[r - 1, c], [r, c]] : [[r, c - 1], [r, c]];
-        let made = 0;
-        for (const [br, bc] of touched) {
-          if (br < 0 || bc < 0 || br >= N || bc >= N || B[br][bc] >= 0) continue;
-          if (sides(br, bc) === 4) {
-            B[br][bc] = turn; made++; scores[turn]++;
-            boxEls[br][bc].setAttribute('fill', players[turn].color);
-            boxEls[br][bc].setAttribute('fill-opacity', '0.35');
-            const t = el('text', { x: PAD + bc * S + S / 2, y: PAD + br * S + S / 2 + 12, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 800, fill: players[turn].color, 'pointer-events': 'none' });
-            t.textContent = players[turn].name.slice(0, 1).toUpperCase();
-            svg.insertBefore(t, boxEls[br][bc].nextSibling);
-          }
-        }
-        TD.beep(made ? 'good' : 'tick');
-        if (!made) turn = (turn + 1) % players.length;
-        paint();
+      let armed = null, armT = 0;
+      const disarm = () => { armed = null; clearTimeout(armT); paintCtrl(); };
+      const arm = (k) => { armed = k; clearTimeout(armT); armT = setTimeout(disarm, 3500); timers.push(armT); paintCtrl(); };
+      function paintCtrl() {
+        TD.clear(ctrl);
+        ctrl.appendChild(h('button', {
+          class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: !moves.length,
+          onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
+        }, armed === 'undo' ? 'Tap again to undo' : '↶ Undo'));
+        if (!st.over) ctrl.appendChild(h('button', {
+          class: 'btn ghost' + (armed === 'new' ? ' armed' : ''),
+          onclick: () => (armed === 'new' ? (disarm(), TD.store.del(SAVE), setup()) : arm('new')),
+        }, armed === 'new' ? 'Tap again: new game' : 'New game'));
       }
 
+      function move(kind, r, c) {
+        if (st.over) return;
+        const arr = kind === 'h' ? st.H : st.V;
+        if (arr[r][c] >= 0) return;
+        if (armed) disarm();
+        moves.push([kind, r, c]);
+        st = compute(gameObj());
+        TD.beep(st.made ? 'good' : 'tick');
+        save();
+        paint();
+      }
+      function undo() {
+        if (!moves.length) return;
+        moves.pop();
+        st = compute(gameObj());
+        msg = 'Took back the last line.';
+        TD.beep('tick');
+        save();
+        paint();
+      }
+      function save() { if (st.over) TD.store.del(SAVE); else TD.store.set(SAVE, gameObj()); }
+
       function paint() {
-        bar.update(scores, linesLeft ? turn : -1);
-        if (linesLeft) { banner.set(players[turn]); return; }
-        const best = Math.max(...scores);
-        const winners = players.filter((_, i) => scores[i] === best);
-        const msg = winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(' and ') : winners[0].name + ' wins';
-        banner.set(winners.length > 1 ? null : winners[0], msg + '!');
-        TD.gameOver({ title: msg + '!', sub: best + ' boxes', color: winners[0].color });
-        over.classList.remove('hidden');
+        const lastMove = moves[moves.length - 1];
+        for (const kind of ['h', 'v']) {
+          const arr = kind === 'h' ? st.H : st.V;
+          arr.forEach((row, r) => row.forEach((who, c) => {
+            const ln = lineEls[kind][r][c];
+            const isLast = lastMove && lastMove[0] === kind && lastMove[1] === r && lastMove[2] === c;
+            ln.setAttribute('stroke', who >= 0 ? players[who].color : '#e6dfd2');
+            ln.setAttribute('stroke-width', isLast ? 12 : 8);
+            if (who >= 0) hitEls[kind][r][c].dataset.done = '1'; else delete hitEls[kind][r][c].dataset.done;
+          }));
+        }
+        for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+          const o = st.B[r][c];
+          boxEls[r][c].setAttribute('fill', o >= 0 ? players[o].color : 'transparent');
+          boxEls[r][c].setAttribute('fill-opacity', o >= 0 ? '0.35' : '0');
+          boxText[r][c].textContent = o >= 0 ? players[o].name.slice(0, 1).toUpperCase() : '';
+          boxText[r][c].setAttribute('fill', o >= 0 ? players[o].color : 'none');
+        }
+        bar.update(st.scores, st.over ? -1 : st.turn);
+        let text = msg; msg = '';
+        if (!st.over) {
+          banner.set(players[st.turn]);
+          if (!text) text = st.made ? players[st.turn].name + ' closed ' + (st.made > 1 ? 'two boxes' : 'a box') + ' and goes again.'
+            : moves.length ? 'Tap the gap between two dots to draw a line. ' + st.left + ' lines left.' : 'Tap the gap between two dots to draw a line.';
+          over.classList.add('hidden');
+          celebrated = false;
+        } else {
+          const best = Math.max(...st.scores);
+          const winners = players.filter((_, i) => st.scores[i] === best);
+          const title = winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(' and ') : winners[0].name + ' wins';
+          banner.set(winners.length > 1 ? null : winners[0], title + '!');
+          text = 'Every line is drawn. ' + players.map((p, i) => p.name + ' ' + st.scores[i]).join(', ') + '.';
+          if (!celebrated) {
+            const t = setTimeout(() => TD.gameOver({ title: title + '!', sub: best + ' boxes', color: winners[0].color }), 350);
+            timers.push(t);
+          }
+          celebrated = true;
+          over.classList.remove('hidden');
+        }
+        status.textContent = text;
+        paintCtrl();
       }
 
       const over = h('div', { class: 'game-over hidden mt' },
         h('div', { class: 'row center' },
-          h('button', { class: 'btn primary big', onclick: () => play(players.slice(1).concat(players[0])) }, 'Play again'),
-          h('button', { class: 'btn ghost', onclick: setup }, 'Change players')));
+          h('button', { class: 'btn primary big', onclick: () => play({ players: players.slice(1).concat(players[0]), size: N, moves: [] }) }, 'Play again'),
+          h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')),
+        h('p', { class: 'muted small mt' }, 'Play again lets the next player start.'));
 
       root.appendChild(bar);
       root.appendChild(banner);
+      root.appendChild(status);
       root.appendChild(h('div', { class: 'board-wrap' }, svg));
+      root.appendChild(ctrl);
       root.appendChild(over);
+      save();
       paint();
     }
 
     setup();
+    return () => { timers.forEach(clearTimeout); };
   },
 });

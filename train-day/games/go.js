@@ -242,7 +242,7 @@
       <li><b>Point:</b> a place where two lines cross. Stones go on points, not in the squares.</li>
       <li><b>Group:</b> stones of one colour that touch along a line (not corner to corner).</li>
       <li><b>Liberty:</b> an empty point right next to a group, along a line. A group needs at least one to stay on the board.</li>
-      <li><b>Atari:</b> a group with only one liberty left. It can be captured next move. The iPad shows it with a red ring.</li>
+      <li><b>Atari:</b> a group with only one liberty left. It can be captured next move. With <b>Atari check</b> on, the iPad asks you to find it. Tap <b>Show me</b> if you are stuck, and it gets a red ring.</li>
     </ul>
     ${dia(['.....', '..l..', '.lBl.', '..l..', '.....'], 'A black stone in the open has 4 liberties (green dots).')}
     <h3>On your turn</h3>
@@ -396,7 +396,7 @@
         const pOf = (color) => players[color - 1];
         const xy = (p) => [M + (p % N) * SP, M + ((p / N) | 0) * SP];
         let st = replay(cfg, G.moves);
-        let pending = -1, msg = '', msgWarn = false, asking = false, prevBoard = null, celebrated = false;
+        let pending = -1, msg = '', msgWarn = false, asking = false, prevBoard = null, celebrated = false, reveal = false;
 
         const bar = TD.scorebar(players);
         Array.from(bar.children).forEach((c, i) => {
@@ -458,7 +458,7 @@
           const r = play(st, p);
           if (!r.ok) { TD.beep('bad'); setMsg(whyText(r.why), true); render(); return; }
           prevBoard = st.b;
-          st = r.st; G.moves.push(p); G.dead = [];
+          st = r.st; G.moves.push(p); G.dead = []; reveal = false;
           TD.beep(r.st.lastCaptured.length ? 'good' : 'tick');
           setMsg(r.st.lastCaptured.length ? pOf(other(st.turn)).name + ' captured ' + plural(r.st.lastCaptured.length, 'stone') + '.' : '');
           persist(); render();
@@ -474,7 +474,7 @@
           if (st.phase !== 'play' || asking) return;
           pending = -1; prevBoard = null;
           const who = pOf(st.turn);
-          st = pass(st); G.moves.push('pass'); G.dead = [];
+          st = pass(st); G.moves.push('pass'); G.dead = []; reveal = false;
           TD.beep('tick');
           if (st.phase === 'play') setMsg(who.name + ' passed. If ' + pOf(st.turn).name + ' passes too, the game ends.');
           else if (st.phase === 'mark') setMsg('');
@@ -494,7 +494,7 @@
 
         function undo() {
           if (!G.moves.length) return;
-          G.moves.pop(); G.dead = []; pending = -1; prevBoard = null;
+          G.moves.pop(); G.dead = []; pending = -1; prevBoard = null; reveal = false;
           st = replay(cfg, G.moves);
           setMsg('Move taken back.');
           persist(); render();
@@ -601,7 +601,8 @@
             const [x, y] = xy(st.last);
             layer.appendChild(sv('circle', { cx: x, cy: y, r: 16, fill: 'none', stroke: st.b[st.last] === BLACK ? '#fff' : '#111', 'stroke-width': 6 }));
           }
-          if (st.phase === 'play' && opt.atari) {
+          // Atari rings only after "Show me": the player looks first.
+          if (st.phase === 'play' && opt.atari && reveal) {
             allGroups(st.b, N).forEach((g) => {
               if (g.libs.size !== 1) return;
               g.stones.forEach((p) => {
@@ -609,10 +610,11 @@
                 layer.appendChild(sv('circle', { cx: x, cy: y, r: 44, fill: 'none', stroke: '#e0312b', 'stroke-width': 8, 'stroke-dasharray': '18 9' }));
               });
             });
-            if (st.ko >= 0) {
-              const [x, y] = xy(st.ko);
-              layer.appendChild(sv('rect', { x: x - 20, y: y - 20, width: 40, height: 40, fill: 'none', stroke: '#e0312b', 'stroke-width': 6 }));
-            }
+          }
+          // The ko point is a rule, not a hint, so it is always marked.
+          if (st.phase === 'play' && st.ko >= 0) {
+            const [x, y] = xy(st.ko);
+            layer.appendChild(sv('rect', { x: x - 20, y: y - 20, width: 40, height: 40, fill: 'none', stroke: '#e0312b', 'stroke-width': 6 }));
           }
           if (pending >= 0 && st.phase === 'play') {
             const g = stone(pending, st.turn, '', { opacity: 0.55 });
@@ -626,10 +628,16 @@
             const me = st.turn;
             const groups = allGroups(st.b, N).filter((g) => g.libs.size === 1);
             const mineA = groups.some((g) => g.color === me), theirsA = groups.some((g) => g.color !== me);
-            if (opt.atari && mineA && theirsA) { t = 'Both sides have a group in atari (red ring). You can capture, or save your own.'; warn = true; }
-            else if (opt.atari && mineA) { t = 'Atari: one of your groups has one liberty left. Save it or let it go.'; warn = true; }
-            else if (opt.atari && theirsA) t = 'You can capture: a ' + CNAME[other(me)] + ' group has one liberty left.';
-            else if (st.ko >= 0 && opt.atari) t = 'Ko: the marked point cannot be played this turn.';
+            if (opt.atari && (mineA || theirsA) && !reveal) {
+              // Question first; Show me rings the groups.
+              t = mineA && theirsA ? 'Some groups have only one liberty left. Can you find them? Capture, or save your own?'
+                : mineA ? 'Careful: one of your groups has only one liberty left. Can you find it?'
+                : 'A ' + CNAME[other(me)] + ' group has only one liberty left. Can you find it?';
+              warn = mineA;
+            } else if (opt.atari && mineA && theirsA) { t = 'Red rings: both sides have a group in atari. Capture, or save your own?'; warn = true; }
+            else if (opt.atari && mineA) { t = 'Red ring: your group has one liberty left. Save it or let it go.'; warn = true; }
+            else if (opt.atari && theirsA) t = 'Red ring: that ' + CNAME[other(me)] + ' group has one liberty left.';
+            else if (st.ko >= 0) t = 'Ko: the marked point cannot be played this turn.';
             else if (st.lastPass) t = pOf(st.lastPass).name + ' passed.';
             else if (st.moveNo === 0) t = cfg.mode === 'capture' ? (st.target > 1 ? 'Capture Go: the first to capture ' + st.target + ' stones wins.' : 'Capture Go: the first capture wins.') : (cfg.handicap ? 'White moves first in a handicap game.' : 'Black moves first.');
           }
@@ -649,9 +657,11 @@
           TD.clear(ctrl);
           const btn = (label, cls, fn) => ctrl.appendChild(h('button', { class: 'btn ' + cls, onclick: fn }, label));
           if (st.phase === 'play') {
-            btn('Pass', 'sun', doPass);
+            const anyAtari = opt.atari && !reveal && allGroups(st.b, N).some((g) => g.libs.size === 1);
+            if (anyAtari) btn('Show me', 'sun', () => { reveal = true; TD.beep('tick'); render(); });
+            btn('Pass', anyAtari ? 'ghost' : 'sun', doPass);
             btn('Undo', 'ghost', () => G.moves.length && ask('Take back the last move?', 'Yes, undo', undo));
-            btn((opt.atari ? '✓ ' : '') + 'Show atari', opt.atari ? 'ghost on' : 'ghost', () => { opt.atari = !opt.atari; saveOpt(); render(); });
+            btn((opt.atari ? '✓ ' : '') + 'Atari check', opt.atari ? 'ghost on' : 'ghost', () => { opt.atari = !opt.atari; saveOpt(); render(); });
             btn('Menu', 'ghost', () => ask('Leave this game? It stays saved.', 'Yes, leave', setupScreen));
           } else if (st.phase === 'mark') {
             btn('Done counting', 'primary', () => ask('Is everyone happy with the dead stones?', 'Yes, finish', finish));

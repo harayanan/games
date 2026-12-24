@@ -148,6 +148,7 @@
         <li>A <b>line</b> is a whole row across, a whole column down, or a corner-to-corner diagonal.</li>
         <li>In Race, the first person to get a line wins the line. Keep going: the first full card wins the day.</li>
         <li>In Team, try to fill the whole card before the train arrives.</li>
+        <li>Near the end of the ride, tap <b>Finish for today</b>. In Race, if nobody has a full card, the most lines wins. If lines are level, the most stamped squares wins.</li>
       </ul>
       <h3>Example</h3>
       <p>On this 4 by 4 card the top row is all stamped. That is a line.</p>
@@ -173,8 +174,6 @@
       </ul>
       <h3>Wonder questions</h3>
       <p>Every time you stamp a square, the iPad asks a Wonder question about it, like "Why are wind turbines often on hills?" Talk about it, or ask a parent what they think. There is no right answer to look up.</p>
-      <h3>Thinking cap questions</h3>
-      <ul>${COACH.map((c) => '<li>' + c + '</li>').join('')}</ul>
       <h3>For a younger player</h3>
       <p>Play Team on a 4 by 4 card first. Grown-ups can say "I think I see something on our card" as a hint.</p>
       <h3>Make it yours</h3>
@@ -244,10 +243,14 @@
         });
         if (!card.full && card.marks.every((m) => m !== -1)) {
           card.full = true;
+          // Race: only the first full card wins the day; later ones are still worth a cheer.
+          const firstFull = st.mode === 'race' && !st.dayWinner;
+          if (firstFull) st.dayWinner = who;
           save();
           confetti();
-          TD.gameOver({ title: st.mode === 'race' ? who + ' filled the whole card!' : 'You filled the whole card!',
-            sub: st.mode === 'race' ? 'A full card. ' + who + ' wins the day.' : 'Every square spotted. Well done, team.', color: ownerColor });
+          if (st.mode !== 'race') TD.gameOver({ title: 'You filled the whole card!', sub: 'Every square spotted. Well done, team.', color: ownerColor });
+          else if (firstFull) TD.gameOver({ title: who + ' filled the whole card!', sub: 'The first full card. ' + who + ' wins the day.', color: ownerColor });
+          else TD.celebrate(who + ' filled the whole card too', st.dayWinner + ' was first, but every square is spotted.', ownerColor);
           return;
         }
         if (newLine) {
@@ -308,7 +311,7 @@
           grid));
 
         let status;
-        if (card.full) status = '🎉 Full card! ' + (multi ? owner.name + ' wins the day.' : 'Every square spotted.');
+        if (card.full) status = '🎉 Full card! ' + (multi ? (st.dayWinner === owner.name ? owner.name + ' wins the day.' : st.dayWinner + ' was first to a full card.') : 'Every square spotted.');
         else if (card.lines.length) status = '⭐ Lines: ' + card.lines.length + '. Keep going for a full card.';
         else status = 'Fill a row, a column or a diagonal to make a line.';
         root.appendChild(h('div', { class: 'sp-status' }, status));
@@ -321,6 +324,7 @@
           root.appendChild(h('p', { class: 'center muted small' }, st.players.map((p, i) => p.name + ' spotted ' + counts[i]).join(' · ')));
         }
         root.appendChild(h('div', { class: 'row center mt' },
+          h('button', { class: 'btn sun', onclick: finishDay }, 'Finish for today'),
           h('button', { class: 'btn ghost', onclick: askNew }, 'New cards')));
       }
 
@@ -347,6 +351,7 @@
                 card.marks[i] = -1;
                 // A removed stamp can break lines; recount them.
                 card.lines = card.lines.filter((k) => k.split(',').every((x) => card.marks[+x] !== -1));
+                if (card.full && st.mode === 'race' && st.dayWinner === st.players[st.tab].name) st.dayWinner = null;
                 card.full = false;
                 save(); s.remove(); TD.beep('bad'); play();
               } }, 'Yes, take it off'),
@@ -359,6 +364,30 @@
           h('div', { class: 'sp-who' }, st.players.map((p) =>
             h('button', { class: 'btn big', style: '--pc:' + p.color, onclick: () => { s.remove(); mark(i, p); } }, p.name))),
           h('button', { class: 'btn ghost', onclick: () => s.remove() }, 'Cancel'));
+      }
+
+      // The train has arrived (or you have had enough): end with the Talk-about-it card even if no card is full.
+      function finishDay() {
+        const total = st.cards[0].cells.filter(Boolean).length;
+        const spotted = (c) => c.marks.filter((m) => m >= 0).length;
+        let title, sub, color = '#1f4e5f';
+        if (st.mode === 'race') {
+          const score = st.cards.map((c, i) => ({ i, l: c.lines.length, n: spotted(c), full: c.full }));
+          const best = score.slice().sort((a, b) => (b.full - a.full) || (b.l - a.l) || (b.n - a.n))[0];
+          const tied = score.filter((x) => x.full === best.full && x.l === best.l && x.n === best.n);
+          if (st.dayWinner) { title = st.dayWinner + ' wins the day'; color = (st.players.find((p) => p.name === st.dayWinner) || {}).color || color; }
+          else if (tied.length > 1) title = 'A tie between ' + tied.map((x) => st.players[x.i].name).join(' and ');
+          else { title = st.players[best.i].name + ' wins the day'; color = st.players[best.i].color; }
+          sub = st.players.map((p, i) => p.name + ': ' + score[i].n + ' of ' + total + (score[i].l ? ', ' + score[i].l + ' line' + (score[i].l > 1 ? 's' : '') : '')).join(' · ') + '. Most lines wins, then most squares.';
+        } else {
+          title = 'Window Spotter done for today';
+          sub = 'Your team spotted ' + spotted(st.cards[0]) + ' of ' + total + ' squares.';
+        }
+        const s = sheet(h('div', { class: 'big-e' }, '🔭'), h('h2', null, 'Finish for today?'),
+          h('p', { class: 'muted' }, 'You will see the result and two questions to talk about. Your cards stay saved.'),
+          h('div', { class: 'row center' },
+            h('button', { class: 'btn primary big', onclick: () => { s.remove(); TD.gameOver({ title, sub, color }); } }, 'Yes, finish'),
+            h('button', { class: 'btn ghost big', onclick: () => s.remove() }, 'Keep playing')));
       }
 
       function askNew() {

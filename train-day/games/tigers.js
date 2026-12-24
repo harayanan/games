@@ -163,7 +163,7 @@ ${g} .bg-pl .nm{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow
 ${g} .bg-pl .sub{font-size:.85rem;color:var(--muted);font-weight:700}
 ${g} .bg-pl .pips{font-size:.8rem;letter-spacing:-1px;white-space:nowrap;overflow:hidden;min-height:1.2em}
 ${g} .turn{grid-area:banner;margin:0;transition:background .25s}
-${g} .bg-status{grid-area:status;text-align:center;font-weight:700;min-height:1.5em;line-height:1.35}
+${g} .bg-status{grid-area:status;text-align:center;font-weight:700;min-height:2.7em;line-height:1.35} /* two lines kept free so the board does not jump */
 ${g} .bg-status .warn{color:#b3261e}
 ${g} .bg-board{grid-area:board;display:flex;justify-content:center}
 ${g} .bg-svg{width:min(100%,calc(100dvh - 360px),640px);height:auto;display:block;touch-action:manipulation}
@@ -243,7 +243,7 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
       ${DIAG_JUMP}
       <p>Here the corner tiger is <b>trapped</b>. Every point next to it has a goat, and every point behind those goats is full too.</p>
       ${DIAG_TRAP}
-      <p>In the game, "Show moves" puts dots where your piece can go and a red ring round any goat a tiger could jump. Tigers that cannot move look faded.</p>
+      <p>In the game, "Show moves" puts dots where your piece can go, and a red ring round any goat the chosen tiger could jump. Tigers that cannot move look faded.</p>
       <h3>Tips</h3>
       <ul>
         <li>Goats: fill the edges and corners first. Nothing can jump a goat from outside the board.</li>
@@ -401,6 +401,8 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
       }
       function finish() {
         const r = cur().result;
+        if (G.announced) return; // undo then win again: celebrate once per game
+        G.announced = true;
         const t = setTimeout(() => {
           if (r.draw) TD.gameOver({ title: "It's a draw", sub: r.why, color: '#66707a' });
           else TD.gameOver({ title: sideP(r.winner).name + ' wins!', sub: r.why, color: sideP(r.winner).color });
@@ -442,10 +444,10 @@ ${g} .sel-ring{animation:tg-pulse 1.2s ease-in-out infinite;transform-box:fill-b
           if (s.turn === 'g') {
             if (s.hand > 0) parts.push(`Tap an empty point to place a goat. ${s.hand} left to place.`);
             else parts.push(sel >= 0 ? 'Tap a dot to move this goat.' : 'Tap a goat, then tap where it goes.');
-            if (hints && E.goatsInDanger(s)) parts.push('<span class="warn">Careful: a tiger can jump one of your goats.</span>');
+            if (hints && E.goatsInDanger(s)) parts.push('<span class="warn">A tiger can jump one of your goats. Can you find which one?</span>');
           } else {
             parts.push(sel >= 0 ? 'Tap a dot to move this tiger.' : 'Tap a tiger, then tap where it goes.');
-            if (hints && E.moves(s).some((m) => m.over != null)) parts.push('A tiger can jump a goat.');
+            if (hints && E.moves(s).some((m) => m.over != null)) parts.push('One of your tigers can jump a goat. Which one?');
           }
         }
         if (s.hand === 0 && s.quiet >= QUIET_WARN) parts.push(`<span class="warn">No capture for ${s.quiet} moves. At ${QUIET_DRAW} it is a draw.</span>`);
