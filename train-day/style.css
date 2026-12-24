@@ -669,3 +669,10 @@ body:has(.celebrate.peek) main#app { padding-bottom: 96px; }
 @media (min-width: 760px) and (min-height: 1000px) { .td-k { height: 70px; font-size: 1.5rem; } }
 @media (min-width: 900px) and (max-height: 900px) { .td-k { height: 60px; } }
 .td-hint-pic svg { width: 48px; height: 48px; display: block; }
+
+/* Release number in the top bar: small and quiet, never pushes the buttons. */
+.td-ver { flex: none; font-size: .68rem; font-weight: 700; letter-spacing: .02em; opacity: .72; white-space: nowrap;
+  padding: 2px 6px; border-radius: 999px; background: rgba(255,255,255,.14); font-variant-numeric: tabular-nums; cursor: default; }
+.td-ver:empty { display: none; }
+@media (max-width: 420px) { .td-ver { font-size: .62rem; padding: 1px 5px; } }
+@media print { .td-ver { display: none; } }

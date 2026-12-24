@@ -7,6 +7,17 @@
   const backBtn = document.getElementById('back-btn');
   const rulesBtn = document.getElementById('rules-btn');
   const soundBtn = document.getElementById('sound-btn');
+  // Small release label in the top bar, so the family can tell which version is running.
+  (() => {
+    const v = document.getElementById('td-ver');
+    if (!v) return;
+    const n = window.TD_RELEASE, hash = window.TD_VERSION || '';
+    if (!n && !hash) return;
+    v.textContent = n ? 'v' + n : 'v ' + hash.slice(0, 6);
+    let when = '';
+    try { if (window.TD_BUILT) when = new Date(window.TD_BUILT).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { when = ''; }
+    v.title = ['Version ' + (n || hash.slice(0, 6)), when, n ? hash : ''].filter(Boolean).join(' · ');
+  })();
   const coachBtn = document.getElementById('coach-btn');
   let cleanup = null;
   let current = null;
