@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
 const games = readdirSync('games').filter((f) => f.endsWith('.js')).sort().map((f) => 'games/' + f);
-const files = ['./', 'style.css', 'core.js', 'app.js', 'files.js', 'manifest.webmanifest',
+const files = ['./', 'style.css', 'core.js', 'words.js', 'app.js', 'files.js', 'manifest.webmanifest',
   'icon-180.png', 'icon-192.png', 'icon-512.png', ...games];
 
 let html = readFileSync('index.html', 'utf8');

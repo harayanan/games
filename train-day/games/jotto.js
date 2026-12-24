@@ -1,0 +1,471 @@
+// games/jotto.js — Jotto: each player hides a five-letter word; guesses only learn HOW MANY letters are shared. 2–3 players.
+const JT_RULES = (() => {
+  // Example log: Appa's secret is PLANT. Inline attributes so it renders in the rules panel and the rule book.
+  const rows = [
+    ['ghost', 1, 'T'], ['chimp', 1, 'P'], ['brown', 1, 'N'], ['plant', 5, 'all'],
+  ];
+  const T = 34, G = 4, X0 = 16;
+  let out = `<rect x="0" y="0" width="330" height="${rows.length * 42 + 40}" rx="12" fill="#fffdf8" stroke="#e4dccd" stroke-width="2"/>`;
+  out += `<text x="16" y="24" font-size="13" font-weight="800" fill="#66707a">Shakti's guesses at Appa's word</text>`;
+  rows.forEach(([w, c], i) => {
+    const y = 34 + i * 42;
+    [...w].forEach((ch, k) => {
+      const x = X0 + k * (T + G);
+      out += `<rect x="${x}" y="${y}" width="${T}" height="${T}" rx="7" fill="${c === 5 ? '#d8f0e6' : '#2b3944'}"/>`;
+      out += `<text x="${x + T / 2}" y="${y + 24}" font-size="18" font-weight="900" fill="${c === 5 ? '#145c41' : '#fff'}" text-anchor="middle">${ch.toUpperCase()}</text>`;
+    });
+    out += `<rect x="220" y="${y + 3}" width="94" height="28" rx="14" fill="#fbe7b0"/><text x="267" y="${y + 22}" font-size="14" font-weight="800" fill="#6b4a00" text-anchor="middle">${c === 5 ? 'Jotto!' : c + ' shared'}</text>`;
+  });
+  return `<svg class="rd-jotto" viewBox="0 0 330 ${rows.length * 42 + 44}" width="330" style="max-width:100%;height:auto;display:block;margin:10px auto" role="img" aria-label="Example log of guesses and shared-letter counts">${out}</svg>`;
+})();
+
+TD.register({
+  id: 'jotto',
+  title: 'Jotto',
+  icon: '🔤',
+  kind: 'board',
+  players: '2–3',
+  time: '20 min',
+  skills: ['words', 'logic', 'strategy'],
+  coach: [
+    'Which word could rule out five letters at once?',
+    'A guess shared 0 letters. Which letters can you cross out now?',
+    'Find two guesses that differ by one letter. What does the change in the count tell you?',
+    'Before you guess: does your word share the right number of letters with every line?',
+    'Which letters are you sure about? Which word uses all of them?',
+    'What is the other player finding out about your word?',
+  ],
+  debrief: [
+    'Which guess taught you the most? Why?',
+    'Was a 0 ever a good answer? Why?',
+    'What made your own secret word easy or hard to find?',
+    'Which notes on paper or on the letter board helped most?',
+  ],
+  blurb: 'Hide a five-letter word. Guess the other word. The iPad only says how many letters you share.',
+  rules: `
+    <h3>Goal</h3>
+    <p class="goal">Find the other player's secret word before they find yours.</p>
+    <h3>Setting up</h3>
+    <p>Each player chooses a secret word in private. It must have 5 different letters, like PLANT (not HELLO). Have paper and a pencil ready for notes.</p>
+    <h3>On your turn</h3>
+    <ol>
+      <li>Type a real word with 5 different letters. Tap <b>Guess</b>.</li>
+      <li>The iPad says how many letters it shares with the secret word. It never says which ones.</li>
+      <li>Tap letters on your <b>notes board</b>: once for ✕ (not in the word), twice for ✓ (sure), three times to clear.</li>
+      <li>With 3 players, first tap whose word you are guessing.</li>
+    </ol>
+    <h3>How to win</h3>
+    <p class="win">Guess the exact secret word. The others finish the round, so everyone gets the same number of turns.</p>
+    <h3>Picture</h3>
+    ${JT_RULES}
+    <ul>
+      <li>GHOST shares 1 letter with PLANT (the T). Shakti doesn't know which one yet.</li>
+      <li>CHIMP shares 1 (the P). BROWN shares 1 (the N).</li>
+      <li>After more guesses she finds PLANT: Jotto!</li>
+    </ul>
+    <p>A word with the same letters in a new order (like LEAST and STEAL) shares 5, but you still need the exact word.</p>
+    <hr>
+    <h3>Tips</h3>
+    <ul>
+      <li>A guess that shares <b>0</b> letters is great news. Cross out all five.</li>
+      <li>Change one letter at a time. If the count goes up, the new letter is in. If it goes down, the old one was.</li>
+      <li>Tap <b>Does it fit?</b> to check a word against every clue. It asks a question first.</li>
+    </ul>
+    <h3>Head start (adult vs child)</h3>
+    <p>Choose a <b>Head start</b> player in setup. They go first, and the iPad shows them one letter of each other word.</p>
+    <h3>Make it yours</h3>
+    <ul>
+      <li>Play with 4-letter words on paper. Is it easier or harder?</li>
+      <li>Allow only 10 guesses each. Who gets closest?</li>
+    </ul>
+    <h3>Where it comes from</h3>
+    <p>Jotto was a pencil-and-paper game from the 1950s. Some people played it by post, one guess per letter.</p>`,
+
+  mount(root) {
+    const { h } = TD;
+    const KEY = 'jotto:game', OKEY = 'jotto:opts';
+    const W = TD.WORDS;
+    let S = null, alive = true, peekTimer = null;
+    const opts = Object.assign({ head: '' }, TD.store.get(OKEY, {}));
+    injectCss();
+    const save = () => { if (S) TD.store.set(KEY, S); };
+    const P = (i) => S.players[i];
+    const up = (w) => w.toUpperCase();
+    const unique = (w) => new Set(w).size === w.length;
+    const shared = (a, b) => [...new Set(a)].filter((ch) => b.includes(ch)).length;
+    let poolCache = null;
+    const pool = () => (poolCache = poolCache || W.answers(5).filter(unique));
+    const others = (p) => S.players.map((_, i) => i).filter((i) => i !== p);
+
+    function setup() {
+      alive = true;
+      TD.clear(root);
+      const saved = TD.store.get(KEY, null);
+      if (saved && saved.v === 1 && ['enter', 'play'].includes(saved.phase) && Array.isArray(saved.players)) {
+        root.appendChild(h('div', { class: 'card jt-resume mb' },
+          h('h2', null, 'A game is saved'),
+          h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(', ') + ' · ' + saved.guesses.length + ' guesses so far'),
+          h('div', { class: 'row mt' },
+            h('button', { class: 'btn primary big', onclick: () => { S = saved; resume(); } }, 'Continue'),
+            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(KEY); setup(); } }, 'New game'))));
+      }
+      const extra = h('div', { class: 'jt-opts' });
+      const drawOpts = () => {
+        TD.clear(extra);
+        extra.appendChild(h('h3', null, 'Head start'));
+        const names = TD.names();
+        extra.appendChild(h('div', { class: 'seg' }, [['', 'Nobody'], ...names.map((n) => [n, n])].map(([v, label]) => h('button', {
+          class: 'seg-btn' + (opts.head === v ? ' on' : ''),
+          onclick: () => { opts.head = v; TD.store.set(OKEY, opts); drawOpts(); },
+        }, label))));
+        extra.appendChild(h('p', { class: 'muted small' }, opts.head ? opts.head + ' goes first and sees one letter of each other word.' : 'Everyone starts equal.'));
+      };
+      drawOpts();
+      TD.playerSetup(root, { id: 'jotto', min: 2, max: 3, title: "Who's playing Jotto?", extra }, startNew);
+    }
+
+    function startNew(players) {
+      const head = players.findIndex((p) => p.name === opts.head);
+      S = { v: 1, players, secrets: players.map(() => ''), setIdx: 0, phase: 'enter', head,
+        first: head >= 0 ? head : 0, turn: head >= 0 ? head : 0, target: -1, guesses: [], notes: {}, found: [], lastRound: false, gifts: [] };
+      save(); goEnter();
+    }
+    function resume() { if (S.phase === 'enter') goEnter(); else renderPlay(); }
+
+    // ---------- keyboard (letters, delete, action) ----------
+    const KROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+    function keyboard(states, onKey, onBack, onGo, goLabel, goOk) {
+      const kb = h('div', { class: 'jt-kb' });
+      KROWS.forEach((r, ri) => {
+        const row = h('div', { class: 'jt-kr' });
+        if (ri === 2) row.appendChild(h('button', { class: 'jt-k wide', 'aria-label': 'Delete', onclick: onBack }, '⌫'));
+        for (const ch of r) row.appendChild(h('button', { class: 'jt-k' + (states[ch] ? ' n' + states[ch] : ''), 'data-k': ch, onclick: () => onKey(ch) }, up(ch)));
+        if (ri === 2) row.appendChild(h('button', { class: 'jt-k wide go', disabled: !goOk, onclick: onGo }, goLabel));
+        kb.appendChild(row);
+      });
+      return kb;
+    }
+    const tiles = (w, cls) => h('div', { class: 'jt-tiles' + (cls ? ' ' + cls : '') }, [0, 1, 2, 3, 4].map((i) => h('div', { class: 'jt-t' + (w[i] ? ' set' : '') }, w[i] ? up(w[i]) : '')));
+    const checkSecret = (w) => w.length < 5 ? 'Type a real 5-letter word with 5 different letters.'
+      : !unique(w) ? up(w) + ' has a letter twice. Use 5 different letters.'
+        : !W.isKidSafe(w) ? 'Choose a different word.' : !W.isWord(w) ? up(w) + ' is not in the word list. Try another word.' : '';
+
+    // ---------- secret words ----------
+    async function goEnter() {
+      const p = P(S.setIdx);
+      TD.clear(root);
+      root.appendChild(h('div', { class: 'card center jt-wait' }, h('div', { class: 'jt-wait-emoji' }, '🔤'), h('p', null, p.name + ' is choosing a secret word.')));
+      await TD.passTo(p, 'Choose a secret word. Everyone else, look away.');
+      if (!alive) return;
+      renderEnter();
+    }
+    function renderEnter() {
+      const p = P(S.setIdx);
+      let entry = '';
+      const paint = () => {
+        TD.clear(root);
+        const banner = TD.turnBanner(); banner.set(p, p.name + ': choose your secret word');
+        const bad = checkSecret(entry);
+        root.appendChild(h('div', { class: 'jt-enter' }, banner, tiles(entry, 'big'),
+          h('p', { class: 'jt-status' }, bad || 'Good. Write it on your paper and hide it. Tap Lock.'),
+          keyboard({}, (ch) => { if (entry.length < 5) { entry += ch; TD.beep('tick'); paint(); } }, () => { entry = entry.slice(0, -1); paint(); }, lock, '🔒 Lock', !bad),
+          h('div', { class: 'row center' }, h('button', { class: 'btn ghost', onclick: () => { entry = TD.pick(pool()); paint(); } }, '🎲 Pick one for me'))));
+      };
+      async function lock() {
+        S.secrets[S.setIdx] = entry; S.setIdx++;
+        TD.beep('good');
+        if (S.setIdx < S.players.length) { save(); TD.clear(root); goEnter(); return; }
+        S.phase = 'play';
+        if (S.head >= 0) {
+          for (const t of others(S.head)) {
+            const ch = TD.pick([...S.secrets[t]]);
+            S.gifts.push({ p: S.head, t, ch });
+            notesFor(S.head, t)[ch] = 2;
+          }
+        }
+        save();
+        TD.clear(root);
+        root.appendChild(h('div', { class: 'card center jt-wait' }, h('div', { class: 'jt-wait-emoji' }, '🔒'),
+          h('p', null, 'Every secret word is locked.'),
+          h('button', { class: 'btn primary big mt', onclick: () => renderPlay() }, P(S.turn).name + ' goes first')));
+      }
+      paint();
+    }
+    function notesFor(p, t) { const k = p + '-' + t; return (S.notes[k] = S.notes[k] || {}); }
+
+    // ---------- play ----------
+    function renderPlay() {
+      let entry = '', msg = '', fitStep = 0, undoArmed = false;
+      if (S.players.length === 2) S.target = others(S.turn)[0];
+      else if (!others(S.turn).includes(S.target)) S.target = -1;
+
+      function guess() {
+        const p = S.turn, t = S.target, w = entry;
+        if (S.guesses.some((g) => g.p === p && g.t === t && g.w === w)) { msg = 'You already tried ' + up(w) + '. Pick a new word.'; TD.beep('bad'); paint(); return; }
+        const c = shared(w, S.secrets[t]), hit = w === S.secrets[t];
+        S.guesses.push({ p, t, w, c, hit });
+        entry = ''; fitStep = 0; undoArmed = false;
+        const tn = P(t).name;
+        if (hit) {
+          if (!S.found.includes(p)) S.found.push(p);
+          S.lastRound = true; TD.beep('win');
+          msg = 'Jotto! ' + up(w) + ' is ' + tn + "'s word.";
+        } else {
+          TD.beep(c ? 'good' : 'tick');
+          msg = up(w) + ' shares ' + c + ' letter' + (c === 1 ? '' : 's') + ' with ' + tn + "'s word." +
+            (c === 0 ? ' What does 0 tell you?' : c === 5 ? ' Same letters, new order!' : '');
+        }
+        nextTurn();
+      }
+      function nextTurn() {
+        let n = (S.turn + 1) % S.players.length;
+        if (S.lastRound && n === S.first) { S.phase = 'over'; save(); finish(); return; }
+        S.turn = n;
+        S.target = S.players.length === 2 ? others(n)[0] : -1;
+        save();
+        paint();
+        if (S.lastRound) TD.celebrate('Jotto!', S.found.map((i) => P(i).name).join(' and ') + ' found a word. ' + P(S.turn).name + ' gets a last turn to tie.', P(S.found[0]).color);
+      }
+
+      function paint() {
+        TD.clear(root);
+        const p = S.turn, pl = P(p), t = S.target;
+        const banner = TD.turnBanner();
+        banner.set(pl, t >= 0 ? pl.name + ": guess " + P(t).name + "'s word" : pl.name + ': whose word will you guess?');
+        const left = h('div', { class: 'jt-left' }, banner);
+        if (S.players.length === 3) {
+          left.appendChild(h('div', { class: 'jt-targets' }, others(p).map((i) => h('button', {
+            class: 'btn jt-target' + (i === t ? ' on' : ''), style: '--pc:' + P(i).color,
+            onclick: () => { S.target = i; fitStep = 0; save(); paint(); },
+          }, P(i).name + "'s word"))));
+        }
+        const ready = t >= 0;
+        const bad = !ready ? '' : entry.length < 5 ? '' : !unique(entry) ? up(entry) + ' has a letter twice. Jotto words use 5 different letters.' : !W.isKidSafe(entry) ? 'That word is not allowed here. Try another word.' : !W.isWord(entry) ? up(entry) + ' is not in the word list. Try another word.' : '';
+        const status = msg && !entry ? msg + ' ' + (ready ? pl.name + ': type your guess.' : pl.name + ': tap whose word to guess.') : !ready ? pl.name + ': tap whose word to guess.'
+          : bad || (entry.length === 5 ? pl.name + ': tap Guess, or Does it fit? first.' : entry.length ? (5 - entry.length) + ' more letter' + (entry.length === 4 ? '' : 's') + '.' : pl.name + ': type a word with 5 different letters.');
+        left.appendChild(tiles(entry));
+        left.appendChild(h('div', { class: 'jt-status' + (msg && !entry ? ' news' : '') }, status));
+        const fit = h('div', { class: 'jt-fit' });
+        if (ready && entry.length === 5 && !bad && S.guesses.some((g) => g.t === t)) {
+          if (fitStep === 0) fit.appendChild(h('button', { class: 'btn ghost', onclick: () => { fitStep = 1; paint(); } }, '🧐 Does it fit?'));
+          else {
+            fit.appendChild(h('p', null, 'If ' + up(entry) + ' were the word, would every line share the same number of letters with it?'));
+            if (fitStep === 1) fit.appendChild(h('button', { class: 'btn ghost', onclick: () => { fitStep = 2; paint(); } }, 'Show me the answer'));
+            else fit.appendChild(fitAnswer(entry, t));
+          }
+        }
+        left.appendChild(fit);
+        if (ready) left.appendChild(logFor(t));
+
+        const right = h('div', { class: 'jt-right' });
+        if (ready) {
+          const notes = notesFor(p, t);
+          right.appendChild(h('div', { class: 'jt-notes' },
+            h('div', { class: 'jt-notes-head' }, pl.name + "'s notes on " + P(t).name + "'s word: tap ✕ / ✓"),
+            h('div', { class: 'jt-abc' }, [...'abcdefghijklmnopqrstuvwxyz'].map((ch) => h('button', {
+              class: 'jt-n n' + (notes[ch] || 0), 'aria-label': ch + (notes[ch] === 1 ? ' crossed out' : notes[ch] === 2 ? ' sure' : ''),
+              onclick: () => { notes[ch] = ((notes[ch] || 0) + 1) % 3; save(); TD.beep('tick'); paint(); },
+            }, up(ch))))));
+          right.appendChild(keyboard(notes, (ch) => { if (entry.length < 5) { entry += ch; msg = ''; fitStep = 0; TD.beep('tick'); paint(); } },
+            () => { entry = entry.slice(0, -1); fitStep = 0; paint(); }, guess, 'Guess', entry.length === 5 && !bad));
+        }
+        else right.appendChild(h('div', { class: 'card center muted jt-pick' }, 'Tap whose word to guess. Your notes and the keyboard appear here.'));
+        const last = S.guesses[S.guesses.length - 1];
+        right.appendChild(h('div', { class: 'jt-tools' },
+          h('button', { class: 'btn ghost', onclick: peek }, '👀 My word'),
+          h('button', { class: 'btn ghost', onclick: showTips }, '💡 How to think'),
+          last && !S.lastRound ? h('button', { class: 'btn ghost', onclick: () => {
+            if (!undoArmed) { undoArmed = true; paint(); return; }
+            S.guesses.pop(); S.turn = last.p; S.target = last.t; undoArmed = false; entry = '';
+            msg = 'Took back ' + up(last.w) + '.'; save(); paint();
+          } }, undoArmed ? 'Tap again to undo' : '↩ Undo') : null));
+        root.appendChild(h('div', { class: 'jt-play' }, left, right));
+      }
+
+      function fitAnswer(cand, t) {
+        const lines = S.guesses.filter((g) => g.t === t);
+        for (const g of lines) {
+          const c = shared(cand, g.w);
+          if (g.hit ? cand !== g.w : (c !== g.c || cand === g.w)) {
+            return h('p', { class: 'jt-no' }, '❌ Not quite. ' + up(g.w) + ' shared ' + g.c + ' with the word, but it shares ' + c + ' with ' + up(cand) + '.');
+          }
+        }
+        const gifts = S.gifts.filter((x) => x.p === S.turn && x.t === t);
+        for (const x of gifts) if (!cand.includes(x.ch)) return h('p', { class: 'jt-no' }, '❌ Not quite. The head start letter ' + up(x.ch) + ' is missing.');
+        const n = pool().filter((w) => lines.every((g) => shared(w, g.w) === g.c && w !== g.w) && gifts.every((x) => w.includes(x.ch))).length;
+        return h('p', { class: 'jt-yes' }, '✅ It fits every line. ' + (n > 1 ? 'About ' + n + ' common words still fit.' : 'Very few common words fit now.'));
+      }
+      paint();
+    }
+
+    function logFor(t) {
+      const box = h('div', { class: 'jt-log' });
+      const lines = S.guesses.map((g, i) => [g, i]).filter(([g]) => g.t === t);
+      box.appendChild(h('div', { class: 'jt-log-head' }, h('span', null, 'Guesses at ' + P(t).name + "'s word"), h('span', { class: 'muted' }, String(lines.length))));
+      const list = h('div', { class: 'jt-log-list' });
+      const gifts = S.gifts.filter((x) => x.t === t && x.p === S.turn);
+      for (const x of gifts) list.appendChild(h('div', { class: 'jt-row gift' }, '🎁 Head start: ' + P(t).name + "'s word has " + up(x.ch) + '.'));
+      if (!lines.length) list.appendChild(h('p', { class: 'muted small' }, 'No guesses yet. Try a word with common letters, like E, A, R, T, S.'));
+      for (let k = lines.length - 1; k >= 0; k--) {
+        const [g] = lines[k];
+        list.appendChild(h('div', { class: 'jt-row' + (g.hit ? ' hit' : '') + (k === lines.length - 1 ? ' newest' : '') },
+          h('span', { class: 'jt-who', style: '--pc:' + P(g.p).color }, P(g.p).name),
+          h('span', { class: 'jt-g' }, [...g.w].map((ch) => h('i', null, up(ch)))),
+          h('span', { class: 'jt-c' + (g.c === 0 ? ' zero' : '') }, g.hit ? 'Jotto!' : g.c + ' shared')));
+      }
+      box.appendChild(list);
+      return box;
+    }
+
+    function peek() {
+      const p = S.turn;
+      const ov = h('div', { class: 'jt-tips-ov' }, h('div', { class: 'jt-tips card center' },
+        h('h2', null, P(p).name + "'s secret word"),
+        h('p', { class: 'muted small' }, 'Only ' + P(p).name + ' should look.'),
+        tiles(S.secrets[p], 'big'),
+        h('button', { class: 'btn primary wide mt', onclick: () => ov.remove() }, 'Hide it')));
+      root.appendChild(ov);
+      clearTimeout(peekTimer);
+      peekTimer = setTimeout(() => ov.remove(), 4000);
+    }
+    function showTips() {
+      const ov = h('div', { class: 'jt-tips-ov', onclick: (e) => { if (e.target === ov) ov.remove(); } },
+        h('div', { class: 'jt-tips card' },
+          h('h2', null, '💡 How to think'),
+          h('ul', null,
+            h('li', null, 'Which word could rule out five letters at once?'),
+            h('li', null, 'A count of 0 means none of those 5 letters are in the word.'),
+            h('li', null, 'Swap one letter. Did the count go up, down or stay the same?'),
+            h('li', null, 'Mark ✓ only when you are sure. Mark ✕ only when you are sure.'),
+            h('li', null, 'Keep notes on paper too: write each guess and its count.')),
+          h('button', { class: 'btn primary wide', onclick: () => ov.remove() }, 'Back to the game')));
+      root.appendChild(ov);
+    }
+
+    function finish() {
+      renderEnd();
+      const win = S.found.map((i) => P(i));
+      TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' wins!',
+        sub: S.players.map((p, i) => p.name + ': ' + up(S.secrets[i])).join(' · '), color: win[0].color });
+    }
+    function renderEnd() {
+      TD.clear(root);
+      const banner = TD.turnBanner();
+      const win = S.found.map((i) => P(i));
+      banner.set(win.length === 1 ? win[0] : null, win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' found a word');
+      const wrap = h('div', { class: 'jt-end' }, banner);
+      S.players.forEach((pl, i) => {
+        const n = S.guesses.filter((g) => g.t === i).length;
+        wrap.appendChild(h('div', { class: 'card jt-endcard', style: '--pc:' + pl.color },
+          h('h3', null, pl.name + "'s word"), tiles(S.secrets[i]),
+          h('p', { class: 'muted small' }, n + ' guess' + (n === 1 ? '' : 'es') + ' at it.')));
+      });
+      const players = S.players;
+      wrap.appendChild(h('div', { class: 'game-over row center mt' },
+        h('button', { class: 'btn primary big', onclick: () => { TD.store.del(KEY); startNew(players.slice(1).concat(players[0])); } }, 'Play again'),
+        h('button', { class: 'btn ghost', onclick: () => { TD.store.del(KEY); S = null; setup(); } }, 'Change setup')));
+      root.appendChild(wrap);
+    }
+
+    function injectCss() {
+      if (document.getElementById('css-jotto')) return;
+      const css = `
+.game-jotto .jt-wait { max-width: 520px; margin: 40px auto; }
+.game-jotto .jt-wait-emoji { font-size: 3.5rem; }
+.game-jotto .jt-resume { max-width: 520px; margin-left: auto; margin-right: auto; }
+.game-jotto .jt-play { display: flex; flex-direction: column; gap: 8px; }
+.game-jotto .jt-left, .game-jotto .jt-right { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.game-jotto .turn { margin: 0; }
+.game-jotto .jt-targets { display: flex; gap: 8px; }
+.game-jotto .jt-target { flex: 1; border-color: var(--pc); color: var(--ink); box-shadow: 0 3px 0 var(--pc); min-height: 48px; }
+.game-jotto .jt-target.on { background: var(--pc); color: #fff; }
+.game-jotto .jt-tiles { display: flex; gap: 6px; justify-content: center; }
+.game-jotto .jt-t {
+  width: 54px; height: 58px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  font-size: 1.9rem; font-weight: 900; color: #fff; background: linear-gradient(180deg, #121a20, #26333d 45%, #121a20);
+  box-shadow: inset 0 3px 6px rgba(0,0,0,.6), 0 0 0 3px #b9860f;
+}
+.game-jotto .jt-tiles.big .jt-t { width: 62px; height: 68px; font-size: 2.2rem; }
+.game-jotto .jt-t.set { animation: jt-pop .12s ease-out; }
+@keyframes jt-pop { 0% { transform: scale(.85); } 100% { transform: scale(1); } }
+.game-jotto .jt-status { text-align: center; font-weight: 800; min-height: 2.8em; display: flex; align-items: center; justify-content: center; line-height: 1.3; }
+.game-jotto .jt-status.news { background: #fff4c9; border-radius: 12px; padding: 4px 10px; }
+.game-jotto .jt-fit { text-align: center; }
+.game-jotto .jt-fit:empty { display: none; }
+.game-jotto .jt-fit .btn { min-height: 44px; padding: 6px 14px; }
+.game-jotto .jt-fit p { font-size: .95rem; line-height: 1.3; margin-top: 4px; }
+.game-jotto .jt-yes { color: #145c41; font-weight: 800; }
+.game-jotto .jt-no { color: #8a2d0e; font-weight: 800; }
+.game-jotto .jt-log { background: #fffdf8; border: 2px solid var(--line); border-radius: 16px; padding: 8px 10px; }
+.game-jotto .jt-log-head { display: flex; justify-content: space-between; font-weight: 800; margin-bottom: 4px; }
+.game-jotto .jt-log-list { max-height: 210px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.game-jotto .jt-row { display: flex; align-items: center; gap: 8px; padding: 4px; border-radius: 10px; }
+.game-jotto .jt-row + .jt-row { border-top: 1px dashed var(--line); }
+.game-jotto .jt-row.newest { background: #fff4c9; }
+.game-jotto .jt-row.hit { background: #d8f0e6; }
+.game-jotto .jt-row.gift { font-weight: 800; font-size: .92rem; }
+.game-jotto .jt-who { flex: 0 1 4.8em; min-width: 0; font-weight: 800; font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px; }
+.game-jotto .jt-who::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--pc); flex: none; }
+.game-jotto .jt-g { display: flex; gap: 3px; }
+.game-jotto .jt-g i { font-style: normal; width: 28px; height: 32px; border-radius: 7px; display: flex; align-items: center; justify-content: center; background: #2b3944; color: #fff; font-weight: 900; }
+.game-jotto .jt-c { margin-left: auto; border-radius: 99px; padding: 2px 10px; font-weight: 900; background: #fbe7b0; color: #6b4a00; white-space: nowrap; }
+.game-jotto .jt-c.zero { background: #d6eaf2; color: #1f4e5f; }
+.game-jotto .jt-notes { background: #fffdf8; border: 2px solid var(--line); border-radius: 16px; padding: 8px; }
+.game-jotto .jt-notes-head { font-weight: 800; font-size: .85rem; color: var(--muted); margin-bottom: 6px; }
+.game-jotto .jt-abc { display: grid; grid-template-columns: repeat(13, 1fr); gap: 4px; }
+.game-jotto .jt-n { position: relative; min-height: 44px; border-radius: 10px; border: 2px solid var(--line); background: #fff; font-weight: 900; font-size: 1.05rem; padding: 0; }
+.game-jotto .jt-n.n1, .game-jotto .jt-k.n1 { background: #ece6dc; color: #9a948b; }
+.game-jotto .jt-n.n1::after, .game-jotto .jt-k.n1::after { content: ''; position: absolute; left: 18%; right: 18%; top: 50%; height: 3px; background: #c0392b; transform: rotate(-35deg); border-radius: 2px; }
+.game-jotto .jt-n.n2, .game-jotto .jt-k.n2 { background: #d8f0e6; border-color: #2a9d8f; color: #145c41; }
+.game-jotto .jt-n.n2::after, .game-jotto .jt-k.n2::after { content: '✓'; position: absolute; top: 0; right: 3px; font-size: .65rem; }
+.game-jotto .jt-kb { display: flex; flex-direction: column; gap: 6px; }
+.game-jotto .jt-kr { display: flex; gap: 5px; justify-content: center; }
+.game-jotto .jt-k {
+  position: relative; flex: 1 1 0; max-width: 60px; min-width: 0; min-height: 50px; border: 0; border-radius: 10px; padding: 0;
+  font-weight: 900; font-size: 1.2rem; color: var(--ink); background: linear-gradient(180deg, #fff, #f1ebdf); box-shadow: 0 3px 0 #cfc4b0;
+}
+.game-jotto .jt-k:active { transform: translateY(2px); }
+.game-jotto .jt-k.wide { flex: 1.6 1 0; max-width: 96px; font-size: 1rem; }
+.game-jotto .jt-k.go { background: linear-gradient(180deg, #3bb3a4, #2a9d8f); color: #fff; box-shadow: 0 3px 0 #1d6f65; }
+.game-jotto .jt-k:disabled { opacity: .4; }
+.game-jotto .jt-tools { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.game-jotto .jt-tools .btn { min-height: 44px; padding: 6px 12px; font-size: .9rem; }
+.game-jotto .jt-enter { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.game-jotto .jt-end { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.game-jotto .jt-endcard { border-left: 8px solid var(--pc); text-align: center; }
+.game-jotto .jt-endcard + .jt-endcard { margin-top: 0; }
+.game-jotto .jt-tips-ov { position: fixed; inset: 0; z-index: 60; background: rgba(20,30,38,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.game-jotto .jt-tips { max-width: 520px; width: 100%; }
+.game-jotto .jt-tips ul { padding-left: 20px; margin: 6px 0 14px; text-align: left; }
+.game-jotto .jt-tips li + li { margin-top: 6px; }
+@media (max-width: 520px) {
+  .game-jotto .jt-t { width: 46px; height: 48px; font-size: 1.6rem; }
+  .game-jotto .jt-abc { gap: 3px; }
+  .game-jotto .jt-n { min-height: 40px; font-size: .95rem; border-radius: 8px; }
+  .game-jotto .jt-k { min-height: 44px; font-size: 1.05rem; }
+  .game-jotto .jt-kr { gap: 4px; }
+  .game-jotto .jt-play, .game-jotto .jt-left, .game-jotto .jt-right { gap: 6px; }
+  .game-jotto .jt-log-list { max-height: 130px; }
+  .game-jotto .jt-status { font-size: .92rem; min-height: 2.6em; }
+  .game-jotto .jt-tools { flex-wrap: nowrap; }
+  .game-jotto .jt-tools .btn { font-size: .8rem; padding: 4px 8px; white-space: nowrap; }
+  .game-jotto .jt-g i { width: 24px; height: 28px; }
+}
+@media (min-width: 760px) and (min-height: 1000px) {
+  .game-jotto .jt-k { min-height: 64px; font-size: 1.45rem; max-width: 72px; }
+  .game-jotto .jt-n { min-height: 52px; font-size: 1.2rem; }
+  .game-jotto .jt-log-list { max-height: 300px; }
+  .game-jotto .jt-t { width: 64px; height: 70px; font-size: 2.3rem; }
+}
+@media (min-width: 900px) and (max-height: 900px) {
+  .game-jotto .jt-play { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
+  .game-jotto .jt-log-list { max-height: calc(100dvh - 420px); }
+  .game-jotto .jt-k { min-height: 58px; font-size: 1.35rem; }
+}`;
+      document.head.appendChild(h('style', { id: 'css-jotto' }, css));
+    }
+
+    setup();
+    return () => { alive = false; clearTimeout(peekTimer); };
+  },
+});
