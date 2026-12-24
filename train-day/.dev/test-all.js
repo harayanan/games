@@ -20,7 +20,8 @@ const warn = [];
 const fail = (id, msg) => fails.push(`${id}: ${msg}`);
 
 (async () => {
-  const browser = await pw.chromium.launch({ executablePath: process.env.CHROME || '/usr/local/bin/chromium' });
+  // TD_BROWSER=webkit runs the suite in WebKit (Safari's engine, as on the iPad); default Chromium.
+  const browser = process.env.TD_BROWSER === 'webkit' ? await pw.webkit.launch() : await pw.chromium.launch({ executablePath: process.env.CHROME || '/usr/local/bin/chromium' });
 
   // 1. registry + principles
   const ctx0 = await browser.newContext({ viewport: { width: 820, height: 1180 } });
@@ -187,9 +188,14 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
     if (!ok) { await p.reload().catch(() => {}); ok = await ready(); }
     if (!ok) fail('offline', 'never showed "Ready offline"');
     await ctx.setOffline(true);
-    await p.reload(); await p.waitForTimeout(800);
-    const n = await p.evaluate(() => (window.TD ? TD.games.length : 0));
-    if (!ONLY.length && n !== games.length) fail('offline', `offline reload shows ${n} games`);
+    // Playwright's WebKit can't reload a service-worker page while offline ("internal error"): there the offline
+    // reload is skipped and reported; Chromium runs it in full.
+    const reloaded = await p.reload().then(() => true, (e) => { if (process.env.TD_BROWSER === 'webkit') { console.log('  note: offline reload not supported in Playwright WebKit; checked in Chromium'); return false; } throw e; });
+    if (reloaded) {
+      await p.waitForTimeout(800);
+      const n = await p.evaluate(() => (window.TD ? TD.games.length : 0));
+      if (!ONLY.length && n !== games.length) fail('offline', `offline reload shows ${n} games`);
+    }
     await p.goto(BASE + '#/g/chess').catch(() => {}); await p.waitForTimeout(400);
     await ctx.close();
   }

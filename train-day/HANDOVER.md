@@ -95,8 +95,9 @@ local, commit, deploy, full suite live. Lessons go into `.dev/LEARNINGS.md`; rep
 - R4 two-player tablet design patterns (from research on a parent-chosen reference app, `.dev/research/`):
   guided first turns, one colour per player, end screens that say why, face-to-face options, Take back; plus the
   parent's requests: update bar, chess piece styles, two-sided Sea Battle; home page tiles, goal card, tally. Live.
-- R5 motion and touch (started 2026-12-24): every move seen on the board, drag with legal targets, wins glow before
-  the end card, no result-only interstitials. Uses the toolkit above.
+- R5 motion and touch (2026-12-24): every move seen on the board in all 60 games, drag with legal targets (chess,
+  checkers, world games, Sea Battle boats, word and town tiles), mancala seeds hop pit by pit, wins glow before the
+  end card, result-only screens removed, every game feeds today's tally. Live, suite passes.
 - R6 expert UI/UX review across all 60 games (intuitive use and delight), then fix every observation, re-review.
 - Decision 2026-12-24: improve existing games, no new games. Svelte 5 + Vite migration planned after the trip, in
   stages (shell first, game engines kept as plain JS, same test suite gates each step).
@@ -106,8 +107,8 @@ builds, runs the full suite there, commits, pushes, deploys, then resets the mai
 
 ## Next steps
 
-- Finish R5, then R6 (expert UI/UX review and fixes).
-- Testing is Chromium only; nothing has run in Safari/WebKit. Check the iPad by hand after each release.
+- R6 (expert UI/UX review and fixes) in progress: reviews in `.dev/rounds/R6/` when done.
+- WebKit (Safari's engine) now runs here: `TD_BROWSER=webkit node .dev/test-all.js`. Still check a real iPad by hand.
 - Open question for the parent: in face-to-face Sea Battle each player's fleet strip shows which boat was hit, and
   the other player can read it upside down.
 - Play everything on the trip and note what didn't work (rules, timings, content too easy/hard).

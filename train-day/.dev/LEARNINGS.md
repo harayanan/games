@@ -115,3 +115,22 @@ sides; Sea Battle should be two-sided with no passing; "don't add more games, im
 - Any "give up after N seconds" wait (offline install, guide targets) should keep retrying: slow trains and parallel
   test load both exceed short timeouts.
 - Release script: print the suite's failure lines, not only the count; create folders for new files before copying.
+
+## Round 5 (motion and touch, with the td-fx toolkit)
+- Save the result first, then show it: update state and save, repaint with the new piece hidden (or the score at its
+  old value), reveal or count up when the flight lands. A pending finisher lets the next tap call TD.fx.skip().
+- Every play() needs a kill switch (a game counter): Play again, Take back or Back mid-animation must stop the old
+  chain before it can save over the new game or show a second end card.
+- Show the end card only when the win glow is done AND ~0.9 s has passed, after checking the counter.
+- Give long animations a deadline (mancala ≤ 2.5 s, chains ≤ 6 s) and land the rest at once when it passes.
+- Let GSAP own `transform`: pieces placed with style.transform, CSS transform transitions or endless CSS pulses fight
+  it. Draw pieces as outer group (position) + inner group (effects) + transparent hit square.
+- Remove every endless CSS animation when adding motion; "no motion when idle" is part of Calm.
+- Results where play happened (flip the card, land the badge, roll the number) beat added effects and cut taps.
+- Test timing on mid-animation screenshots, not by reading code: TD.fx.wait resolved instantly for a whole round
+  (delayedCall has duration 0) and the code looked right.
+- Ignore clicks briefly after a drag that redraws the board (now done in td-fx); Draggable delivers its own click
+  ~50 ms after a touch tap, so exact tap order may need pointerup.
+- Mostly vertical hops need a straight path; a three-point arc loops sideways.
+- WebKit (Safari's engine) runs here after `playwright install-deps webkit`: `TD_BROWSER=webkit node .dev/test-all.js`.
+  Playwright's WebKit can't reload a service-worker page while offline; that one step runs in Chromium only.
