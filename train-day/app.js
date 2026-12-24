@@ -328,6 +328,22 @@
   route();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW register failed', e));
+    // Updates: check whenever the app comes back to the screen (and every 30 minutes). When a new version has
+    // taken over, offer a one-tap reload. Saved games live in localStorage, so they survive the reload.
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      const check = () => { if (navigator.onLine !== false) reg.update().catch(() => {}); };
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+      setInterval(check, 30 * 60 * 1000);
+    }).catch((e) => console.warn('SW register failed', e));
+    let hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) { hadController = true; return; } // first install, nothing to update
+      if (document.querySelector('.td-update')) return;
+      const bar = TD.h('div', { class: 'td-update', role: 'status' },
+        TD.h('span', null, '✨ A new version of Train Day is ready. Saved games are kept.'),
+        TD.h('button', { class: 'btn sun', onclick: () => location.reload() }, 'Update now'),
+        TD.h('button', { class: 'btn ghost', onclick: () => bar.remove() }, 'Later'));
+      document.body.appendChild(bar);
+    });
   }
 })();

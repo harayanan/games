@@ -411,3 +411,13 @@ summary:focus-visible { outline-offset: 4px; }
 .td-guide-offer p { font-weight: 700; margin: 0 0 10px; }
 .td-guide-offer .row { justify-content: center; gap: 10px; }
 @media (prefers-reduced-motion: reduce) { .td-guide-ring { animation: none; } }
+
+/* ---------- update bar (app.js) ---------- */
+.td-update { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 95;
+  width: min(560px, calc(100vw - 20px)); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 10px;
+  background: #1f4e5f; color: #fff; border-radius: 16px; padding: 12px 14px; box-shadow: 0 8px 30px rgba(0,0,0,.3); font-weight: 700; }
+.td-update span { flex: 1 1 260px; }
+.td-update .btn.ghost { background: transparent; color: #fff; border-color: rgba(255,255,255,.6); }
+/* keep bottom cards clear of the update bar when both are up */
+body:has(.td-update) .td-guide-offer { bottom: calc(96px + env(safe-area-inset-bottom)); }
+body:has(.td-update) .celebrate.peek { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
