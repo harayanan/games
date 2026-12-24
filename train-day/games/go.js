@@ -204,10 +204,6 @@
 .game-go .go-opts .seg { margin-bottom: 6px; }
 .game-go .go-opts p { margin-bottom: 6px; }
 .game-go .go-opts .go-sub { font-weight: 800; margin: 2px 0 4px; }
-.game-go .go-new { animation: go-in .2s ease-out; transform-box: fill-box; transform-origin: center; }
-@keyframes go-in { from { transform: scale(.5); opacity: .3; } to { transform: scale(1); opacity: 1; } }
-.game-go .go-gone { animation: go-out .5s ease-in forwards; transform-box: fill-box; transform-origin: center; }
-@keyframes go-out { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(.3); } }
 .rd-go { margin: 10px 0 14px; display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1 1 180px; }
 .rd-go svg { width: 100%; max-width: 200px; height: auto; border-radius: 10px; box-shadow: 0 3px 0 #a9813f; }
 .rd-go figcaption { font-size: .92rem; color: var(--muted); text-align: center; max-width: 260px; line-height: 1.35; }
@@ -224,9 +220,11 @@
 /* Face to face: the top line is turned to face the player across the table. Fixed height so the board stays put. */
 .game-go .go-layout.face { grid-template-areas: "far" "score" "turn" "board" "status" "ctrl" "over"; }
 .game-go .go-layout.face .go-board svg { width: min(100%, calc(100vh - 430px), 780px); width: min(100%, calc(100dvh - 430px), 780px); }
-.game-go .go-far { grid-area: far; transform: rotate(180deg); height: 72px; overflow: hidden; border-radius: 14px; padding: 6px 12px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;
-  background: #e9eef0; color: #3d4a52; line-height: 1.2; }
+.game-go .go-far { grid-area: far; transform: rotate(180deg); height: 72px; overflow: hidden; border-radius: 14px; padding: 6px 8px 6px 12px;
+  display: flex; align-items: center; gap: 8px; background: #e9eef0; color: #3d4a52; line-height: 1.2; }
+.game-go .go-far-t { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; }
+.game-go .go-far .btn { flex: none; min-height: 46px; padding: 6px 12px; font-size: .9rem; color: var(--ink, #23303a); }
+.game-go .go-far .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; }
 .game-go .go-far b { font-size: 1.05rem; }
 .game-go .go-far span { font-size: .9rem; font-weight: 600; }
 .game-go .go-far.on { background: color-mix(in srgb, var(--pc) 80%, black); color: #fff; }
@@ -296,7 +294,8 @@
       <li><b>Atari check</b>: the app asks if you can see a group in atari. Tap <b>Show me</b> if you are stuck. It gets a red ring. Each player turns their own check on or off.</li>
       <li><b>Pass</b>: skip your turn. Use it when nothing useful is left.</li>
       <li><b>↶ Take back</b>: takes back the last move.</li>
-      <li><b>Face to face</b> (a setup choice): lay the iPad flat between you. The line at the top is turned to face the second player.</li>
+      <li><b>Face to face</b> (a setup choice): lay the iPad flat between you. The line at the top is turned to face the second player. It has its own <b>↶ Take back</b>: tap it twice.</li>
+      <li>Captured stones fly to the capturer's box at the top, where the count of captured stones goes up.</li>
       <li><b>👀 Show me how</b> on the setup screen plays a guided first turn.</li>
     </ul>
     <h3>Setup choices</h3>
@@ -491,7 +490,11 @@
         const status = h('div', { class: 'go-status' });
         const ctrl = h('div', { class: 'go-ctrl' });
         const over = h('div', { class: 'game-over hidden' });
-        const farEl = face ? h('div', { class: 'go-far', 'aria-hidden': 'true' }) : null;
+        const farEl = face ? h('div', { class: 'go-far' }) : null;
+        const FX = TD.fx;
+        let farArmed = false, farT = 0; // the far player's own Take back: tap twice
+        let gen = 0; // goes up on every move and take back, so an ending still playing out can tell it is stale
+        let shownCaps = null; // the capture counts on screen, so a new capture can count up when its stones arrive
         const atariOn = () => aidOf(pOf(st.turn).name); // the Atari check of the player to move
 
         const svg = sv('svg', { viewBox: `0 0 ${W} ${W}`, role: 'img', 'aria-label': 'Go board' });
@@ -568,23 +571,31 @@
 
         function setMsg(t, warn) { msg = t; msgWarn = !!warn; }
 
+        // Not allowed: the reason line, a soft "nope" and a small shake on the point (a see-through stone shows where).
+        function refuse(p, text) {
+          pending = -1; TD.sound('nope'); setMsg(text, true); render();
+          let el = layer.querySelector('[data-p="' + p + '"]'), temp = null;
+          if (!el) { temp = el = stone(p, st.turn, '', { opacity: 0.5 }); el.firstChild.setAttribute('opacity', 0); }
+          FX.shake(el, { px: 6 }).then(() => { if (temp) temp.remove(); });
+        }
         function tap(p, cellPx) {
           if (asking) return;
+          FX.skip(); // a quick tap finishes the last move's effects first; the board is already up to date
           if (st.phase === 'mark') { toggleDead(p); return; }
           if (st.phase !== 'play') return;
-          if (st.b[p] !== EMPTY) { pending = -1; TD.beep('bad'); setMsg('That point already has a stone. Tap an empty point.', true); render(); return; }
+          if (st.b[p] !== EMPTY) { refuse(p, 'That point already has a stone. Tap an empty point.'); return; }
           // On small screens, the first tap shows a see-through stone; the second tap places it.
           if (cellPx < 40 && pending !== p) {
             const r = play(st, p);
-            if (!r.ok) { TD.beep('bad'); setMsg(whyText(r.why), true); pending = -1; render(); return; }
+            if (!r.ok) { refuse(p, whyText(r.why)); return; }
             pending = p; setMsg('Tap the same point again to place your stone.'); TD.beep('tick'); render(); return;
           }
           pending = -1;
           const r = play(st, p);
-          if (!r.ok) { TD.beep('bad'); setMsg(whyText(r.why), true); render(); return; }
+          if (!r.ok) { refuse(p, whyText(r.why)); return; }
           prevBoard = st.b;
+          gen++; farArmed = false;
           st = r.st; G.moves.push(p); G.dead = []; reveal = false; dropOffer();
-          TD.beep(r.st.lastCaptured.length ? 'good' : 'tick');
           setMsg(r.st.lastCaptured.length ? pOf(other(st.turn)).name + ' captured ' + plural(r.st.lastCaptured.length, 'stone') + '. ' + pOf(st.turn).name + ', tap a point.' : '');
           persist(); render();
         }
@@ -599,6 +610,7 @@
           if (st.phase !== 'play' || asking) return;
           pending = -1; prevBoard = null;
           const who = pOf(st.turn);
+          FX.skip(); gen++; farArmed = false;
           st = pass(st); G.moves.push('pass'); G.dead = []; reveal = false;
           TD.beep('tick');
           if (st.phase === 'play') setMsg(who.name + ' passed. ' + pOf(st.turn).name + ', tap a point. If you pass too, the game ends.');
@@ -619,6 +631,7 @@
 
         function undo() {
           if (!G.moves.length) return;
+          FX.skip(); gen++; farArmed = false;
           G.moves.pop(); G.dead = []; pending = -1; prevBoard = null; reveal = false;
           st = replay(cfg, G.moves);
           setMsg('Move taken back.');
@@ -659,7 +672,11 @@
         function render() {
           // scores: stones captured
           bar.update([st.caps[1], st.caps[2]], st.phase === 'play' ? st.turn - 1 : -1);
-          bar.querySelectorAll('b').forEach((b) => b.prepend(h('small', null, 'captured')));
+          // Each count sits in its own span, so a capture can count up when its stones land in the pot.
+          const pots = Array.from(bar.querySelectorAll('b'));
+          pots.forEach((b, i) => { b.textContent = ''; b.append(h('small', null, 'captured'), h('span', { class: 'go-n' }, String(shownCaps && prevBoard ? shownCaps[i] : st.caps[i + 1]))); });
+          const fromCaps = shownCaps; shownCaps = [st.caps[1], st.caps[2]];
+          const moved = !!prevBoard; // a stone was just placed (drawBoard clears prevBoard)
           // banner
           if (st.phase === 'play') {
             const p = pOf(st.turn);
@@ -672,13 +689,31 @@
             const r = resultText();
             banner.set(r.p || null, r.title);
           }
-          drawBoard();
+          const fly = drawBoard();
           drawStatus();
           drawCtrl();
+          // The new stone settles; captured stones fly to the capturer's pot and its count goes up as they land.
+          let effects = Promise.resolve();
+          if (moved && st.last >= 0) {
+            const newSt = layer.querySelector('[data-p="' + st.last + '"]');
+            if (fly.length) {
+              const who = st.b[st.last] - 1, pot = pots[who];
+              FX.land(newSt);
+              effects = Promise.all(fly.map((el, i) => FX.capture(el, pot, { remove: true, sound: i ? null : 'capture' })))
+                .then(() => FX.count(pot.querySelector('.go-n'), fromCaps ? fromCaps[who] : st.caps[who + 1], st.caps[who + 1]))
+                .catch(() => {});
+            } else FX.land(newSt, { sound: 'place' });
+          }
           if (st.phase === 'over' && !celebrated) {
             celebrated = true;
-            const r = resultText();
-            TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f', winner: r.p || null, players });
+            const r = resultText(), g0 = gen;
+            // Capture Go: after the stones land in the pot, the rings where they stood light up in the winner's
+            // colour; then the card, at least 0.9 s after the move.
+            const rings = Array.from(layer.querySelectorAll('.go-lostring'));
+            const lit = effects.then(() => (rings.length && r.p ? Promise.all([FX.glowLine(rings, r.p.color, { sound: 'chime', gap: 0.01 }), FX.burst(rings[0], r.p.color)]) : null)).catch(() => {});
+            Promise.all([lit, new Promise((ok) => setTimeout(ok, FX.still() || !moved ? 0 : 900))]).then(() => {
+              if (g0 === gen && svg.isConnected) TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f', winner: r.p || null, players });
+            });
             TD.clear(over);
             over.appendChild(h('div', { class: 'row center' },
               h('button', { class: 'btn primary big', onclick: () => start(cfg.handicap || cfg.wExtra ? players : players.slice(1).concat(players[0]), cfg, [], [], { face, far: farName }) }, 'Play again'),
@@ -689,7 +724,7 @@
 
         function stone(p, color, cls, extra) {
           const [x, y] = xy(p);
-          const g = sv('g', { class: cls || '' });
+          const g = sv('g', { class: cls || '', 'data-td-shape': 'circle' });
           g.appendChild(sv('circle', { cx: x + 3, cy: y + 5, r: 46, fill: 'rgba(0,0,0,.22)' }));
           g.appendChild(sv('circle', Object.assign({ cx: x, cy: y, r: 46, fill: color === BLACK ? 'url(#go-gb)' : 'url(#go-gw)',
             stroke: color === BLACK ? '#000' : '#8d8d86', 'stroke-width': 2 }, extra || {})));
@@ -702,27 +737,29 @@
           const markMode = st.phase === 'mark' || (st.phase === 'over' && cfg.mode === 'full');
           const dead = new Set(markMode ? G.dead : []);
           const sc = markMode ? score(st, G.dead, cfg.komi) : null;
-          // stones that were just captured fade out
-          if (prevBoard && st.lastCaptured.length) st.lastCaptured.forEach((p) => stone(p, prevBoard[p], 'go-gone'));
+          // Stones that were just captured are drawn once more, to fly to the pot (returned to render).
+          const fly = [];
           for (let p = 0; p < N * N; p++) {
             const c = st.b[p];
             if (!c) continue;
-            const g = stone(p, c, p === st.last && prevBoard ? 'go-new' : '', dead.has(p) ? { opacity: 0.38 } : null);
+            const g = stone(p, c, '', dead.has(p) ? { opacity: 0.38 } : null);
+            g.setAttribute('data-p', p);
             if (dead.has(p)) {
               const [x, y] = xy(p);
               g.appendChild(sv('path', { d: `M${x - 22} ${y - 22} L${x + 22} ${y + 22} M${x + 22} ${y - 22} L${x - 22} ${y + 22}`,
                 stroke: '#c0392b', 'stroke-width': 9, 'stroke-linecap': 'round' }));
             }
           }
-          prevBoard = null;
           // Capture Go is over: show the stones whose capture won it, as faint stones with red rings.
           if (st.phase === 'over' && cfg.mode === 'capture' && st.winner && st.lastCaptured.length) {
             st.lastCaptured.forEach((p) => {
               stone(p, other(st.winner), '', { opacity: 0.35 }).firstChild.setAttribute('opacity', 0);
               const [x, y] = xy(p);
-              layer.appendChild(sv('circle', { cx: x, cy: y, r: 46, fill: 'none', stroke: '#e0312b', 'stroke-width': 8, 'stroke-dasharray': '18 9' }));
+              layer.appendChild(sv('circle', { class: 'go-lostring', cx: x, cy: y, r: 46, fill: 'none', stroke: '#e0312b', 'stroke-width': 8, 'stroke-dasharray': '18 9' }));
             });
           }
+          if (prevBoard && st.lastCaptured.length) st.lastCaptured.forEach((p) => fly.push(stone(p, prevBoard[p], '')));
+          prevBoard = null;
           if (sc) {
             for (let p = 0; p < N * N; p++) {
               if ((st.b[p] === EMPTY || dead.has(p)) && sc.owner[p]) {
@@ -756,6 +793,7 @@
             const g = stone(pending, st.turn, '', { opacity: 0.55 });
             g.firstChild.setAttribute('opacity', 0);
           }
+          return fly;
         }
 
         function drawStatus() {
@@ -794,7 +832,15 @@
           if (farEl) { // the same words, turned to face the player at the top; their colour when it is their turn
             const tp = st.phase === 'play' ? pOf(st.turn) : st.phase === 'over' ? resultText().p : null;
             TD.clear(farEl);
-            farEl.append(h('b', null, banner.textContent), h('span', null, t));
+            farEl.append(h('div', { class: 'go-far-t', 'aria-hidden': 'true' }, h('b', null, banner.textContent), h('span', null, t)));
+            if (st.phase !== 'over' && G.moves.length && !asking) {
+              farEl.append(h('button', { class: 'btn ghost' + (farArmed ? ' armed' : ''), onclick: () => {
+                clearTimeout(farT);
+                if (farArmed) { farArmed = false; undo(); return; }
+                farArmed = true; render();
+                farT = setTimeout(() => { if (farArmed) { farArmed = false; if (svg.isConnected) render(); } }, 3500);
+              } }, farArmed ? 'Tap again to take back' : '↶ Take back'));
+            } else farArmed = false;
             farEl.classList.toggle('on', !!tp && tp.name === farName);
             farEl.style.setProperty('--pc', tp ? tp.color : '#888');
           }

@@ -256,7 +256,9 @@ ${diagram({ e5: 'a', d4: 'b', d6: 'b', f6: 'b' }, { cols: [1, 7], rows: [0, 6], 
 </ul>
 <h3>Buttons on the screen</h3>
 <ul>
-<li><b>Dots</b>: yellow rings and dots show what can move. Each player turns their own on or off. Off makes it harder.</li>
+<li><b>Drag</b>: you can also slide a piece with your finger. The squares it can go to light up. Let go anywhere else and it slides back.</li>
+<li><b>Dots</b>: yellow rings and dots show what can move. Each player turns their own on or off. Off makes it harder, and dragging shows no squares either.</li>
+<li>A piece you take flies to your row of taken pieces.</li>
 <li><b>↶ Take back</b>: undoes the whole last turn, all jumps together. The other player says yes first.</li>
 <li><b>Draw</b>: nobody wins, if you both agree. <b>Resign</b>: you give up.</li>
 <li>Face to face: each player has their own Take back, Draw and Resign buttons.</li>
@@ -295,11 +297,10 @@ ${diagram({ e5: 'a', d4: 'b', d6: 'b', f6: 'b' }, { cols: [1, 7], rows: [0, 6], 
 .game-checkers .ck-strip .tray b { margin-left: 12px; font-size: .9rem; color: var(--muted); }
 .game-checkers .ck-strip .info { margin-left: auto; font-size: .9rem; color: var(--muted); white-space: nowrap; display: flex; align-items: center; gap: 4px; }
 .game-checkers .ck-board { display: block; width: 100%; height: auto; touch-action: manipulation; filter: drop-shadow(0 6px 8px rgba(40,25,10,.28)); }
-.game-checkers .pc { transition: transform .24s cubic-bezier(.3,.7,.3,1); }
-.game-checkers .pc.lift { transition: none; }
-.game-checkers .gone { animation: ck-fade .4s ease-out forwards; }
-/* Rings on the pieces that can move stay still: with 4 to 8 of them on the board, a pulse is busy, not helpful. */
-@keyframes ck-fade { from { opacity: 1; } to { opacity: 0; } }
+/* Rings on the pieces that can move stay still: with 4 to 8 of them on the board, a pulse is busy, not helpful.
+   With Dots off, dragging a piece shows no target squares either. */
+.game-checkers .ck-board.noaid .td-fx-mark { display: none; }
+.game-checkers .ck-notes .btn { min-height: 44px; padding: 4px 12px; font-size: .9rem; }
 .game-checkers .ck-status { grid-area: status; text-align: center; font-weight: 800; min-height: 2.7em; display: flex; flex-wrap: wrap;
   align-items: center; justify-content: center; gap: 8px; padding: 4px 8px; border-radius: 12px; line-height: 1.25; }
 .game-checkers .ck-status.alert { background: #fde3d8; color: #8a2d0e; }
@@ -485,6 +486,11 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
         let { st, log } = ENGINE.replay(startLog, first, forced, hcInfo);
         let res = ENGINE.status(st, forced);
         let ended = null, sel = -1, note = '', ask = null, celebrated = false;
+        // Motion: `animating` while a move flies; `gen` goes up on every move and Take back, so a late callback from
+        // an older move (or a pending end card) sees it is stale and does nothing.
+        let animating = false, gen = 0, pendingSettle = null;
+        let waitNote = null; // face to face: { seat, text } for the player who is waiting (they tried to move)
+        const dragging = new Set(); // pieces held by a finger right now (face to face can have two)
         const view = VIEW_IDS.includes(vw && vw.view) ? vw.view : 'face';
         const bottom = view === 'one' && vw && vw.bottom === 1 ? 1 : 0;
         const face = view === 'face';
@@ -515,16 +521,18 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
         for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++)
           base += `<rect x="${c * SQ}" y="${r * SQ}" width="${SQ}" height="${SQ}" fill="url(#${(r + c) % 2 ? 'ckSqD' : 'ckSqL'})"/>`;
         base += `<rect width="800" height="800" fill="url(#ckGrain)"/>`;
-        svg.innerHTML = `<g>${frame}</g><g class="ck-rot"><g>${base}</g><g class="hl"></g><g class="pcs"></g><g class="mk"></g></g>`;
+        // Drop targets for dragging: one see-through square per dark square, under the pieces.
+        let tgts = '';
+        for (let q = 0; q < 64; q++) if (((q >> 3) + (q & 7)) % 2) tgts += `<rect class="ck-t" data-sq="${q}" x="${(q & 7) * SQ}" y="${(q >> 3) * SQ}" width="${SQ}" height="${SQ}" fill="transparent"/>`;
+        svg.innerHTML = `<g>${frame}</g><g class="ck-rot"><g>${base}</g><g class="hl"></g><g class="tg">${tgts}</g><g class="pcs"></g><g class="mk"></g></g>`;
         const rotG = svg.querySelector('.ck-rot');
-        const hl = svg.querySelector('.hl'), pcs = svg.querySelector('.pcs'), mk = svg.querySelector('.mk');
+        const hl = svg.querySelector('.hl'), pcs = svg.querySelector('.pcs'), mk = svg.querySelector('.mk'), tg = svg.querySelector('.tg');
         const topStrip = h('div', { class: 'ck-strip' }), botStrip = h('div', { class: 'ck-strip' });
         const panelTop = h('div', { class: 'ck-panel ck-ptop' }), panelBot = h('div', { class: 'ck-panel ck-pbot' });
         const main = h('div', { class: 'ck-main' }, face ? svg : [topStrip, svg, botStrip]);
         const statusEl = h('div', { class: 'ck-status' });
         const controls = h('div', { class: 'ck-controls' });
         const extraEl = h('div', { class: 'ck-extra' });
-        const settingsEl = h('div', { class: 'ck-settings' });
         const again = () => { TD.store.del(SAVE); play(players, 1 - first, forced, hc, [], give, { view, bottom }); };
         const change = () => { TD.store.del(SAVE); setup(); };
         const overBox = h('div', { class: 'game-over hidden' },
@@ -532,7 +540,7 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
             h('button', { class: 'btn primary big', onclick: again }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: change }, 'Change players')));
         const game = face
-          ? h('div', { class: 'ck-game face', 'data-view': view }, panelTop, main, panelBot, settingsEl)
+          ? h('div', { class: 'ck-game face', 'data-view': view }, panelTop, main, panelBot)
           : h('div', { class: 'ck-game', 'data-view': view }, banner, main, statusEl, controls, extraEl, overBox);
         root.appendChild(game);
 
@@ -556,8 +564,7 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
               availH = window.innerHeight - top - 18;
               availW = game.clientWidth - 2 * 200 - 2 * 16;
             } else {
-              const set = window.innerWidth < 600 ? 0 : settingsEl.offsetHeight + 8;
-              availH = window.innerHeight - top - panelTop.offsetHeight - panelBot.offsetHeight - set - 2 * 8 - 18;
+              availH = window.innerHeight - top - panelTop.offsetHeight - panelBot.offsetHeight - 2 * 8 - 18;
               availW = root.clientWidth;
             }
           } else {
@@ -577,6 +584,7 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
         function paintStrip(el, seat) {
           const p = players[seat];
           TD.clear(el);
+          el.dataset.seat = seat; // the captured tray that jumped pieces fly to
           el.style.setProperty('--pc', p.color);
           const myTurn = !isOver() && st.turn === seat;
           el.classList.toggle('active', myTurn);
@@ -595,10 +603,12 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
         }
 
         // Each piece turns back against the board group (data-a = its screen angle), so it stays upright.
+        // The see-through box makes the piece's bounding box centred on its square, so td-fx moves and rings line up.
         const pieceG = (p, x, y, cls, extra) => {
           const ca = crownAng(seatOf(p));
-          return `<g class="${cls}" style="transform:translate(${x}px,${y}px)"${extra || ''}><g class="pr" data-a="0" transform="rotate(${-shown} 50 50)">` +
-            pieceSVG(slot(seatOf(p)), false) + (isKing(p) ? `<g class="crown" transform="rotate(${ca} 50 50)">${CROWN}</g>` : '') + '</g></g>';
+          return `<g class="${cls}" transform="translate(${x} ${y})" data-td-shape="circle"${extra || ''}><g class="pr" data-a="0" transform="rotate(${-shown} 50 50)">` +
+            '<rect x="10" y="6" width="80" height="88" fill="none"/>' +
+            pieceSVG(slot(seatOf(p)), false) + (isKing(p) ? `<g class="crown" transform="rotate(${ca} 50 50)"><g class="ck-cr">${CROWN}</g></g>` : '') + '</g></g>';
         };
         function setAngles(th) {
           shown = th;
@@ -631,7 +641,7 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           }, delay);
         }
 
-        function paintBoard(anim) {
+        function paintBoard() {
           const xy = (sq) => [(sq & 7) * SQ, (sq >> 3) * SQ];
           rotG.setAttribute('transform', `rotate(${shown} 400 400)`);
           let H = '';
@@ -641,28 +651,16 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           if (sel >= 0) { const [x, y] = xy(sel); H += `<rect x="${x}" y="${y}" width="${SQ}" height="${SQ}" fill="#2a9d8f" opacity=".6"/>`; }
           hl.innerHTML = H;
           let P = '';
-          const moving = [];
+          // Pieces jumped in this turn have already flown to the captured tray.
           for (let i = 0; i < 64; i++) {
             const p = st.b[i];
-            if (!p) continue;
+            if (!p || st.jumped.includes(i)) continue;
             const [x, y] = xy(i);
-            const from = anim && anim.to === i ? xy(anim.from) : null;
-            const faded = st.jumped.includes(i);
-            const g = pieceG(p, from ? from[0] : x, from ? from[1] : y, 'pc' + (from ? ' lift' : ''), ` data-sq="${i}"` + (faded ? ' opacity=".35"' : ''));
-            if (from) moving.push([g, x, y]); else P += g;
+            P += pieceG(p, x, y, 'pc', ` data-sq="${i}"`);
           }
-          if (anim && anim.gone) for (const [q, p] of anim.gone) { const [x, y] = xy(q); P += pieceG(p, x, y, 'gone', ' opacity=".35"'); }
-          P += moving.map((m) => m[0]).join('');
           pcs.innerHTML = P;
-          if (moving.length) {
-            pcs.getBoundingClientRect();
-            requestAnimationFrame(() => requestAnimationFrame(() => {
-              const g = pcs.querySelector('.pc.lift');
-              if (!g) return;
-              g.classList.remove('lift');
-              g.style.transform = `translate(${moving[0][1]}px,${moving[0][2]}px)`;
-            }));
-          }
+          svg.classList.toggle('noaid', !isOver() && !aidOf(st.turn));
+          bindDrags();
           let M = '';
           if (!isOver() && aidOf(st.turn)) {
             const movable = new Set(res.opts.map((o) => o.f));
@@ -713,21 +711,25 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           return { win: null, title: "It's a draw", color: '#7a8791', sub: r === 'quiet' ? '40 moves each with no jump and no new king.' : 'Both players agreed.' };
         }
 
-        function paint(anim) {
+        // A repaint while a move is still flying finishes the flight first, so nothing shows a half-moved board.
+        function paint() {
+          if (animating) TD.fx.skip();
+          paintBoard();
+          paintText();
+        }
+        // Everything but the board: used on its own while a piece is being dragged, so the dragged piece stays.
+        function paintText() {
           const p = players[st.turn];
-          paintBoard(anim);
           paintStrips();
           const over = isOver() ? overInfo() : null;
           if (over) {
-            if (!celebrated) TD.gameOver({ title: over.title, sub: over.sub, color: over.color });
+            if (!celebrated) celebrate(over);
             celebrated = true;
             TD.store.del(SAVE);
           }
           if (face) {
             paintPanel(panelTop, topSeat(), over);
             paintPanel(panelBot, 1 - topSeat(), over);
-            TD.clear(settingsEl);
-            if (!over) settingsEl.append(showToggle());
             return;
           }
           TD.clear(statusEl);
@@ -748,11 +750,12 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           paintControls();
         }
 
-        // The dots button belongs to the player to move and names them.
-        const showToggle = () => {
-          const s = st.turn, on = aidOf(s);
-          return h('button', { class: 'btn ghost tog' + (on ? ' on' : ''), 'aria-pressed': String(on),
-            onclick: () => { setAid(s, !on); paint(); } }, 'Dots for ' + players[s].name + ': ' + (on ? 'on' : 'off'));
+        // The dots button belongs to the player to move and names them. Face to face, each player has their own
+        // in their own panel, so it just says "Dots".
+        const showToggle = (seat) => {
+          const s = seat == null ? st.turn : seat, on = aidOf(s), lab = 'Dots for ' + players[s].name + ': ' + (on ? 'on' : 'off');
+          return h('button', { class: 'btn ghost tog' + (on ? ' on' : ''), 'aria-pressed': String(on), 'aria-label': lab,
+            onclick: () => { setAid(s, !on); paint(); } }, seat == null ? lab : 'Dots: ' + (on ? 'on' : 'off'));
         };
         const chips = () => [
           give ? h('span', { class: 'chip' }, 'Give-away: lose all your pieces to win') : null,
@@ -785,6 +788,9 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
               const t = turnMsg();
               line.textContent = t.msg;
               if (t.cls) line.classList.add(t.cls);
+            } else if (waitNote && waitNote.seat === seat) {
+              line.textContent = waitNote.text;
+              line.classList.add('info');
             } else {
               line.textContent = 'Wait for ' + opp.name + "'s move.";
               line.classList.add('wait');
@@ -806,7 +812,7 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
               paint();
             } }, '🏳 Resign'));
           }
-          el.append(stripEl, line, row, h('div', { class: 'ck-notes' }, chips()));
+          el.append(stripEl, line, row, h('div', { class: 'ck-notes' }, chips(), over ? null : showToggle(seat)));
         }
 
         function paintControls() {
@@ -835,56 +841,175 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
           extraEl.append(...chips());
         }
 
+        const pcEl = (sq) => pcs.querySelector('.pc[data-sq="' + sq + '"]');
+        // Screen point of a square's centre, through the board's turn.
+        const sqPt = (sq) => {
+          const m = rotG.getScreenCTM(), pt = svg.createSVGPoint();
+          pt.x = (sq & 7) * SQ + SQ / 2; pt.y = (sq >> 3) * SQ + SQ / 2;
+          const q = pt.matrixTransform(m);
+          return { x: q.x, y: q.y };
+        };
+        // Not allowed: the piece gives a small shake and the reason shows in the status line.
+        const nope = (sq) => {
+          TD.sound('nope');
+          const e = sq >= 0 ? pcEl(sq) : null;
+          if (e) TD.fx.shake(e, { px: 5 });
+        };
+        // Why a piece can't go (for taps on pieces and for drags that glide back).
+        function whyNot(sq) {
+          const p = st.b[sq];
+          if (!p) return '';
+          if (seatOf(p) !== st.turn) return face ? 'It is ' + players[st.turn].name + "'s turn. Wait for your go." : 'That is ' + players[seatOf(p)].name + "'s piece. Move one of yours.";
+          if (st.chain >= 0 && sq !== st.chain) return 'Your piece is still jumping. Move that one.';
+          if (!res.opts.some((o) => o.f === sq)) return res.mustCapture ? 'This piece cannot jump. Use a piece that can.' : 'That piece is stuck. Try another one.';
+          return aidOf(st.turn) ? 'It cannot go there. Drop it on a ringed square.' : 'It cannot go there. Try another square.';
+        }
+
         function tap(sq) {
-          if (isOver() || performance.now() < busyUntil) return;
-          ask = null;
+          // A tap while a move is flying finishes the move and does nothing else, so it never acts on an old board.
+          if (animating) { TD.fx.skip(); return; }
+          if (dragging.size || isOver() || performance.now() < busyUntil) return;
+          ask = null; waitNote = null;
           const p = st.b[sq];
           if (sel >= 0) {
             const m = res.opts.find((o) => o.f === sel && o.t === sq);
             if (m) { step(m); return; }
           }
           if (st.chain >= 0) {
-            if (sq !== st.chain) { note = 'Your piece is still jumping. Tap a dot to keep going.'; TD.beep('bad'); }
-            sel = st.chain; paint(); return;
+            const bad = sq !== st.chain;
+            if (bad) note = 'Your piece is still jumping. Tap a dot to keep going.';
+            sel = st.chain; paint(); if (bad) nope(st.chain); return;
           }
           if (p && seatOf(p) === st.turn) {
             if (sel === sq) { sel = -1; note = ''; paint(); return; }
             const n = res.opts.filter((o) => o.f === sq).length;
-            if (n) { sel = sq; note = ''; TD.beep('tick'); }
+            if (n) { sel = sq; note = ''; TD.sound('tap'); paint(); }
             else {
               sel = -1;
               note = res.mustCapture ? 'This piece cannot jump. Tap a piece that can.' : 'That piece is stuck. Tap another one.';
-              TD.beep('bad');
+              paint(); nope(sq);
             }
-            paint();
             return;
           }
-          if (sel >= 0) { note = 'It cannot go there. Tap your piece again, then a dot.'; TD.beep('bad'); sel = -1; paint(); return; }
-          if (p) { note = 'That is ' + players[seatOf(p)].name + "'s piece. Tap one of yours."; TD.beep('bad'); paint(); }
-          else if ((sq >> 3) % 2 === (sq & 7) % 2) { note = 'Pieces only use the dark squares. Tap one of your pieces.'; TD.beep('bad'); paint(); }
-          else { note = 'That square is empty. Tap one of your pieces first.'; TD.beep('bad'); paint(); }
+          if (sel >= 0) { const was = sel; note = 'It cannot go there. Tap your piece again, then a dot.'; sel = -1; paint(); nope(was); return; }
+          if (p) { note = 'That is ' + players[seatOf(p)].name + "'s piece. Tap one of yours."; paint(); nope(sq); }
+          else if ((sq >> 3) % 2 === (sq & 7) % 2) { note = 'Pieces only use the dark squares. Tap one of your pieces.'; paint(); nope(-1); }
+          else { note = 'That square is empty. Tap one of your pieces first.'; paint(); nope(-1); }
         }
 
-        function step(m) {
+        // Drag: every piece can be picked up. Squares it may go to glow while it is held; anywhere else, it glides
+        // back with a shake and the reason. Tap-tap still works. Face to face, both players can hold a piece at once.
+        function bindDrags() {
+          TD.fx.undrag(); // the old pieces are gone
+          if (isOver()) return;
+          const all = Array.from(tg.children);
+          pcs.querySelectorAll('.pc').forEach((el) => {
+            const sq = +el.dataset.sq;
+            const legal = (t) => !animating && !isOver() && performance.now() >= busyUntil &&
+              res.opts.some((o) => o.f === sq && o.t === +t.dataset.sq);
+            // The reason, read when the piece is picked up. If the turn passed while it was held (the other player
+            // moved), it just goes home quietly.
+            let why = '', heldAt = -1;
+            const done = () => {
+              dragging.delete(el);
+              if (!dragging.size && pendingSettle) { const f = pendingSettle; pendingSettle = null; f(); }
+            };
+            TD.fx.drag(el, {
+              targets: () => all, legal,
+              onStart: () => { dragging.add(el); why = whyNot(sq); heldAt = log.length; if (animating) TD.fx.skip(); },
+              onDrop: (t) => {
+                const m = !animating && !isOver() && res.opts.find((o) => o.f === sq && o.t === +t.dataset.sq);
+                if (!m) { done(); return false; }
+                step(m, true);
+                done();
+                return true;
+              },
+              onCancel: () => {
+                done();
+                if (!el.isConnected || isOver()) return;
+                if (log.length !== heldAt) { if (!dragging.size) paint(); return; }
+                const mine = seatOf(st.b[sq] || 'a') === st.turn;
+                if (face && !mine) waitNote = { seat: 1 - st.turn, text: why }; else note = why;
+                ask = null;
+                TD.sound('nope');
+                if (dragging.size) paintText(); else paint();
+              },
+            });
+          });
+        }
+
+        // One step: a plain move slides, a jump hops over the piece it takes, and that piece flies to the tray of
+        // the player who took it. dropped: the piece was dragged and already sits on its new square.
+        function step(m, dropped) {
           // Playing a move answers the "First time?" card: they know how.
           const oc = document.querySelector('.td-guide-offer');
           if (oc) { oc.remove(); TD.store.set('guide:' + ID, true); }
+          if (animating) TD.fx.skip();
           const before = st;
+          const pieceEl = m.stop ? null : pcEl(m.f), capEl = !m.stop && m.cap != null ? pcEl(m.cap) : null;
+          const from = m.stop ? null : sqPt(m.f), to = m.stop ? null : sqPt(m.t);
           st = ENGINE.apply(st, m);
           log.push(m.stop ? { stop: 1 } : { f: m.f, t: m.t });
           res = ENGINE.status(st, forced);
-          note = ''; ask = null;
-          const anim = { from: m.stop ? -1 : m.f, to: m.stop ? -1 : m.t };
-          if (st.turn !== before.turn) {
-            // The turn ended: jumped pieces leave the board with a fade.
-            anim.gone = before.jumped.concat(!m.stop && m.cap != null ? [m.cap] : []).map((q) => [q, before.b[q]]);
-            sel = -1;
-          } else sel = st.chain;
+          note = ''; ask = null; waitNote = null;
+          sel = st.turn !== before.turn ? -1 : st.chain;
           save();
           const crowned = !m.stop && !isKing(before.b[m.f]) && isKing(st.b[m.t]);
-          if (!res.over) TD.beep(m.cap != null || crowned ? 'good' : 'tick');
-          paint(anim);
-          if (view === 'turn' && !isOver() && st.turn !== before.turn) turnBoard(m.stop ? 60 : 320);
+          const turned = st.turn !== before.turn;
+          const my = ++gen;
+          mk.innerHTML = ''; hl.innerHTML = '';
+          const fx = [];
+          if (pieceEl && !dropped) {
+            const here = TD.fx.where(pieceEl), goal = { x: here.x + to.x - from.x, y: here.y + to.y - from.y };
+            fx.push(capEl ? TD.fx.arc(pieceEl, null, goal, { height: 34, duration: 0.42 })
+              : TD.fx.move(pieceEl, goal, { screen: true, sound: 'slide', duration: 0.3 }));
+          }
+          if (capEl) {
+            // The tray gets a hidden spare disc first, so the piece flies to where it will sit.
+            const tray = game.querySelector('.ck-strip[data-seat="' + before.turn + '"] .tray');
+            let spot = tray;
+            if (tray) {
+              spot = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+              spot.setAttribute('viewBox', '-4 -4 108 116'); spot.style.visibility = 'hidden';
+              tray.insertBefore(spot, tray.querySelector('b'));
+            }
+            // Dragged: it flies at once. Tapped: it waits until the jumping piece is over it.
+            fx.push(dropped || TD.fx.still() ? TD.fx.capture(capEl, spot)
+              : new Promise((r) => setTimeout(r, 160)).then(() => (my === gen ? TD.fx.capture(capEl, spot) : null)));
+          }
+          if (fx.length) {
+            animating = true;
+            Promise.all(fx).then(() => { if (my === gen) { animating = false; settle(); } });
+          } else settle();
+          function settle() {
+            if (my !== gen) return;
+            if (dragging.size) { pendingSettle = settle; return; }
+            paint();
+            if (crowned) { const c = pcEl(m.t); const cr = c && c.querySelector('.ck-cr'); if (cr) TD.fx.land(cr, { sound: 'pop' }); }
+            if (view === 'turn' && !isOver() && turned) turnBoard(m.stop ? 60 : 120);
+          }
+        }
+
+        // The end: seen on the board first (the winner's pieces light up, a few soft dots), then the end card.
+        // Resign and agreed draws go straight to the card.
+        function celebrate(over) {
+          const my = gen;
+          const card = () => { if (my === gen && svg.isConnected) TD.gameOver({ title: over.title, sub: over.sub, color: over.color, winner: over.win || null, players }); };
+          if (ended || TD.fx.still()) { if (!ended && over.win) glowWinner(over); card(); return; }
+          glowWinner(over);
+          setTimeout(card, 1100);
+        }
+        function glowWinner(over) {
+          const win = over.win ? players.indexOf(over.win) : -1;
+          const lastSq = st.lastPath.length ? st.lastPath[st.lastPath.length - 1] : -1;
+          const els = win < 0 ? [] : Array.from(pcs.querySelectorAll('.pc')).filter((e) => seatOf(st.b[+e.dataset.sq]) === win);
+          // A wave outward from the last piece moved.
+          const c = lastSq >= 0 ? sqPt(lastSq) : null;
+          if (c) els.sort((a, b) => { const p = TD.fx.where(a), q = TD.fx.where(b); return Math.hypot(p.x - c.x, p.y - c.y) - Math.hypot(q.x - c.x, q.y - c.y); });
+          TD.sound('chime');
+          els.forEach((e, i) => setTimeout(() => { if (e.isConnected) TD.fx.glowLine([e], '#f2b632'); }, TD.fx.still() ? 0 : i * 45));
+          const at = lastSq >= 0 && pcEl(lastSq) ? pcEl(lastSq) : svg;
+          TD.fx.burst(at, over.color);
         }
 
         // Undo takes back a whole turn: every jump of a multi-jump goes back together. In the middle of a
@@ -905,12 +1030,14 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
         const undoSeat = () => (st.chain >= 0 ? st.turn : 1 - st.turn);
         function undo() {
           if (!log.length) return;
+          // Finish any flight first: the board then jumps straight back to the start of the turn.
+          gen++; TD.fx.skip(); animating = false; pendingSettle = null;
           const r = ENGINE.replay(log.slice(0, turnStart()), first, forced, hcInfo);
           st = r.st; log = r.log;
           res = ENGINE.status(st, forced);
-          sel = st.chain >= 0 ? st.chain : -1; note = ''; ask = null;
+          sel = st.chain >= 0 ? st.chain : -1; note = ''; ask = null; waitNote = null;
           save();
-          TD.beep('tick');
+          TD.sound('slide');
           paint();
           if (view === 'turn') turnBoard(0);
         }
@@ -969,7 +1096,7 @@ main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
       }
 
       setup();
-      return () => { unbind(); dropGuide(); };
+      return () => { unbind(); dropGuide(); TD.fx.undrag(root); };
     },
   });
 })();

@@ -106,18 +106,16 @@
   display: flex; align-items: center; justify-content: center; touch-action: manipulation; transition: transform .1s, opacity .25s, filter .25s; }
 .game-cubettt .ct-cell:active { transform: scale(.94); }
 .game-cubettt .ct-cell svg { position: absolute; left: 7%; top: 7%; width: 86%; height: 86%; pointer-events: none; }
-.game-cubettt .ct-cell.new svg { animation: ct-in .28s cubic-bezier(.3,1.6,.6,1); }
 .game-cubettt .ct-cell.last { box-shadow: inset 0 0 0 3px rgba(35,48,58,.6), inset 0 3px 5px rgba(90,55,20,.28); }
 .game-cubettt .ct-cell.inline { outline: 3px dashed var(--hc); outline-offset: -3px; }
 .game-cubettt .ct-cell.strong:empty::before { content: ''; width: 14%; height: 14%; border-radius: 50%; background: rgba(150,110,60,.28); }
 .game-cubettt .ct-cell.hint { box-shadow: inset 0 0 0 4px var(--hc), inset 0 3px 5px rgba(90,55,20,.28); }
 .game-cubettt .ct-cell.hint::after { content: attr(data-h); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-weight: 900; color: var(--hc); font-size: calc(var(--L) * .11); }
-.game-cubettt .ct-layers.won .ct-cell:not(.win) { opacity: .45; filter: saturate(.6); }
-.game-cubettt .ct-cell.win { background: radial-gradient(circle at 50% 35%, #fff6d8, #f7d77a); box-shadow: 0 0 0 3px #f2b632, 0 0 14px #f2b632; z-index: 1;
-  animation: ct-glow 1s ease-in-out infinite alternate; }
-@keyframes ct-in { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-@keyframes ct-glow { from { box-shadow: 0 0 0 3px #f2b632, 0 0 4px #f2b632; } to { box-shadow: 0 0 0 3px #f2b632, 0 0 18px #f2b632; } }
+.game-cubettt .ct-layers.won .ct-cell:not(.win):not(.td-fx-glow) { opacity: .45; filter: saturate(.6); }
+/* While the winning line lights up (TD.fx.glowLine), each cell takes the win look as it is reached. */
+.game-cubettt .ct-cell.td-fx-glow { background: radial-gradient(circle at 50% 35%, #fff6d8, #f7d77a); box-shadow: 0 0 0 3px var(--td-glow), 0 0 14px var(--td-glow); z-index: 1; }
+.game-cubettt .ct-cell.win { background: radial-gradient(circle at 50% 35%, #fff6d8, #f7d77a); box-shadow: 0 0 0 3px #f2b632, 0 0 14px #f2b632; z-index: 1; }
 .game-cubettt .ct-game.side { display: flex; align-items: flex-start; gap: 20px; }
 .game-cubettt .ct-game.side .ct-layers-wrap { flex: 1; min-width: 0; order: 0; }
 .game-cubettt .ct-game.side .ct-side { width: 270px; flex: none; padding-top: 26px; }
@@ -131,9 +129,13 @@
 .game-cubettt .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; box-shadow: 0 3px 0 #a73a18; }
 .game-cubettt .ct-resume { max-width: 520px; margin: 0 auto 14px; }
 /* Face to face: the far player's line, turned to face them. Fixed height so the layers never move. */
-.game-cubettt .ct-far { --pc: #888; height: 64px; margin-bottom: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  text-align: center; border-radius: 14px; padding: 4px 12px; background: #ece6da; color: #6b6255; transform: rotate(180deg);
+.game-cubettt .ct-far { --pc: #888; height: 64px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px;
+  border-radius: 14px; padding: 4px 8px 4px 12px; background: #ece6da; color: #6b6255; transform: rotate(180deg);
   font-weight: 700; font-size: .92rem; line-height: 1.2; overflow: hidden; transition: background .25s, color .25s; }
+.game-cubettt .ct-far-t { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.game-cubettt .ct-far .btn { flex: none; min-height: 46px; padding: 6px 12px; font-size: .9rem; color: var(--ink, #23303a); }
+/* Face to face: each layer also has its name under it, turned to face the far player. */
+.game-cubettt .ct-label.far { transform: rotate(180deg); margin-top: 8px; }
 .game-cubettt .ct-far b { font-size: 1.05rem; font-weight: 800; }
 .game-cubettt .ct-far.on { background: var(--pc); color: #fff; box-shadow: 0 3px 0 color-mix(in srgb, var(--pc) 70%, black); }
 .game-cubettt .ct-game.side .ct-far { height: 86px; margin-bottom: 10px; }
@@ -260,7 +262,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
         <li>Stuck? Tap <b>Show me</b>. A star shows where you can win. A ! shows where you must block. Dashed rings show the other three marks of that line.</li>
         <li>The last mark played has a dark frame.</li>
         <li><b>↶ Take back</b>: tap it twice, so nobody does it by mistake.</li>
-        <li><b>Face to face</b> (setup): lay the iPad flat between you. The far player gets their own turn line at the top, turned to face them.</li>
+        <li><b>Face to face</b> (setup): lay the iPad flat between you. The far player gets their own turn line at the top, turned to face them, with their own <b>↶ Take back</b> (tap it twice). Each layer's name is also written under it, turned for them.</li>
         <li><b>Show me how</b> (setup): a guided first turn.</li>
         <li>Close the app and the game waits. Tap Continue next time.</li>
       </ul>
@@ -382,7 +384,10 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
         let st = compute(moves, extra), celebrated = st.over, ended = false, reveal = false;
         const save = () => TD.store.set(SAVE, { players, moves, hs, extra, face: faceOn, far });
         const farSeat = players.findIndex((q) => q.name === far);
-        const farEl = faceOn ? h('div', { class: 'ct-far', 'aria-hidden': 'true' }) : null;
+        const farEl = faceOn ? h('div', { class: 'ct-far' }) : null;
+        let farArmed = false, farT = 0; // the far player's own Take back: tap twice
+        let gen = 0; // goes up on every move and take back, so a win still playing out can tell it is stale
+        const FX = TD.fx;
         let note = '';
         const shapeOf = (seat) => players[seat].index % 2;
 
@@ -399,8 +404,10 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
             cellEls[i] = cell;
             grid.appendChild(cell);
           }
+          const name = stackIcon(z) + 'Layer ' + (z + 1) + (z === 0 ? ' (top)' : z === 3 ? ' (bottom)' : '');
           layersEl.appendChild(h('div', { class: 'ct-layer' },
-            h('div', { class: 'ct-label', html: stackIcon(z) + 'Layer ' + (z + 1) + (z === 0 ? ' (top)' : z === 3 ? ' (bottom)' : '') }), grid));
+            h('div', { class: 'ct-label', html: name }), grid,
+            faceOn ? h('div', { class: 'ct-label far', 'aria-hidden': 'true', html: name }) : null));
         }
         const wrap = h('div', { class: 'ct-layers-wrap' }, layersEl);
         const ctrl = h('div', { class: 'ct-ctrl' });
@@ -450,7 +457,7 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
           const availW = wrap.clientWidth;
           const top = layersEl.getBoundingClientRect().top + window.scrollY;
           const availH = window.innerHeight - top - (wide ? 20 : ctrl.offsetHeight + 30);
-          const label = 24, shadow = 10;
+          const label = faceOn ? 56 : 24, shadow = 10; // face to face: a second, turned name under each layer
           // Four layers in a row, or two by two: whichever gives bigger cells on this screen.
           const Lrow = Math.min((availW - 3 * gap) / 4, availH - label - shadow);
           const Lgrid = Math.min((availW - gap) / 2, (availH - gap - 2 * (label + shadow)) / 2);
@@ -473,7 +480,6 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
               if (v >= 0) cell.dataset.v = want; else delete cell.dataset.v;
             }
             cell.classList.toggle('last', i === last && !st.over);
-            cell.classList.toggle('new', !!newMove && i === last);
             cell.classList.toggle('win', winSet.has(i));
             cell.classList.remove('hint', 'inline');
           }
@@ -488,16 +494,28 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
               banner.set(w, w.name + ' wins!');
               const how = lineWords(st.win);
               text = w.name + ' made four ' + how + '. The glowing cells show it.';
-              if (!celebrated) end(w.name + ' wins!', w.name + ' made four in a line ' + how + '.', w.color, w);
+              if (!celebrated) {
+                // The board shows the win first: the four cells light up in order, a few dots in the winner's colour,
+                // then the card about a second later. A take back in between cancels it (gen changes).
+                const g0 = gen, line = st.win.map((j) => cellEls[j]);
+                line.forEach((c) => c.classList.remove('win'));
+                const lit = FX.sequence([newMove ? () => FX.land(cellEls[last].querySelector('svg')) : null, [() => FX.glowLine(line, '#f2b632', { sound: 'chime', gap: 0.01 }), () => FX.burst(line[3], w.color)]])
+                  .then(() => line.forEach((c) => { c.classList.remove('td-fx-glow'); if (g0 === gen) c.classList.add('win'); }))
+                  .catch(() => {});
+                // The card comes when the line is lit and at least 0.9 s have passed.
+                Promise.all([lit, new Promise((r) => setTimeout(r, FX.still() ? 0 : 900))])
+                  .then(() => { if (g0 === gen && layersEl.isConnected) end(w.name + ' wins!', w.name + ' made four in a line ' + how + '.', w.color, w); });
+              }
             } else {
               banner.set(null, "It's a draw.");
               text = 'All 64 cells are full and nobody made a line.';
-              if (!celebrated) end("It's a draw", 'All 64 cells are full.', '#7a8791');
+              if (!celebrated) { const g0 = gen; setTimeout(() => { if (g0 === gen && layersEl.isConnected) end("It's a draw", 'All 64 cells are full.', '#7a8791'); }, FX.still() ? 0 : 700); }
             }
             celebrated = true;
           } else {
             celebrated = false;
             over.classList.add('hidden');
+            if (newMove && last != null) FX.land(cellEls[last].querySelector('svg'), { sound: 'place' });
             const p = players[st.turn];
             banner.set(p, p.name + "'s turn");
             banner.appendChild(h('span', { class: 'ct-bm', html: markSVG(shapeOf(st.turn), p.color) }));
@@ -529,7 +547,15 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
             TD.clear(farEl);
             farEl.classList.toggle('on', st.over ? st.winner === farSeat : st.turn === farSeat);
             farEl.style.setProperty('--pc', players[farSeat].color);
-            farEl.append(h('b', null, banner.textContent), h('span', null, text));
+            farEl.append(h('div', { class: 'ct-far-t', 'aria-hidden': 'true' }, h('b', null, banner.textContent), h('span', null, text)));
+            if (moves.length) {
+              farEl.append(h('button', { class: 'btn ghost' + (farArmed ? ' armed' : ''), onclick: () => {
+                clearTimeout(farT);
+                if (farArmed) { farArmed = false; undo(); return; }
+                farArmed = true; paint(false);
+                farT = setTimeout(() => { if (farArmed) { farArmed = false; if (layersEl.isConnected) paint(false); } }, 3500);
+              } }, farArmed ? 'Tap again to take back' : '↶ Take back'));
+            } else farArmed = false;
           }
           requestAnimationFrame(layout);
           if (showBtn) status.appendChild(h('button', { class: 'ct-show', onclick: () => { reveal = true; TD.beep('tick'); paint(false); } }, 'Show me'));
@@ -544,25 +570,31 @@ svg.rd-cubettt, .rules-body svg.rd-cubettt { display: block; width: 100%; max-wi
 
         function tap(i) {
           if (st.over) return;
-          if (st.b[i] >= 0) { TD.beep('bad'); note = 'That cell is taken. Tap an empty one.'; paint(false); return; }
+          FX.skip(); // a quick tap finishes the last mark's landing first; the board is already up to date
+          if (st.b[i] >= 0) { TD.sound('nope'); note = 'That cell is taken. Tap an empty one.'; paint(false); FX.shake(cellEls[i], { px: 5 }); return; }
+          farArmed = false;
           disarm();
           // The first mark answers the "First time?" card.
           const oc = document.querySelector('.td-guide-offer');
           if (oc) { oc.remove(); TD.store.set('guide:' + ID, true); }
           reveal = false;
           moves.push(i);
+          gen++;
           st = compute(moves, extra);
-          if (!st.over) { save(); TD.beep('tick'); }
+          if (!st.over) save();
           paint(true);
         }
 
         function undo() {
           if (!moves.length) return;
+          FX.skip();
+          FX.unglow(layersEl);
+          gen++;
           moves.pop();
           reveal = false;
           st = compute(moves, extra);
           save();
-          TD.beep('tick');
+          TD.sound('slide');
           paint(false);
         }
 

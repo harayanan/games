@@ -109,12 +109,8 @@
 .game-reversi .pscore b small { font-size: .65rem; color: var(--muted); font-weight: 700; margin-right: 4px; }
 .game-reversi .rv-resume { max-width: 520px; margin: 0 auto 14px; }
 .game-reversi .rv-opts .seg { margin-bottom: 6px; }
-.game-reversi .rv-flip { transform-box: fill-box; transform-origin: center; animation: rv-flip .42s ease-in-out both; }
-.game-reversi .rv-flip .rv-old { animation: rv-hide .42s step-end both; animation-delay: inherit; }
-@keyframes rv-flip { 0% { transform: scaleX(1); } 50% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
-@keyframes rv-hide { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 0; } }
-.game-reversi .rv-new { transform-box: fill-box; transform-origin: center; animation: rv-in .22s ease-out; }
-@keyframes rv-in { from { transform: scale(.4); opacity: .3; } to { transform: scale(1); opacity: 1; } }
+.game-reversi .rv-nope { fill: none; stroke: #c0392b; stroke-width: 6; animation: rv-nope .9s ease-in forwards; }
+@keyframes rv-nope { 0%, 60% { opacity: .9; } 100% { opacity: 0; } }
 .rd-reversi { margin: 10px 0 14px; display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1 1 200px; }
 .rd-reversi svg { width: 100%; max-width: 240px; height: auto; border-radius: 10px; box-shadow: 0 3px 0 #4a2d14; }
 .rd-reversi figcaption { font-size: .92rem; color: var(--muted); text-align: center; max-width: 270px; line-height: 1.35; }
@@ -131,9 +127,11 @@
 /* Face to face: the top line is turned to face the player across the table. Fixed height so the board stays put. */
 .game-reversi .rv-layout.face { grid-template-areas: "far" "score" "turn" "board" "status" "ctrl" "over"; }
 .game-reversi .rv-layout.face .rv-board svg { width: min(100%, calc(100vh - 430px), 740px); width: min(100%, calc(100dvh - 430px), 740px); }
-.game-reversi .rv-far { grid-area: far; transform: rotate(180deg); height: 72px; overflow: hidden; border-radius: 14px; padding: 6px 12px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;
-  background: #e9eef0; color: #3d4a52; line-height: 1.2; }
+.game-reversi .rv-far { grid-area: far; transform: rotate(180deg); height: 72px; overflow: hidden; border-radius: 14px; padding: 6px 10px;
+  display: flex; align-items: center; gap: 10px; background: #e9eef0; color: #3d4a52; line-height: 1.2; }
+.game-reversi .rv-far .rv-fart { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; }
+.game-reversi .rv-far .btn { flex: none; min-height: 46px; padding: 6px 12px; font-size: .92rem; }
+.game-reversi .rv-far .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; box-shadow: 0 3px 0 #a73a18; }
 .game-reversi .rv-far b { font-size: 1.05rem; }
 .game-reversi .rv-far span { font-size: .9rem; font-weight: 600; }
 .game-reversi .rv-far.on { background: color-mix(in srgb, var(--pc) 80%, black); color: #fff; }
@@ -144,7 +142,7 @@
   .game-reversi .rv-layout.face .rv-board svg { width: min(calc(100vh - 110px), 700px); width: min(calc(100dvh - 110px), 700px); }
   .game-reversi .rv-far { height: auto; min-height: 66px; overflow: visible; }
 }
-@media (max-width: 520px) { .game-reversi .rv-far span { font-size: .8rem; } }
+@media (max-width: 520px) { .game-reversi .rv-far span { font-size: .8rem; } .game-reversi .rv-far .btn { padding: 6px 8px; font-size: .82rem; } }
 @media (max-width: 520px) { .game-reversi .pscore b small { display: none; } .game-reversi .pscore { padding: 6px 8px; } .game-reversi .rv-board { margin: 0 -10px; } .game-reversi .rv-board svg { width: min(100%, calc(100vh - 330px)); width: min(100%, calc(100dvh - 330px)); } }
 `;
 
@@ -317,6 +315,8 @@
         const cxy = (p) => [M + (p % N) * S + S / 2, M + ((p / N) | 0) * S + S / 2];
         let st = replay(cfg, G.moves);
         let animate = false, msg = '', msgWarn = false, asking = false, ended = false;
+        let wave = null, gen = 0, farArmed = false, farT = 0; // wave: the running flip timeline
+        let shown = [count(st.b, BLACK), count(st.b, WHITE)]; // disc counts on the score bar, for rolling them on
 
         const bar = TD.scorebar(players);
         Array.from(bar.children).forEach((c, i) => c.querySelector('span').prepend(h('i', { class: 'rv-st ' + (i === 0 ? 'b' : 'w') })));
@@ -324,7 +324,7 @@
         const status = h('div', { class: 'rv-status' });
         const ctrl = h('div', { class: 'rv-ctrl' });
         const over = h('div', { class: 'game-over hidden' });
-        const farEl = face ? h('div', { class: 'rv-far', 'aria-hidden': 'true' }) : null;
+        const farEl = face ? h('div', { class: 'rv-far' }) : null;
         const A = () => aidOf(pOf(st.turn).name); // the aids of the player to move
 
         const svg = sv('svg', { viewBox: `0 0 ${W} ${W}`, role: 'img', 'aria-label': 'Reversi board' });
@@ -384,16 +384,23 @@
         // What the player to move should do now, in one short sentence.
         const nextStep = () => pOf(st.turn).name + (A().dots || A().counts ? ', tap a dot.' : ', tap a square that traps a line.');
         function tap(p) {
+          // A tap while discs are still turning finishes the turning, and does nothing else.
+          if (TD.fx.busy()) { TD.fx.skip(); return; }
           if (asking || st.phase !== 'play') return;
           const s = play(st, p);
           if (!s) {
-            TD.beep('bad');
             msg = st.b[p] ? 'That square is taken. ' + nextStep() : 'That traps no ' + CNAME[other(st.turn)] + ' line. ' + nextStep();
-            msgWarn = true; render(); return;
+            msgWarn = true; render();
+            // A small shake where the finger was: the disc on a taken square, or a red ring on an empty one.
+            const [x, y] = cxy(p);
+            let el = layer.querySelector('[data-p="' + p + '"]');
+            if (!el) { el = sv('circle', { class: 'rv-nope', cx: x, cy: y, r: 34 }); layer.appendChild(el); setTimeout(() => el.remove(), 950); }
+            TD.fx.shake(el, { sound: 'nope' });
+            if (TD.fx.still()) TD.sound('nope');
+            return;
           }
           const who = pOf(st.turn);
           st = s; G.moves.push(p); animate = true; dropOffer();
-          TD.beep(s.flipped.length >= 4 ? 'good' : 'tick');
           msg = who.name + ' flipped ' + s.flipped.length + (s.flipped.length === 1 ? ' disc. ' : ' discs. ') + nextStep();
           msgWarn = false;
           if (s.passed && s.phase === 'play') {
@@ -403,6 +410,8 @@
           persist(); render();
         }
         function undo() {
+          TD.fx.skip(); // finish any turning discs first, so nothing is left half-flipped
+          gen++;
           if (!G.moves.length) return;
           G.moves.pop(); st = replay(cfg, G.moves); animate = false;
           msg = 'Move taken back. ' + nextStep(); msgWarn = false; persist(); render();
@@ -424,10 +433,10 @@
           return { title: w.name + ' wins!', sub: line, p: w };
         }
 
-        function disc(p, color, cls, delay) {
+        const look = (c) => ({ fill: c === BLACK ? 'url(#rv-gb)' : 'url(#rv-gw)', stroke: c === BLACK ? '#000' : '#9a9a92' });
+        function disc(p, color, cls) {
           const [x, y] = cxy(p);
-          const g = sv('g', { class: cls || '' });
-          if (delay) g.style.animationDelay = delay + 'ms';
+          const g = sv('g', { class: cls || '', 'data-p': p });
           layer.appendChild(sv('circle', { cx: x + 3, cy: y + 6, r: 40, fill: 'rgba(0,0,0,.28)' }));
           g.appendChild(sv('circle', { cx: x, cy: y, r: 40, fill: color === BLACK ? 'url(#rv-gb)' : 'url(#rv-gw)', stroke: color === BLACK ? '#000' : '#9a9a92', 'stroke-width': 2 }));
           layer.appendChild(g);
@@ -435,24 +444,22 @@
         }
 
         function drawBoard() {
+          if (wave) { wave.progress(1); wave.kill(); wave = null; }
           TD.clear(layer);
-          const flipSet = new Map();
-          if (animate) {
-            st.flipped.forEach((q) => {
-              const [r0, c0] = [(st.last / N) | 0, st.last % N], [r1, c1] = [(q / N) | 0, q % N];
-              flipSet.set(q, 120 + 90 * (Math.max(Math.abs(r1 - r0), Math.abs(c1 - c0)) - 1));
-            });
-          }
+          const turning = [];
+          let placed = null;
           for (let p = 0; p < N * N; p++) {
             const c = st.b[p];
             if (!c) continue;
-            if (flipSet.has(p)) {
-              const g = disc(p, c, 'rv-flip', flipSet.get(p));
-              const [x, y] = cxy(p);
-              g.appendChild(sv('circle', { class: 'rv-old', cx: x, cy: y, r: 40, fill: c === BLACK ? 'url(#rv-gw)' : 'url(#rv-gb)', stroke: c === BLACK ? '#9a9a92' : '#000', 'stroke-width': 2 }));
-              g.lastChild.style.animationDelay = flipSet.get(p) + 'ms';
-            } else disc(p, c, animate && p === st.last ? 'rv-new' : '');
+            if (animate && st.flipped.includes(p)) {
+              // Drawn in the old colour; the wave below turns it over.
+              turning.push({ p, el: disc(p, other(c)).firstChild, to: c });
+            } else {
+              const g = disc(p, c);
+              if (animate && p === st.last) placed = g;
+            }
           }
+          if (animate) flipWave(placed, turning);
           if (st.last >= 0) {
             const [x, y] = cxy(st.last);
             layer.appendChild(sv('circle', { cx: x, cy: y, r: 11, fill: '#e4572e', stroke: '#fff', 'stroke-width': 3 }));
@@ -472,10 +479,37 @@
           }
           animate = false;
         }
+        // The placed disc lands, then the trapped discs turn over one after another, outward from it (about 60 ms
+        // apart). Each one narrows to a line, changes colour, and widens again. Under 0.9 s for the longest line.
+        function flipWave(placed, turning) {
+          if (placed) TD.fx.land(placed, { sound: 'place' });
+          if (!turning.length) return;
+          const g = window.gsap;
+          const r0 = (st.last / N) | 0, c0 = st.last % N;
+          const far = (q) => Math.max(Math.abs(((q / N) | 0) - r0), Math.abs((q % N) - c0));
+          if (!g || TD.fx.still()) { turning.forEach((t) => Object.entries(look(t.to)).forEach(([k, v]) => t.el.setAttribute(k, v))); return; }
+          const tl = g.timeline();
+          turning.forEach((t) => {
+            const t0 = 0.12 + (far(t.p) - 1) * 0.06, half = 0.12;
+            tl.to(t.el, { scaleX: 0, duration: half, ease: 'sine.in', transformOrigin: '50% 50%' }, t0);
+            tl.set(t.el, { attr: look(t.to) }, t0 + half);
+            tl.to(t.el, { scaleX: 1, duration: half, ease: 'sine.out' }, t0 + half);
+          });
+          wave = tl;
+          // A TD.fx pause as long as the wave, so TD.fx.busy() and TD.fx.skip() cover it.
+          TD.fx.wait(tl.duration() * 1000).then(() => { if (wave === tl) { tl.progress(1); wave = null; } });
+        }
 
         function render() {
-          bar.update([count(st.b, BLACK), count(st.b, WHITE)], st.phase === 'play' ? st.turn - 1 : -1);
-          bar.querySelectorAll('b').forEach((b) => b.prepend(h('small', null, 'discs')));
+          const moving = animate;
+          const now = [count(st.b, BLACK), count(st.b, WHITE)];
+          bar.update(now, st.phase === 'play' ? st.turn - 1 : -1);
+          bar.querySelectorAll('b').forEach((b, i) => {
+            const n = h('span', null, String(now[i]));
+            TD.clear(b); b.append(h('small', null, 'discs'), n);
+            if (moving && shown[i] !== now[i]) TD.fx.count(n, shown[i], now[i]);
+          });
+          shown = now;
           if (st.phase === 'play') {
             const p = pOf(st.turn);
             banner.set(p, p.name + "'s turn");
@@ -492,7 +526,16 @@
           if (farEl) { // the same words, turned to face the player at the top; their colour when it is their turn
             const tp = st.phase === 'play' ? pOf(st.turn) : result().p;
             TD.clear(farEl);
-            farEl.append(h('b', null, banner.textContent), h('span', null, t));
+            // Their own Take back, turned with the line: tap twice, so nobody does it by accident.
+            if (st.phase === 'play') farEl.append(h('button', {
+              class: 'btn ghost' + (farArmed ? ' armed' : ''), disabled: !G.moves.length,
+              onclick: () => {
+                clearTimeout(farT);
+                if (farArmed) { farArmed = false; asking = false; undo(); return; }
+                farArmed = true; farT = setTimeout(() => { farArmed = false; if (root.isConnected) render(); }, 3500); render();
+              },
+            }, farArmed ? 'Tap again' : '↶ Take back'));
+            farEl.append(h('div', { class: 'rv-fart', 'aria-hidden': 'true' }, h('b', null, banner.textContent), h('span', null, t)));
             farEl.classList.toggle('on', !!tp && tp.name === farName);
             farEl.style.setProperty('--pc', tp ? tp.color : '#888');
           }
@@ -514,8 +557,17 @@
           if (st.phase === 'over' && !ended) {
             ended = true;
             TD.store.del(SAVE);
-            const r = result();
-            setTimeout(() => { if (root.isConnected) TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f', winner: r.p || null, players }); }, 700);
+            const r = result(), my = ++gen;
+            // On the board first: the last discs finish turning, the winner's count gets a small burst, then the card.
+            TD.fx.wait(wave ? wave.duration() * 1000 : 300).then(() => {
+              if (my !== gen || !root.isConnected) return;
+              const cell = r.p ? bar.children[players.indexOf(r.p)] : null;
+              if (cell) { TD.fx.pop(cell, { sound: 'chime' }); TD.fx.burst(cell, r.p.color); }
+              return TD.fx.wait(900);
+            }).then(() => {
+              if (my !== gen || !root.isConnected) return;
+              TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f', winner: r.p || null, players });
+            });
             TD.clear(over);
             over.appendChild(h('div', { class: 'row center' },
               h('button', { class: 'btn primary big', onclick: () => start(cfg.corners ? players : players.slice(1).concat(players[0]), cfg, [], { face, far: farName }) }, 'Play again'),

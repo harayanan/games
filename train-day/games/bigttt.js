@@ -32,9 +32,12 @@
 .game-bigttt .bt-side > .bt-controls { order: 5; } .game-bigttt .bt-side > .game-over { order: 6; }
 .game-bigttt .bt-side > .bt-far { order: 0; }
 /* Face to face: the far player's line, turned to face them. Fixed height so the board never moves. */
-.game-bigttt .bt-far { --pc: #888; height: 64px; margin-bottom: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  text-align: center; border-radius: 14px; padding: 4px 12px; background: #ece6da; color: #6b6255; transform: rotate(180deg);
+.game-bigttt .bt-far { --pc: #888; height: 64px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px;
+  border-radius: 14px; padding: 4px 8px 4px 12px; background: #ece6da; color: #6b6255; transform: rotate(180deg);
   font-weight: 700; font-size: .92rem; line-height: 1.2; overflow: hidden; transition: background .25s, color .25s; }
+.game-bigttt .bt-far-t { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.game-bigttt .bt-far .btn { flex: none; min-height: 46px; padding: 6px 12px; font-size: .9rem; color: var(--ink, #23303a); }
+.game-bigttt .bt-far .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; }
 .game-bigttt .bt-far b { font-size: 1.05rem; font-weight: 800; }
 .game-bigttt .bt-far.on { background: var(--pc); color: #fff; box-shadow: 0 3px 0 color-mix(in srgb, var(--pc) 70%, black); }
 .game-bigttt .bt-game.side .bt-far { height: 86px; margin-bottom: 10px; }
@@ -66,15 +69,14 @@
 .game-bigttt .bt-small.ok { background: var(--pc); transform: translateY(-2px);
   box-shadow: 0 0 0 3px #fff, 0 0 18px 3px var(--pc), 0 7px 10px rgba(40,20,0,.3); z-index: 1; }
 .game-bigttt .bt-small.ok .bt-cell:empty { background: linear-gradient(#fff, #fffaf0); box-shadow: inset 0 0 0 40px var(--pt); }
-.game-bigttt .bt-small.winline { box-shadow: 0 0 0 4px var(--sun), 0 0 20px 4px var(--sun); z-index: 2; }
+.game-bigttt .bt-small.winline, .game-bigttt .bt-small.td-fx-glow { box-shadow: 0 0 0 4px var(--sun), 0 0 20px 4px var(--sun); z-index: 2; }
 .game-bigttt .bt-cell { border: 0; padding: 0; border-radius: 5px; background: linear-gradient(#fffdf7, #f7f0e2);
   display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; touch-action: manipulation; }
 .game-bigttt .bt-cell svg { width: 84%; height: 84%; pointer-events: none; }
 .game-bigttt .bt-cell.last { box-shadow: inset 0 0 0 3px rgba(35,48,58,.55); }
-.game-bigttt .bt-cell.new svg { animation: bt-in .28s cubic-bezier(.3,1.6,.6,1); }
 .game-bigttt .bt-over { position: absolute; inset: 0; border-radius: 10px; display: flex; align-items: center; justify-content: center;
   background: rgba(255,250,240,.8); pointer-events: none; z-index: 1; }
-.game-bigttt .bt-over svg { width: 94%; height: 94%; animation: bt-in .4s cubic-bezier(.3,1.5,.6,1); }
+.game-bigttt .bt-over svg { width: 94%; height: 94%; }
 .game-bigttt .bt-over.tie { font-weight: 800; color: #7a6a50; font-size: 1.1rem; letter-spacing: .05em;
   background: repeating-linear-gradient(45deg, rgba(122,106,80,.16) 0 6px, rgba(255,250,240,.85) 6px 12px); }
 .game-bigttt .bt-status { min-height: 2.7em; margin: -4px 0 6px; display: flex; align-items: center; justify-content: center; text-align: center;
@@ -93,7 +95,6 @@
 .game-bigttt .turn { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .game-bigttt .bt-resume { max-width: 520px; margin: 0 auto 14px; }
 .game-bigttt .bt-starter p { margin-bottom: 8px; }
-@keyframes bt-in { 0% { transform: scale(.3); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 @media (max-width: 520px) { .game-bigttt .bt-wrap { margin: 0 -12px; } .game-bigttt .bt-big { gap: 5px; padding: 5px; } .game-bigttt .bt-small { padding: 2px; } }
 .rd-bigttt { margin: 12px 0 16px; text-align: center; }
 .rd-bigttt svg { width: 100%; max-width: 380px; height: auto; display: block; margin: 0 auto; }
@@ -264,7 +265,7 @@
       <ul>
         <li><b>Look first</b>: the first tap shows where you would send them. Turn it off to play with one tap. Each player sets their own.</li>
         <li><b>↶ Take back</b>: tap it, then "Yes, take it back". You can take back more than one move.</li>
-        <li><b>Face to face</b> (setup): lay the iPad flat between you. The far player gets their own turn line at the top, turned to face them.</li>
+        <li><b>Face to face</b> (setup): lay the iPad flat between you. The far player gets their own turn line at the top, turned to face them, with their own <b>↶ Take back</b> (tap it twice).</li>
         <li><b>Show me how</b> (setup): a guided first turn.</li>
       </ul>
       <h3>Tips</h3>
@@ -367,7 +368,10 @@
         let confirming = false, celebrated = false, pick = null, note = '';
         const save = () => TD.store.set(SAVE, { players, starter: starterSlot, moves, face: faceOn, far });
         const farSeat = players.findIndex((q) => q.name === far);
-        const farEl = faceOn ? h('div', { class: 'bt-far', 'aria-hidden': 'true' }) : null;
+        const farEl = faceOn ? h('div', { class: 'bt-far' }) : null;
+        let farArmed = false, farT = 0; // the far player's own Take back: tap twice
+        let gen = 0; // goes up on every move and take back, so a win still playing out can tell it is stale
+        const FX = TD.fx;
 
         const bar = TD.scorebar(players);
         const banner = TD.turnBanner();
@@ -417,6 +421,7 @@
 
         function paint(newMove) {
           const p = players[st.turn];
+          let newOv = null;
           big.style.setProperty('--pc', st.over ? (st.winner >= 0 ? players[st.winner].color : '#888') : p.color);
           big.style.setProperty('--pt', tint(p.color, 0.13));
           const last = moves[moves.length - 1];
@@ -435,6 +440,7 @@
                 : h('div', { class: 'bt-over', html: markSVG(slotOf(st.small[b]), players[st.small[b]].color) });
               ov.dataset.v = String(st.small[b]);
               sm.appendChild(ov);
+              if (newMove) newOv = ov.firstElementChild || ov;
             }
             for (let c = 0; c < 9; c++) {
               const cell = cellEls[b][c], v = st.cells[b][c];
@@ -458,15 +464,31 @@
           bar.update(won, st.over ? -1 : st.turn);
           big.dataset.turn = String(st.turn);
           big.dataset.over = st.over ? '1' : '0';
+          // The new mark settles into its square; a small board just won shows its big mark a moment later.
+          if (newMove && last) {
+            const markEl = cellEls[last.b][last.c].querySelector('svg');
+            FX.sequence([() => FX.land(markEl, { sound: 'place' }), newOv ? () => FX.land(newOv, { sound: st.over ? null : 'pop' }) : null]);
+          }
 
           if (st.over) {
+            // The board shows the result first; the card comes about a second later.
+            // `after` (a Promise) has to finish too, so the card never covers the board while it still lights up.
+            const g0 = gen, later = (ms, fn, after) => Promise.all([after, new Promise((r) => setTimeout(r, FX.still() ? 0 : ms))]).then(() => { if (g0 === gen && big.isConnected) fn(); });
             if (st.winner >= 0) {
               const w = players[st.winner];
               banner.set(w, w.name + ' wins!');
-              if (!celebrated) TD.gameOver({ title: w.name + ' wins!', sub: w.name + ' won ' + LINE_NAME[LINES.findIndex((l) => l.join() === st.winLine.join())] + '. Boards won: ' + players[0].name + ' ' + won[0] + ', ' + players[1].name + ' ' + won[1] + '.', color: w.color, winner: w, players });
+              if (!celebrated) {
+                // The three won boards light up one after another, then a few dots in the winner's colour.
+                const line = st.winLine.map((b) => smallEls[b]);
+                line.forEach((el) => el.classList.remove('winline'));
+                const lit = FX.sequence([newMove ? 450 : 0, [() => FX.glowLine(line, '#f2b632', { sound: 'chime', gap: 0.01 }), () => FX.burst(line[1], w.color)]])
+                  .then(() => line.forEach((el) => { if (g0 === gen) { el.classList.remove('td-fx-glow'); el.classList.add('winline'); } }))
+                  .catch(() => {});
+                later(900, () => TD.gameOver({ title: w.name + ' wins!', sub: w.name + ' won ' + LINE_NAME[LINES.findIndex((l) => l.join() === st.winLine.join())] + '. Boards won: ' + players[0].name + ' ' + won[0] + ', ' + players[1].name + ' ' + won[1] + '.', color: w.color, winner: w, players }), lit);
+              }
             } else {
               banner.set(null, "It's a draw.");
-              if (!celebrated) TD.gameOver({ title: "It's a draw", sub: players[0].name + ' won ' + won[0] + ' boards and ' + players[1].name + ' won ' + won[1] + '. Nobody got three in a row.', color: '#7a8791', winner: null, players });
+              if (!celebrated) later(800, () => TD.gameOver({ title: "It's a draw", sub: players[0].name + ' won ' + won[0] + ' boards and ' + players[1].name + ' won ' + won[1] + '. Nobody got three in a row.', color: '#7a8791', winner: null, players }));
             }
             celebrated = true;
             overBox.classList.remove('hidden');
@@ -493,7 +515,15 @@
           const mine = !st.over && st.turn === farSeat;
           farEl.classList.toggle('on', mine || (st.over && st.winner === farSeat));
           farEl.style.setProperty('--pc', players[farSeat].color);
-          farEl.append(h('b', null, banner.textContent), h('span', null, status.textContent));
+          farEl.append(h('div', { class: 'bt-far-t', 'aria-hidden': 'true' }, h('b', null, banner.textContent), h('span', null, status.textContent)));
+          if (!st.over && moves.length) {
+            farEl.append(h('button', { class: 'btn ghost' + (farArmed ? ' armed' : ''), onclick: () => {
+              clearTimeout(farT);
+              if (farArmed) { farArmed = false; undo(); return; }
+              farArmed = true; paintFar();
+              farT = setTimeout(() => { if (farArmed) { farArmed = false; if (big.isConnected) paintFar(); } }, 3500);
+            } }, farArmed ? 'Tap again to take back' : '↶ Take back'));
+          } else farArmed = false;
         }
 
         // One plain sentence: why the glowing boards glow, or where the picked square would send the other player.
@@ -545,34 +575,37 @@
 
         function tap(b, c) {
           if (st.over) return;
+          FX.skip(); // a quick tap finishes the last mark's landing first; the board is already up to date
           if (!allowed(b)) {
-            TD.beep('bad');
+            TD.sound('nope');
             note = st.small[b] !== -1 ? 'That board is closed. Tap a square in a glowing board.' : 'Not that board. Tap a square in the glowing board.';
-            pick = null; paint(false); return;
+            pick = null; paint(false); FX.shake(smallEls[b], { px: 5 }); return;
           }
-          if (st.cells[b][c] >= 0) { TD.beep('bad'); note = 'That square is taken. Tap an empty one.'; pick = null; paint(false); return; }
+          if (st.cells[b][c] >= 0) { TD.sound('nope'); note = 'That square is taken. Tap an empty one.'; pick = null; paint(false); FX.shake(cellEls[b][c], { px: 5 }); return; }
           // Look first: the first tap shows where the move sends the other player; the second tap plays it.
           if (aidOn(players[st.turn].name) && !(pick && pick.b === b && pick.c === c)) { pick = { b, c }; confirming = false; TD.beep('tick'); paint(false); return; }
           pick = null;
-          const before = st.small[b];
           moves.push({ b, c });
           // The first move answers the "First time?" card.
           const oc = document.querySelector('.td-guide-offer');
           if (oc) { oc.remove(); TD.store.set('guide:' + ID, true); }
           confirming = false;
+          farArmed = false;
+          gen++;
           st = compute(moves);
-          if (!st.over) TD.beep(before === -1 && st.small[b] !== -1 && st.small[b] !== 2 ? 'good' : 'tick');
           save();
           paint(true);
         }
 
         function undo() {
           if (!moves.length) return;
+          FX.skip();
+          gen++;
           moves.pop();
           confirming = false; pick = null;
           st = compute(moves);
           save();
-          TD.beep('tick');
+          TD.sound('slide');
           paint(false);
         }
 

@@ -7,7 +7,9 @@
 //   TD.fx.arc(el | token, from, to, opts)     curved hop (seeds, shells). A token with `html` loses its round
 //                                            background: the html must carry its own. With a CSS transform
 //                                            animation running on el, set animation:none first.
-//   TD.fx.pop / land / capture / shake / glowLine / unglow / burst / count
+//   TD.fx.pop / land / capture / shake / glowLine(els, color, { total, gap, sound }) / unglow / burst / count
+//   Taps on a draggable piece arrive as Draggable's own click ~50 ms later; games that need exact tap order can
+//   read taps on pointerup instead.
 //   TD.fx.sequence([...]), TD.fx.wait(ms), TD.fx.skip()
 //   TD.fx.drag(el, { targets, legal, onHover, onDrop, onCancel, bounds })
 //   TD.fx.dice(container, n, { values, seed, onSettled })
@@ -373,6 +375,7 @@
     const list = Array.from(els || []).filter(Boolean);
     const col = color || '#f2b632';
     const light = (el) => {
+      if (!el.isConnected) return [];
       if (isSvg(el)) {
         const halo = mark(el, 'td-fx-glowmark td-fx-halo', col, true);
         const ring = mark(el, 'td-fx-glowmark', col, false);
@@ -385,8 +388,14 @@
     const steps = list.map((el, i) => () => {
       const ms = light(el);
       if (i === list.length - 1) cue(o.sound);
-      return Promise.all([fx.pop(el, { scale: 1.1 }), ...ms.filter((m) => m !== el).map((m) => tween(m, { opacity: 1, duration: 0.2 }, { opacity: 0 }))]);
+      if (!el.isConnected) return null;
+      return Promise.all([fx.pop(el, { scale: 1.1 }), ...ms.filter((m) => m && m !== el).map((m) => tween(m, { opacity: 1, duration: 0.2 }, { opacity: 0 }))]);
     });
+    // opts.total (seconds): light the whole line within this time, however long it is (staggered starts).
+    if (o.total && list.length > 1) {
+      const step = (o.total * 1000) / list.length;
+      return Promise.all(steps.map((s, i) => fx.wait(i * step).then(s))).then(() => list);
+    }
     return fx.sequence(steps.flatMap((s, i) => (i ? [(o.gap || 0.14) * 1000, s] : [s]))).then(() => list);
   };
   fx.unglow = function (scope) {
@@ -418,6 +427,7 @@
     m.setAttribute('pointer-events', 'none');
     m.setAttribute('aria-hidden', 'true');
     m.style.setProperty('--td-glow', color);
+    if (!el.parentNode) return null; // the piece was removed (Take back, repaint) before it could glow
     el.parentNode.insertBefore(m, behind ? el : el.nextSibling);
     return m;
   }

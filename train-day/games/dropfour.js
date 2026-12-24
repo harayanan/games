@@ -72,8 +72,6 @@
 .game-dropfour .df-hit { cursor: pointer; }
 .game-dropfour .df-show { margin-left: 6px; border: 2px solid var(--rail); background: #fff; color: var(--rail); border-radius: 10px; padding: 4px 12px; min-height: 44px; font-weight: 800; font-size: .95rem; }
 .game-dropfour .df-hit:active { fill: rgba(255,255,255,.12); }
-.game-dropfour .df-win { animation: df-pulse 1s ease-in-out infinite alternate; }
-@keyframes df-pulse { from { opacity: .55; } to { opacity: 1; } }
 @media (max-width: 520px) {
   .game-dropfour .df-wrap { margin: 0 -10px; }
   .game-dropfour .df-ctrl { gap: 6px; }
@@ -212,10 +210,9 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
     mount(root) {
       const { h } = TD;
       injectCSS();
-      let raf = 0, onResize = null;
+      let onResize = null;
       const unbind = () => {
-        if (raf) cancelAnimationFrame(raf);
-        raf = 0;
+        if (TD.fx) TD.fx.skip();
         if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
       };
       // Show moves is set per player, by name. A name not set yet uses the older shared setting.
@@ -303,6 +300,12 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
         const n = players.length;
         const moves = startMoves.slice();
         let st = compute(moves, n, extra), busy = false, celebrated = st.over, ended = false, reveal = false;
+        // gen goes up on every drop and take back, so a fall or a win that is still playing out can tell it is stale.
+        let gen = 0;
+        const FX = TD.fx;
+        // A pause that a take back cancels (gen changes). Instant with reduced motion.
+        // `after` (a Promise) also has to finish first, so the card never covers an effect still playing.
+        const later = (ms, fn, after) => { const g0 = gen; Promise.all([after, new Promise((r) => setTimeout(r, FX.still() ? 0 : ms))]).then(() => { if (g0 === gen && svg.isConnected) fn(); }); };
         const { C, R } = st;
         const S = 100, PAD = 18, TOP = 70;
         const W = C * S + PAD * 2, BH = R * S + PAD * 2, H = TOP + BH + 10;
@@ -360,8 +363,11 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
           hr.addEventListener('click', () => drop(c));
         }
 
+        // A disc is an outer group placed on its hole and an inner body that the fall and bounce move.
+        const discEls = {};
         const drawDisc = (parent, p, x, y) => {
-          const g = el('g', { transform: `translate(${x},${y})` }, parent);
+          const outer = el('g', { transform: `translate(${x},${y})` }, parent);
+          const g = el('g', { 'data-td-shape': 'circle' }, outer);
           el('circle', { cx: 0, cy: 3, r: 38, fill: '#000', opacity: '.18' }, g);
           el('circle', { cx: 0, cy: 0, r: 38, fill: `url(#df-d${p})` }, g);
           el('circle', { cx: 0, cy: 0, r: 26, fill: 'none', stroke: shade(players[p].color, -0.25), 'stroke-width': 3, opacity: '.55' }, g);
@@ -369,6 +375,8 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
           el('ellipse', { cx: -12, cy: -16, rx: 11, ry: 6, fill: '#fff', opacity: '.35', transform: 'rotate(-30 -12 -16)' }, g);
           return g;
         };
+        // A screen point on the board, from board units.
+        const screenAt = (x, y) => { const b = svg.getBoundingClientRect(); return { x: b.left + (x * b.width) / W, y: b.top + (y * b.height) / H }; };
 
         const bannerEl = TD.turnBanner();
         const status = h('div', { class: 'df-status', 'aria-live': 'polite' });
@@ -419,12 +427,10 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
         onResize = layout;
         window.addEventListener('resize', onResize);
 
-        function paintDiscs(skipLast) {
+        function paintDiscs() {
           TD.clear(discs);
-          st.pos.forEach(([r, c], k) => {
-            if (skipLast && k === st.pos.length - 1) return;
-            drawDisc(discs, whoAt(k, n, extra), cx(c), cy(r));
-          });
+          for (const k in discEls) delete discEls[k];
+          st.pos.forEach(([r, c], k) => { discEls[r + ',' + c] = drawDisc(discs, whoAt(k, n, extra), cx(c), cy(r)); });
         }
 
         function paint() {
@@ -440,17 +446,24 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
               // sort along the line so the stroke runs end to end
               const ends = st.win.slice().sort((p, q) => (p[1] - q[1]) || (p[0] - q[0]));
               const e1 = ends[0], e2 = ends[ends.length - 1];
-              el('line', { x1: cx(e1[1]), y1: cy(e1[0]), x2: cx(e2[1]), y2: cy(e2[0]), stroke: '#f2b632', 'stroke-width': 16, 'stroke-linecap': 'round', opacity: '.85', class: 'df-win' }, marks);
-              st.win.forEach(([r, c]) => el('circle', { cx: cx(c), cy: cy(r), r: 42, fill: 'none', stroke: '#f2b632', 'stroke-width': 7 }, marks));
+              el('line', { x1: cx(e1[1]), y1: cy(e1[0]), x2: cx(e2[1]), y2: cy(e2[0]), stroke: '#f2b632', 'stroke-width': 16, 'stroke-linecap': 'round', opacity: '.85' }, marks);
+              // One see-through ring holder per winning hole, in order along the line: TD.fx.glowLine lights them one by one.
+              const holders = ends.map(([r, c]) => el('circle', { cx: cx(c), cy: cy(r), r: 41, fill: 'none', 'data-td-shape': 'circle' }, marks));
               const w = players[st.winner];
               bannerEl.set(w, w.name + ' wins!');
               const how = lineKind(st.win);
               statusText = w.name + ' made four ' + how + '. The gold line shows it.';
-              if (!celebrated) end(w.name + ' wins!', w.name + ' made four in a line ' + how + '.', w.color, w);
+              if (!celebrated) {
+                // The board shows the win first: the four light up, a few dots in the winner's colour, then the card.
+                const lastD = discEls[st.pos[st.pos.length - 1].join(',')];
+                const lit = FX.glowLine(holders, '#f2b632', { sound: 'chime', gap: 0.01 }).catch(() => {}); // a take back mid-glow removes the rings' holders
+                if (lastD) FX.burst(lastD, w.color);
+                later(900, () => end(w.name + ' wins!', w.name + ' made four in a line ' + how + '.', w.color, w), lit);
+              } else holders.forEach((x) => { x.setAttribute('stroke', '#f2b632'); x.setAttribute('stroke-width', 7); });
             } else {
               bannerEl.set(null, "It's a draw.");
               statusText = 'The board is full and nobody made four.';
-              if (!celebrated) end("It's a draw", 'The board is full and nobody made four.', '#7a8791');
+              if (!celebrated) later(700, () => end("It's a draw", 'The board is full and nobody made four.', '#7a8791'));
             }
             celebrated = true;
             TD.store.del(SAVE);
@@ -497,13 +510,20 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
           }
           status.textContent = statusText;
           requestAnimationFrame(layout);
-          if (showBtn) status.appendChild(h('button', { class: 'df-show', onclick: () => { reveal = true; TD.beep('tick'); paint(); } }, 'Show me'));
+          if (showBtn) status.appendChild(h('button', { class: 'df-show', onclick: () => { if (busy) return; reveal = true; TD.beep('tick'); paint(); } }, 'Show me'));
           paintCtrl();
         }
 
         function drop(c) {
-          if (busy || st.over) return;
-          if (landRow(st.g, c) < 0) { TD.beep('bad'); status.textContent = 'That column is full. Tap another column.'; return; }
+          // A tap while a disc is still falling finishes the fall at once and does nothing else.
+          if (busy) { FX.skip(); return; }
+          if (st.over) return;
+          if (landRow(st.g, c) < 0) {
+            TD.sound('nope');
+            status.textContent = 'That column is full. Tap another column.';
+            FX.shake(discEls['0,' + c], { px: 6 });
+            return;
+          }
           disarm();
           // The first drop answers the "First time?" card.
           const oc = document.querySelector('.td-guide-offer');
@@ -513,22 +533,23 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
           st = compute(moves, n, extra);
           if (st.over) TD.store.del(SAVE); else save();
           busy = true;
-          paintDiscs(true);
+          const g0 = ++gen;
+          paintDiscs();
           TD.clear(marks); TD.clear(arrows);
+          paintCtrl();
           const [r] = st.pos[st.pos.length - 1];
-          const g = drawDisc(discs, whoAt(moves.length - 1, n, extra), cx(c), TOP - 30);
-          const from = TOP - 30, to = cy(r), dist = to - from;
-          const dur = 160 + Math.sqrt(dist) * 16, t0 = performance.now();
-          const step = (t) => {
-            const k = Math.min(1, (t - t0) / dur);
-            g.setAttribute('transform', `translate(${cx(c)},${from + dist * k * k})`);
-            if (k < 1) { raf = requestAnimationFrame(step); return; }
-            raf = 0;
+          const body = discEls[r + ',' + c];
+          // Fall from above the column, speeding up like a real disc, then one small bounce on the disc below.
+          const dist = cy(r) - (TOP - 30);
+          FX.sequence([
+            () => FX.move(body, null, { from: screenAt(cx(c), TOP - 30), ease: 'power2.in', lift: 1, duration: 0.14 + Math.sqrt(dist) * 0.011 }),
+            () => { TD.sound('place'); return FX.move(body, { x: 0, y: -Math.min(14, 6 + dist / 60) }, { duration: 0.07, ease: 'power1.out', lift: 1 }); },
+            () => FX.move(body, { x: 0, y: 0 }, { duration: 0.09, ease: 'power1.in', lift: 1 }),
+          ]).then(() => {
+            if (g0 !== gen || !svg.isConnected) return;
             busy = false;
-            TD.beep(st.over ? (st.win ? 'good' : 'done') : 'tick');
             paint();
-          };
-          raf = requestAnimationFrame(step);
+          });
         }
 
         // The whole game is over: TD.gameOver once per game, a plain celebration if it ends again after an undo.
@@ -539,13 +560,16 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
         }
 
         function undo() {
-          if (busy || !moves.length) return;
+          if (!moves.length) return;
+          FX.skip();
+          gen++;
+          busy = false;
           moves.pop();
           reveal = false;
           st = compute(moves, n, extra);
           save();
-          TD.beep('tick');
-          paintDiscs(false);
+          TD.sound('slide');
+          paintDiscs();
           paint();
         }
 
@@ -560,7 +584,7 @@ svg.rd-dropfour, .rules-body svg.rd-dropfour { display: block; width: 100%; max-
           steps.push({ next: true, text: 'Your go, ' + players[0].name + '. Four in a row wins: across, up or on a slant.' });
           TD.guide(steps, { id: ID });
         }
-        paintDiscs(false);
+        paintDiscs();
         paint();
         layout();
         requestAnimationFrame(layout);

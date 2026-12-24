@@ -115,10 +115,7 @@
 .game-fiveinrow .fr-resume { max-width: 520px; margin: 0 auto 14px; }
 .game-fiveinrow .fr-opts .seg { margin-bottom: 6px; }
 .game-fiveinrow .fr-opts p { margin-bottom: 4px; }
-.game-fiveinrow .fr-new { transform-box: fill-box; transform-origin: center; animation: fr-in .22s ease-out; }
-@keyframes fr-in { from { transform: scale(.4); opacity: .3; } to { transform: scale(1); opacity: 1; } }
-.game-fiveinrow .fr-win { animation: fr-glow 1.2s ease-in-out infinite alternate; }
-@keyframes fr-glow { from { opacity: .55; } to { opacity: .95; } }
+.game-fiveinrow .fr-win { opacity: .8; }
 .rd-fiveinrow { margin: 10px 0 14px; display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1 1 200px; }
 .rd-fiveinrow svg { width: 100%; max-width: 250px; height: auto; border-radius: 10px; box-shadow: 0 3px 0 #b08a52; }
 .rd-fiveinrow figcaption { font-size: .92rem; color: var(--muted); text-align: center; max-width: 270px; line-height: 1.35; }
@@ -135,9 +132,11 @@
 /* Face to face: the top line is turned to face the player across the table. Fixed height so the board stays put. */
 .game-fiveinrow .fr-layout.face { grid-template-areas: "far" "score" "turn" "board" "status" "ctrl" "over"; }
 .game-fiveinrow .fr-layout.face .fr-board svg { width: min(100%, calc(100vh - 430px), 780px); width: min(100%, calc(100dvh - 430px), 780px); }
-.game-fiveinrow .fr-far { grid-area: far; transform: rotate(180deg); height: 72px; overflow: hidden; border-radius: 14px; padding: 6px 12px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center;
-  background: #e9eef0; color: #3d4a52; line-height: 1.2; }
+.game-fiveinrow .fr-far { grid-area: far; transform: rotate(180deg); height: 72px; overflow: hidden; border-radius: 14px; padding: 6px 8px 6px 12px;
+  display: flex; align-items: center; gap: 8px; background: #e9eef0; color: #3d4a52; line-height: 1.2; }
+.game-fiveinrow .fr-far-t { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; }
+.game-fiveinrow .fr-far .btn { flex: none; min-height: 46px; padding: 6px 12px; font-size: .9rem; }
+.game-fiveinrow .fr-far .btn.armed { background: var(--coral); color: #fff; border-color: #a73a18; }
 .game-fiveinrow .fr-far b { font-size: 1.05rem; }
 .game-fiveinrow .fr-far span { font-size: .9rem; font-weight: 600; }
 .game-fiveinrow .fr-far.on { background: color-mix(in srgb, var(--pc) 80%, black); color: #fff; }
@@ -192,7 +191,7 @@
     <ul>
       <li><b>Threat check</b>: when someone can win next move, the iPad asks you to find where. Tap <b>Show me</b> only if you are stuck. Each player turns their own check on or off.</li>
       <li><b>↶ Take back</b> takes back the last stone, if everyone agrees.</li>
-      <li><b>Face to face</b> (a setup choice for 2 players): lay the iPad flat between you. The line at the top is turned to face the second player.</li>
+      <li><b>Face to face</b> (a setup choice for 2 players): lay the iPad flat between you. The line at the top is turned to face the second player. It has its own <b>↶ Take back</b>: tap it twice.</li>
       <li><b>👀 Show me how</b> on the setup screen plays a guided first turn.</li>
       <li><b>Four in a row</b> is best for 3 players. Three people block a lot, so five is very hard.</li>
       <li><b>Or more</b>: a line of six also wins. <b>Exactly</b>: only a line of exactly five (or four) wins.</li>
@@ -220,7 +219,7 @@
       'When did the winner set up the winning line? Did anyone see it coming?',
       'Was there one block that would have saved the game?',
       'Did anyone make two threats at once?',
-      'With three players: did two players work together against the leader? Was that fair?',
+      'Was there a moment when blocking mattered more than building? When?',
     ],
 
     engine,
@@ -361,7 +360,9 @@
         const status = h('div', { class: 'fr-status' });
         const ctrl = h('div', { class: 'fr-ctrl' });
         const over = h('div', { class: 'game-over hidden' });
-        const farEl = face ? h('div', { class: 'fr-far', 'aria-hidden': 'true' }) : null;
+        const farEl = face ? h('div', { class: 'fr-far' }) : null;
+        let farArmed = false, farT = 0; // the far player's own Take back: tap twice
+        const FX = TD.fx;
         const threatsOn = () => aidOf(players[st.turn].name); // the Threat check of the player to move
 
         const svg = sv('svg', { viewBox: `0 0 ${W} ${W}`, role: 'img', 'aria-label': 'Five in a Row board' });
@@ -440,15 +441,20 @@
 
         function tap(p, cellPx) {
           if (asking || st.phase !== 'play') return;
-          if (st.b[p] !== -1) { pending = -1; TD.beep('bad'); msg = 'That point already has a stone. Tap an empty point.'; msgWarn = true; render(); return; }
+          FX.skip(); // a quick second tap finishes the last stone's landing first; the board is already up to date
+          if (st.b[p] !== -1) {
+            pending = -1; TD.sound('nope'); msg = 'That point already has a stone. Tap an empty point.'; msgWarn = true; render();
+            FX.shake(layer.querySelector('[data-p="' + p + '"]'), { px: 6 });
+            return;
+          }
           if (cellPx < 40 && pending !== p) { pending = p; msg = 'Tap the same point again to place your stone.'; msgWarn = false; TD.beep('tick'); render(); return; }
           pending = -1;
           st = play(st, p, cfg); G.moves.push(p); fresh = true; reveal = false; dropOffer();
-          TD.beep('tick');
           persist(); render();
         }
         function undo() {
           if (!G.moves.length) return;
+          FX.skip();
           G.moves.pop(); st = replay(cfg, G.moves); pending = -1; reveal = false;
           msg = 'Move taken back. Tap a point to play.'; msgWarn = false; persist(); render();
         }
@@ -471,6 +477,7 @@
           const g = sv('g', { class: cls || '' });
           g.appendChild(sv('circle', { cx: x + 3, cy: y + 5, r: 44, fill: 'rgba(60,40,10,.25)' }));
           g.appendChild(sv('circle', Object.assign({ cx: x, cy: y, r: 44, fill: `url(#fr-s${who})`, stroke: 'rgba(0,0,0,.25)', 'stroke-width': 2 }, extra || {})));
+          if (!extra) { g.setAttribute('data-p', p); g.setAttribute('data-td-shape', 'circle'); }
           layer.appendChild(g);
           return g;
         }
@@ -499,9 +506,11 @@
             const [a, b] = [ends[0], ends[ends.length - 1]];
             layer.appendChild(sv('line', { class: 'fr-win', x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: '#f2b632', 'stroke-width': 112, 'stroke-linecap': 'round' }));
           }
-          for (let p = 0; p < N * N; p++) if (st.b[p] >= 0) stone(p, st.b[p], fresh && p === st.last ? 'fr-new' : '');
-          fresh = false;
-          if (st.line) st.line.forEach((p) => { const [x, y] = xy(p); layer.appendChild(sv('circle', { cx: x, cy: y, r: 50, fill: 'none', stroke: '#fff', 'stroke-width': 6 })); });
+          let newStone = null;
+          for (let p = 0; p < N * N; p++) if (st.b[p] >= 0) { const g = stone(p, st.b[p], ''); if (fresh && p === st.last) newStone = g; }
+          const landed = fresh; fresh = false;
+          if (newStone) FX.land(newStone, { sound: st.line ? null : 'place' });
+          if (st.line && !landed) st.line.forEach((p) => { const [x, y] = xy(p); layer.appendChild(sv('circle', { cx: x, cy: y, r: 50, fill: 'none', stroke: '#fff', 'stroke-width': 6 })); });
           if (st.last >= 0) { const [x, y] = xy(st.last); layer.appendChild(sv('circle', { cx: x, cy: y, r: 13, fill: '#fff', stroke: 'rgba(0,0,0,.35)', 'stroke-width': 3 })); }
           const ti = threatInfo();
           if (ti && reveal) {
@@ -528,7 +537,15 @@
           if (farEl) { // the same words, turned to face the player at the top; their colour when it is their turn
             const tp = st.phase === 'play' ? players[st.turn] : result().p;
             TD.clear(farEl);
-            farEl.append(h('b', null, banner.textContent), h('span', null, t));
+            farEl.append(h('div', { class: 'fr-far-t', 'aria-hidden': 'true' }, h('b', null, banner.textContent), h('span', null, t)));
+            if (st.phase === 'play' && G.moves.length && !asking) {
+              farEl.append(h('button', { class: 'btn ghost' + (farArmed ? ' armed' : ''), onclick: () => {
+                clearTimeout(farT);
+                if (farArmed) { farArmed = false; undo(); return; }
+                farArmed = true; render();
+                farT = setTimeout(() => { if (farArmed) { farArmed = false; if (svg.isConnected) render(); } }, 3500);
+              } }, farArmed ? 'Tap again to take back' : '↶ Take back'));
+            } else farArmed = false;
             farEl.classList.toggle('on', !!tp && tp.name === farName);
             farEl.style.setProperty('--pc', tp ? tp.color : '#888');
           }
@@ -551,7 +568,18 @@
             ended = true;
             TD.store.del(SAVE);
             const r = result();
-            setTimeout(() => { if (root.isConnected) TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f', winner: r.p || null, players }); }, 900);
+            // The board shows the win first: the line lights up stone by stone, a few dots in the winner's colour, then the card.
+            let lit = null;
+            if (st.line) {
+              const order = st.line.slice().sort((a, b) => (a % N) - (b % N) || ((a / N) | 0) - ((b / N) | 0));
+              lit = FX.glowLine(order.map((p) => layer.querySelector('[data-p="' + p + '"]')), '#fff', { sound: 'chime', gap: 0.01 }).catch(() => {});
+              const lastS = layer.querySelector('[data-p="' + st.last + '"]');
+              if (lastS && r.p) FX.burst(lastS, r.p.color);
+            }
+            // The card comes when the line is lit and at least 0.9 s have passed.
+            Promise.all([lit, new Promise((ok) => setTimeout(ok, FX.still() ? 0 : 900))]).then(() => {
+              if (svg.isConnected) TD.gameOver({ title: r.title, sub: r.sub, color: r.p ? r.p.color : '#1f4e5f', winner: r.p || null, players });
+            });
             TD.clear(over);
             over.appendChild(h('div', { class: 'row center' },
               h('button', { class: 'btn primary big', onclick: () => start(cfg.head ? players : players.slice(1).concat(players[0]), cfg, [], { face, far: farName }) }, 'Play again'),
