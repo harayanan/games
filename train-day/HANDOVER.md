@@ -2,7 +2,7 @@
 
 ## Status
 
-Offline web app with 46 family games for 2–3 people on a long train ride (built 2026-12-23 for a
+Offline web app with 60 family games for 2–3 people on a long train ride (built 2026-12-23 for a
 7-hour trip the next day). The people play and the device helps: it deals, times, scores, holds
 secrets and referees pass-the-device board games. Installs to the home screen on iPad (Safari) and
 Android (Chrome) and then runs with no signal. No App Store. Also downloadable as one file
@@ -28,6 +28,16 @@ Sections on the home page (groups are in `GROUPS` in `app.js`):
 - Secrets: Sea Battle, Code Breaker
 - Maths (Medium/Advanced): Target Number, Factor Grab, Product Four, Fifteen, Pig, Grid Hunt, Digit Dash,
   Number Line, Maths Showdown, Take-Away
+- Make and invent (added 2026-12-24): Story Chain, Creature Lab, Describe and Draw, Turtle Code, Secret Codes,
+  Tiny Town, Mirror Art, Treasure Island. Each opens with a guided "Try a quick one" round.
+- Word games (added 2026-12-24): Hangman (melting snowman), Five-Letter Detective, Jotto, Ghost, Word Ladder,
+  Word Builder. They share `words.js` (ENABLE word list, public domain; kid-safe `common` list of ~10,000 words,
+  17 topics, `isWord`, `isKidSafe`, `answers(len)`, `level`). Built by `scratchpad/wl/build-words.mjs` (not kept).
+
+Players default to Shakti, Appa and Amma (saved Dad/Mum names are mapped in `TD.names()`).
+Window Spotter has a Morocco route (Fes to Marrakesh) and an Any journey route.
+Chess and Checkers offer Face to face / Turn the board / One side views.
+`TD.guide(steps, {id})` and `TD.offerGuide(id, run)` in core.js give any game a guided first turn.
 
 ## Layout
 
@@ -69,7 +79,16 @@ local, commit, deploy, full suite live. Lessons go into `.dev/LEARNINGS.md`; rep
 - R1 correctness and principles (2026-12-24): hints that showed the answer became questions with a "Show me"
   tap; whole-turn undo; Tablut edge-king rule; 2-player scoring ties; rule-book diagram sizes. Live, suite passes.
 - R2 game designer (2026-12-24): handicaps built into setup for all classics and maths games and tied to a person; first-game modes (Pawn battle, 7×7 Tablut, 6-peg Halma, Give-away); save/resume in the four word games; 20 Questions with your own questions; Pop Chain "call your pops"; 7-hour plan with a screen-free hour. Live, suite passes.
-- R3 iPad visual and touch craft · R4 the 10-year-old test and accessibility · R5 polish and the parent's day.
+- R3 iPad visual and touch (2026-12-24), merged with the parent's live feedback from the train: every rule book
+  rewritten as Goal / Setting up / numbered steps / How to win / picture, then extras below a line; status lines
+  say the next tap; Game Inventor rebuilt as five small steps; Sea Battle boat turning fixed; Appa and Amma;
+  Morocco Window Spotter; face-to-face chess; content lists doubled or tripled; 14 new games. Live, suite passes.
+- R4 two-player tablet design patterns (from research on a parent-chosen reference app, `.dev/research/`):
+  guided first turns, one colour per player, end screens that say why, face-to-face options, Take back. In progress.
+- R5 polish and the parent's day.
+
+Releasing while agents work: `scratchpad/ship.sh` copies only finished files onto a clean worktree of HEAD,
+builds, runs the full suite there, commits, pushes, deploys, then resets the main tree to the new commit.
 
 ## Next steps
 
