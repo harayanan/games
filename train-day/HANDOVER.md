@@ -36,8 +36,15 @@ Sections on the home page (groups are in `GROUPS` in `app.js`):
 
 Players default to Shakti, Appa and Amma (saved Dad/Mum names are mapped in `TD.names()`).
 Window Spotter has a Morocco route (Fes to Marrakesh) and an Any journey route.
-Chess and Checkers offer Face to face / Turn the board / One side views.
-`TD.guide(steps, {id})` and `TD.offerGuide(id, run)` in core.js give any game a guided first turn.
+Chess and Checkers offer Face to face / Turn the board / One side views; chess also has Piece styles (Classic,
+Top-down for a flat table, Double-ended). Sea Battle defaults to face to face (both hide boats at once, no passing);
+16 more games have a face-to-face option.
+`TD.guide(steps, {id})` and `TD.offerGuide(id, run)` in core.js give any game a guided first turn; `TD.guideCancel()`
+closes one without marking it seen. `TD.gameOver({ winner, players })` keeps today's tally.
+Motion and touch toolkit (2026-12-24): `td-fx.js` (`TD.fx.move/arc/capture/glowLine/burst/drag/dice/transition`,
+`TD.sound`), `icons.js` (`TD.icon`, Lucide), GSAP 3.15 plugins and Matter.js in `vendor/`, Nunito in `fonts/`. All
+stored in the app, so they work offline. Sound starts off; the header toggle turns it on and is remembered.
+Updates: the app checks for a new version when it comes back to the screen and shows an "Update now" bar.
 
 ## Layout
 
@@ -45,7 +52,9 @@ Chess and Checkers offer Face to face / Turn the board / One side views.
 index.html            shell; game <script> tags are written by build.mjs
 core.js               TD helper API: register, h(), playerSetup, timer, passTo, deck, store, beep…
 app.js                routing (#/ and #/g/<id>), home page, 7-hour plan, offline status pill
-style.css             shared styles (system fonts only, so nothing needs the network)
+style.css             shared styles (Nunito from fonts/, stored locally)
+td-fx.js, td-fx.css   motion, drag, dice, sounds (uses vendor/ GSAP + Matter); icons.js: TD.icon
+vendor/, fonts/       third-party files with their licence headers (GSAP standard licence, MIT, ISC, OFL)
 games/<id>.js         one file per game; each calls TD.register({...})
 build.mjs             run after any change: updates index.html script tags, files.js and sw.js
 files.js, sw.js       GENERATED: file list + service worker that caches every file
@@ -84,14 +93,23 @@ local, commit, deploy, full suite live. Lessons go into `.dev/LEARNINGS.md`; rep
   say the next tap; Game Inventor rebuilt as five small steps; Sea Battle boat turning fixed; Appa and Amma;
   Morocco Window Spotter; face-to-face chess; content lists doubled or tripled; 14 new games. Live, suite passes.
 - R4 two-player tablet design patterns (from research on a parent-chosen reference app, `.dev/research/`):
-  guided first turns, one colour per player, end screens that say why, face-to-face options, Take back. In progress.
-- R5 polish and the parent's day.
+  guided first turns, one colour per player, end screens that say why, face-to-face options, Take back; plus the
+  parent's requests: update bar, chess piece styles, two-sided Sea Battle; home page tiles, goal card, tally. Live.
+- R5 motion and touch (started 2026-12-24): every move seen on the board, drag with legal targets, wins glow before
+  the end card, no result-only interstitials. Uses the toolkit above.
+- R6 expert UI/UX review across all 60 games (intuitive use and delight), then fix every observation, re-review.
+- Decision 2026-12-24: improve existing games, no new games. Svelte 5 + Vite migration planned after the trip, in
+  stages (shell first, game engines kept as plain JS, same test suite gates each step).
 
 Releasing while agents work: `.dev/ship.sh` (usage: `.dev/ship.sh "message" file1 file2 ...`) copies only finished files onto a clean worktree of HEAD,
 builds, runs the full suite there, commits, pushes, deploys, then resets the main tree to the new commit.
 
 ## Next steps
 
+- Finish R5, then R6 (expert UI/UX review and fixes).
+- Testing is Chromium only; nothing has run in Safari/WebKit. Check the iPad by hand after each release.
+- Open question for the parent: in face-to-face Sea Battle each player's fleet strip shows which boat was hit, and
+  the other player can read it upside down.
 - Play everything on the trip and note what didn't work (rules, timings, content too easy/hard).
 - Mystery and Game Inventor were written in one day: re-read after the first play.
 

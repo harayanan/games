@@ -83,3 +83,35 @@ boats wouldn't turn; chess needs a view for the far player; parents are Appa and
 - Estimate label widths (bold digits ≈ 0.7 × font size); on narrow screens show fewer labels, not smaller ones.
 - Shipping while agents edit: copy only finished files onto a clean worktree of HEAD, build, run the full suite there,
   push, then `git reset` the main tree to the new commit (scratchpad ship.sh).
+
+## Round 4 (two-player tablet patterns, plus the parent's live requests)
+Parent feedback (2026-12-24): the old chess board kept showing after updates; chess pieces should read well from both
+sides; Sea Battle should be two-sided with no passing; "don't add more games, improve existing ones"; Svelte later.
+- An installed PWA keeps running the old page after a new service worker takes over. Check `reg.update()` on
+  visibilitychange and every 30 min, and show a one-tap "A new version is ready" bar on `controllerchange` (skip the
+  first install). Saved games live in localStorage and survive the reload.
+- Face to face is cheap when each player's things are their own (tray, score, buttons, status): put them in a
+  fixed-height panel on that player's edge, turned 180° for the far player. Store the far seat by name, not seat
+  number, so Play again keeps the same person at the top. Shared boards of numbers stay upside down for one player:
+  skip face to face when pairs like 18/81 exist; underline 6 and 9 otherwise.
+- Turned halves: a size container holding an inner box of `100cqh × 100cqw` rotated ±90°/180°, board sized in
+  container units. Taps, `elementFromPoint` and guide target boxes all still work through the rotation.
+- Chess pieces for a flat table: top-down symbols (disc + cross king, star queen, battlement rook, slit bishop,
+  horseshoe knight, small pawn) read the same from both sides; rotating classic pieces mirrors their shading.
+- Hidden information: assert on the page content, not pixels. Hide and Peek must remove secrets from the DOM, not
+  cover them.
+- Guided first turns (TD.guide): every step needs an element to point at (add a transparent `data-cell` hit layer on
+  boards that compute cells from coordinates); targets must be legal for certain at every level; pause timers;
+  multi-tap steps wait for the game's result (`until`); split a guide at every pass cover; build steps from live
+  settings; cancel (not skip) on unmount so it isn't marked seen.
+- "Hints for" and other aids: store a name, cycle everyone → each name → nobody; old true/false keys map to all/none.
+- End screens say why: list every total highest first plus how points are earned; name the winning line or trap.
+- One input spec per family of games: one QWERTY keyboard for all word games removed three layouts and fixed two
+  phone-scroll bugs.
+- Give long animations a total time budget, not a per-step speed.
+- A control that appears mid-turn on a vertically centred layout moves the board: reserve its largest height.
+- Overlays that must not swallow the first tap: `pointer-events: none` plus a capture-phase pointerdown to hide.
+  Don't centre a fixed overlay with `transform` if it also animates a transform.
+- Any "give up after N seconds" wait (offline install, guide targets) should keep retrying: slow trains and parallel
+  test load both exceed short timeouts.
+- Release script: print the suite's failure lines, not only the count; create folders for new files before copying.

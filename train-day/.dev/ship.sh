@@ -9,13 +9,13 @@ SITE=/home/claude/claudecode/for-shakti/shakti-website
 cd $REPO
 git worktree remove --force $WT 2>/dev/null || true
 git worktree add --detach $WT HEAD -q
-for f in "$@"; do cp "$REPO/train-day/$f" "$WT/train-day/$f"; node --check "$WT/train-day/$f" 2>/dev/null || { [[ $f == *.js ]] && echo "SYNTAX FAIL $f" && exit 1; }; done
+for f in "$@"; do mkdir -p "$(dirname "$WT/train-day/$f")"; cp "${SRC:-$REPO/train-day}/$f" "$WT/train-day/$f"; node --check "$WT/train-day/$f" 2>/dev/null || { [[ $f == *.js ]] && echo "SYNTAX FAIL $f" && exit 1; }; done
 cd $WT/train-day
 node build.mjs | tail -1
 python3 -m http.server 9134 >/dev/null 2>&1 &
 SRV=$!
 sleep 1
-OUT=$(TD_BASE=http://localhost:9134/ NODE_PATH=$(npm root -g) timeout 1500 node .dev/test-all.js /tmp/claude-0/s/296458626550/scratchpad/ship-shots 2>&1 | grep -v "^  " | tail -3)
+OUT=$(TD_BASE=http://localhost:9134/ NODE_PATH=$(npm root -g) timeout 1500 node .dev/test-all.js /tmp/claude-0/s/296458626550/scratchpad/ship-shots 2>&1 | grep -v -i "^  .*\(warn\|mentions\)" | tail -12)
 kill $SRV
 echo "$OUT"
 echo "$OUT" | grep -q "ALL PASSED" || { echo "TESTS FAILED, not shipping"; exit 1; }
