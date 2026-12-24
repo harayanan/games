@@ -114,6 +114,19 @@
   .game-fifteen .ff-tray { min-height: 82px; }
 }
 .game-fifteen .ff-status { text-align: center; font-weight: 700; min-height: 1.5em; color: var(--ink); }
+/* Face to face: each player's tray, status and buttons sit on their own edge; the far one is turned to face them. */
+.game-fifteen .ff-panel { --pc:#888; display: flex; flex-direction: column; gap: 6px; height: 214px; overflow: hidden; }
+@media (min-height: 1000px) { .game-fifteen .ff-panel { height: 240px; } }
+.game-fifteen .ff-panel.far { transform: rotate(180deg); }
+.game-fifteen .ff-play.face { min-height: calc(100dvh - 124px); }
+.game-fifteen .ff-play.face > .ff-panel:not(.far) { margin-top: auto; }
+.game-fifteen .ff-panel .ff-tray { flex: none; }
+.game-fifteen .ff-pslot { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.game-fifteen .ff-panel .ff-controls { min-height: 0; }
+.game-fifteen .ff-panel .ff-hint { padding: 6px 10px; font-size: .95rem; }
+.game-fifteen .ff-wait { text-align: center; color: #5b6770; font-weight: 700; }
+.game-fifteen .u69 { text-decoration: underline; text-underline-offset: .12em; text-decoration-thickness: .08em; }
+@media (max-width: 520px) { .game-fifteen .ff-panel { height: 246px; } .game-fifteen .ff-panel .ff-controls { gap: 6px; } .game-fifteen .ff-panel .ff-controls .btn { padding: 6px 10px; min-height: 44px; font-size: .9rem; } .game-fifteen .ff-play.face .ff-goal .lvl { display: none; } }
 .game-fifteen .ff-rack { align-self: center; padding: 14px; border-radius: 22px;
   background: repeating-linear-gradient(97deg, rgba(255,255,255,.06) 0 3px, rgba(0,0,0,.05) 3px 8px, rgba(255,255,255,0) 8px 13px), linear-gradient(160deg, #c98b4f, #94592a);
   box-shadow: inset 0 2px 0 rgba(255,255,255,.3), inset 0 -5px 0 rgba(0,0,0,.22), 0 10px 22px rgba(60,35,10,.3); }
@@ -205,19 +218,21 @@
     ],
     rules: `
     <h3>Goal</h3>
-    <p>Be first to hold three numbers that add up to exactly 15.</p>
+    <p class="goal">Be first to hold three numbers that add up to exactly 15.</p>
     <h3>Setting up</h3>
     <p>Two players share the iPad. Or play one against the iPad.</p>
     <p><b>Medium</b> uses 1 to 9. Make 15 with three numbers. <b>Advanced</b> uses 1 to 16. Make 34 with four numbers.</p>
+    <p>Sitting across a table? Pick <b>Face to face</b>. Each player's tray is on their own side.</p>
+    <p>First game? Tap <b>👀 Show me how</b> for a guided first turn.</p>
     <h3>On your turn</h3>
     <ol>
       <li>Look at the numbers nobody has taken.</li>
       <li>Tap one. It turns your colour.</li>
-      <li>It also goes into your tray at the top.</li>
+      <li>It also goes into your tray.</li>
       <li>Now it is the other player's turn.</li>
     </ol>
     <h3>How to win</h3>
-    <p>Any three of your numbers make 15: you win. The iPad checks.</p>
+    <p class="win">Any three of your numbers make 15: you win. The iPad checks.</p>
     <h3>Example</h3>
     ${RULE_SVG}
     <ul>
@@ -239,7 +254,7 @@
     </ul>
     <h3>Head starts</h3>
     <ul>
-      <li>The child may use <b>Hint</b>. The grown-up may not.</li>
+      <li>Set <b>Hints for</b> to the child's name. Then only the child gets the Hint button.</li>
       <li>Type the child's name first. She goes first in game one.</li>
       <li>After that, players take turns going first.</li>
       <li>Against the iPad on Medium, a draw is a good result.</li>
@@ -263,9 +278,15 @@
       const SAVE = 'fifteen:game';
       let level = TD.store.get('fifteen:level', 'medium');
       let vsAI = TD.store.get('fifteen:ai', false);
+      let face = TD.store.get('fifteen:face', false);
+      // Who may use the Hint button: 'all', 'none' or one player's name.
+      let hintsFor = TD.store.get('fifteen:hintsFor', 'all');
+      let guideNow = false;
+      const dropGuide = () => { if (TD.guideCancel) { TD.guideCancel(); return; } document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove()); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       let timers = [], onResize = null, secretOv = null;
       const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
       const stopAll = () => {
+        dropGuide();
         timers.forEach(clearTimeout); timers = [];
         if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
         if (secretOv) { secretOv.remove(); secretOv = null; }
@@ -295,11 +316,16 @@
             h('p', { class: 'muted small mt' }, LEVELS[level].desc)),
           h('div', null, h('h3', null, 'Play against'),
             seg([[false, 'Each other'], [true, 'The iPad']], vsAI, (v) => { vsAI = v; TD.store.set('fifteen:ai', v); setup(); }),
-            h('p', { class: 'muted small mt' }, !vsAI ? 'Two players take turns on this iPad.' : level === 'medium' ? 'At Medium the iPad never makes a mistake. Aim for a draw.' : 'At Advanced the iPad plays well, but you can beat it.')));
-        TD.playerSetup(root, { id: 'fifteen', min: vsAI ? 1 : 2, max: vsAI ? 1 : 2, extra, title: vsAI ? 'Who is playing the iPad?' : "Who's playing?" }, (ps) => {
+            h('p', { class: 'muted small mt' }, !vsAI ? 'Two players take turns on this iPad.' : level === 'medium' ? 'At Medium the iPad never makes a mistake. Aim for a draw.' : 'At Advanced the iPad plays well, but you can beat it.')),
+          vsAI ? null : h('div', null, h('h3', null, 'How are you sitting?'),
+            seg([[false, 'Side by side'], [true, 'Face to face']], face, (v) => { face = v; TD.store.set('fifteen:face', v); setup(); }),
+            h('p', { class: 'muted small mt' }, face ? 'Lay the iPad flat between you. The second name gets the top tray, turned to face them.' : 'Both players look at the iPad from the same side.')));
+        const wrap = TD.playerSetup(root, { id: 'fifteen', min: vsAI ? 1 : 2, max: vsAI ? 1 : 2, extra, title: vsAI ? 'Who is playing the iPad?' : "Who's playing?" }, (ps) => {
           const players = vsAI ? [ps[0], { name: 'iPad', color: TD.COLORS[1], index: 1 }] : ps;
-          play({ level, players, ai: vsAI ? 1 : -1, starter: 0, hist: [] });
+          play({ level, players, ai: vsAI ? 1 : -1, starter: 0, hist: [], face: !vsAI && face });
         });
+        root.appendChild(h('div', { class: 'row center mt' },
+          h('button', { class: 'btn ghost', onclick: () => { guideNow = true; wrap.querySelector('.btn.primary.big').click(); } }, '👀 Show me how')));
       }
 
       function play(cfg) {
@@ -323,7 +349,9 @@
           if (hist.length === N) return { winner: -1, set: 0 };
           return null;
         };
-        const save = () => TD.store.set(SAVE, { level: key, players, ai, starter, hist });
+        const faceOn = !!cfg.face && ai < 0;
+        const save = () => TD.store.set(SAVE, { level: key, players, ai, starter, hist, face: faceOn });
+        const numText = (v) => (faceOn && (v === 6 || v === 9) ? h('span', { class: 'u69' }, String(v)) : String(v));
 
         const trays = players.map((p) => {
           const tiles = h('div', { class: 'ff-tray-tiles' });
@@ -340,7 +368,24 @@
         const over = h('div', { class: 'ff-over hidden' });
         const goal = h('div', { class: 'ff-goal' }, h('span', { class: 'lvl ' + key }, h('i', null, h('b'), h('b'), h('b')), L.label),
           h('span', null, 'Goal: ' + L.k + ' numbers that make ', h('b', null, String(L.t))));
-        root.appendChild(h('div', { class: 'ff-play' }, h('div', { class: 'ff-trays' }, trays.map((t) => t.el)), goal, banner, status, rack, hintBox, controls, over));
+        // Face to face: players[1] sits across the table. Each panel holds that player's tray; the active one also
+        // holds the status line, hint and buttons. The far panel is turned 180°.
+        const panels = faceOn ? [0, 1].map((i) => {
+          const slot = h('div', { class: 'ff-pslot' }), wait = h('div', { class: 'ff-wait' });
+          const el = h('div', { class: 'ff-panel' + (i === 1 ? ' far' : ''), style: '--pc:' + players[i].color }, trays[i].el, slot);
+          return { el, slot, wait };
+        }) : null;
+        if (faceOn) root.appendChild(h('div', { class: 'ff-play face' }, goal, panels[1].el, rack, panels[0].el, over));
+        else root.appendChild(h('div', { class: 'ff-play' }, h('div', { class: 'ff-trays' }, trays.map((t) => t.el)), goal, banner, status, rack, hintBox, controls, over));
+        function paintPanels(res, t) {
+          if (!faceOn) return;
+          panels.forEach((P, i) => {
+            TD.clear(P.slot);
+            if (!res && i === t) { if (!hintStep) P.slot.appendChild(status); P.slot.appendChild(hintBox); P.slot.appendChild(controls); }
+            else { P.wait.textContent = res ? status.textContent : players[t].name + ' is picking. Which number does ' + players[t].name + ' need?'; P.slot.appendChild(P.wait); }
+          });
+          if (res && res.winner >= 0) trays[res.winner].el.classList.add('on');
+        }
 
         const tiles = [];
         for (let v = 1; v <= N; v++) {
@@ -351,12 +396,14 @@
         function fit() {
           const W = Math.min(root.clientWidth || window.innerWidth - 32, 760) - 28;
           const top = rack.getBoundingClientRect().top + window.scrollY;
-          const H = Math.max(160, window.innerHeight - top - 28 - 76 - (hintBox.classList.contains('hidden') ? 0 : 60) - 10);
+          const below = faceOn ? panels[0].el.offsetHeight + 32 : 76 + (hintBox.classList.contains('hidden') ? 0 : 60) + 10;
+          const H = Math.max(160, window.innerHeight - top - 28 - below);
+          const Wa = W;
           const opts = N === 9 ? [9, 5] : [8, 4]; // no 3×3: 1 to 9 in a square would look like noughts and crosses
           let best = 0, bc = opts[0];
           for (const c of opts) {
             const r = Math.ceil(N / c), gap = 10;
-            const s = Math.min((W - gap * (c - 1)) / c, (H - gap * (r - 1)) / r, 144);
+            const s = Math.min((Wa - gap * (c - 1)) / c, (H - gap * (r - 1)) / r, 144);
             if (s > best + 0.5) { best = s; bc = c; }
           }
           best = Math.max(44, Math.floor(best));
@@ -386,7 +433,7 @@
             const o = m[0] & bit ? 0 : m[1] & bit ? 1 : -1;
             b.className = 'ff-tile';
             b.innerHTML = '';
-            b.textContent = String(v);
+            b.append(numText(v));
             if (o >= 0) {
               b.classList.add('own');
               b.style.setProperty('--pc', players[o].color);
@@ -401,7 +448,7 @@
           }
           trays.forEach((tr, p) => {
             TD.clear(tr.tiles);
-            bitsOf(m[p], N).forEach((v) => tr.tiles.appendChild(h('span', { class: 'ff-mini' + (animLast && v === lastV ? ' new' : '') + (winBits & (1 << (v - 1)) && res.winner === p ? ' win' : ''), style: '--pc:' + players[p].color }, String(v))));
+            bitsOf(m[p], N).forEach((v) => tr.tiles.appendChild(h('span', { class: 'ff-mini' + (animLast && v === lastV ? ' new' : '') + (winBits & (1 << (v - 1)) && res.winner === p ? ' win' : ''), style: '--pc:' + players[p].color }, numText(v))));
             tr.cnt.textContent = '';
             tr.el.classList.toggle('on', !res && p === t);
           });
@@ -424,6 +471,7 @@
           }
           drawHint();
           drawControls();
+          paintPanels(res, t);
         }
 
         function drawHint() {
@@ -450,16 +498,32 @@
           if (res) return;
           if (confirming) {
             controls.appendChild(h('span', { style: 'font-weight:800' }, 'Take back the last move?'));
-            controls.appendChild(h('button', { class: 'btn primary', onclick: undo }, 'Yes, undo'));
+            controls.appendChild(h('button', { class: 'btn primary', onclick: undo }, 'Yes, take it back'));
             controls.appendChild(h('button', { class: 'btn ghost', onclick: () => { confirming = false; drawControls(); } }, 'No'));
             return;
           }
           const humanMoves = hist.some((_, i) => ownerAt(i) !== ai);
-          controls.appendChild(h('button', { class: 'btn ghost', disabled: !humanMoves || thinking, onclick: () => { confirming = true; drawControls(); } }, '↩ Undo'));
+          controls.appendChild(h('button', { class: 'btn ghost', disabled: !humanMoves || thinking, onclick: () => { confirming = true; drawControls(); } }, '↶ Take back'));
           const humanTurn = !(ai >= 0 && turnOf() === ai);
-          if (hintStep === 0) controls.appendChild(h('button', { class: 'btn ghost', disabled: !humanTurn || thinking, onclick: () => { hintStep = 1; paint(); fit(); } }, '💡 Hint'));
+          if (hintStep === 0 && !hintsOn(turnOf())) { /* hints are off for this player */ }
+          else if (hintStep === 0) controls.appendChild(h('button', { class: 'btn ghost', disabled: !humanTurn || thinking, onclick: () => { hintStep = 1; paint(); fit(); } }, '💡 Hint'));
           else if (hintStep === 1) controls.appendChild(h('button', { class: 'btn sun', onclick: () => { hintStep = 2; paint(); } }, 'Show me'));
           else controls.appendChild(h('button', { class: 'btn ghost', onclick: () => { hintStep = 0; paint(); fit(); } }, 'Hide hint'));
+          if (hintStep === 0) controls.appendChild(h('button', { class: 'btn ghost ff-hfor', onclick: cycleHints }, 'Hints for: ' + hintsLabel()));
+        }
+
+        // The Hint button can be there for everyone, for one player, or for nobody. Tied to the name, so swapping
+        // seats in "Play again" keeps it with the right person.
+        const humans = players.filter((_, i) => i !== ai);
+        const knownHint = () => hintsFor === 'all' || hintsFor === 'none' || humans.some((p) => p.name === hintsFor);
+        const hintsOn = (pi) => (knownHint() ? hintsFor === 'all' || hintsFor === players[pi].name : true);
+        const hintsLabel = () => (!knownHint() || hintsFor === 'all' ? (ai >= 0 ? 'on' : 'everyone') : hintsFor === 'none' ? (ai >= 0 ? 'off' : 'nobody') : hintsFor);
+        function cycleHints() {
+          const order = ai >= 0 ? ['all', 'none'] : ['all', players[0].name, players[1].name, 'none'];
+          const k = order.indexOf(knownHint() ? hintsFor : 'all');
+          hintsFor = order[(k + 1) % order.length];
+          TD.store.set('fifteen:hintsFor', hintsFor);
+          paint();
         }
 
         function undo() {
@@ -508,7 +572,7 @@
           if (res.winner >= 0) {
             const w = players[res.winner];
             title = w.name + ' wins!';
-            sub = nums.join(' + ') + ' = ' + L.t + '.';
+            sub = w.name + ' holds ' + nums.slice(0, -1).join(', ') + ' and ' + nums[nums.length - 1] + ': ' + nums.join(' + ') + ' = ' + L.t + '.';
             if (ai >= 0 && res.winner === ai) sub += ' Tap Secret on the board to see how the iPad thinks.';
           } else {
             title = 'A draw';
@@ -612,7 +676,24 @@
         paint();
         fit();
         const res0 = result();
-        if (res0) finish(res0); else maybeAI();
+        if (res0) finish(res0);
+        else if (!hist.length && !(ai >= 0 && turnOf() === ai)) {
+          if (guideNow) { guideNow = false; runGuide(); } else TD.offerGuide('fifteen', runGuide);
+        } else maybeAI();
+
+        // Guided first turn: take 2, see it land in the tray, then the other player takes 9.
+        function runGuide() {
+          const a = players[turnOf()].name, b = players[1 - turnOf()].name;
+          const steps = [
+            { target: () => tiles[2], text: a + ': tap 2 to take it.' },
+            { target: () => trays[starter].el, next: true,
+              text: '2 is yours now. It sits in your tray. You need ' + L.k + ' of your numbers that make ' + L.t + '.' },
+          ];
+          if (ai < 0) steps.push({ target: () => tiles[9], text: b + ': tap 9 to take it.' });
+          steps.push({ next: true, text: ai >= 0 ? 'Now the iPad picks. Then you pick again. Take turns until someone makes ' + L.t + '.'
+            : 'Each number can be taken once. First to make ' + L.t + ' wins. ' + a + ', your go.' });
+          TD.guide(steps, { id: 'fifteen' });
+        }
       }
 
       setup();

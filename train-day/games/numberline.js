@@ -181,7 +181,7 @@
   function svgEl(tag, attrs) { const e = document.createElementNS(NS, tag); for (const a in attrs) e.setAttribute(a, attrs[a]); return e; }
 
   // Builds the ruler. Returns { svg, layer, setMark(k, color, label), kFromEvent(e) }
-  function ruler(type, full) {
+  function ruler(type, full, quarters) {
     const L = LINES[type];
     setWidth();
     const svg = svgEl('svg', { viewBox: full ? `0 -50 ${W} 302` : `0 0 ${W} 250`, class: 'nl-svg' });
@@ -224,6 +224,8 @@
       ticks.setAttribute('class', 'nl-ticks nl-fade');
     } else {
       ticks.appendChild(svgEl('line', { x1: kx(500), y1: 120, x2: kx(500), y2: 146, stroke: '#5a3d1a', 'stroke-width': 3 }));
+      // R4 aid: quarter ticks, shown only to the players the family picked
+      if (quarters) [250, 750].forEach((q) => ticks.appendChild(svgEl('line', { x1: kx(q), y1: 120, x2: kx(q), y2: 138, stroke: '#5a3d1a', 'stroke-width': 2.5, class: 'nl-q' })));
     }
     svg.appendChild(ticks);
     for (const e of ends) {
@@ -312,6 +314,14 @@
   .game-numberline .nl-ways { padding: 10px 12px; }
   .game-numberline .nl-ways .big { font-size: 1.15rem; }
 }
+.game-numberline .nl-pr .pts i { font-style: normal; }
+.game-numberline .nl-aid { margin-top: 4px; }
+.game-numberline .nl-final { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; max-width: 460px; margin: 12px auto 0; }
+.game-numberline .nl-final li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; background: #fff; border-left: 8px solid var(--pc);
+  border-radius: 12px; padding: 8px 14px; box-shadow: 0 2px 0 var(--line); text-align: left; }
+.game-numberline .nl-final li b { color: var(--pc); font-size: 1.1rem; }
+.game-numberline .nl-final li .pts { font-weight: 900; font-size: 1.1rem; }
+.game-numberline .nl-final li .why { grid-column: 1 / -1; color: var(--muted); font-weight: 700; font-size: .92rem; }
 .rd-numberline { display: block; width: 100%; max-width: 440px; height: auto; margin: 8px 0; }
 .rd-numberline text { font-family: var(--font); font-weight: 800; }
 /* R3 reduced motion: keep every state change, drop the movement */
@@ -373,7 +383,7 @@
     ],
     rules: `
       <h3>Goal</h3>
-      <p>Put your mark on the ruler as close to the number as you can.</p>
+      <p class="goal">Put your mark on the ruler as close to the number as you can.</p>
       <h3>Setting up</h3>
       <p>You need the iPad and 2 or 3 players. Type your names, pick a level and the number of rounds.</p>
       <ul>
@@ -388,9 +398,10 @@
         <li>Tap <b>Lock it in</b> and pass the iPad on.</li>
         <li>When all have marked, put the iPad in the middle. A gold star shows the right spot.</li>
       </ol>
-      <p>Points: very close (<b>spot on</b>) scores 3. If nobody is spot on, the closest player scores 2.</p>
+      <p>Points: very close (<b>spot on</b>) scores 3 🎯. If nobody is spot on, the closest player scores 2 📍.</p>
+      <p>First time? Tap <b>Show me how</b> on the setup screen for one guided turn.</p>
       <h3>How to win</h3>
-      <p>After the last round, the most points wins.</p>
+      <p class="win">After the last round, the most points wins.</p>
       <h3>Example</h3>
       ${RD}
       <p>The number is 3/4. The ruler goes from 0 to 1.</p>
@@ -407,6 +418,7 @@
       <h3>Head starts</h3>
       <p>On the setup screen, tap <b>Wider for player 1</b>. Type the child's name first.</p>
       <p>Her spot-on zone is 3 times wider. The iPad draws it as a dashed band in her colour.</p>
+      <p>Before each round, tap <b>Quarter ticks for</b> until it shows the child's name. Her ruler then shows ¼ and ¾.</p>
       <p>Another idea: the adult may not use the ◀ ▶ buttons.</p>
       <h3>The maths inside</h3>
       <p>A ruler shows how big numbers are next to each other.</p>
@@ -428,7 +440,13 @@
       let level = TD.store.get('numberline:level', 'medium');
       let rounds = TD.store.get('numberline:rounds', 6);
       let wide = TD.store.get('numberline:wide', false);
+      // Quarter ticks on the marking ruler: 'all' | 'none' | a player's name.
+      let hintsFor = TD.store.get('numberline:hintsFor', 'none');
+      let guideNow = false;
       let alive = true;
+      const dropOffer = () => document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove());
+      const dropGuide = () => { if (TD.guideCancel) TD.guideCancel(); else { dropOffer(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); } };
+      const aidOn = (g, p) => hintsFor === 'all' || hintsFor === p.name || (hintsFor !== 'none' && !g.players.some((q) => q.name === hintsFor));
       const self = TD.get('numberline');
 
       const seg = (opts, get, set) => {
@@ -439,6 +457,7 @@
       };
 
       function setup() {
+        dropGuide();
         TD.clear(root);
         const saved = TD.store.get(SAVE, null);
         if (saved && saved.players && saved.round <= saved.rounds) {
@@ -458,10 +477,13 @@
             h('p', { class: 'muted small mt' }, 'One number per round. Everyone marks it.')),
           h('div', null, h('h3', null, 'Spot-on zone'),
             seg([[false, 'Same for all'], [true, 'Wider for player 1']], () => wide, (v) => { wide = v; TD.store.set('numberline:wide', v); }),
-            h('p', { class: 'muted small mt' }, 'Wider for player 1: the first name typed gets a spot-on zone 3 times wider. Type the child first.')));
-        TD.playerSetup(root, { id: 'numberline', min: 2, max: 3, extra }, (players) => {
+            h('p', { class: 'muted small mt' }, 'Wider for player 1: the first name typed gets a spot-on zone 3 times wider. Type the child first.')),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn ghost', onclick: () => { guideNow = true; wrap.querySelector('.btn.primary.big').click(); } }, '👀 Show me how'),
+            h('span', { class: 'muted small' }, 'Starts the game with one guided turn.')));
+        const wrap = TD.playerSetup(root, { id: 'numberline', min: 2, max: 3, extra }, (players) => {
           const types = TD.shuffle(LEVEL_LINES[level]);
-          round({ players, level, rounds, wide, round: 1, scores: players.map(() => 0), starter: 0, types });
+          round({ players, level, rounds, wide, round: 1, scores: players.map(() => 0), starter: 0, types, fresh: true });
         });
       }
 
@@ -488,9 +510,26 @@
         root.appendChild(header(g, -1));
         root.appendChild(tag(g.item));
         root.appendChild(ruler(g.item.type, false).svg);
+        const aidLabel = () => '📏 Quarter ticks for: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor);
+        const aidBtn = h('button', { class: 'btn ghost small nl-aid', onclick: () => {
+          const opts = ['none', 'all'].concat(g.players.map((p) => p.name));
+          const at = opts.indexOf(hintsFor);
+          hintsFor = opts[(at + 1) % opts.length]; TD.store.set('numberline:hintsFor', hintsFor);
+          aidBtn.textContent = aidLabel();
+        } }, aidLabel());
         root.appendChild(h('div', { class: 'card center mt stack' },
           h('p', null, 'Read the number together. Then tap Start marking and give the iPad to ' + g.players[order[0]].name + '.'),
-          h('button', { class: 'btn primary big', onclick: () => next(0) }, 'Start marking')));
+          h('button', { class: 'btn primary big nl-start', onclick: () => { dropOffer(); next(0); } }, 'Start marking'),
+          aidBtn,
+          h('p', { class: 'muted small' }, 'Quarter ticks mark ¼ and ¾ of the ruler, for whoever needs a helping hand.')));
+        const fresh = g.fresh; delete g.fresh;
+        const runGuide = () => TD.guide([
+          { target: () => root.querySelector('.nl-start'), text: 'Read the number out loud together. Then tap Start marking.' },
+          { target: () => root.querySelector('.nl-svg.live'), text: 'Tap the ruler where you think the number goes.' },
+          { target: () => root.querySelector('.nl-help'), text: 'Drag your mark, or tap ◀ ▶ to move it a tiny step. Nobody else sees it.', next: true },
+          { target: () => root.querySelector('.nl-lock'), text: 'Your go. Tap Lock it in and pass the iPad on. Then a gold star shows the right spot.' },
+        ], { id: 'numberline' });
+        if (fresh && guideNow) { guideNow = false; runGuide(); } else if (fresh) TD.offerGuide('numberline', runGuide);
 
         async function next(j) {
           if (!alive) return;
@@ -513,11 +552,11 @@
           const banner = TD.turnBanner(); banner.set(p, p.name + ': tap the ruler where the number goes');
           root.appendChild(banner);
           root.appendChild(tag(g.item));
-          const r = ruler(g.item.type, false);
+          const r = ruler(g.item.type, false, aidOn(g, p));
           r.svg.classList.add('live');
           root.appendChild(r.svg);
           let k = null, down = false;
-          const lock = h('button', { class: 'btn primary big', disabled: true, onclick: () => { if (k != null) done(k); } }, 'Lock it in');
+          const lock = h('button', { class: 'btn primary big nl-lock', disabled: true, onclick: () => { if (k != null) done(k); } }, 'Lock it in');
           const help = h('div', { class: 'nl-help' }, 'Tap the ruler. You can move your mark after.');
           const draw = () => {
             TD.clear(r.layer);
@@ -545,8 +584,11 @@
           const tols = g.players.map((_, i) => (g.wide && i === 0 ? WIDE : TOL));
           const { off, den, pts } = scoreMarks(g.item, g.players.map((_, i) => marks[i]), tols);
           pts.forEach((x, i) => { g.scores[i] += x; });
+          // why someone wins: how often each player was spot on (3) or closest (2); older saves start at 0
+          g.spot = g.players.map((_, i) => ((g.spot && g.spot[i]) || 0) + (pts[i] === 3 ? 1 : 0));
+          g.close = g.players.map((_, i) => ((g.close && g.close[i]) || 0) + (pts[i] === 2 ? 1 : 0));
           const last = g.round >= g.rounds;
-          if (!last) TD.store.set(SAVE, { players: g.players, level: g.level, rounds: g.rounds, wide: g.wide, round: g.round + 1, scores: g.scores, starter: g.starter, types: g.types });
+          if (!last) TD.store.set(SAVE, { players: g.players, level: g.level, rounds: g.rounds, wide: g.wide, round: g.round + 1, scores: g.scores, starter: g.starter, types: g.types, spot: g.spot, close: g.close });
           else TD.store.del(SAVE);
           root.appendChild(header(g, -1));
           root.appendChild(tag(g.item));
@@ -588,9 +630,9 @@
             list.appendChild(h('div', { class: 'nl-pr', style: '--pc:' + p.color + ';animation-delay:' + (0.6 + j * 0.15) + 's' },
               h('span', null, p.name),
               h('span', { class: 'd' }, 'marked about ' + markVal(marks[i]) + ' · ' + (spot ? 'spot on' : fmtD(off[i]) + ' away')),
-              h('span', { class: 'pts' + (pts[i] ? '' : ' zero') }, '+' + pts[i])));
+              h('span', { class: 'pts' + (pts[i] ? '' : ' zero') }, '+' + pts[i] + (pts[i] === 3 ? ' 🎯' : pts[i] === 2 ? ' 📍' : ''))));
           });
-          root.appendChild(h('div', { class: 'nl-help' }, 'The gold star shows the right spot. The dotted lines show each gap.'));
+          root.appendChild(h('div', { class: 'nl-help' }, 'The gold star shows the right spot. The dotted lines show each gap. 🎯 spot on: 3 points. 📍 closest: 2.'));
           root.appendChild(list);
           const ws = ways(g.item);
           root.appendChild(h('div', { class: 'reveal nl-ways' },
@@ -611,19 +653,23 @@
         const winners = g.players.filter((_, i) => g.scores[i] === best);
         const bar = TD.scorebar(g.players); bar.update(g.scores, -1);
         const title = winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(' and ') : winners[0].name + ' wins!';
-        const ranked = g.players.map((p, i) => [p, g.scores[i]]).sort((a, b) => b[1] - a[1]);
+        const spot = g.spot || g.players.map(() => 0), close = g.close || g.players.map(() => 0);
+        const why = (i) => '🎯 ' + spot[i] + ' spot on · 📍 ' + close[i] + ' closest';
+        const ranked = g.players.map((p, i) => [p, g.scores[i], i]).sort((a, b) => b[1] - a[1]);
         root.appendChild(bar);
         root.appendChild(h('div', { class: 'card game-over' },
-          h('h2', null, title),
-          h('ul', { class: 'stack mt', style: 'list-style:none' }, ranked.map(([p, s]) => h('li', { style: 'font-weight:800;color:' + p.color }, p.name + ': ' + s + ' points'))),
+          h('h2', { style: winners.length > 1 ? '' : 'color:' + winners[0].color }, title),
+          h('ul', { class: 'nl-final' }, ranked.map(([p, s, i]) => h('li', { style: '--pc:' + p.color },
+            h('b', null, p.name), h('span', { class: 'pts' }, s + (s === 1 ? ' point' : ' points')), h('span', { class: 'why' }, why(i))))),
           h('div', { class: 'row center mt' },
             h('button', { class: 'btn primary big', onclick: () => round({ players: g.players, level: g.level, rounds: g.rounds, wide: g.wide, round: 1, scores: g.players.map(() => 0), starter: (g.starter + 1) % g.players.length, types: TD.shuffle(LEVEL_LINES[g.level]) }) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players'))));
-        TD.gameOver({ title, sub: best + ' points after ' + g.rounds + ' rounds', color: winners[0].color });
+        const subWhy = winners.map((p) => { const i = g.players.indexOf(p); return p.name + ': ' + spot[i] + ' spot on, ' + close[i] + ' closest'; }).join('. ');
+        TD.gameOver({ title, sub: ranked.map(([p, s]) => p.name + ' ' + s).join(', ') + ' after ' + g.rounds + ' rounds. ' + subWhy + '.', color: winners.length > 1 ? '#1f4e5f' : winners[0].color, winner: winners.length > 1 ? winners : winners[0], players: g.players });
       }
 
       setup();
-      return () => { alive = false; };
+      return () => { alive = false; dropGuide(); };
     },
   });
 })();

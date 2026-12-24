@@ -121,7 +121,7 @@
 
   const RULES = `
     <h3>Goal</h3>
-    <p>Make the winning last move in one of three small games.</p>
+    <p class="goal">Make the winning last move in one of three small games.</p>
     <h3>Setting up</h3>
     <p>Pick a game: <b>Race to 21</b>, <b>Matchsticks</b> or <b>Nim</b>. Then pick who you play: each other (2 or 3 players) or <b>The iPad</b>.</p>
     <p>Each game hides a trick. Find it, and you can win almost every time.</p>
@@ -144,7 +144,7 @@
       <li>Tap Take to finish your move, or Cancel to choose again.</li>
     </ol>
     <h3>How to win</h3>
-    <p>Race: say 21. Matchsticks: make the other player take the last stick. Nim: take the last stick.</p>
+    <p class="win">Race: say 21. Matchsticks: make the other player take the last stick. Nim: take the last stick.</p>
     <p class="small">You can change these in the settings, like Race to 30, or "last stick wins".</p>
     <h3>Example</h3>
     ${ruleRace()}
@@ -174,6 +174,7 @@
     </ul>
     <h3>Head starts</h3>
     <p>Take-Away has no head-start button. Let the child choose who goes first. Once she knows the trick, the grown-up goes first even when that is the bad choice.</p>
+    <p>Tap <b>Show moves for</b> until it says the child's name. Then only she sees the rings on her turns.</p>
     <h3>The maths inside</h3>
     <p>Each game has <b>key numbers</b> (good totals or piles to leave). Work backwards from the end to find them.</p>
     <p>Some settings say "last stick loses". People call that version <b>misère</b> (say "miz-AIR"). It is a French word for bad luck.</p>
@@ -297,7 +298,8 @@
 .game-takeaway .ta-actions { order: 4; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; min-height: 52px; }
 .game-takeaway .ta-actions .btn { min-width: 60px; padding: 8px 14px; }
 .game-takeaway .ta-actions .btn.ta-add { min-width: 88px; min-height: 64px; font-size: 1.5rem; border-radius: 16px; box-shadow: 0 4px 0 var(--rail-dark); }
-.game-takeaway .ta-tools { order: 5; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.game-takeaway .ta-tools { order: 5; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; }
+.game-takeaway .ta-status .lm .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin: 0 6px 0 0; vertical-align: 0; }
 .game-takeaway .ta-tools .btn { min-height: 44px; padding: 6px 14px; font-size: .95rem; }
 .game-takeaway .ta-over { order: 6; }
 .game-takeaway .ta-svg { display: block; touch-action: manipulation; height: auto; }
@@ -402,7 +404,11 @@
         opp: 'people', level: 'beginner', botFirst: false,
       }, TD.store.get('takeaway:cfg', {}));
       const saveCfg = () => TD.store.set('takeaway:cfg', cfg);
-      let showMoves = TD.store.get('takeaway:show', true);
+      // Show moves per player: 'all' | 'none' | a player's name. Older versions kept a true/false 'takeaway:show'.
+      let hintsFor = TD.store.get('takeaway:hintsFor', null);
+      if (hintsFor === null) hintsFor = TD.store.get('takeaway:show', true) ? 'all' : 'none';
+      let guideNow = false;
+      const dropGuide = () => { document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove()); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       let timers = [];
       const later = (fn, ms) => { timers.push(setTimeout(fn, ms)); };
       const stopTimers = () => { timers.forEach(clearTimeout); timers = []; };
@@ -425,6 +431,7 @@
       // ---------- setup ----------
       function setup() {
         stopTimers();
+        dropGuide();
         TD.clear(root);
         const wrap = h('div', { class: 'ta-wrap' });
         root.appendChild(wrap);
@@ -474,10 +481,11 @@
         };
         drawCfg();
         const bot = cfg.opp === 'ipad';
-        TD.playerSetup(wrap, {
+        const ps0 = TD.playerSetup(wrap, {
           id: bot ? 'takeaway-bot' : 'takeaway', min: bot ? 1 : 2, max: bot ? 1 : 3,
           title: bot ? 'Your name' : "Who's playing?",
-        }, (ps) => play(newGame(ps, null)));
+        }, (ps) => play(newGame(ps, null), true));
+        ps0.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: () => { guideNow = true; const st = ps0.querySelector('.btn.primary.big'); if (st) st.click(); } }, '👀 Show me how')));
       }
 
       function newGame(ps, prev) {
@@ -497,20 +505,25 @@
       }
 
       // ---------- play ----------
-      function play(G) {
+      function play(G, fresh) {
         stopTimers();
+        dropGuide();
         TD.clear(root);
         const E = makeEngine(G);
         const P = G.players, NP = P.length;
         const botIdx = P.findIndex((p) => p.bot);
         const clone = (x) => Array.isArray(x) ? x.slice() : x;
         let pos = G.hist.reduce((p, m) => E.apply(p, m), clone(G.start));
-        let sel = null, thinking = false, undoArm = false, justMoved = false, ended = false;
+        let sel = null, thinking = false, undoArm = false, justMoved = false, ended = false, guideAsked = false;
         const turnOf = (k) => (G.starter + k) % NP;
         const turn = () => turnOf(G.hist.length);
         const over = () => E.done(pos);
         const canAct = () => !over() && !thinking && !P[turn()].bot;
         const save = () => (over() ? TD.store.del(SAVE) : TD.store.set(SAVE, G));
+        // Rings and dots for the player to move? A name nobody here has counts as everyone.
+        const showMoves0 = () => hintsFor === 'all' || (hintsFor !== 'none' && (P[turn()].name === hintsFor || !P.some((q) => !q.bot && q.name === hintsFor)));
+        let showMoves = showMoves0();
+        const nm = (i) => (P[i].bot ? 'The iPad' : P[i].name);
 
         const banner = TD.turnBanner();
         const status = h('div', { class: 'ta-status' });
@@ -570,15 +583,15 @@
           else if (G.mode === 'race') {
             const mx = Math.min(G.step, G.T - pos);
             const btns = mx === 1 ? '+1' : mx === 2 ? '+1 or +2' : mx === 3 ? '+1, +2 or +3' : '+1 to +' + mx;
-            ins = `The total is ${pos}. Tap ${btns}, then say the new total.`;
+            ins = `🚂 The total is ${pos}. Tap ${btns}, then say the new total.`;
           } else if (G.mode === 'sticks') {
             const opts = pos === 1 ? 'Take 1' : pos === 2 ? 'Take 1 or Take 2' : 'Take 1, 2 or 3';
-            ins = sel ? `Take ${sel.n}? Tap the stick again, or tap Take ${sel.n}.` : `${pos} ${pos === 1 ? 'stick' : 'sticks'} left. Tap ${opts}.`;
+            ins = sel ? `Take ${sel.n}? Tap the stick again, or tap Take ${sel.n}.` : `${pos} 🔥 ${pos === 1 ? 'stick' : 'sticks'} left. Tap ${opts}.`;
             if (pos <= 4 && !sel) ins += G.lastWins ? ' The last stick wins.' : ' The last stick loses.';
           } else {
             ins = sel ? `Take ${sel.n} from row ${LET[sel.h]}? Tap Take, or tap the stick again.` : 'Tap a stick in one row. You take it and every stick to its right.';
           }
-          if (lm) status.appendChild(h('div', { class: 'lm' }, lm));
+          if (lm) status.appendChild(h('div', { class: 'lm' }, h('span', { class: 'dot', style: 'background:' + P[turnOf(G.hist.length - 1)].color }), lm));
           status.appendChild(h('div', { class: 'ins' }, ins));
         }
 
@@ -618,8 +631,9 @@
           svg.innerHTML = defsStr('ta') + trayStr(W, H, 'ta') + inner;
           return svg;
         }
-        function hitRect(svg, x, y, w, hh, fn) {
+        function hitRect(svg, x, y, w, hh, fn, data) {
           const r = document.createElementNS(NS, 'rect');
+          if (data) Object.keys(data).forEach((k) => r.setAttribute('data-' + k, data[k]));
           r.setAttribute('x', x); r.setAttribute('y', y); r.setAttribute('width', w); r.setAttribute('height', hh);
           r.setAttribute('fill', 'transparent'); r.setAttribute('class', 'ta-hit');
           r.addEventListener('click', fn);
@@ -680,7 +694,7 @@
               hitRect(svg, x - SP / 2, y - 10, SP, RH - 4, () => {
                 if (!canAct()) return;
                 if (sel && sel.h === r && sel.n === n) move({ h: r, n }); else { sel = { h: r, n }; paint(); }
-              });
+              }, { r, n });
             }
           });
           return svg;
@@ -713,25 +727,32 @@
           TD.clear(tools);
           if (over()) return;
           const humanMoves = G.hist.some((_, k) => !P[turnOf(k)].bot);
-          tools.appendChild(h('button', {
-            class: 'btn ' + (undoArm ? 'sun' : 'ghost'), disabled: !humanMoves || thinking,
-            onclick: () => {
-              if (!undoArm) { undoArm = true; paint(); later(() => { if (undoArm) { undoArm = false; paint(); } }, 3000); return; }
+          if (undoArm) {
+            tools.appendChild(h('b', { class: 'ta-ask' }, 'Take back the last move?'));
+            tools.appendChild(h('button', { class: 'btn sun', onclick: () => {
               undoArm = false;
               G.hist.pop();
               while (botIdx >= 0 && G.hist.length && turn() === botIdx) G.hist.pop();
               pos = G.hist.reduce((p, m) => E.apply(p, m), clone(G.start));
               sel = null; justMoved = false;
               save(); paint(); maybeBot();
-            },
-          }, undoArm ? 'Tap again to undo' : '↩ Undo'));
+            } }, 'Yes, take it back'));
+            tools.appendChild(h('button', { class: 'btn ghost', onclick: () => { undoArm = false; paint(); } }, 'No'));
+            return;
+          }
           tools.appendChild(h('button', {
-            class: 'btn ghost', onclick: () => { showMoves = !showMoves; TD.store.set('takeaway:show', showMoves); paint(); },
-          }, 'Show moves: ' + (showMoves ? 'on' : 'off')));
+            class: 'btn ghost', disabled: !humanMoves || thinking, onclick: () => { undoArm = true; paint(); },
+          }, '↶ Take back'));
+          // Cycles: everyone → each player → nobody.
+          const opts = ['all', ...P.filter((q) => !q.bot).map((q) => q.name), 'none'];
+          tools.appendChild(h('button', {
+            class: 'btn ghost', onclick: () => { const k = opts.indexOf(hintsFor); hintsFor = opts[(k < 0 ? 0 : k + 1) % opts.length]; TD.store.set('takeaway:hintsFor', hintsFor); paint(); },
+          }, 'Show moves for: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor)));
         }
 
         function paint() {
           const p = P[turn()];
+          showMoves = showMoves0();
           if (over()) {
             const ws = winnersNow();
             banner.set(ws.length === 1 ? P[ws[0]] : null, ws.length === 1 ? (P[ws[0]].bot ? 'The iPad wins' : P[ws[0]].name + ' wins') : 'Game over');
@@ -742,6 +763,7 @@
           paintActions();
           paintTools();
           justMoved = false;
+          maybeGuide();
         }
 
         // The numbers each player said (Race) or left behind (sticks), in order. This is the raw data for
@@ -777,8 +799,35 @@
           TD.gameOver({ title, sub: botWon ? 'Tap "Want a clue?" under the board when you are ready.' : overText(), color: col });
         }
 
+        // Guided first turn: one real move, then the rule that decides the game. Starts on the first human turn.
+        const guideSteps = () => {
+          const lw = E.lastWins ? 'wins' : 'loses';
+          const after = { next: true, get text() { return (canAct() ? P[turn()].name + ', your go.' : 'Now the iPad plays. Then it is your go.') + ' Keep taking turns.'; } };
+          if (G.mode === 'race') return [
+            { target: () => actions.querySelector('.ta-add:nth-child(2)'), text: 'Tap +2. You add 2 to the total, and say it out loud.' },
+            { target: () => board, next: true, get text() { return 'The 🚂 moved to ' + G.hist.reduce((a, x) => a + x.n, 0) + '. Whoever says ' + G.T + ' wins.'; } },
+            after];
+          if (G.mode === 'sticks') return [
+            { target: () => [...actions.querySelectorAll('.btn')].find((b) => /Take 1/.test(b.textContent)), text: 'Tap Take 1. You take 1 stick from the pile.' },
+            { target: () => board, next: true, get text() { return pos + ' 🔥 sticks left. You may take 1, 2 or 3. Whoever takes the last stick ' + lw + '.'; } },
+            after];
+          const row = () => Math.max(0, pos.findIndex((x) => x > 0));
+          return [
+            { target: () => board.querySelector(`.ta-hit[data-r="${row()}"][data-n="1"]`), get text() { return 'Tap the last stick in row ' + LET[row()] + '.'; } },
+            { target: () => actions.querySelector('.btn.sun'), get text() { return 'Tap Take to take it. You may take as many as you like, but from one row only.'; } },
+            { target: () => board, next: true, text: 'Whoever takes the very last stick ' + lw + '.' },
+            after];
+        };
+        function maybeGuide() {
+          if (guideAsked || !fresh || !canAct() || G.hist.length > 1) return;
+          guideAsked = true;
+          const run = () => TD.guide(guideSteps(), { id: 'takeaway' });
+          if (guideNow) { guideNow = false; run(); } else TD.offerGuide('takeaway', run);
+        }
+
         paint();
         if (over()) finish(); else maybeBot();
+        if (!fresh) guideNow = false;
       }
 
       function clueBox(G) {
@@ -813,7 +862,7 @@
       }
 
       setup();
-      return stopTimers;
+      return () => { stopTimers(); dropGuide(); };
     },
   });
 })();

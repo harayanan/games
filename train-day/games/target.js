@@ -279,7 +279,7 @@
 
   const RULES = `
     <h3>Goal</h3>
-    <p>Use the number tiles to make the target number, or get close.</p>
+    <p class="goal">Use the number tiles to make the target number, or get close.</p>
     <h3>Setting up</h3>
     <p>You need the iPad, plus a pencil and paper for each player. Type your names. Pick a level, a timer and how many rounds.</p>
     <p><b>Medium</b>: one big tile (25 or 50) and five small tiles. The target is 20 to 200. <b>Advanced</b>: two to four big tiles (25, 50, 75, 100). The target has three digits.</p>
@@ -292,7 +292,7 @@
       <li>Missed the target? Tap <b>Type number</b> and type the closest number you made.</li>
     </ol>
     <h3>How to win</h3>
-    <p>Only the closest player scores each round. Most points after the last round wins.</p>
+    <p class="win">Only the closest player scores each round. Most points after the last round wins.</p>
     <p>Exactly on target: <b>10</b> points. 1 to 5 away: <b>7</b>. 6 to 10 away: <b>5</b>. More than 10 away: 0.</p>
     <h3>Example</h3>
         <svg class="rd-target" viewBox="0 0 420 250" role="img" aria-label="Tiles 25, 4, 7, 2, 9, 3 and target 107">
@@ -314,6 +314,7 @@
     </ol>
     <hr style="border:0;border-top:2px dashed #e4dccd;margin:20px 0">
     <h3>Tips</h3>
+    <p>First game? Tap <b>👀 Show me how</b> on the setup screen. It guides the first round and shows how to enter your steps.</p>
     <ul>
       <li>Get near the target with a big tile first, like 25 × 4 = 100.</li>
       <li>Then fix the gap with small tiles.</li>
@@ -366,6 +367,15 @@
       const timeouts = [];
       const later = (fn, ms) => timeouts.push(setTimeout(fn, ms));
       const stopAll = () => { if (iv) { clearInterval(iv); iv = null; } while (timeouts.length) clearTimeout(timeouts.pop()); };
+      // Guided first round (R4). guideNow: "Show me how" was tapped on setup. guiding: the clock waits while the
+      // guide talks. padGuide: show the working pad's guide to the first player of the guided round.
+      let guideNow = false, guiding = false, padGuide = false;
+      const dropGuide = () => {
+        guiding = false; padGuide = false;
+        document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove());
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
+      const leave = () => { stopAll(); dropGuide(); };
 
       const seg = (opts, get, set) => {
         const el = h('div', { class: 'seg' });
@@ -380,7 +390,7 @@
       };
 
       function setup() {
-        stopAll();
+        leave();
         TD.clear(root);
         const saved = TD.store.get(SAVE, null);
         if (saved && saved.players && saved.round <= saved.rounds) {
@@ -403,16 +413,20 @@
             h('p', { class: 'muted small mt' }, 'Each round has new tiles and a new target.')),
           h('div', null, h('h3', null, 'Grown-ups (Medium)'),
             seg([[false, 'Same target'], [true, 'Harder target']], () => hcap, (v) => { hcap = v; TD.store.set('target:hcap', v); }),
-            h('p', { class: 'muted small mt' }, 'Harder target: the grown-ups aim for a bigger number from the same tiles. Type the child\'s name first.')));
-        TD.playerSetup(root, { id: 'target', min: 2, max: 3, extra }, (players) => {
-          round({ players, level, secs, rounds, hcap: hcap && level !== 'advanced', round: 1, scores: players.map(() => 0), starter: 0 });
+            h('p', { class: 'muted small mt' }, 'Harder target: the grown-ups aim for a bigger number from the same tiles. Type the child\'s name first.')),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn ghost', onclick: () => { guideNow = true; const b = sw.querySelector('.btn.primary.big'); if (b) b.click(); } }, '👀 Show me how'),
+            h('span', { class: 'muted small' }, 'Starts the game with a guided first round.')));
+        const sw = TD.playerSetup(root, { id: 'target', min: 2, max: 3, extra }, (players) => {
+          round({ players, level, secs, rounds, hcap: hcap && level !== 'advanced', round: 1, scores: players.map(() => 0), spot: players.map(() => 0), starter: 0 });
         });
       }
 
       // ---------- one round ----------
       function round(g) {
-        stopAll();
+        leave();
         TD.clear(root);
+        if (!g.spot) g.spot = g.players.map(() => 0); // saves from before R4 have no spot-on count
         const pz = makePuzzle(g.level, g.hcap);
         const n = g.players.length;
         const tgtOf = (i) => (pz.hard && i > 0 ? pz.hard.target : pz.target); // player 1 (position 0) is the child
@@ -445,6 +459,21 @@
         mid.appendChild(h('div', { class: 'center stack' },
           h('p', null, 'Pencils ready. Tap Deal to turn the tiles over. ' + (g.secs ? 'You will have ' + g.secs + ' seconds.' : 'There is no timer.')),
           h('button', { class: 'btn sun big', onclick: deal }, 'Deal')));
+
+        // Guided first round: Deal, the target, the paper, then the pad (see enter()).
+        const dealMs = 150 + 6 * 170 + 200 + 500 + digits.length * 260 + 250;
+        const runGuide = () => {
+          guiding = true; padGuide = true;
+          return TD.guide([
+            { target: () => mid.querySelector('.btn.sun'), text: 'Tap Deal. Six tiles turn over and a target number appears.', wait: dealMs },
+            { target: () => board, text: 'This is the target. Make it from the tiles with + − × ÷. Use each tile once at most.', next: true },
+            { target: () => tilesRow, text: 'Everyone works on paper, one step per line, like 6 × 4 = 24. The clock waits while I talk.', next: true },
+            { target: () => mid.querySelector('.btn.primary'), text: 'When everyone has a number, tap We\'re all done. Then I show you how to enter your steps. Your go.', next: true },
+          ], { id: 'target' }).then((ok) => { guiding = false; if (!ok) padGuide = false; });
+        };
+        if (g.round === 1) {
+          if (guideNow) { guideNow = false; runGuide(); } else TD.offerGuide('target', runGuide);
+        }
 
         function deal() {
           TD.clear(mid);
@@ -499,7 +528,7 @@
           paint();
           iv = setInterval(() => {
             const now = Date.now();
-            if (!paused) left -= now - last;
+            if (!paused && !guiding) left -= now - last;
             last = now;
             if (left <= 0) { left = 0; paint(); finish(true); return; }
             paint();
@@ -527,6 +556,19 @@
           banner.set(p, p.name + ': tap your steps, then Done');
           mid.appendChild(banner);
           mid.appendChild(pad(p, tgtOf(order[k]), (entry) => { TD.beep('good'); entries[order[k]] = entry; enter(k + 1, entries); }));
+          if (k === 0 && padGuide) {
+            padGuide = false;
+            const free = (i) => () => root.querySelectorAll('.tg-pad .tg-nums .tg-num:not([disabled])')[i];
+            setTimeout(() => {
+              if (!root.isConnected || !root.querySelector('.tg-pad')) return;
+              TD.guide([
+                { target: free(0), text: p.name + ', copy your paper. Tap the first number of a step, like this tile.', wait: 300 },
+                { target: () => root.querySelector('.tg-ops .tg-op'), text: 'Tap a sign.', wait: 300 },
+                { target: free(1), text: 'Tap the second number.', wait: 400 },
+                { target: () => [...root.querySelectorAll('.tg-pad button')].find((b) => /Take back/.test(b.textContent)), text: 'The step is on your sheet. Its answer is a new tile. Now tap ↶ Take back, then enter your own steps. Your go.', wait: 200 },
+              ]);
+            }, 250);
+          }
         }
 
         function pad(p, myTarget, onDone) {
@@ -593,7 +635,7 @@
               onclick: () => onDone({ value: fin.v, steps: steps.map(({ a, op: o, b, r }) => ({ a, op: o, b, r })), typed: false }),
             }, fin ? 'Done: my number is ' + fin.v : 'Done'));
             elR.appendChild(h('div', { class: 'row center' },
-              h('button', { class: 'btn ghost', disabled: !steps.length, onclick: undo }, 'Undo'),
+              h('button', { class: 'btn ghost', disabled: !steps.length, onclick: undo }, '↶ Take back'),
               h('button', { class: 'btn ghost', onclick: () => { typing = true; typed = ''; msg = ''; draw(); } }, 'Type number'),
               h('button', { class: 'btn ghost', onclick: () => onDone({ value: null, steps: null, typed: false }) }, 'No number')));
           }
@@ -627,11 +669,11 @@
         function reveal(entries) {
           const vals = g.players.map((_, i) => (entries[i] ? entries[i].value : null));
           const { dist, pts } = scoreRound(g.players.map((_, i) => tgtOf(i)), vals);
-          pts.forEach((x, i) => { g.scores[i] += x; });
+          pts.forEach((x, i) => { g.scores[i] += x; if (dist[i] === 0) g.spot[i]++; });
           bar.update(g.scores, -1);
           const nextRound = g.round + 1;
           const last = g.round >= g.rounds;
-          if (!last) TD.store.set(SAVE, { players: g.players, level: g.level, secs: g.secs, rounds: g.rounds, hcap: g.hcap, round: nextRound, scores: g.scores, starter: g.starter });
+          if (!last) TD.store.set(SAVE, { players: g.players, level: g.level, secs: g.secs, rounds: g.rounds, hcap: g.hcap, round: nextRound, scores: g.scores, spot: g.spot, starter: g.starter });
           else TD.store.del(SAVE);
           tilesRow.classList.remove('hidden');
           wrap.classList.remove('tg-compact');
@@ -642,7 +684,7 @@
             const how = !e || e.value == null ? 'No number this round.'
               : e.typed ? 'Typed in. Show your paper to the others.'
                 : e.steps.length ? e.steps.map(stepText).join(';  ') : 'Used one tile.';
-            const dtxt = !e || e.value == null ? '' : (dist[i] === 0 ? 'on target' : dist[i] + ' away') + (pz.hard ? ' (target ' + tgtOf(i) + ')' : '');
+            const dtxt = !e || e.value == null ? '' : (dist[i] === 0 ? '🎯 on target' : dist[i] + ' away') + (pz.hard ? ' (target ' + tgtOf(i) + ')' : '');
             list.appendChild(h('div', { class: 'tg-pr', style: '--pc:' + p.color + ';animation-delay:' + (k * 0.15) + 's' },
               h('div', null, h('span', { class: 'nm' }, p.name), ' ', h('span', { class: 'muted small' }, dtxt)),
               h('div', { class: 'val' }, e && e.value != null ? String(e.value) : '–'),
@@ -673,7 +715,7 @@
       }
 
       function gameOver(g) {
-        stopAll();
+        leave();
         TD.store.del(SAVE);
         TD.clear(root);
         const bar = TD.scorebar(g.players);
@@ -682,19 +724,24 @@
         bar.update(g.scores, winners.length === 1 ? winners[0].index : -1);
         const title = winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(' and ') : winners[0].name + ' wins!';
         const ranked = g.players.map((p, i) => [p, g.scores[i]]).sort((a, b) => b[1] - a[1]);
+        // Why: every score, then who hit a target exactly.
+        const spots = g.players.map((p, i) => [p, g.spot ? g.spot[i] : 0]).filter((x) => x[1] > 0);
+        const why = ranked.map(([p, s]) => p.name + ' ' + s).join(', ') + ' after ' + g.rounds + ' rounds. '
+          + (spots.length ? '🎯 On target: ' + spots.map(([p, k]) => p.name + ' ' + k + (k > 1 ? ' times' : ' time')).join(', ') + '.' : (best > 0 ? 'Nobody hit a target exactly. The closest each round scored.' : 'Nobody got within 10 of a target, so nobody scored.'));
         root.appendChild(bar);
         root.appendChild(h('div', { class: 'card game-over' },
           h('h2', null, title),
+          h('p', { class: 'muted' }, why),
           h('ol', { class: 'stack mt', style: 'list-style:none' }, ranked.map(([p, s]) =>
-            h('li', { style: 'font-weight:800;color:' + p.color }, p.name + ': ' + s + ' points'))),
+            h('li', { style: 'font-weight:800;color:' + p.color }, p.name + ': ' + s + ' points' + (g.spot[g.players.indexOf(p)] ? ', ' + g.spot[g.players.indexOf(p)] + ' 🎯 on target' : '')))),
           h('div', { class: 'row center mt' },
-            h('button', { class: 'btn primary big', onclick: () => round({ players: g.players, level: g.level, secs: g.secs, rounds: g.rounds, hcap: g.hcap, round: 1, scores: g.players.map(() => 0), starter: (g.starter + 1) % g.players.length }) }, 'Play again'),
+            h('button', { class: 'btn primary big', onclick: () => round({ players: g.players, level: g.level, secs: g.secs, rounds: g.rounds, hcap: g.hcap, round: 1, scores: g.players.map(() => 0), spot: g.players.map(() => 0), starter: (g.starter + 1) % g.players.length }) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players'))));
-        TD.gameOver({ title, sub: best + ' points after ' + g.rounds + ' rounds', color: winners[0].color });
+        TD.gameOver({ title, sub: why, color: winners[0].color });
       }
 
       setup();
-      return stopAll;
+      return leave;
     },
   });
 })();

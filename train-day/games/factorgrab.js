@@ -41,7 +41,28 @@
   const CSS = `
 .game-factorgrab .fg-play { display: flex; flex-direction: column; gap: 8px; }
 .game-factorgrab .turn, .game-factorgrab .scorebar { margin-bottom: 0; }
-.game-factorgrab .fg-status { text-align: center; font-weight: 700; min-height: 1.5em; }
+.game-factorgrab .fg-status { text-align: center; font-weight: 700; min-height: 3em; display: flex; align-items: center; justify-content: center; }
+/* Face to face: each player has a panel on their own edge; the far one is turned to face them. */
+.game-factorgrab .fg-play.face { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.game-factorgrab .fg-panel { --pc:#888; border: 3px solid color-mix(in srgb, var(--pc) 35%, white); border-radius: 18px; background: #fff; padding: 8px 12px;
+  display: flex; flex-direction: column; gap: 6px; height: 228px; overflow: hidden; }
+.game-factorgrab .fg-panel.far { transform: rotate(180deg); }
+.game-factorgrab .fg-panel.on { border-color: var(--pc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pc) 30%, white); }
+.game-factorgrab .fg-phead { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 1.15rem; color: var(--pc); }
+.game-factorgrab .fg-phead b { margin-left: auto; font-size: 1.5rem; }
+.game-factorgrab .fg-phead .yt { background: var(--pc); color: #fff; border-radius: 999px; padding: 2px 10px; font-size: .85rem; }
+.game-factorgrab .fg-pslot { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.game-factorgrab .fg-panel .fg-controls { min-height: 0; }
+.game-factorgrab .fg-wait { text-align: center; color: #5b6770; font-weight: 700; }
+.game-factorgrab .fg-tile.u69 span { text-decoration: underline; text-underline-offset: .12em; text-decoration-thickness: .08em; }
+@media (min-aspect-ratio: 5/4) and (min-width: 900px) {
+  .game-factorgrab .fg-play.face { grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr); align-items: start; column-gap: 16px; }
+  .game-factorgrab .fg-play.face .fg-panel { height: auto; min-height: 300px; }
+  .game-factorgrab .fg-play.face .fg-panel.far { align-self: start; }
+  .game-factorgrab .fg-play.face .fg-panel:not(.far) { align-self: end; }
+  .game-factorgrab .fg-play.face > .game-over { grid-column: 1 / -1; }
+}
+@media (max-width: 520px) { .game-factorgrab .fg-panel { height: 206px; padding: 6px 10px; } .game-factorgrab .fg-panel .fg-status { min-height: 2.6em; } .game-factorgrab .fg-phead { font-size: 1rem; } }
 .game-factorgrab .fg-statusrow { display: flex; align-items: center; justify-content: center; gap: 6px 12px; flex-wrap: wrap; }
 .game-factorgrab .fg-board { align-self: center; padding: 12px; border-radius: 22px;
   background: repeating-linear-gradient(93deg, rgba(255,255,255,.06) 0 3px, rgba(0,0,0,.05) 3px 8px, rgba(255,255,255,0) 8px 14px), linear-gradient(160deg, #c98b4f, #94592a);
@@ -130,11 +151,13 @@
     ],
     rules: `
     <h3>Goal</h3>
-    <p>Finish with the biggest total of numbers.</p>
+    <p class="goal">Finish with the biggest total of numbers.</p>
     <h3>Setting up</h3>
     <p>Two players share the iPad. Or play one against the iPad.</p>
     <p><b>Medium</b> uses the numbers 1 to 20. <b>Advanced</b> uses 1 to 36 or 1 to 48.</p>
     <p>A <b>factor</b> divides into a number with nothing left over. The factors of 12 are 1, 2, 3, 4 and 6.</p>
+    <p>Sitting across a table? Pick <b>Face to face</b>. Each player gets a panel on their own side.</p>
+    <p>First game? Tap <b>👀 Show me how</b> for a guided first turn.</p>
     <h3>On your turn</h3>
     <ol>
       <li>Tap a number. It must still have a factor on the board.</li>
@@ -144,7 +167,7 @@
       <li>The other player gets all its factors still on the board.</li>
     </ol>
     <h3>How to win</h3>
-    <p>When nobody can take a number, add up. The bigger total wins.</p>
+    <p class="win">When nobody can take a number, add up. The bigger total wins.</p>
     <h3>Example</h3>
     ${RULE_SVG}
     <ul>
@@ -161,14 +184,14 @@
       <li>While 1 is free, a prime gives away only 1. Which prime is best?</li>
       <li>When 1 is gone, primes can never be taken.</li>
       <li>Add up what you give away first. Taking 12 can give away 16.</li>
-      <li>With <b>Show moves</b> on, a dot marks the numbers you may take.</li>
+      <li>A green dot marks the numbers you may take. The <b>Dots</b> button shows them for everyone, for one player, or for nobody.</li>
       <li>Numbers left at the end go to nobody.</li>
     </ul>
     <h3>Head starts</h3>
     <ul>
       <li>Type the child's name first. She goes first in game one.</li>
       <li>After that, players take turns going first.</li>
-      <li>The grown-up turns <b>Show moves</b> off on their own turns.</li>
+      <li>Set <b>Dots</b> to the child's name. Then only the child sees the dots.</li>
       <li>Against the iPad: it only looks one move ahead. Plan two.</li>
     </ul>
     <h3>The maths inside</h3>
@@ -188,10 +211,15 @@
       let level = TD.store.get('factorgrab:level', 'medium');
       let advN = TD.store.get('factorgrab:advN', 36);
       let vsAI = TD.store.get('factorgrab:ai', false);
-      let showMoves = TD.store.get('factorgrab:show', true);
+      // Who sees the dots: 'all', 'none' or one player's name. Older versions stored a true/false switch.
+      let hintsFor = TD.store.get('factorgrab:hintsFor', TD.store.get('factorgrab:show', true) === false ? 'none' : 'all');
+      let face = TD.store.get('factorgrab:face', false);
+      let guideNow = false;
+      const dropGuide = () => { if (TD.guideCancel) { TD.guideCancel(); return; } document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove()); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       let timers = [], onResize = null;
       const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
       const stopAll = () => {
+        dropGuide();
         timers.forEach(clearTimeout); timers = [];
         if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
       };
@@ -220,11 +248,16 @@
             h('p', { class: 'muted small mt' }, LEVELS[level].desc)),
           h('div', null, h('h3', null, 'Play against'),
             seg([[false, 'Each other'], [true, 'The iPad']], vsAI, (v) => { vsAI = v; TD.store.set('factorgrab:ai', v); setup(); }),
-            h('p', { class: 'muted small mt' }, vsAI ? 'The iPad grabs the best points right now. It never plans ahead.' : 'Two players take turns on this iPad.')));
-        TD.playerSetup(root, { id: 'factorgrab', min: vsAI ? 1 : 2, max: vsAI ? 1 : 2, extra, title: vsAI ? 'Who is playing the iPad?' : "Who's playing?" }, (ps) => {
+            h('p', { class: 'muted small mt' }, vsAI ? 'The iPad grabs the best points right now. It never plans ahead.' : 'Two players take turns on this iPad.')),
+          vsAI ? null : h('div', null, h('h3', null, 'How are you sitting?'),
+            seg([[false, 'Side by side'], [true, 'Face to face']], face, (v) => { face = v; TD.store.set('factorgrab:face', v); setup(); }),
+            h('p', { class: 'muted small mt' }, face ? 'Lay the iPad flat between you. The second name gets the top panel, turned to face them.' : 'Both players look at the iPad from the same side.')));
+        const wrap = TD.playerSetup(root, { id: 'factorgrab', min: vsAI ? 1 : 2, max: vsAI ? 1 : 2, extra, title: vsAI ? 'Who is playing the iPad?' : "Who's playing?" }, (ps) => {
           const players = vsAI ? [ps[0], { name: 'iPad', color: TD.COLORS[1], index: 1 }] : ps;
-          play({ N: level === 'medium' ? 20 : advN, players, ai: vsAI ? 1 : -1, starter: 0, hist: [] });
+          play({ N: level === 'medium' ? 20 : advN, players, ai: vsAI ? 1 : -1, starter: 0, hist: [], face: !vsAI && face });
         });
+        root.appendChild(h('div', { class: 'row center mt' },
+          h('button', { class: 'btn ghost', onclick: () => { guideNow = true; wrap.querySelector('.btn.primary.big').click(); } }, '👀 Show me how')));
       }
 
       function play(cfg) {
@@ -238,7 +271,8 @@
         const turnOf = () => ownerAt(hist.length);
         const scores = () => { const s = [0, 0]; for (let x = 1; x <= N; x++) if (st.owner[x] >= 0) s[st.owner[x]] += x; return s; };
         const isOver = () => legalMoves(st.owner, N).length === 0;
-        const save = () => TD.store.set(SAVE, { N, players, ai, starter, hist });
+        const faceOn = !!cfg.face && ai < 0;
+        const save = () => TD.store.set(SAVE, { N, players, ai, starter, hist, face: faceOn });
         const isAITurn = () => ai >= 0 && turnOf() === ai;
 
         const bar = TD.scorebar(players);
@@ -251,24 +285,50 @@
         const lv = N === 20 ? 'medium' : 'advanced';
         const statusRow = h('div', { class: 'fg-statusrow' },
           h('span', { class: 'lvl ' + lv }, h('i', null, h('b'), h('b'), h('b')), (lv === 'medium' ? 'Medium' : 'Advanced') + ' · 1 to ' + N), status);
-        root.appendChild(h('div', { class: 'fg-play' }, bar, banner, statusRow, board, controls, over));
+        // Face to face: players[1] sits across the table and gets the top panel, turned 180°. The active player's
+        // panel holds the status line and the buttons; the other shows whose turn it is.
+        const panels = faceOn ? [0, 1].map((i) => {
+          const score = h('b', null, '0'), tag = h('span', { class: 'yt' }, 'Your turn'), slot = h('div', { class: 'fg-pslot' });
+          const wait = h('div', { class: 'fg-wait' });
+          const el = h('div', { class: 'fg-panel' + (i === 1 ? ' far' : ''), style: '--pc:' + players[i].color }, h('div', { class: 'fg-phead' }, players[i].name, tag, score), slot);
+          return { el, score, tag, slot, wait };
+        }) : null;
+        if (faceOn) root.appendChild(h('div', { class: 'fg-play face' }, panels[1].el, board, panels[0].el, over));
+        else root.appendChild(h('div', { class: 'fg-play' }, bar, banner, statusRow, board, controls, over));
 
         const tiles = [];
         for (let x = 1; x <= N; x++) {
-          const b = h('button', { class: 'fg-tile', 'aria-label': 'Number ' + x, onclick: () => tap(x) }, String(x));
+          // Face to face: 6 and 9 are underlined so they read the same way up from both sides.
+          const b = h('button', { class: 'fg-tile' + (faceOn && (x === 6 || x === 9) ? ' u69' : ''), 'aria-label': 'Number ' + x, onclick: () => tap(x) }, h('span', null, String(x)));
           tiles[x] = b; grid.appendChild(b);
+        }
+        function paintPanels(t, over_) {
+          if (!faceOn) return;
+          const sc = scores();
+          panels.forEach((P, i) => {
+            P.score.textContent = sc[i];
+            const on = !over_ && i === t;
+            P.el.classList.toggle('on', on);
+            P.tag.style.visibility = on ? '' : 'hidden';
+            TD.clear(P.slot);
+            if (on) { if (!sel || msg) P.slot.appendChild(status); P.slot.appendChild(controls); }
+            else { P.wait.textContent = over_ ? status.textContent : players[t].name + ' is choosing a number. Help them check the factors.'; P.slot.appendChild(P.wait); }
+          });
         }
 
         function fit() {
           const W = Math.min(root.clientWidth || window.innerWidth - 32, 900) - 24;
           const top = board.getBoundingClientRect().top + window.scrollY;
-          const H = Math.max(200, window.innerHeight - top - 24 - 120 - 12);
+          const sideBySide = faceOn && window.matchMedia('(min-aspect-ratio: 5/4) and (min-width: 900px)').matches;
+          const below = faceOn ? (sideBySide ? 0 : panels[0].el.offsetHeight + 8) : 120 + 12;
+          const H = Math.max(200, window.innerHeight - top - 24 - below);
+          const Wa = sideBySide ? W - 2 * 236 : W;
           const opts = { 20: [5, 4, 10], 36: [6, 9, 4, 12], 48: [8, 6, 12] }[N] || [Math.ceil(Math.sqrt(N))];
           let best = 0, bc = opts[0], bg = 8;
           for (const c of opts) {
             const r = Math.ceil(N / c);
             const gap = c >= 8 ? 6 : 8;
-            const s = Math.min((W - gap * (c - 1)) / c, (H - gap * (r - 1)) / r, 136);
+            const s = Math.min((Wa - gap * (c - 1)) / c, (H - gap * (r - 1)) / r, 136);
             if (s > best + 0.5) { best = s; bc = c; bg = gap; }
           }
           best = Math.max(40, Math.floor(best));
@@ -283,10 +343,12 @@
           const lastX = lastI >= 0 ? hist[lastI] : 0, lastG = lastI >= 0 ? st.given[lastI] : [];
           const give = sel ? freeFactors(st.owner, sel) : [];
           const legal = new Set(legalMoves(st.owner, N));
+          const showMoves = hintsOn(t);
           grid.style.setProperty('--oc', players[1 - t].color);
           for (let x = 1; x <= N; x++) {
             const b = tiles[x], o = st.owner[x];
             const cls = ['fg-tile'];
+          if (faceOn && (x === 6 || x === 9)) cls.push('u69');
             if (o >= 0) {
               cls.push('own');
               b.style.setProperty('--pc', players[o].color);
@@ -309,6 +371,7 @@
           }
           const sc = scores();
           bar.update(sc, over_ ? -1 : t);
+          paintPanels(t, over_);
           if (over_) return;
           banner.set(players[t], thinking ? 'The iPad is choosing…' : players[t].name + "'s turn: tap a number");
           const them = players[1 - t].name;
@@ -318,6 +381,19 @@
           else if (lastX) status.textContent = players[ownerAt(lastI)].name + ' took ' + lastX + '. ' + players[1 - ownerAt(lastI)].name + ' got ' + lastG.join(', ') + '. Now tap a number.';
           else status.textContent = 'Tap a number to take it. ' + them + ' gets its factors.';
           drawControls();
+        }
+
+        // Dots can be on for everyone, for one player, or for nobody. Tied to the name, so swapping seats is fine.
+        const humans = players.filter((_, i) => i !== ai);
+        const knownHint = () => hintsFor === 'all' || hintsFor === 'none' || humans.some((p) => p.name === hintsFor);
+        const hintsOn = (pi) => (knownHint() ? hintsFor === 'all' || hintsFor === players[pi].name : true);
+        const hintsLabel = () => (!knownHint() || hintsFor === 'all' ? (ai >= 0 ? 'on' : 'everyone') : hintsFor === 'none' ? (ai >= 0 ? 'off' : 'nobody') : hintsFor);
+        function cycleHints() {
+          const order = ai >= 0 ? ['all', 'none'] : ['all', players[0].name, players[1].name, 'none'];
+          const k = order.indexOf(knownHint() ? hintsFor : 'all');
+          hintsFor = order[(k + 1) % order.length];
+          TD.store.set('factorgrab:hintsFor', hintsFor);
+          paint();
         }
 
         function drawControls() {
@@ -337,15 +413,14 @@
           if (confirming) {
             controls.appendChild(h('div', { class: 'row center' },
               h('b', null, 'Take back the last move?'),
-              h('button', { class: 'btn primary', onclick: undo }, 'Yes, undo'),
+              h('button', { class: 'btn primary', onclick: undo }, 'Yes, take it back'),
               h('button', { class: 'btn ghost', onclick: () => { confirming = false; drawControls(); } }, 'No')));
             return;
           }
           const humanMoves = hist.some((_, i) => ownerAt(i) !== ai);
-          const toggle = h('button', { class: 'btn ghost fg-toggle', 'aria-pressed': String(showMoves), onclick: () => { showMoves = !showMoves; TD.store.set('factorgrab:show', showMoves); paint(); } },
-            showMoves ? '● Show moves: on' : '○ Show moves: off');
+          const toggle = h('button', { class: 'btn ghost fg-toggle', onclick: cycleHints }, (hintsFor === 'none' ? '○' : '●') + ' Dots: ' + hintsLabel());
           controls.appendChild(h('div', { class: 'row center' },
-            h('button', { class: 'btn ghost', disabled: !humanMoves || thinking, onclick: () => { confirming = true; drawControls(); } }, '↩ Undo'),
+            h('button', { class: 'btn ghost', disabled: !humanMoves || thinking, onclick: () => { confirming = true; drawControls(); } }, '↶ Take back'),
             toggle));
         }
 
@@ -415,9 +490,12 @@
             banner.set(players[w], players[w].name + ' wins, ' + sc[w] + ' to ' + sc[1 - w]);
             color = players[w].color;
           }
-          status.textContent = 'No number left has a factor on the board. Game over: compare the totals.';
+          status.textContent = sc[0] === sc[1] ? 'No number left has a factor on the board. The totals are equal.'
+            : 'No number left has a factor on the board. ' + title.replace('!', ', ') + sc[sc[0] > sc[1] ? 0 : 1] + ' to ' + sc[sc[0] > sc[1] ? 1 : 0] + '.';
           TD.clear(controls);
           controls.classList.add('hidden');
+          paintPanels(-1, true);
+          if (faceOn && sc[0] !== sc[1]) panels[sc[0] > sc[1] ? 0 : 1].el.classList.add('on');
           const sub = players[0].name + ' ' + sc[0] + ', ' + players[1].name + ' ' + sc[1] + '. Leftovers for nobody: ' + (left.length ? left.join(', ') + ' (' + sum(left) + ')' : 'none') + '.';
           TD.gameOver({ title, sub, color });
           const listOf = (p) => { const a = []; for (let x = 1; x <= N; x++) if (st.owner[x] === p) a.push(x); return a; };
@@ -435,7 +513,22 @@
         window.addEventListener('resize', onResize);
         paint();
         fit();
-        if (isOver()) finish(); else maybeAI();
+        if (isOver()) finish();
+        else if (!hist.length && !isAITurn()) {
+          if (guideNow) { guideNow = false; runGuide(); } else TD.offerGuide('factorgrab', runGuide);
+        } else maybeAI();
+
+        // Guided first turn: take 9, see 1 + 3 go to the other player. 9, 3 and 1 are on the board at every level.
+        function runGuide() {
+          const a = players[turnOf()].name, b = ai >= 0 ? 'the iPad' : players[1 - turnOf()].name;
+          TD.guide([
+            { target: () => tiles[9], text: a + ': tap 9.' },
+            { target: () => controls.querySelector('.fg-preview'), next: true, text: 'The factors of 9 are 1 and 3. They are still on the board, so ' + b + ' gets them: 1 + 3 = 4.' },
+            { target: () => controls.querySelector('.btn.primary'), text: 'Tap Take 9. You score 9.' },
+            { next: true, text: ai >= 0 ? 'Now the iPad takes a number, and you get its factors. Then it is your go again.'
+              : 'Now ' + b + ' takes a number, and ' + a + ' gets its factors. ' + b + ', your go.' },
+          ], { id: 'factorgrab' });
+        }
       }
 
       setup();

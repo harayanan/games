@@ -151,7 +151,7 @@
 
   const RULES = `
     <h3>Goal</h3>
-    <p>Put spun digits (0 to 9) in boxes to make the best number.</p>
+    <p class="goal">Put spun digits (0 to 9) in boxes to make the best number.</p>
     <h3>Setting up</h3>
     <p>You need the iPad. Paper is optional. Type your names. A game has 4 rounds, each with a new goal.</p>
     <p><b>Medium</b>: biggest, smallest, biggest total, close to 500. <b>Advanced</b>: times, fractions, decimals, close to 1000.</p>
@@ -160,12 +160,12 @@
       <li>Read the goal. Look at the empty boxes.</li>
       <li>Tap <b>Spin</b>. The wheel picks a digit. Digits can come up again.</li>
       <li>Each player taps one empty box in their own row for that digit.</li>
-      <li>A placed digit never moves. Undo works until the next spin.</li>
+      <li>A placed digit never moves. <b>↶ Take back</b> works until the next spin.</li>
       <li>Spin again until every box is full. Then compare.</li>
     </ol>
     <p>While you place, other rows show dots, so nobody can copy.</p>
     <h3>How to win</h3>
-    <p>Best answer each round: <b>2</b> points. Matching the iPad's best: <b>1</b> more. Most points after 4 rounds wins.</p>
+    <p class="win">Best answer each round: <b>2</b> points. Matching the iPad's best: <b>1</b> more. Most points after 4 rounds wins.</p>
     <h3>Example</h3>
     ${rulesSvg()}
     <ol>
@@ -176,7 +176,8 @@
     </ol>
     <hr style="border:0;border-top:2px dashed #e4dccd;margin:20px 0">
     <h3>Tips</h3>
-    <ul>
+    <ul><li>First game? Tap <b>👀 Show me how</b> on the setup screen for a guided first spin.</li>
+    <li><b>💡 Think</b> asks a question about the goal. <b>Hints for</b> under the boxes picks who sees it: everyone, one player or nobody.</li>
       <li>Count what could still beat your digit.</li>
       <li>With a 7, only 8 and 9 are bigger. That is 2 digits out of 10.</li>
       <li>Middle digits are the hardest. Keep the middle boxes for them.</li>
@@ -236,6 +237,14 @@
       const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
       let token = { dead: false };
       injectCss();
+      // Guided first round (R4) and per-player hints.
+      let guideNow = false;
+      const dropGuide = () => {
+        document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove());
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
+      // Hints for: 'all' | 'none' | a player's name (tied to the person, not the seat).
+      let hintsFor = TD.store.get('digitdash:hintsFor', 'all');
 
       function seg(options, value, onPick) {
         const el = h('div', { class: 'seg' });
@@ -249,6 +258,7 @@
 
       function setup() {
         token.dead = true; token = { dead: false };
+        dropGuide();
         TD.clear(root);
         const saved = TD.store.get(SAVE, null);
         if (saved && saved.players && !saved.over) {
@@ -279,8 +289,11 @@
             h('p', { class: 'muted small mt' }, 'On the iPad: tap boxes, the iPad keeps score. On paper: copy the boxes, the iPad only spins.')),
           h('div', null, h('h3', null, 'Head start for player 1'),
             seg([[0, 'None'], [3, '3 points']], head, (v) => { head = v; TD.store.set('digitdash:head', v); }),
-            h('p', { class: 'muted small mt' }, 'Type the child\'s name first. She starts with 3 points.')));
-        TD.playerSetup(root, { id: 'digitdash', min: 2, max: 3, extra }, (ps) => play(ps, null));
+            h('p', { class: 'muted small mt' }, 'Type the child\'s name first. She starts with 3 points.')),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn ghost', onclick: () => { guideNow = true; const b = sw.querySelector('.btn.primary.big'); if (b) b.click(); } }, '👀 Show me how'),
+            h('span', { class: 'muted small' }, 'Starts the game with a guided first spin.')));
+        const sw = TD.playerSetup(root, { id: 'digitdash', min: 2, max: 3, extra }, (ps) => play(ps, null));
       }
 
       function startRound(D) {
@@ -294,6 +307,7 @@
       function play(players, saved) {
         token.dead = true; token = { dead: false };
         const my = token;
+        dropGuide();
         TD.clear(root);
         let D = saved;
         if (!D) {
@@ -304,7 +318,20 @@
         }
         D.players = players;
         const paper = D.mode === 'paper';
-        let busy = false, hintOpen = false, popNext = false;
+        let busy = false, hintOpen = false, popNext = false, confirming = false;
+        if (hintsFor !== 'all' && hintsFor !== 'none' && !players.some((q) => q.name === hintsFor)) hintsFor = 'all';
+        // The player the hint is for: the one placing now, or the first to place this digit.
+        const hintOK = () => {
+          if (hintsFor === 'all') return true;
+          if (hintsFor === 'none' || paper) return hintsFor !== 'none';
+          const who = D.phase === 'place' ? D.order[D.pi] : D.order[0];
+          return players[who] && players[who].name === hintsFor;
+        };
+        const hintsBtn = h('button', { class: 'btn ghost dd-hintsfor', onclick: () => {
+          const opts = ['all'].concat(players.map((q) => q.name), ['none']);
+          hintsFor = opts[(opts.indexOf(hintsFor) + 1) % opts.length];
+          TD.store.set('digitdash:hintsFor', hintsFor); hintOpen = false; paint();
+        } });
         const save = () => (D.over ? TD.store.del(SAVE) : TD.store.set(SAVE, D));
         save();
 
@@ -342,16 +369,21 @@
         const digitTile = h('div', { class: 'dd-digit' }, '?');
         const seqBox = h('div', { class: 'dd-seq' });
         const spinBtn = h('button', { class: 'btn primary big dd-spin', onclick: spin }, 'Spin');
-        const undoBtn = h('button', { class: 'btn ghost dd-undo', onclick: undo }, '↶ Undo');
+        const undoBtn = h('button', { class: 'btn ghost dd-undo', onclick: () => { if (!busy) { confirming = true; paint(); } } }, '↶ Take back');
+        const confirmQ = h('b', null, 'Take back the last digit?');
+        const confirmRow = h('div', { class: 'dd-confirm hidden' }, confirmQ,
+          h('div', { class: 'row' },
+            h('button', { class: 'btn primary', onclick: () => { confirming = false; undo(); } }, 'Yes, take it back'),
+            h('button', { class: 'btn ghost', onclick: () => { confirming = false; paint(); } }, 'No')));
         const rowsBox = h('div', { class: 'dd-rows dd-a-main' });
         const resultBox = h('div', { class: 'dd-result dd-a-main' });
         bar.classList.add('dd-a-top');
         banner.classList.add('dd-a-banner');
         const spinArea = h('div', { class: 'dd-spinarea dd-a-spin' }, wheelBox,
-          h('div', { class: 'dd-spinside' }, h('div', { class: 'row dd-digitrow' }, digitTile, seqBox), h('div', { class: 'row dd-spinbtns' }, spinBtn, undoBtn)));
+          h('div', { class: 'dd-spinside' }, h('div', { class: 'row dd-digitrow' }, digitTile, seqBox), h('div', { class: 'row dd-spinbtns' }, spinBtn, undoBtn), confirmRow));
 
         root.appendChild(h('div', { class: 'dd-play' + (paper ? ' paper' : '') },
-          paper ? null : bar, goalBox, spinArea, banner, rowsBox, resultBox));
+          paper ? null : bar, goalBox, spinArea, banner, rowsBox, resultBox, h('div', { class: 'row center dd-a-rest' }, hintsBtn)));
 
         function spin() {
           if (busy || D.over) return;
@@ -399,7 +431,6 @@
         function undo() {
           if (busy || !D.placed || !D.placed.length) return;
           if (!(D.phase === 'place' || D.phase === 'ready')) return;
-          if (!confirm('Undo the last placement?')) return;
           const [p, s] = D.placed.pop();
           D.boards[p][s] = null;
           D.pi--;
@@ -434,10 +465,22 @@
               else {
                 const top = Math.max(...D.scores), win = players.filter((_, i) => D.scores[i] === top);
                 TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' wins!',
-                  sub: players.map((p, i) => p.name + ' ' + D.scores[i]).join(', ') + ' points.', color: win[0].color });
+                  sub: whyLine() + ' 🏆 best answer in a round: 2 points. ⭐ matched the best: 1 more.', color: win[0].color });
               }
             }, 400);
           }
+        }
+
+        // Each player's points with where they came from: best answers (🏆), matches with the best (⭐), head start.
+        function whyLine() {
+          const ranked = players.map((p, i) => i).sort((a, b) => D.scores[b] - D.scores[a]);
+          return ranked.map((i) => {
+            const wins = D.results.filter((r) => r.players[i] && r.players[i].win).length;
+            const perf = D.results.filter((r) => r.players[i] && r.players[i].perfect).length;
+            const pi = players[i].index != null ? players[i].index : i;
+            const bits = [wins + ' 🏆'].concat(perf ? [perf + ' ⭐'] : [], D.head && pi === 0 ? ['+' + D.head + ' head start'] : []);
+            return players[i].name + ' ' + D.scores[i] + ' (' + bits.join(', ') + ')';
+          }).join(', ') + '.';
         }
 
         function nextRound() {
@@ -488,7 +531,7 @@
               ' Round ' + (D.round + 1) + ' of ' + D.goals.length + (D.reject ? ' · with reject box' : '')),
             h('b', null, G.title), h('span', { class: 'full' }, ' ' + G.text), h('span', { class: 'short' }, ' ' + G.short)));
           goalBox.classList.toggle('playing', D.phase === 'place' || D.phase === 'ready');
-          if (D.phase !== 'done') {
+          if (D.phase !== 'done' && hintOK()) {
             goalBox.appendChild(hintOpen ? h('div', { class: 'dd-hint' }, '💡 ' + G.hint)
               : h('button', { class: 'btn ghost dd-hintbtn', onclick: () => { hintOpen = true; paint(); } }, '💡 Think'));
           }
@@ -504,6 +547,12 @@
           spinBtn.textContent = D.phase === 'intro' ? 'Spin the first digit' : D.rolls.length >= D.N ? 'All digits spun' : 'Spin';
           spinArea.classList.toggle('hidden', D.phase === 'done');
           undoBtn.classList.toggle('hidden', paper || !D.placed || !D.placed.length || D.phase === 'done');
+          if (undoBtn.classList.contains('hidden') || busy) confirming = false;
+          confirmRow.classList.toggle('hidden', !confirming);
+          if (confirming) { const lp = players[D.placed[D.placed.length - 1][0]]; confirmQ.textContent = 'Take back ' + lp.name + '\'s last digit?'; confirmQ.style.color = lp.color; }
+          undoBtn.disabled = confirming;
+          hintsBtn.textContent = '💡 Hints for: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor);
+          hintsBtn.parentNode.classList.toggle('hidden', D.phase === 'done');
           // banner
           if (D.phase === 'done') {
             if (D.over && !paper) {
@@ -552,7 +601,7 @@
               resultBox.appendChild(h('div', { class: 'dd-prow' + (r.win ? ' win' : ''), style: '--pc:' + p.color },
                 h('div', { class: 'dd-pname' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name,
                   h('span', { class: 'dd-pts' }, '+' + r.pts),
-                  r.win ? h('span', { class: 'dd-badge' }, 'Best answer') : null,
+                  r.win ? h('span', { class: 'dd-badge' }, '🏆 Best answer') : null,
                   r.perfect ? h('span', { class: 'dd-badge gold' }, '⭐ Matched the best') : null),
                 tpl(id, r.board, {}),
                 h('div', { class: 'dd-line' }, r.line)));
@@ -564,7 +613,7 @@
             h('div', { class: 'dd-line' }, res.bestLine),
             h('p', { class: 'small muted' }, 'This answer is worked out knowing every digit in advance. Nobody knows that while playing. Could you have guessed it?')));
           if (D.over) {
-            resultBox.appendChild(h('div', { class: 'game-over mt' }, h('div', { class: 'row center' },
+            resultBox.appendChild(h('div', { class: 'game-over mt' }, paper ? null : h('p', { style: 'font-weight:800' }, whyLine()), h('div', { class: 'row center' },
               h('button', { class: 'btn primary big', onclick: () => { TD.store.del(SAVE); play(players.slice(1).concat(players[0]), null); } }, 'Play again'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players'))));
           } else {
@@ -574,10 +623,24 @@
 
         if (paper && D.phase === 'ready' && D.rolls.length >= D.N) { finishRound(); save(); }
         paint();
+
+        // Guided first spin: spin, read the goal, place the digit, then what happens next.
+        if (!saved && D.round === 0 && D.rolls.length === 0) {
+          const G0 = GOALS[D.goals[0]];
+          const runGuide = () => TD.guide([
+            { target: () => spinBtn, text: 'Tap Spin. The wheel picks a digit from 0 to 9.', wait: reduce ? 400 : 1700 },
+            { target: () => goalBox, text: 'The goal for this round: ' + G0.text, next: true },
+            paper
+              ? { target: () => rowsBox, text: 'Everyone writes this digit in one box on their paper. A digit never moves. Then tap Spin again. Your go.', next: true }
+              : { target: () => rowsBox.querySelector('.dd-prow.active'), text: players[D.order[0]].name + ', tap the box you choose for this digit. Think first: once it is in, it stays there.', wait: 500 },
+            paper ? null : { target: () => rowsBox, text: (players.length > 1 ? 'Now the next player places the same digit. Only the player placing sees their own boxes. ' : '') + 'More digits come one at a time. Your go.', next: true },
+          ].filter(Boolean), { id: 'digitdash' });
+          if (guideNow) { guideNow = false; runGuide(); } else TD.offerGuide('digitdash', runGuide);
+        }
       }
 
       setup();
-      return () => { token.dead = true; timers.forEach(clearTimeout); };
+      return () => { token.dead = true; timers.forEach(clearTimeout); dropGuide(); };
     },
   });
 
@@ -617,6 +680,9 @@
 .game-digitdash .dd-chip.last { background: var(--ink); color: #fff; }
 .game-digitdash .dd-spinbtns { flex-wrap: nowrap; }
 .game-digitdash .dd-spin { min-width: 160px; }
+.game-digitdash .dd-confirm { display: flex; flex-direction: column; gap: 6px; background: #fff8e3; border: 2px solid #d9b14a; border-radius: 12px; padding: 8px 10px; }
+.game-digitdash .dd-confirm .row { flex-wrap: wrap; gap: 6px; }
+.game-digitdash .dd-hintsfor { min-height: 44px; font-size: .95rem; }
 .game-digitdash .dd-rows { display: flex; flex-direction: column; gap: 8px; }
 .game-digitdash .dd-prow { --pc: #c9b48d; background: #fff; border: 2.5px solid var(--line); border-radius: 16px; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; }
 .game-digitdash .dd-prow.active { border-color: var(--pc); box-shadow: 0 0 0 4px color-mix(in srgb, var(--pc) 22%, transparent); }
@@ -660,6 +726,7 @@
   .game-digitdash .dd-a-banner { grid-area: banner; }
   .game-digitdash .dd-a-spin { grid-area: spin; flex-wrap: wrap; justify-content: flex-start; }
   .game-digitdash .dd-a-main { grid-area: main; }
+  .game-digitdash .dd-a-rest { grid-area: rest; justify-content: flex-start; }
   .game-digitdash .dd-goal-tx { min-width: 0; flex: 1 1 180px; }
   .game-digitdash .dd-spinside { flex: 1; }
   .game-digitdash .dd-spinbtns { flex-wrap: wrap; }

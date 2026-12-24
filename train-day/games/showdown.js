@@ -473,7 +473,7 @@
     ],
     rules: `
       <h3>Goal</h3>
-      <p>Answer maths questions right to score the most points.</p>
+      <p class="goal">Answer maths questions right to score the most points.</p>
       <h3>Setting up</h3>
       <p>You need the iPad. Paper and a pencil help. Type your names, then pick rounds and time.</p>
       <p>Each player picks a level. <b>Medium</b> is about Grade 4–5. <b>Advanced</b> is about Grade 6–7.</p>
@@ -487,7 +487,7 @@
       </ol>
       <p><b>Second chance</b>: if you miss, the answer stays hidden. Another player can tap their name and try. They need a level the same as the question's, or easier.</p>
       <h3>How to win</h3>
-      <p>Right on your turn: <b>2</b> points. Right on a second chance: <b>1</b>. Most points at the end wins.</p>
+      <p class="win">Right on your turn: <b>2</b> points. Right on a second chance: <b>1</b>. Most points at the end wins.</p>
       <h3>Example</h3>
       <svg class="rd-showdown" viewBox="0 0 420 200" role="img" aria-label="An order of operations question and its method">
         <rect x="6" y="6" width="408" height="110" rx="18" fill="#fff" stroke="#2a9d8f" stroke-width="3"/>
@@ -508,7 +508,8 @@
       <ul>
         <li>Guess roughly how big the answer is first.</li>
         <li>If your answer is far from your guess, check again.</li>
-        <li>Stuck? Tap <b>Hint</b>. It asks a question that points the way.</li>
+        <li>Stuck? Tap <b>💡 Hint</b>. It asks a question that points the way. On the levels screen, <b>Hints for</b> picks who sees it.</li>
+        <li>First game? Tap <b>👀 Show me how</b> on the levels screen for a guided first question.</li>
         <li>Speed never scores. Take your time and check.</li>
         <li>Type <b>−</b> for a minus number, <b>.</b> for a decimal, <b>/</b> for a fraction like 3/4.</li>
       </ul>
@@ -543,6 +544,17 @@
       let iv = null, keyFn = null;
       const stop = () => { if (iv) { clearInterval(iv); iv = null; } };
       const cleanup = () => { stop(); if (keyFn) { document.removeEventListener('keydown', keyFn); keyFn = null; } };
+      // Guided first question (R4). guiding: the clock waits while the guide talks.
+      let guideNow = false, guiding = false;
+      const dropGuide = () => {
+        guiding = false;
+        document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove());
+        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
+      const leave = () => { cleanup(); dropGuide(); };
+      // Hints for: 'all' | 'none' | a player's name (tied to the person, not the seat).
+      let hintsFor = TD.store.get('showdown:hintsFor', 'all');
+      const hintOK = (players, pi) => hintsFor === 'all' || hintsFor === players[pi].name || (hintsFor !== 'none' && !players.some((q) => q.name === hintsFor));
       const self = TD.get('showdown');
 
       const seg = (opts, get, set) => {
@@ -553,7 +565,7 @@
       };
 
       function setup() {
-        cleanup();
+        leave();
         TD.clear(root);
         const saved = TD.store.get(SAVE, null);
         if (saved && saved.players && saved.q < saved.rounds * saved.players.length) {
@@ -580,13 +592,19 @@
       function levelsScreen(players) {
         TD.clear(root);
         const levels = TD.store.get('showdown:levels', ['medium', 'advanced', 'advanced']).slice();
+        if (hintsFor !== 'all' && hintsFor !== 'none' && !players.some((q) => q.name === hintsFor)) hintsFor = 'all';
+        const hintSeg = seg([['all', 'Everyone']].concat(players.map((q) => [q.name, q.name]), [['none', 'Nobody']]), () => hintsFor, (v) => { hintsFor = v; TD.store.set('showdown:hintsFor', v); });
         const box = h('div', { class: 'card setup sd-levels' }, h('h2', null, 'Pick a level for each player'),
           players.map((p, i) => h('div', { class: 'name-row' },
             h('span', { class: 'who' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name),
             seg([['medium', 'Medium'], ['advanced', 'Advanced']], () => levels[i], (v) => { levels[i] = v; TD.store.set('showdown:levels', levels); }))),
           h('p', { class: 'muted small' }, 'Medium is about Grade 4–5. Advanced is about Grade 6–7. Then tap Start.'),
+          h('div', null, h('h3', null, '💡 Hints for'), hintSeg,
+            h('p', { class: 'muted small mt' }, 'Who sees the Hint button. A grown-up can play without hints.')),
           h('button', { class: 'btn primary big', onclick: () => play({ players, levels: players.map((_, i) => levels[i]), rounds, time, steal, q: 0, scores: players.map(() => 0), right: players.map(() => 0), stole: players.map(() => 0), starter: 0 }) }, 'Start'),
-          h('button', { class: 'btn ghost', onclick: setup }, 'Back'));
+          h('div', { class: 'row center' },
+            h('button', { class: 'btn ghost', onclick: () => { guideNow = true; const b = box.querySelector('.btn.primary.big'); if (b) b.click(); } }, '👀 Show me how'),
+            h('button', { class: 'btn ghost', onclick: setup }, 'Back')));
         root.appendChild(box);
       }
 
@@ -598,7 +616,7 @@
         const save = () => TD.store.set(SAVE, g);
 
         function turn() {
-          cleanup();
+          leave();
           if (g.q >= total) return over();
           TD.clear(root);
           const pi = (g.starter + g.q) % g.players.length, p = g.players[pi], lv = LEVELS[g.levels[pi]];
@@ -616,6 +634,19 @@
             h('p', null, 'A ' + lv.name + ' question. ' + (secs ? 'You have ' + secs + ' seconds. ' : 'There is no timer. ') + 'Speed does not score.'),
             h('p', { class: 'muted small' }, 'Tap Show my question and read it out loud. Everyone else works it out on paper too.' + (g.steal === false ? '' : ' If ' + p.name + ' misses, someone else gets a second chance.')),
             h('button', { class: 'btn primary big', onclick: () => ask(wrap, pi) }, 'Show my question')));
+          if (g.q === 0) {
+            const runGuide = () => {
+              guiding = true;
+              const hint = hintOK(g.players, pi);
+              return TD.guide([
+                { target: () => wrap.querySelector('.btn.primary.big'), text: 'Tap Show my question.', wait: 500 },
+                { target: () => wrap.querySelector('.sd-card'), text: p.name + ', read it out loud. Everyone else works it out on paper too. The clock waits while I talk.', next: true },
+                { target: () => wrap.querySelector('.sd-ans'), text: 'Your answer shows here. Type it on the keys below, then tap OK. A right answer scores 2. Speed never scores.' + (hint ? '' : ' Your go.'), next: true },
+                hint ? { target: () => wrap.querySelector('.sd-hintbtn'), text: 'Stuck? Tap Hint. It asks a question that helps. Your go.', next: true } : null,
+              ].filter(Boolean), { id: 'showdown' }).then(() => { guiding = false; });
+            };
+            if (guideNow) { guideNow = false; runGuide(); } else TD.offerGuide('showdown', runGuide);
+          }
         }
 
         // Answer box + number pad. onOk(value, typed) runs once, with a parsed answer.
@@ -689,14 +720,16 @@
           let done = false;
           const E = entryPad(Q, (val, typed) => submit(false, val, typed));
           let hintShown = false;
-          const hintBtn = h('button', { class: 'btn ghost sd-hintbtn', onclick: () => { if (!hintShown) { hintShown = true; E.note.textContent = '🧢 ' + Q.hint; } } }, 'Hint');
+          const hintBtn = hintOK(g.players, pi) ? h('button', { class: 'btn ghost sd-hintbtn', onclick: () => { if (!hintShown) { hintShown = true; E.note.textContent = '🧢 ' + Q.hint; } } }, '💡 Hint') : null;
           const right = h('div', { class: 'sd-right' }, E.ans, h('div', { class: 'sd-hintrow' }, E.note, hintBtn), E.pad);
           wrap.appendChild(left);
           wrap.appendChild(right);
 
-          const ms = secs * 1000, t0 = Date.now(); let lastS = null;
+          // used: time spent on this question; it does not grow while the guide is open.
+          const ms = secs * 1000; let used = 0, tLast = Date.now(), lastS = null;
           const paintT = () => {
-            const leftMs = Math.max(0, ms - (Date.now() - t0)), frac = leftMs / ms, s = Math.ceil(leftMs / 1000);
+            const now = Date.now(); if (!guiding) used += now - tLast; tLast = now;
+            const leftMs = Math.max(0, ms - used), frac = leftMs / ms, s = Math.ceil(leftMs / 1000);
             fill.style.width = (frac * 100) + '%';
             train.style.left = 'calc(' + (frac * 100) + '% - ' + (frac * 30) + 'px)';
             secsEl.textContent = s + ' s';
@@ -786,7 +819,7 @@
         }
 
         function over() {
-          cleanup();
+          leave();
           TD.store.del(SAVE);
           TD.clear(root);
           const best = Math.max(...g.scores);
@@ -798,18 +831,21 @@
           root.appendChild(h('div', { class: 'card game-over' },
             h('h2', null, title),
             h('ul', { class: 'stack mt', style: 'list-style:none' }, ranked.map(([p, i]) => h('li', { style: 'font-weight:800;color:' + p.color },
-              p.name + ': ' + g.scores[i] + ' points, ' + g.right[i] + ' of ' + g.rounds + ' correct (' + LEVELS[g.levels[i]].name + ')' + (g.stole[i] ? ', ' + g.stole[i] + ' second chance' + (g.stole[i] > 1 ? 's' : '') : '')))),
+              p.name + ': ' + g.scores[i] + ' points. ✅ ' + g.right[i] + ' of ' + g.rounds + ' right (' + LEVELS[g.levels[i]].name + ')' + (g.stole[i] ? '. 🔁 ' + g.stole[i] + ' second chance' + (g.stole[i] > 1 ? 's' : '') : '')))),
             h('div', { class: 'row center mt' },
               h('button', { class: 'btn primary big', onclick: () => play({ players: g.players, levels: g.levels, rounds: g.rounds, time: g.time, steal: g.steal, q: 0, scores: g.players.map(() => 0), right: g.players.map(() => 0), stole: g.players.map(() => 0), starter: (g.starter + 1) % g.players.length }) }, 'Play again'),
               h('button', { class: 'btn ghost', onclick: setup }, 'Change players'))));
-          TD.gameOver({ title, sub: best + ' points', color: winners[0].color });
+          // Why: each player's points, made of right answers (2 each) and second chances (1 each).
+          const why = ranked.map(([p, i]) => p.name + ' ' + g.scores[i] + ' (' + g.right[i] + ' ✅' + (g.stole[i] ? ', ' + g.stole[i] + ' 🔁' : '') + ')').join(', ')
+            + '. ✅ right answer: 2 points. 🔁 second chance: 1 point.';
+          TD.gameOver({ title, sub: why, color: winners[0].color });
         }
 
         turn();
       }
 
       setup();
-      return cleanup;
+      return leave;
     },
   });
 })();

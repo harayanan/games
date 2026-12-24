@@ -113,6 +113,9 @@
 .game-productfour .pf-num { height: 34px; border: 0; border-radius: 10px; font-weight: 900; font-size: 1.3rem; color: #23303a; background: linear-gradient(180deg, #fffaf0, #e9dcc3); box-shadow: inset 0 -3px 0 rgba(0,0,0,.15); }
 .game-productfour .pf-marker { position: absolute; left: 0; top: 0; width: 36px; height: 36px; pointer-events: none; transition: transform .45s cubic-bezier(.4,1.3,.6,1), opacity .25s; filter: drop-shadow(0 3px 2px rgba(0,0,0,.4)); z-index: 3; }
 .game-productfour .pf-marker.ghost { transition: none; z-index: 2; }
+.game-productfour .pf-marker svg { width: 100%; height: 100%; display: block; }
+.game-productfour .pf-strip.narrow .pf-track { height: 48px; }
+.game-productfour .pf-strip.narrow .pf-num { font-size: 1.15rem; padding: 0; }
 .game-productfour .pf-controls { min-height: 104px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
 .game-productfour .pf-preview { background: #fff8e3; border: 2px solid #d9b14a; border-radius: 14px; padding: 8px 14px; text-align: center; font-weight: 800; font-size: 1.15rem; }
 .game-productfour .pf-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -183,10 +186,11 @@
     ],
     rules: `
     <h3>Goal</h3>
-    <p>Be first to get four squares in a row: across, down or slanting.</p>
+    <p class="goal">Be first to get four squares in a row: across, down or slanting.</p>
     <h3>Setting up</h3>
     <p>Two players share the iPad. There is a number strip with two markers: gold above the numbers, blue below. Both players move both markers.</p>
     <p><b>Medium</b> uses the numbers 1 to 9. <b>Advanced</b> uses −6 to 6, with no 0.</p>
+    <p>First game? Tap <b>👀 Show me how</b>. It walks you through the first two turns.</p>
     <h3>On your turn</h3>
     <ol>
       <li>Move <b>one</b> marker to a different number. Tap above a number for gold, below for blue.</li>
@@ -197,7 +201,7 @@
     </ol>
     <p>The very first turn only places gold. The second turn places blue and claims a square.</p>
     <h3>How to win</h3>
-    <p>Four of your counters in a line wins. No move left, or a full board, is a draw.</p>
+    <p class="win">Four of your counters in a line wins. No move left, or a full board, is a draw.</p>
     <h3>Example</h3>
     ${RULE_SVG}
     <ul>
@@ -213,14 +217,14 @@
       <li>12 can be made two ways: 2 × 6 or 3 × 4. 49 has one way: 7 × 7.</li>
       <li>Middle squares are in more lines than corners. Test it.</li>
       <li>Both markers can sit on the same number: 5 × 5 = 25.</li>
-      <li>With <b>Show moves</b> on, a green dot marks where a marker may go.</li>
+      <li>A green dot marks where a marker may go. The <b>Dots</b> button shows them for everyone, for one player, or for nobody.</li>
     </ul>
     <h3>Head starts</h3>
     <ul>
       <li>Pick <b>Player 2 needs five</b> on the setup screen.</li>
       <li>Type the child first and the grown-up second.</li>
       <li>The child needs four in a row. The grown-up needs five.</li>
-      <li>The grown-up can also turn <b>Show moves</b> off.</li>
+      <li>Set <b>Dots</b> to the child's name. Then only the child sees the dots.</li>
     </ul>
     <h3>The maths inside</h3>
     <p>Every move is a times-table fact. The 1 to 9 times table has exactly 36 different answers. The board has 36 squares, one for each answer. So every move lands on exactly one square.</p>
@@ -238,10 +242,13 @@
       if (!document.getElementById('css-productfour')) document.head.appendChild(h('style', { id: 'css-productfour' }, CSS));
       const SAVE = 'productfour:game';
       let level = TD.store.get('productfour:level', 'medium');
-      let showMoves = TD.store.get('productfour:show', true);
+      // Who sees the green dots: 'all', 'none' or one player's name. Older versions stored a true/false switch.
+      let hintsFor = TD.store.get('productfour:hintsFor', TD.store.get('productfour:show', true) === false ? 'none' : 'all');
+      let guideNow = false;
+      const dropGuide = () => { if (TD.guideCancel) { TD.guideCancel(); return; } document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove()); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       let hcap = TD.store.get('productfour:hcap', false);
       let onResize = null;
-      const stopAll = () => { if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
+      const stopAll = () => { dropGuide(); if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
       const seg = (options, value, onPick) => {
         const el = h('div', { class: 'seg' });
         options.forEach(([v, label]) => el.appendChild(h('button', { class: 'seg-btn' + (v === value ? ' on' : ''), onclick: () => onPick(v) }, label)));
@@ -267,7 +274,9 @@
           h('div', null, h('h3', null, 'Line to win'),
             seg([[false, 'Four for both'], [true, 'Player 2 needs five']], hcap, (v) => { hcap = v; TD.store.set('productfour:hcap', v); setup(); }),
             h('p', { class: 'muted small mt' }, hcap ? 'Head start: the second name needs five in a row. The first needs four.' : 'Both players need four in a row.')));
-        TD.playerSetup(root, { id: 'productfour', min: 2, max: 2, extra }, (ps) => play({ level, players: ps, starter: 0, hist: [], need: hcap ? [4, 5] : [4, 4] }));
+        const wrap = TD.playerSetup(root, { id: 'productfour', min: 2, max: 2, extra }, (ps) => play({ level, players: ps, starter: 0, hist: [], need: hcap ? [4, 5] : [4, 4] }));
+        root.appendChild(h('div', { class: 'row center mt' },
+          h('button', { class: 'btn ghost', onclick: () => { guideNow = true; wrap.querySelector('.btn.primary.big').click(); } }, '👀 Show me how')));
       }
 
       function play(cfg) {
@@ -314,17 +323,28 @@
         });
         const markers = [0, 1].map((i) => { const m = h('div', { class: 'pf-marker', html: pinSVG(i) }); strip.appendChild(m); return m; });
         const ghost = h('div', { class: 'pf-marker ghost' }); strip.appendChild(ghost);
+        let mk = 36; // marker size in px; smaller on a phone
 
         function fit() {
           const W = Math.min(root.clientWidth || window.innerWidth - 32, 948);
           const wide = window.innerWidth > window.innerHeight * 1.15 && W >= 760;
           body.classList.toggle('wide', wide);
           const gap = 6;
+          // One row keeps the number line in order. On a phone the 1 to 9 strip still fits in one row with
+          // narrower slots (taller tracks keep them easy to tap); only the 12-number Advanced strip wraps, at the sign.
           const layStrip = (avail) => {
-            const perRow = (avail - 24) / n >= 50 ? n : Math.ceil(n / 2);
-            const sw = Math.floor(Math.min(76, (avail - 24 - 6 * (perRow - 1)) / perRow));
+            let pad = 10, sg = 6, perRow = n;
+            let sw = (avail - 2 * pad - sg * (n - 1)) / n;
+            if (sw < 50) { pad = 6; sg = 3; sw = (avail - 2 * pad - sg * (n - 1)) / n; }
+            if (sw < 33) { pad = 10; sg = 6; perRow = Math.ceil(n / 2); sw = (avail - 2 * pad - sg * (perRow - 1)) / perRow; }
+            sw = Math.floor(Math.min(76, sw));
             strip.style.gridTemplateColumns = `repeat(${perRow}, ${sw}px)`;
+            strip.style.gap = sg + 'px';
+            strip.style.padding = '8px ' + pad + 'px';
             strip.style.setProperty('--sw', sw + 'px');
+            strip.classList.toggle('narrow', sw < 44);
+            mk = Math.min(36, sw + 2);
+            [...markers, ghost].forEach((m) => { m.style.width = mk + 'px'; m.style.height = mk + 'px'; });
           };
           const top = board.getBoundingClientRect().top + window.scrollY;
           let cs;
@@ -346,7 +366,7 @@
         function slotPoint(fi, m) {
           const sr = strip.getBoundingClientRect();
           const tr = (m === 0 ? slots[fi].a : slots[fi].b).getBoundingClientRect();
-          return [tr.left - sr.left + tr.width / 2 - 18, tr.top - sr.top + tr.height / 2 - 18];
+          return [tr.left - sr.left + tr.width / 2 - mk / 2, tr.top - sr.top + tr.height / 2 - mk / 2];
         }
         function placeMarkers() {
           [0, 1].forEach((m) => {
@@ -381,6 +401,17 @@
           grid.appendChild(winSvg);
         }
 
+        // Green dots ("Show moves") can be on for everyone, for one player, or for nobody.
+        const knownHint = () => hintsFor === 'all' || hintsFor === 'none' || players.some((p) => p.name === hintsFor);
+        const hintsOn = (pi) => (knownHint() ? hintsFor === 'all' || hintsFor === players[pi].name : true);
+        const hintsLabel = () => (!knownHint() || hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor);
+        function cycleHints() {
+          const order = ['all', players[0].name, players[1].name, 'none'];
+          const k = order.indexOf(knownHint() ? hintsFor : 'all');
+          hintsFor = order[(k + 1) % order.length];
+          TD.store.set('productfour:hintsFor', hintsFor);
+          paint();
+        }
         const markerName = (m) => MARK[m].name;
         const sentence = (mv) => {
           const ph = G.phase(st);
@@ -394,6 +425,7 @@
         function paint() {
           const res = result(st), t = turnOf(), ph = G.phase(st);
           const legal = res ? [] : G.moves(st);
+          const showMoves = hintsOn(t);
           cells.forEach((b, i) => {
             const o = st.owner[i];
             b.className = 'pf-cell';
@@ -436,7 +468,7 @@
           }
           if (confirming) {
             controls.appendChild(h('div', { class: 'row center' }, h('b', null, 'Take back the last move?'),
-              h('button', { class: 'btn primary', onclick: undo }, 'Yes, undo'),
+              h('button', { class: 'btn primary', onclick: undo }, 'Yes, take it back'),
               h('button', { class: 'btn ghost', onclick: () => { confirming = false; drawControls(); } }, 'No')));
             return;
           }
@@ -445,8 +477,8 @@
             : ph === 'placeB' ? 'Tap any number in the strip. You claim gold × blue.' : 'Tap above a number to move gold, or below it to move blue.')));
           if (need[0] !== need[1]) controls.appendChild(h('div', { class: 'muted small center' }, players[0].name + ' needs ' + need[0] + ' in a row. ' + players[1].name + ' needs ' + need[1] + '.'));
           controls.appendChild(h('div', { class: 'row center' },
-            h('button', { class: 'btn ghost', disabled: !hist.length, onclick: () => { confirming = true; drawControls(); } }, '↩ Undo'),
-            h('button', { class: 'btn ghost', 'aria-pressed': String(showMoves), onclick: () => { showMoves = !showMoves; TD.store.set('productfour:show', showMoves); paint(); } }, showMoves ? '● Show moves: on' : '○ Show moves: off')));
+            h('button', { class: 'btn ghost', disabled: !hist.length, onclick: () => { confirming = true; drawControls(); } }, '↶ Take back'),
+            h('button', { class: 'btn ghost pf-hints', onclick: cycleHints }, (hintsFor === 'none' ? '○' : '●') + ' Dots: ' + hintsLabel())));
         }
 
         function choose(mv) { preview = mv; msg = ''; confirming = false; TD.beep('tick'); paint(); }
@@ -520,7 +552,9 @@
           if (res.winner >= 0) {
             const w = players[res.winner];
             title = w.name + ' wins!';
-            sub = (need[res.winner] === 5 ? 'Five' : 'Four') + ' in a row: ' + res.line.map((c) => fmt(G.P[c])).join(', ') + '.';
+            const fa = (x) => (x < 0 ? '(' + fmt(x) + ')' : fmt(x));
+            sub = (need[res.winner] === 5 ? 'Five' : 'Four') + ' in a row: ' + res.line.map((c) => fmt(G.P[c])).join(', ') + '. '
+              + 'The last move was ' + fa(F[st.pos[0]]) + ' × ' + fa(F[st.pos[1]]) + ' = ' + fmt(G.P[st.lastCell]) + '.';
             color = w.color;
             banner.set(w, title);
           } else {
@@ -544,6 +578,22 @@
         fit();
         const res0 = result(st);
         if (res0) finish(res0);
+        else if (!hist.length) {
+          if (guideNow) { guideNow = false; runGuide(); } else TD.offerGuide('productfour', runGuide);
+        }
+
+        // Guided first two turns: place gold on 3, place blue on 4, claim 3 × 4 = 12. Both numbers exist at both levels.
+        function runGuide() {
+          const a = players[starter].name, b = players[1 - starter].name;
+          const btn = () => controls.querySelector('.btn.primary');
+          TD.guide([
+            { target: () => slots[F.indexOf(3)].a, text: a + ': tap above the 3. That puts the gold marker there.' },
+            { target: btn, text: 'Tap Place it. The first turn only places gold.' },
+            { target: () => slots[F.indexOf(4)].b, text: b + ': tap below the 4 for the blue marker.' },
+            { target: btn, text: 'Gold 3 × blue 4 = 12. Tap Claim 12.' },
+            { target: () => cells[G.cellOf.get(12)], next: true, text: 'The 12 square is ' + b + '\'s. From now on, move one marker each turn. ' + a + ', your go.' },
+          ], { id: 'productfour' });
+        }
       }
 
       setup();

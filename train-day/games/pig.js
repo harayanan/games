@@ -34,7 +34,7 @@
   const HR = '<hr style="border:0;border-top:2px dashed #e4dccd;margin:20px 0">';
   const RULES = `
     <h3>Goal</h3>
-    <p>Be the first to reach 100 points, or 50 in a short game.</p>
+    <p class="goal">Be the first to reach 100 points, or 50 in a short game.</p>
     <h3>Setting up</h3>
     <p>You need this iPad and 2 or 3 players. Type your names, then tap Start.</p>
     <p><b>Medium</b>: you roll one die. <b>Advanced</b>: you roll two dice, with two extra rules.</p>
@@ -48,7 +48,7 @@
     </ol>
     <p><b>Advanced (two dice):</b> add both dice together. A 1 on one die loses your turn total. A 1 on both dice sends your whole score back to 0. Doubles (like 4 and 4) mean you must roll again.</p>
     <h3>How to win</h3>
-    <p>Reach the target first. You win straight away, without banking.</p>
+    <p class="win">Reach the target first. You win straight away, without banking.</p>
     <h3>Example</h3>
     ${RULES_SVG}
     <ul>
@@ -67,6 +67,7 @@
     </ul>
     <h3>Head starts</h3>
     <p>Pig has no head-start button. The grown-up says it out loud: "I bank as soon as I have 15." The child can roll as long as she likes.</p>
+    <p>You can also set <b>Thinking panel for: Shakti</b>. Then only Shakti sees the chances on her turns.</p>
     <h3>The maths inside</h3>
     <p>With one die, each roll has a 1 in 6 chance of a 1. The bigger your turn total, the more one bad roll costs. At some turn total, one more roll stops being worth it. Can you find that number?</p>
     <p>Test it: turn on the <b>Thinking panel</b> and set "My plan: bank at". Then tap <b>Test</b>. The iPad plays 5,000 pretend games with your plan. It counts how many turns it takes to win. Guess first, then test a few bank numbers.</p>
@@ -188,7 +189,12 @@
       const SAVE = 'pig:game';
       let level = TD.store.get('pig:level', 'medium');
       let target = TD.store.get('pig:target', 100);
-      let think = TD.store.get('pig:think', false);
+      // Thinking panel per player: 'all' | 'none' | a player's name. Older saves kept a true/false 'pig:think'.
+      let hintsFor = TD.store.get('pig:hintsFor', null);
+      if (hintsFor === null) hintsFor = TD.store.get('pig:think', false) ? 'all' : 'none';
+      const setHints = (v) => { hintsFor = v; TD.store.set('pig:hintsFor', v); };
+      let guideNow = false;
+      const dropGuide = () => { document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove()); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       let plan = TD.store.get('pig:plan', 20);
       const tests = {}; // experiment results for this visit only: key level:target:at -> average turns
       const timers = [];
@@ -207,6 +213,7 @@
       }
 
       function setup() {
+        dropGuide();
         TD.clear(root);
         const saved = TD.store.get(SAVE, null);
         if (saved && saved.players && !saved.over) {
@@ -224,18 +231,22 @@
           h('div', null, h('h3', null, 'Play to'),
             seg([[100, '100 points'], [50, '50 points (short)']], target, (v) => { target = v; TD.store.set('pig:target', v); }),
             h('p', { class: 'muted small mt' }, 'The first player to reach this score wins. 50 takes about half as long.')),
-          h('div', null, h('h3', null, 'Thinking panel'),
-            seg([[false, 'Off'], [true, 'On']], think, (v) => { think = v; TD.store.set('pig:think', v); }),
-            h('p', { class: 'muted small mt' }, 'Shows your chance of losing on each roll. You can turn it on or off during the game.')));
-        TD.playerSetup(root, { id: 'pig', min: 2, max: 3, extra }, (ps) => play(ps, 0, null));
+          h('div', null, h('h3', null, 'Thinking panel for'),
+            seg([['all', 'Everyone'], ...[...new Set([TD.names()[0], hintsFor])].filter((n) => n !== 'all' && n !== 'none').map((n) => [n, n]), ['none', 'Nobody']], hintsFor, setHints),
+            h('p', { class: 'muted small mt' }, 'Shows the chance of losing on each roll, on that player\'s turns. You can change it during the game.')));
+        const wrap = TD.playerSetup(root, { id: 'pig', min: 2, max: 3, extra }, (ps) => play(ps, 0, null));
+        wrap.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: () => { guideNow = true; const st = wrap.querySelector('.btn.primary.big'); if (st) st.click(); } }, '👀 Show me how')));
       }
 
       function play(players, starter, saved) {
+        dropGuide();
         TD.clear(root);
         const S = saved || newState(players, level, target, starter);
         S.players = players;
         const two = S.level === 'advanced';
-        let busy = false, showAvg = false;
+        let busy = false, showAvg = false, rig = false;
+        // Is the Thinking panel on for whoever is playing now? A name nobody here has counts as everyone.
+        const thinkOn = () => hintsFor === 'all' || (hintsFor !== 'none' && (players[S.turn].name === hintsFor || !players.some((q) => q.name === hintsFor)));
         const save = () => (S.over ? TD.store.del(SAVE) : TD.store.set(SAVE, S));
 
         // --- dice (CSS 3D cubes) ---
@@ -281,7 +292,12 @@
         const rollBtn = h('button', { class: 'btn primary big pg-roll', onclick: roll }, '🎲 Roll');
         const bankBtn = h('button', { class: 'btn sun big pg-bank', onclick: doBank }, 'Bank');
         const btnRow = h('div', { class: 'row center pg-btns' }, rollBtn, bankBtn);
-        const thinkBtn = h('button', { class: 'btn ghost pg-think-btn', onclick: () => { think = !think; TD.store.set('pig:think', think); paint(); } });
+        // Cycles: everyone → each player → nobody.
+        const thinkBtn = h('button', { class: 'btn ghost pg-think-btn', onclick: () => {
+          const opts = ['all', ...players.map((q) => q.name), 'none'];
+          const k = opts.indexOf(hintsFor);
+          setHints(opts[(k < 0 ? 0 : k + 1) % opts.length]); paint();
+        } });
         const thinkPanel = h('div', { class: 'pg-think' });
         const hist = h('div', { class: 'pg-hist' });
         const sumBox = h('div', { class: 'card pg-sum' });
@@ -301,7 +317,8 @@
         function roll() {
           if (busy || S.over) return;
           busy = true;
-          const vals = dice.map(() => 1 + TD.rand(6));
+          let vals = dice.map(() => 1 + TD.rand(6));
+          if (rig) { rig = false; vals = two ? [4, 2 + TD.rand(2)] : [3 + TD.rand(4)]; } // the guided first roll shows a normal roll
           dice.forEach((d, i) => d.set(vals[i], true));
           TD.beep('tick');
           paintButtons();
@@ -312,12 +329,12 @@
             if (ev.type === 'add') {
               TD.beep('tick');
               msg.className = 'pg-msg';
-              msg.textContent = '+' + ev.sum + (ev.doubles ? '. Doubles: tap Roll again.' : '. Tap Roll again, or Bank to keep ' + S.tt + '.');
+              msg.textContent = '🎲 +' + ev.sum + (ev.doubles ? '. Doubles: tap Roll again.' : '. Tap Roll again, or Bank to keep ' + S.tt + '.');
               busy = false;
             } else if (ev.type === 'bust') {
               TD.beep('bad');
               msg.className = 'pg-msg bad';
-              msg.textContent = (ev.lost ? `A 1. ${p.name} loses ${ev.lost} point${ev.lost === 1 ? '' : 's'}.` : `A 1. No points for ${p.name} this turn.`) + ` ${players[S.turn].name}, tap Roll.`;
+              msg.textContent = (ev.lost ? `🎲 A 1. ${p.name} loses ${ev.lost} point${ev.lost === 1 ? '' : 's'}.` : `🎲 A 1. No points for ${p.name} this turn.`) + ` ${players[S.turn].name}, tap Roll.`;
               tray.classList.remove('shake'); void tray.offsetWidth; tray.classList.add('shake');
               later(() => { busy = false; paintButtons(); }, reduce ? 50 : 900);
             } else if (ev.type === 'wipe') {
@@ -334,7 +351,9 @@
             save();
             paint();
             if (ev.type === 'win') {
-              TD.gameOver({ title: p.name + ' wins!', sub: S.scores[ev.p] + ' points. ' + players.map((q, i) => (i === ev.p ? null : q.name + ' ' + S.scores[i])).filter(Boolean).join(', ') + '.', color: p.color });
+              const lastT = S.hist[S.hist.length - 1];
+              const others = players.map((q, i) => (i === ev.p ? null : q.name + ' had ' + S.scores[i])).filter(Boolean).join(', ');
+              TD.gameOver({ title: p.name + ' wins!', sub: `${p.name} reached ${S.scores[ev.p]} 🏁 with a turn of ${lastT ? lastT.pts : ev.sum}. ${others}.`, color: p.color });
             }
           }, reduce ? 120 : 950);
         }
@@ -393,9 +412,10 @@
         }
 
         function paintThink() {
-          thinkBtn.textContent = think ? '🧠 Hide the Thinking panel' : '🧠 Show the Thinking panel';
-          thinkPanel.classList.toggle('hidden', !think || S.over);
-          if (!think || S.over) return;
+          thinkBtn.textContent = '🧠 Thinking panel for: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor);
+          const on = thinkOn();
+          thinkPanel.classList.toggle('hidden', !on || S.over);
+          if (!on || S.over) return;
           const T = S.tt, Sc = S.scores[S.turn];
           const o = odds(S.level, T, Sc);
           const pct = (a, b) => Math.round(100 * a / b);
@@ -519,10 +539,22 @@
 
         paint();
         if (saved) { msg.textContent = 'Welcome back.'; }
+
+        // Guided first turn: one real roll, then a bank. The guided roll is never a 1 or a double.
+        const me = () => players[S.turn].name;
+        const steps = [
+          { target: () => rollBtn, text: 'Tap Roll to throw the ' + (two ? 'dice.' : 'die.'), wait: reduce ? 300 : 1200 },
+          { target: () => tray, next: true, get text() { return 'You got ' + S.tt + '. It goes in your turn total. Roll again to add more. But a 1 ' + (two ? 'on either die ' : '') + 'loses the whole turn total.'; } },
+          { target: () => bankBtn, get text() { return 'Tap Bank to keep your ' + S.tt + ' points safe.'; }, wait: 500 },
+          { next: true, get text() { return 'Banked. Now it is ' + me() + '\'s turn. Everyone else shouts "Roll!" or "Bank!" before each roll. ' + me() + ', your go.'; } },
+        ];
+        const runGuide = () => { rig = true; return TD.guide(steps, { id: 'pig' }).then(() => { rig = false; }); };
+        if (!saved && !S.hist.length && !S.tt) { if (guideNow) { guideNow = false; runGuide(); } else TD.offerGuide('pig', runGuide); }
+        guideNow = false;
       }
 
       setup();
-      return () => timers.forEach(clearTimeout);
+      return () => { timers.forEach(clearTimeout); dropGuide(); };
     },
   });
 
