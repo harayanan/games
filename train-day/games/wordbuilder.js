@@ -84,12 +84,13 @@
     <h3>Goal</h3>
     <p class="goal">Make words from the seven letters. Every word uses the middle letter.</p>
     <h3>Setting up</h3>
-    <p>2 or 3 players share this iPad. Pick <b>Take turns</b> or <b>Team</b>. Words have 4 letters or more. New to it? Tap <b>🧭 Show me how</b> for a guided first turn.</p>
+    <p>2 or 3 players share this iPad. Pick <b>Take turns</b> or <b>Team</b>. Each player has a shortest word: 4 letters unless you change it. New to it? Tap <b>🧭 Show me how</b> for a guided first turn.</p>
     <h3>On your turn</h3>
     <ol>
       <li>Say your word out loud.</li>
       <li>Tap its letters in the ring, or drag them up to the line. You can use a letter more than once.</li>
       <li>Tap <b>Enter</b>. A good word goes on the list in your colour.</li>
+      <li>A rare word, like INTI? The iPad asks the table if anyone knows what it means. If nobody does, it doesn't count.</li>
       <li>Can't find one? Tap <b>Pass</b>.</li>
     </ol>
     <h3>How to win</h3>
@@ -110,7 +111,7 @@
       <li>The 💡 button tells you how many words start with a letter. Tap again for the first two letters.</li>
     </ul>
     <h3>Head start</h3>
-    <p>Pick <b>3 letters</b> as the shortest word. The child then has more words to find. Or play Team. The child types every word, and anyone can say one.</p>
+    <p>Set the <b>shortest word</b> for each player: 3 letters for the child, 5 for an adult. Everyone can see it. Or play Team. The child types every word, and anyone can say one.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>Only words about one topic count, like food or animals. Check by eye.</li>
@@ -129,6 +130,9 @@
       let entry = '', msg = '', msgCls = '', hintStep = 0, hintWord = null, undoArmed = false, finArmed = false, flash = null;
       let rejected = '', gen = 0; // rejected: a word that was not allowed, shown struck out until the next tap
       let overShown = false;
+      // ask: a word from the big dictionary waiting for the table's answer. msgFor: the entry a "fix it" message is about
+      // (too short, no middle letter), so the letters stay and the message shows until she changes them. sheet: all words.
+      let ask = '', msgFor = null, sheet = false;
       injectCss();
 
       // ---------- motion (R5) ----------
@@ -150,7 +154,7 @@
       function addLetter(c, fromPt) {
         settle();
         if (entry.length >= 12) return;
-        entry += c; msg = ''; rejected = '';
+        entry += c; msg = ''; rejected = ''; ask = '';
         TD.sound('tap'); renderPlay();
         const ls = root.querySelectorAll('.wb-entry span.l');
         if (ls.length && fromPt) TD.fx.move(ls[ls.length - 1], null, { from: fromPt, duration: 0.3, lift: 1.25 });
@@ -195,7 +199,7 @@
         const steps = () => {
           const me = P(S.turn).name, nx = P((S.turn + 1) % S.players.length).name;
           return [
-            { target: '.wb-main', text: me + ': spell a word of ' + S.minLen + ' letters or more with the gold middle letter ' + U(centre()) + '. Then tap ✓ Enter.', until: 'found' },
+            { target: '.wb-main', text: me + ': spell a word of ' + minFor(S.turn) + ' letters or more with the gold middle letter ' + U(centre()) + '. Then tap ✓ Enter.', until: 'found' },
             { target: () => root.querySelector('.wb-found'), text: S.mode === 'team' ? 'Your word is on the list in your colour. Find ' + S.target + ' words together.' : 'Your word is on the list in your colour. 1 point for each letter.', next: true },
             { target: () => root.querySelector('.wb-tools'), text: 'Stuck? Tap 🔀 Shuffle, 💡 Hint or ⏭ Pass. Your go, ' + nx + '.', next: true },
           ];
@@ -211,7 +215,7 @@
         if (saved && saved.v === 1 && Array.isArray(saved.players) && saved.phase === 'play') {
           root.appendChild(h('div', { class: 'card wb-resume mb' },
             h('h2', null, 'A game is saved'),
-            h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(', ') + ' · ' + saved.found.length + ' words found'),
+            h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(', ') + ' · ' + saved.found.length + ' word' + (saved.found.length === 1 ? '' : 's') + ' found'),
             h('div', { class: 'row mt' },
               h('button', { class: 'btn primary big', onclick: () => { S = saved; resume(); } }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(KEY); setup(); } }, 'New game'))));
@@ -232,19 +236,44 @@
             extra.appendChild(h('h3', { class: 'mt' }, 'Target'));
             extra.appendChild(seg([['s', 'Small'], ['m', 'Medium'], ['b', 'Big']], 'goal'));
           }
-          extra.appendChild(h('h3', { class: 'mt' }, 'Shortest word'));
-          extra.appendChild(seg([[4, '4 letters'], [3, '3 letters (easier)']], 'minLen'));
+          // Shortest word per person, stored by name: an open handicap (Shakti 3, Appa 5). Only the people playing are listed.
+          extra.appendChild(h('h3', { class: 'mt' }, 'Shortest word (letters)'));
+          opts.minBy = opts.minBy || {};
+          setupNames().forEach((nm) => {
+            const cur = opts.minBy[nm] || opts.minLen || 4;
+            extra.appendChild(h('div', { class: 'wb-minrow' }, h('span', { class: 'wb-minname' }, nm),
+              h('div', { class: 'seg' }, [3, 4, 5].map((n) => h('button', {
+                class: 'seg-btn' + (cur === n ? ' on' : ''), onclick: () => { opts.minBy[nm] = n; TD.store.set(OKEY, opts); drawOpts(); },
+              }, String(n))))));
+          });
+          extra.appendChild(h('p', { class: 'muted small' }, 'Fewer letters is easier. Give the youngest 3 and an adult 5.'));
           extra.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: () => {
             wantGuide = true; const go = root.querySelector('.setup .btn.primary.big'); if (go) go.click();
           } }, '🧭 Show me how (a guided first turn)')));
         };
         drawOpts();
         TD.playerSetup(root, { id: 'wordbuilder', min: 2, max: 3, title: "Who's building words?", extra }, startNew);
+        optsSync = drawOpts; seenNames = ''; syncOpts();
       }
+      // The setup card's people right now. TD.playerSetup has no count callback yet, so read its name boxes and redraw
+      // the options when the count or a name changes.
+      let optsSync = null, seenNames = '';
+      function setupNames() {
+        const ins = root.querySelectorAll('.setup .name-input'), d = TD.names();
+        return ins.length ? Array.from(ins).map((x, i) => x.value.trim() || d[i]) : d;
+      }
+      function syncOpts() {
+        if (!optsSync || !root.querySelector('.setup')) return;
+        const k = setupNames().join('|');
+        if (k !== seenNames) { seenNames = k; optsSync(); }
+      }
+      root.addEventListener('click', syncOpts);
+      root.addEventListener('input', syncOpts);
 
       function startNew(players) {
         const recent = TD.store.get(RKEY, []);
-        const pz = makePuzzle(opts.minLen, recent);
+        const minBy = players.map((p) => (opts.minBy && opts.minBy[p.name]) || opts.minLen || 4);
+        const pz = makePuzzle(Math.min(...minBy), recent);
         if (!pz) {
           TD.clear(root);
           root.appendChild(h('div', { class: 'card' }, h('p', null, 'The word list is not ready yet. Try again in a moment.'), h('button', { class: 'btn', onclick: setup }, 'Back')));
@@ -252,7 +281,7 @@
         }
         TD.store.set(RKEY, recent.concat(pz.sig).slice(-40));
         S = {
-          v: 1, players, mode: opts.mode, minLen: opts.minLen, letters: pz.letters, outer: TD.shuffle(pz.letters.slice(1)),
+          v: 1, players, mode: opts.mode, minLen: Math.min(...minBy), minBy, letters: pz.letters, outer: TD.shuffle(pz.letters.slice(1)),
           answers: pz.answers, found: [], scores: players.map(() => 0), turn: 0, passes: 0, phase: 'play', hist: [],
           target: opts.mode === 'team' ? Math.max(8, Math.round(pz.answers.length * GOALS[opts.goal || 'm'])) : 0,
         };
@@ -264,7 +293,9 @@
         overShown = S.phase === 'over';
         if (S.phase === 'over') renderOver(); else renderPlay();
       }
-      const clearUi = () => { rejected = ''; entry = ''; msg = ''; msgCls = ''; hintStep = 0; hintWord = null; undoArmed = false; finArmed = false; };
+      const clearUi = () => { rejected = ''; entry = ''; msg = ''; msgCls = ''; hintStep = 0; hintWord = null; undoArmed = false; finArmed = false; ask = ''; msgFor = null; sheet = false; };
+      // Each player's shortest word (older saves have one length for everyone).
+      const minFor = (i) => (S.minBy && S.minBy[i]) || S.minLen;
 
       // ---------- actions ----------
       function snapshot() {
@@ -272,19 +303,29 @@
         if (S.hist.length > 80) S.hist.shift();
       }
       const nextTurn = () => { S.turn = (S.turn + 1) % S.players.length; };
-      function submit() {
+      function submit(known) {
         settle();
         const w = entry;
+        // Not a word, or found already: shown struck out, gone at the next tap.
         const bad = (m) => {
-          msg = m + ' '; msgCls = 'bad'; rejected = entry; entry = ''; renderPlay();
+          msg = m + ' '; msgCls = 'bad'; rejected = entry; entry = ''; ask = ''; msgFor = null; renderPlay();
+          TD.fx.shake(root.querySelector('.wb-entry'), { px: 9, sound: 'nope' });
+        };
+        // Too short or no middle letter: the letters stay, so she only adds what is missing.
+        const fix = (m) => {
+          msg = m + ' '; msgCls = 'bad'; msgFor = entry; renderPlay();
           TD.fx.shake(root.querySelector('.wb-entry'), { px: 9, sound: 'nope' });
         };
         if (!w) return bad(P(S.turn).name + ': tap letters in the ring first.');
-        if (w.length < S.minLen) return bad(U(w) + ' is too short. Use ' + S.minLen + ' letters or more.');
-        if (!w.includes(centre())) return bad('Every word needs the middle letter, ' + U(centre()) + '.');
+        const need = minFor(S.turn);
+        if (w.length < need) return fix(U(w) + ' is too short. ' + P(S.turn).name + ' needs ' + need + ' letters or more.');
+        if (!w.includes(centre())) return fix('Every word needs the middle letter, ' + U(centre()) + '. Add it.');
         const prev = S.found.find((f) => f.w === w);
         if (prev) return bad(P(prev.p).name + ' already found ' + U(w) + '.');
         if (!(S.answers.includes(w) || TD.WORDS.isWord(w))) return bad(U(w) + ' is not in the word list. Try another word.');
+        // A word from the big dictionary only: ask the table, so mashing letters doesn't score.
+        if (!S.answers.includes(w) && !known) { ask = w; msgFor = null; TD.sound('tap'); renderPlay(); return; }
+        ask = ''; msgFor = null;
         snapshot();
         const pts = ptsOf(w);
         const who = S.turn, from = TD.fx.where(root.querySelector('.wb-entry'));
@@ -308,6 +349,8 @@
         if (chip) TD.fx.move(chip, null, { from, duration: 0.45, lift: 1.15 }).then(() => { if (pg && chip.isConnected) TD.fx.burst(chip, P(who).color, { n: 12, spread: 60 }); });
         const cell = root.querySelectorAll('.wb-score .pscore b')[who];
         if (cell) TD.fx.count(cell, S.scores[who] - pts, S.scores[who]);
+        // All seven: the ring lights up letter by letter, so the table sees "all seven" where the letters are.
+        if (pg) TD.fx.glowLine(Array.from(root.querySelectorAll('.wb-ring .wb-l:not(.mid)')).concat([root.querySelector('.wb-ring .wb-l.mid')]), P(who).color, { gap: 0.09 });
         const bar = root.querySelector('.wb-progress b');
         if (bar) TD.fx.pop(bar);
       }
@@ -316,7 +359,7 @@
         snapshot();
         const who = S.turn;
         S.passes++;
-        entry = ''; rejected = ''; hintStep = 0; hintWord = null; undoArmed = false; finArmed = false;
+        entry = ''; rejected = ''; hintStep = 0; hintWord = null; undoArmed = false; finArmed = false; ask = ''; msgFor = null;
         TD.sound('tap');
         if (S.mode === 'turns' && S.passes >= S.players.length) { finish(true); return; }
         nextTurn();
@@ -348,11 +391,13 @@
         return box;
       }
 
-      function foundList(showAll) {
+      // During play the newest word comes first and the head opens every word, A to Z. At the end: A to Z.
+      function foundList(playing) {
         const list = h('div', { class: 'wb-found' });
-        const sorted = S.found.slice().sort((a, b) => (a.w < b.w ? -1 : 1));
+        const sorted = playing ? S.found.slice().reverse() : S.found.slice().sort((a, b) => (a.w < b.w ? -1 : 1));
+        const n = S.found.length, title = n + ' word' + (n === 1 ? '' : 's') + ' found';
         list.appendChild(h('div', { class: 'wb-found-head' },
-          h('b', null, S.found.length + ' word' + (S.found.length === 1 ? '' : 's') + ' found'),
+          playing && n ? h('button', { class: 'wb-allbtn', onclick: () => { settle(); sheet = true; renderPlay(); } }, title + ' ▸') : h('b', null, title),
           S.mode === 'team' ? h('span', { class: 'muted' }, 'target ' + S.target) : null));
         const chips = h('div', { class: 'wb-chips' });
         if (!sorted.length) chips.appendChild(h('p', { class: 'muted small' }, 'No words yet. Every word must use the middle letter.'));
@@ -364,6 +409,12 @@
         return list;
       }
 
+      function sheetOverlay() {
+        if (!sheet) return null;
+        const close = () => { sheet = false; renderPlay(); };
+        return h('div', { class: 'wb-hint-ov', onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+          h('div', { class: 'wb-hint card wb-sheet' }, foundList(false), h('button', { class: 'btn primary wide mt', onclick: close }, 'Back to the letters')));
+      }
       function hintOverlay() {
         if (!hintStep) return null;
         const left = S.answers.filter((w) => !S.found.some((f) => f.w === w));
@@ -395,10 +446,12 @@
         } else {
           top = TD.scorebar(S.players); top.update(S.scores, S.turn); top.classList.add('wb-score');
         }
-        const status = entry
-          ? p.name + ': tap Enter when your word is ready.'
-          : msg ? msg + p.name + ': make a word with ' + U(centre()) + ' in it.'
-            : p.name + ': make a word with ' + U(centre()) + ' in it.';
+        const need = minFor(S.turn), task = p.name + ': make a word of ' + need + '+ letters with ' + U(centre()) + ' in it.';
+        const status = ask && ask === entry ? U(ask) + ' is in the big dictionary. Does anyone know what it means?'
+          : entry && msgFor === entry ? msg
+            : entry ? p.name + ': tap Enter when your word is ready.'
+              : msg ? msg + task : task;
+        const keepCls = msgCls && (!entry || msgFor === entry) ? ' ' + msgCls : '';
         const word = h('div', { class: 'wb-entry' + (entry ? '' : ' empty') + (!entry && rejected ? ' no' : '') },
           entry ? [...entry].map((c) => h('span', { class: 'l' + (c === centre() ? ' c' : '') }, U(c)))
             : rejected ? [...rejected].map((c) => h('span', { class: 'l' }, U(c))) : h('span', { class: 'ph' }, 'tap or drag letters'));
@@ -415,7 +468,10 @@
               if (was[j]) TD.fx.move(b, null, { from: was[j], duration: 0.4, lift: 1 });
             });
           } }, '🔀 Shuffle'),
-          h('button', { class: 'btn primary wb-enter', disabled: !entry, onclick: submit }, '✓ Enter'));
+          h('button', { class: 'btn primary wb-enter', disabled: !entry, onclick: () => submit() }, '✓ Enter'));
+        const askBox = h('div', { class: 'wb-ask' },
+          h('button', { class: 'btn primary', onclick: () => submit(true) }, '✅ Yes, count it'),
+          h('button', { class: 'btn ghost', onclick: () => { settle(); const w = ask; ask = ''; msg = 'Nobody knew ' + U(w) + ', so it doesn\'t count. '; msgCls = 'bad'; rejected = entry; entry = ''; msgFor = null; renderPlay(); } }, '❌ No'));
         const tools = h('div', { class: 'wb-tools' },
           h('button', { class: 'btn ghost', onclick: pass }, '⏭ Pass'),
           h('button', { class: 'btn ghost', onclick: () => { settle(); hintStep = 1; renderPlay(); } }, '💡 Hint'),
@@ -424,10 +480,10 @@
         root.appendChild(h('div', { class: 'wb-play' },
           h('div', { class: 'wb-head' }, banner, top),
           h('div', { class: 'wb-main' },
-            h('div', { class: 'wb-status' + (msgCls && !entry ? ' ' + msgCls : '') }, status),
-            word, ring(), controls, tools),
-          h('div', { class: 'wb-side' }, foundList())));
-        const ov = hintOverlay();
+            h('div', { class: 'wb-status' + keepCls }, status),
+            word, ring(), ask && ask === entry ? askBox : controls, tools),
+          h('div', { class: 'wb-side' }, foundList(true))));
+        const ov = hintOverlay() || sheetOverlay();
         if (ov) root.appendChild(ov);
         flash = null;
         dragRing();
@@ -480,7 +536,7 @@
         else {
           const best = Math.max(...S.scores);
           const win = S.players.filter((_, i) => S.scores[i] === best);
-          banner.set(win.length > 1 ? null : win[0], win.length > 1 ? 'A tie on ' + best + ' points' : win[0].name + ' wins with ' + best + ' points');
+          banner.set(win.length > 1 ? { color: '#1f4e5f' } : win[0], win.length > 1 ? 'A tie on ' + best + ' points' : win[0].name + ' wins with ' + best + ' points');
         }
         const m = missed();
         const sb = S.mode === 'turns' ? (() => { const s = TD.scorebar(S.players); s.update(S.scores, -1); return s; })() : null;
@@ -534,7 +590,15 @@
 .game-wordbuilder .wb-ctrl .btn { min-height: 52px; padding: 8px 16px; }
 .game-wordbuilder .wb-tools .btn { min-height: 44px; padding: 4px 12px; font-size: .92rem; }
 .game-wordbuilder .wb-found { background: #fffdf8; border: 2px solid var(--line); border-radius: 16px; padding: 8px 10px; }
-.game-wordbuilder .wb-found-head { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.game-wordbuilder .wb-found-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.game-wordbuilder .wb-allbtn { border: 0; background: none; padding: 6px 0; min-height: 44px; font-weight: 900; font-size: 1rem; color: var(--rail); text-decoration: underline; text-underline-offset: 3px; }
+.game-wordbuilder .wb-sheet { max-height: calc(100dvh - 40px); overflow-y: auto; text-align: left; }
+.game-wordbuilder .wb-sheet .wb-found { border: 0; padding: 0; }
+.game-wordbuilder .wb-ask { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.game-wordbuilder .wb-ask .btn { min-height: 52px; padding: 8px 16px; }
+.game-wordbuilder .wb-minrow { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.game-wordbuilder .wb-minname { width: 5.5em; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-wordbuilder .wb-minrow .seg { flex: 1; margin: 0; }
 .game-wordbuilder .wb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .game-wordbuilder .wb-chip { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 3px solid var(--pc, #cfc4b0); border-radius: 10px;
   padding: 2px 8px; font-weight: 800; font-size: .98rem; }
@@ -578,6 +642,12 @@ body.wb-gwait .td-guide-bubble .btn.primary { display: none; }
   .game-wordbuilder .wb-side { grid-area: side; }
   .game-wordbuilder .wb-side .wb-found { max-height: calc(100dvh - 200px); }
   .game-wordbuilder .wb-ring { width: min(44vw, 52dvh, 400px); }
+}
+/* landscape setup: names and Start on the left, this game's options on the right, so Start stays on screen */
+@media (min-width: 900px) and (max-height: 900px) {
+  .game-wordbuilder .setup.card { max-width: 980px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; align-content: start; }
+  .game-wordbuilder .setup.card > * { grid-column: 1; }
+  .game-wordbuilder .setup.card > .wb-opts { grid-column: 2; grid-row: 1 / span 12; }
 }`;
         document.head.appendChild(h('style', { id: 'css-wordbuilder' }, css));
       }

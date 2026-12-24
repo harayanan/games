@@ -58,7 +58,7 @@
     <h3>On your turn</h3>
     <ol>
       <li>Think of a word that starts with the letters so far.</li>
-      <li>Tap one letter, then tap <b>Add</b>.</li>
+      <li>Tap one letter, then tap <b>Add</b> (or tap the same letter again).</li>
       <li>Did you finish a word of 4 letters or more? You lose the round.</li>
       <li>Think the last letter is a bluff? Tap <b>Challenge</b>. That player must name a real word, or lose the round.</li>
     </ol>
@@ -72,6 +72,7 @@
       <li>Can they name a real word that starts with those letters? Then the challenger loses the round.</li>
       <li>If they can't, they lose the round. They get 3 tries.</li>
       <li>The word must be long enough to end a round: 4 letters, or 5 in Starter.</li>
+      <li>In Starter, only everyday words end a round. A rarer word, like SLOTH, does not. The iPad says so.</li>
     </ul>
     <h3>Tips</h3>
     <ul>
@@ -80,7 +81,7 @@
       <li>You can bluff. Add a letter with no word behind it, and hope nobody challenges.</li>
     </ul>
     <h3>Head start</h3>
-    <p>Play Starter. Turn on the <b>possible words</b> hint for the child only. It shows how many everyday words are still possible. Or an adult is out at G-H-O while the child plays to G-H-O-S-T. Check that by eye.</p>
+    <p>Play Starter. Turn on the <b>possible words</b> hint for the child only. It asks a question first, then counts the everyday words still possible. Or an adult is out at G-H-O while the child plays to G-H-O-S-T. Check that by eye.</p>
     <h3>Make it yours</h3>
     <ul>
       <li>Add a letter at the front or the back. This is called Superghost. Play it out loud.</li>
@@ -98,6 +99,7 @@
       const opts = Object.assign({ mode: 'starter', lives: 5, hintName: names0[0] }, TD.store.get(OKEY, {}));
       let S = null, alive = true;
       let pending = null, undoArmed = false, typed = '', chMsg = '', overShown = false, gen = 0;
+      let hintOpen = false, note = ''; // hintOpen: "Count them" was tapped for this letter. note: a line about the last letter added
       injectCss();
 
       // ---------- motion (R5) ----------
@@ -187,9 +189,13 @@
             ? 'Everyday words of 5 letters or more end a round.'
             : 'Any real word of 4 letters or more ends a round.'));
           if (opts.mode === 'starter') {
+            // Only the people in this game: a stored name that isn't playing shows as Nobody.
             extra.appendChild(h('h3', { class: 'mt' }, 'Possible-words hint for'));
-            const nm = TD.names();
-            extra.appendChild(seg([['', 'Nobody']].concat(nm.map((n) => [n, n])), 'hintName'));
+            const nm = setupNames(), on = nm.includes(opts.hintName) ? opts.hintName : '';
+            extra.appendChild(h('div', { class: 'seg' }, [['', 'Nobody']].concat(nm.map((n) => [n, n])).map(([v, label]) => h('button', {
+              class: 'seg-btn' + (on === v ? ' on' : ''),
+              onclick: () => { opts.hintName = v; TD.store.set(OKEY, opts); drawOpts(); },
+            }, label))));
           }
           extra.appendChild(h('h3', { class: 'mt' }, 'Game length'));
           extra.appendChild(seg([[5, 'G-H-O-S-T'], [3, 'G-H-O (short)']], 'lives'));
@@ -199,7 +205,22 @@
         };
         drawOpts();
         TD.playerSetup(root, { id: 'ghost', min: 2, max: 3, title: "Who's playing Ghost?", extra }, startNew);
+        optsSync = drawOpts; seenNames = ''; syncOpts();
       }
+      // The setup card's people right now. TD.playerSetup has no count callback yet, so read its name boxes and redraw
+      // the options when the count or a name changes.
+      let optsSync = null, seenNames = '';
+      function setupNames() {
+        const ins = root.querySelectorAll('.setup .name-input'), d = TD.names();
+        return ins.length ? Array.from(ins).map((x, i) => x.value.trim() || d[i]) : d;
+      }
+      function syncOpts() {
+        if (!optsSync || !root.querySelector('.setup')) return;
+        const k = setupNames().join('|');
+        if (k !== seenNames) { seenNames = k; optsSync(); }
+      }
+      root.addEventListener('click', syncOpts);
+      root.addEventListener('input', syncOpts);
 
       function startNew(players) {
         const hint = opts.mode === 'starter' ? players.findIndex((p) => p.name === opts.hintName) : -1;
@@ -208,7 +229,11 @@
         overShown = false;
         clearUi(); save(); renderPlay();
       }
-      const clearUi = () => { pending = null; undoArmed = false; typed = ''; chMsg = ''; };
+      const clearUi = () => { pending = null; undoArmed = false; typed = ''; chMsg = ''; hintOpen = false; note = ''; };
+      // Starter: a real word that is not on the everyday list, so it doesn't end the round (SLOTH, KOALA).
+      const rare = (w) => S.mode === 'starter' && w.length >= minLen() && TD.WORDS.isWord(w) && !finishes(w);
+      // The key just tapped gives a small press, since every tap repaints the keyboard (iPad Safari shows no :active).
+      const pressed = (ch) => { const k = root.querySelector('.gh-kb [data-k="' + ch + '"]'); if (k) TD.fx.pop(k, { scale: 0.9 }); };
       function resume() {
         clearUi();
         overShown = S.phase === 'over';
@@ -264,23 +289,28 @@
         const prev = S.by.length ? S.by[S.by.length - 1] : -1;
         const banner = TD.turnBanner();
         banner.set(p, p.name + "'s turn");
+        const f = S.frag + (pending || '');
         let status;
-        if (pending) status = p.name + ': tap Add ' + U(pending) + ', or pick another letter.';
+        if (pending) status = (rare(f) ? U(f) + ' is a word, but not on the everyday list, so it would not end the round. ' : '') + p.name + ': tap ' + U(pending) + ' again, or Add. Or pick another letter.';
         else if (!S.frag) status = p.name + ': start the word. Tap any letter.';
-        else status = p.name + ': add a letter after ' + U(S.frag) + ', or challenge ' + P(prev).name + '.';
+        else status = (note ? note + ' ' : '') + p.name + ': add a letter after ' + U(S.frag) + ', or challenge ' + P(prev).name + '.';
+        // The hint asks first; "Count them" shows the answer, and it closes again after each letter.
         let hint = null;
         if (hintOn()) {
-          const f = S.frag + (pending || '');
-          if (pending && finishes(f)) hint = h('div', { class: 'gh-hint bad' }, '⚠️ ' + U(f) + ' is a word. You would lose the round.');
-          else if (f) { const n = reachable(f).length; hint = h('div', { class: 'gh-hint' + (n ? '' : ' bad') }, '💡 Possible words' + (pending ? ' after ' + U(f) : '') + ': ' + n); }
-          else hint = h('div', { class: 'gh-hint' }, '💡 Any letter is safe to start.');
+          if (!f) hint = h('div', { class: 'gh-hint' }, '💡 Any letter is safe to start.');
+          else if (!hintOpen) hint = h('div', { class: 'gh-hint' }, '💡 Can you think of an everyday word that starts with ' + U(f) + '?',
+            h('button', { class: 'btn ghost gh-count', onclick: () => { settle(); hintOpen = true; renderPlay(); } }, 'Count them'));
+          else if (pending && finishes(f)) hint = h('div', { class: 'gh-hint bad' }, '⚠️ ' + U(f) + ' is a word. You would lose the round.');
+          else { const n = reachable(f).length; hint = h('div', { class: 'gh-hint' + (n ? '' : ' bad') }, '💡 Everyday words that start with ' + U(f) + ': ' + n); }
         }
         const addKey = h('button', { class: 'gh-key wide go', disabled: !pending, onclick: addLetter, 'aria-label': 'Add letter' }, 'Add');
         const kb = keyboard((c) => {
-          settle(); const at = keyAt(c); pending = c; undoArmed = false; TD.sound('tap'); renderPlay();
+          settle();
+          if (pending === c) { addLetter(); return; } // the same letter twice adds it
+          const at = keyAt(c); pending = c; undoArmed = false; hintOpen = false; TD.sound('tap'); renderPlay(); pressed(c);
           fromKey(root.querySelector('.gh-mid .gh-t.pend'), at);
         },
-          h('button', { class: 'gh-key wide back', 'aria-label': 'Clear', disabled: !pending, onclick: () => { settle(); pending = null; renderPlay(); } }, '⌫'), addKey);
+          h('button', { class: 'gh-key wide back', 'aria-label': 'Clear', disabled: !pending, onclick: () => { settle(); pending = null; hintOpen = false; renderPlay(); } }, '⌫'), addKey);
         const tools = h('div', { class: 'gh-tools' },
           S.frag && prev >= 0 && prev !== S.turn ? h('button', { class: 'btn sun', onclick: () => { settle(); startChallenge(); } }, '🤔 Challenge ' + P(prev).name) : null,
           undoBtn(renderPlay));
@@ -301,7 +331,8 @@
         snapshot();
         S.frag += pending;
         S.by.push(S.turn);
-        pending = null; undoArmed = false;
+        pending = null; undoArmed = false; hintOpen = false;
+        note = rare(S.frag) ? U(S.frag) + ' is a word, but not on the everyday list, so the round goes on.' : '';
         if (finishes(S.frag)) {
           endRound(S.turn, 'word', S.frag);
           return;
@@ -337,7 +368,7 @@
         if (typed.length < 10) row.appendChild(h('span', { class: 'gh-t cursor', style: '--pc:' + q.color }, ''));
         const kb = keyboard((ch) => {
           settle(); const at = keyAt(ch), grew = typed.length < 12;
-          if (grew) typed += ch; chMsg = ''; TD.sound('tap'); renderChallenge();
+          if (grew) typed += ch; chMsg = ''; TD.sound('tap'); renderChallenge(); pressed(ch);
           if (grew) { const ts = root.querySelectorAll('.gh-mid .gh-t.typed'); fromKey(ts[ts.length - 1], at); }
         },
           h('button', { class: 'gh-key wide back', 'aria-label': 'Delete', onclick: () => { settle(); typed = typed.slice(0, -1); renderChallenge(); } }, '⌫'),
@@ -374,7 +405,13 @@
         const outNow = S.ghost[loser] >= S.lives;
         if (outNow) S.out[loser] = true;
         const ex = why === 'word' ? [] : TD.shuffle(reachable(S.frag)).slice(0, 3);
-        S.last = { loser, why, word, frag: S.frag, outNow, ex, challenger: S.challenger, challenged: S.challenged };
+        // A trap: after the fragment before the last letter, every letter finished a word or led nowhere.
+        let trap = null;
+        if (why === 'word' && S.frag.length >= 3) {
+          const prior = S.frag.slice(0, -1), by = S.by[S.by.length - 2];
+          if (by != null && by !== loser && [...'abcdefghijklmnopqrstuvwxyz'].every((c) => finishes(prior + c) || !reachable(prior + c).length)) trap = { by, prior };
+        }
+        S.last = { loser, why, word, frag: S.frag, outNow, ex, challenger: S.challenger, challenged: S.challenged, by: S.by.slice(), trap };
         S.phase = active().length <= 1 ? 'over' : 'roundover';
         clearUi();
         save();
@@ -422,8 +459,13 @@
           : L.ex.length ? 'Everyday words that start with ' + U(L.frag) + ': ' + L.ex.map(U).join(', ') + '.'
             : L.why === 'named' ? null : 'I don\'t know an everyday word that starts with ' + U(L.frag) + ' either.';
         const card = h('div', { class: 'card gh-result' },
-          h('div', { class: 'gh-frag small' }, [...(L.why === 'named' ? L.word : L.frag)].map((c) => h('span', { class: 'gh-t' }, U(c)))),
+          // Each letter keeps the colour of who said it (letters typed in a challenge: the challenged player's).
+          h('div', { class: 'gh-frag small' }, [...(L.why === 'named' ? L.word : L.frag)].map((c, i) => {
+            const by = (L.by || S.by)[i], who = by != null && S.players[by] ? S.players[by] : S.players[L.challenged];
+            return h('span', { class: 'gh-t', style: who ? '--pc:' + who.color : null }, U(c));
+          })),
           h('p', { class: 'gh-story' }, story),
+          L.trap ? h('p', { class: 'gh-trap' }, '🪤 ' + P(L.trap.by).name + ' set a trap: after ' + U(L.trap.prior) + ', every letter finished a word or led nowhere.') : null,
           exLine ? h('p', { class: 'muted' }, exLine) : null,
           L.outNow ? h('p', { class: 'gh-out' }, '👻 ' + lo.name + ' spelled ' + GH.slice(0, S.lives) + ' and is out.') : null);
         const nextStarter = S.out[L.loser] ? nextActive(L.loser) : L.loser;
@@ -457,8 +499,12 @@
 .game-ghost .gh-card.out { opacity: .55; background: #ece6dc; }
 .game-ghost .gh-name { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .game-ghost .gh-letters { display: flex; gap: 3px; }
-.game-ghost .gh-letters i { font-style: normal; width: 24px; height: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: .9rem; background: #efe8dc; color: #a89e8a; border: 1px dashed #cfc4b0; }
-.game-ghost .gh-letters i.got { background: #4a5560; color: #fff; border: 1px solid #4a5560; }
+.game-ghost .gh-letters { gap: 4px; }
+.game-ghost .gh-letters i { font-style: normal; width: 30px; height: 34px; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 1.1rem; background: #efe8dc; color: #a89e8a; border: 2px dashed #cfc4b0; }
+/* earned letters in the player's colour (80% colour + 20% black keeps white text readable) */
+.game-ghost .gh-letters i.got { background: color-mix(in srgb, var(--pc) 80%, black); color: #fff; border: 2px solid color-mix(in srgb, var(--pc) 80%, black); }
+.game-ghost .gh-hint .gh-count { min-height: 44px; padding: 4px 14px; margin-left: 10px; font-size: .92rem; }
+.game-ghost .gh-trap { font-weight: 800; color: #6b4a00; background: #fff4c9; border-radius: 12px; padding: 6px 12px; }
 .game-ghost .gh-mid { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .game-ghost .gh-round { font-size: .9rem; font-weight: 700; color: var(--muted); text-align: center; }
 .game-ghost .gh-frag { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; min-height: 76px; align-items: center; }
@@ -468,7 +514,7 @@
 .game-ghost .gh-t.empty { border: 3px dashed #cfc4b0; color: #cfc4b0; box-shadow: none; }
 .game-ghost .gh-t.typed { background: color-mix(in srgb, var(--pc) 12%, white); }
 .game-ghost .gh-t.cursor { border-style: dashed; box-shadow: none; width: 36px; }
-.game-ghost .gh-frag.small .gh-t { width: 40px; height: 48px; font-size: 1.6rem; border-width: 3px; border-color: #4a5560; box-shadow: 0 3px 0 #2b3944; }
+.game-ghost .gh-frag.small .gh-t { width: 40px; height: 48px; font-size: 1.6rem; border-width: 3px; }
 .game-ghost .gh-status { min-height: 2.7em; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 800; font-size: 1.05rem; line-height: 1.3; }
 .game-ghost .gh-status.bad { color: #8a2d0e; }
 .game-ghost .gh-hint { min-height: 40px; border-radius: 12px; background: #fff4d6; padding: 6px 14px; font-weight: 800; display: flex; align-items: center; }
@@ -498,7 +544,8 @@
   .game-ghost .gh-key { min-height: 46px; font-size: 1.05rem; border-radius: 8px; }
   .game-ghost .gh-kb { gap: 5px; }
   .game-ghost .gh-kbrow { gap: 4px; }
-  .game-ghost .gh-letters i { width: 18px; height: 22px; font-size: .75rem; }
+  .game-ghost .gh-letters i { width: 24px; height: 28px; font-size: .9rem; border-radius: 6px; }
+  .game-ghost .gh-letters { gap: 3px; }
   .game-ghost .gh-status { font-size: .95rem; }
   .game-ghost .gh-tools .btn { font-size: .88rem; padding: 4px 10px; }
   .game-ghost .gh-cards { gap: 5px; }
@@ -509,14 +556,25 @@
   .game-ghost .gh-key.wide { max-width: 110px; font-size: 1.1rem; }
   .game-ghost .gh-t { width: 74px; height: 88px; font-size: 3rem; }
   .game-ghost .gh-play { gap: 18px; }
+  .game-ghost .gh-letters i { width: 34px; height: 38px; font-size: 1.25rem; }
 }
 @media (orientation: landscape) and (min-width: 900px) {
   .game-ghost .gh-play { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "head head" "mid bot"; gap: 14px 22px; align-items: center; }
   .game-ghost .gh-head { grid-area: head; }
   .game-ghost .gh-mid { grid-area: mid; }
   .game-ghost .gh-bot { grid-area: bot; }
+  .game-ghost .gh-mid .gh-t { width: 74px; height: 88px; font-size: 3rem; }
+  .game-ghost .gh-mid .gh-t.cursor { width: 44px; }
+  .game-ghost .gh-frag { min-height: 96px; }
+  .game-ghost .gh-letters i { width: 34px; height: 38px; font-size: 1.25rem; }
 }
 @media (min-width: 900px) and (max-height: 900px) { .game-ghost .gh-key { min-height: 60px; font-size: 1.4rem; max-width: 64px; } }
+/* landscape setup: names and Start on the left, this game's options on the right, so Start stays on screen */
+@media (min-width: 900px) and (max-height: 900px) {
+  .game-ghost .setup.card { max-width: 980px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; align-content: start; }
+  .game-ghost .setup.card > * { grid-column: 1; }
+  .game-ghost .setup.card > .gh-opts { grid-column: 2; grid-row: 1 / span 12; }
+}
 `;
         document.head.appendChild(h('style', { id: 'css-ghost' }, css));
       }

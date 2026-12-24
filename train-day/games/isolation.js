@@ -9,10 +9,20 @@
   const sizeFor = (n) => (n >= 3 ? 8 : 7);
   // Starting squares by seat: opposite corners for 2; three corners for 3.
   const starts = (n) => (n >= 3 ? [[0, 0], [7, 7], [0, 7]] : [[0, 0], [6, 6]]).map(([r, c]) => r * sizeFor(n) + c);
+  // Face to face (2 players, save.farName set): the far player starts in the top corner and the near player in the
+  // bottom corner, so each piece starts on its owner's edge whoever goes first. Saves without farName keep starts().
+  const startsFor = (save) => {
+    const n = save.players.length, far = save.farName ? save.players.findIndex((p) => p.name === save.farName) : -1;
+    if (n !== 2 || far < 0) return starts(n);
+    const N = sizeFor(n), out = [];
+    out[far] = 0; out[1 - far] = N * N - 1;
+    return out;
+  };
 
   // ---------- rules engine (pure) ----------
-  // mode: 'knight' | 'queen' | 'mixed' (colour slot 0 moves like a queen, everyone else like a knight)
-  const isQueen = (mode, player) => mode === 'queen' || (mode === 'mixed' && player.index === 0);
+  // mode: 'knight' | 'queen' | 'mixed' (the named player moves like a queen, everyone else like a knight).
+  // qname: the queen's name. Older 'mixed' saves have none: colour slot 0 is the queen.
+  const isQueen = (mode, player, qname) => mode === 'queen' || (mode === 'mixed' && (qname ? player.name === qname : player.index === 0));
   function movesFrom(N, from, queen, blocked) {
     const r0 = Math.floor(from / N), c0 = from % N, out = [];
     if (!queen) {
@@ -31,11 +41,11 @@
   // save = { players, mode, moves: [targetIndex] }. Throws on an illegal list.
   function compute(save) {
     const players = save.players, n = players.length, N = sizeFor(n), mode = save.mode || 'knight';
-    const pos = starts(n), removed = Array(N * N).fill(false), alive = players.map(() => true);
+    const pos = startsFor(save), removed = Array(N * N).fill(false), alive = players.map(() => true);
     const outs = []; // { seat, after: number of moves played when they went out }
     const path = []; // { seat, from, to }
     const blockedNow = () => { const b = removed.slice(); pos.forEach((p) => { b[p] = true; }); return b; };
-    const opts = (seat) => movesFrom(N, pos[seat], isQueen(mode, players[seat]), blockedNow());
+    const opts = (seat) => movesFrom(N, pos[seat], isQueen(mode, players[seat], save.qname), blockedNow());
     let mover = 0, winner = -1;
     const advance = (k) => {
       let s = mover;
@@ -134,6 +144,21 @@
   .game-isolation .td-lay.face { grid-template-rows: auto auto 1fr; grid-template-areas: "board far" "board side" "board bot"; }
   .game-isolation .td-lay.face > .iso-far { grid-area: far; }
 }
+.game-isolation .iso-far .iso-chips { margin-bottom: 4px; }
+.game-isolation .iso-far .iso-status { min-height: 2.4em; margin: 0 0 2px; }
+.game-isolation .iso-farctl { margin-top: 0; min-height: 46px; }
+.game-isolation .iso-farctl.off { visibility: hidden; }
+.game-isolation .seg-btn.iso-off { opacity: .45; }
+.game-isolation .iso-chip.active { transform-origin: 50% 50%; }
+@media (orientation: landscape) and (min-width: 900px) {
+  main#app:has(> .game-isolation) { max-width: 1180px; }
+  .game-isolation .td-side .iso-chips { justify-content: flex-start; }
+  .game-isolation .td-bot .iso-ctrl { display: grid; grid-template-columns: 1fr 1fr; }
+  .game-isolation .td-bot .iso-ctrl .btn { width: 100%; padding: 8px 8px; }
+  .game-isolation .td-lay.face { grid-template-rows: 1fr auto auto; }
+  .game-isolation .td-lay.face > .iso-far { align-self: start; }
+  .game-isolation .td-lay.face > .td-side { align-self: end; }
+}
 .game-isolation .iso-gd { display: flex; align-items: center; gap: 10px; font-weight: 700; min-height: 44px; cursor: pointer; margin-top: 10px; }
 .game-isolation .iso-gd input { width: 24px; height: 24px; accent-color: var(--leaf); flex: none; }
 svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; max-width: 280px; height: auto; margin: 10px auto 2px; }
@@ -175,7 +200,7 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
   TD.register({
     id: ID,
     title: 'Isolation',
-    icon: '♘',
+    icon: '🐴',
     kind: 'board',
     players: '2–3',
     time: '10 min',
@@ -226,7 +251,7 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
         <li>An out player's piece stays on the board. It still blocks squares.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
-      <p>Pick <b>Queen for orange</b> and give the child orange. Her queen goes much further than a knight. Let her go first too.</p>
+      <p>Put the child's name first and pick <b>Queen for</b> her name. Her queen goes much further than a knight. She goes first too.</p>
       <h3>Make it yours</h3>
       <ul>
         <li>King game: play on squared paper. Move one step any way. Cross out each square you leave. Is it longer or shorter?</li>
@@ -235,11 +260,13 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
       <h3>Fun fact</h3>
       <p>A knight can visit all 64 squares of a chessboard, each one once. This puzzle is called a <b>knight's tour</b>. People have solved it for over a thousand years.</p>
       <h3>Sitting and first game</h3>
-      <p><b>Face to face</b> (2 players, on the setup screen): lay the iPad flat between you. The top player's banner is turned to face them. First game? Tick <b>👋 Show me how</b> for a guided turn.</p>
+      <p><b>Face to face</b> (2 players, on the setup screen): lay the iPad flat between you. Each piece starts in the corner at its owner's edge. The top player's banner, moves and Take back are turned to face them. Play again keeps everyone in their seat. First game? Tick <b>👋 Show me how</b> for a guided turn.</p>
+      <h3>Counting moves</h3>
+      <p>Tap <b>🔢 Count moves</b>. First count your moves and the other player's out loud. Tap again to check.</p>
       <h3>Take back and saving</h3>
       <p>Tap <b>↶ Take back</b> twice to take back the last move. If you close the app, tap Continue next time.</p>`,
 
-    engine: { compute, legal, starts, sizeFor },
+    engine: { compute, legal, starts, startsFor, sizeFor, isQueen },
 
     mount(root) {
       const { h } = TD;
@@ -260,53 +287,83 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
         try { if (compute(s).over) return null; } catch (e) { return null; }
         return s;
       };
-      const MODES = [['knight', 'Knight'], ['queen', 'Queen'], ['mixed', 'Queen for orange']];
+      // Show moves for everyone, for one player, or for nobody. Older versions kept on/off.
+      let showFor = TD.store.get(ID + ':aid', showMoves ? 'all' : 'none');
+      // A fresh install starts on 2 players: a 3-player game on 8×8 runs long, and face to face needs 2.
+      if (TD.store.get('count:' + ID, null) == null) TD.store.set('count:' + ID, 2);
 
-      function setup() {
+      function setup(force) {
         unbind();
         TD.clear(root);
-        const saved = loadSaved();
+        const saved = force ? null : loadSaved();
         if (saved) {
-          root.appendChild(h('div', { class: 'card iso-resume center' },
-            h('h3', null, 'A game is still going'),
-            h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(', ') + ': ' + saved.moves.length + ' moves played.'),
-            h('div', { class: 'row center mt' },
-              h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
-              h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
+          // the resume card alone; New game opens the setup form
+          const st0 = (() => { try { return compute(saved); } catch (e) { return null; } })();
+          const who = st0 ? saved.players[st0.mover].name + '’s turn.' : '';
+          root.appendChild(h('div', { class: 'setup card iso-resume' },
+            h('h2', null, 'A game is still going'),
+            h('p', null, saved.players.map((p) => p.name).join(' vs ') + '. ' + saved.moves.length + ' moves played. ' + who),
+            h('div', { class: 'row' },
+              h('button', { class: 'btn primary big', onclick: () => play(saved) }, 'Continue'),
+              h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(true); } }, 'New game'))));
+          return;
         }
+        let names = TD.names();
         const seg = h('div', { class: 'seg' });
         const note = h('p', { class: 'small muted' });
         const drawSeg = () => {
           TD.clear(seg);
+          const MODES = [['knight', 'Knight'], ['queen', 'Queen'], ['mixed', 'Queen for ' + (names[0] || 'Player 1')]];
           MODES.forEach(([v, l]) => seg.appendChild(h('button', {
             class: 'seg-btn' + (v === mode ? ' on' : ''), onclick: () => { mode = v; TD.store.set(ID + ':mode', v); drawSeg(); },
           }, l)));
           note.textContent = mode === 'knight' ? 'Pieces jump in an L shape, like a chess knight.'
             : mode === 'queen' ? 'Pieces slide any distance in a straight line, like a chess queen.'
-              : 'The orange player moves like a queen, everyone else like a knight. A head start for a young player.';
+              : (names[0] || 'Player 1') + ' moves like a queen, everyone else like a knight. A head start for a young player.';
         };
         drawSeg();
         const faceSeg = h('div', { class: 'seg' });
+        const faceNote = h('p', { class: 'small muted' });
+        const count = () => root.querySelectorAll('.name-input').length;
         const drawFace = () => {
           TD.clear(faceSeg);
+          const three = count() > 2;
           [[true, 'Face to face'], [false, 'Side by side']].forEach(([v, l]) => faceSeg.appendChild(h('button', {
-            class: 'seg-btn' + (face === v ? ' on' : ''), onclick: () => { face = v; TD.store.set(ID + ':face', v); drawFace(); },
+            class: 'seg-btn' + (face === v && !(three && v) ? ' on' : '') + (three && v ? ' iso-off' : '') + (three && !v ? ' on' : ''),
+            onclick: () => {
+              face = v; TD.store.set(ID + ':face', v);
+              // Face to face is for 2 players: picking it switches to 2
+              if (v && count() > 2) { const two = [...root.querySelectorAll('.setup .seg-btn')].find((b) => b.textContent === '2 players'); if (two) two.click(); }
+              drawFace();
+            },
           }, l)));
+          faceNote.textContent = three ? 'Face to face needs 2 players. With 3, sit side by side.'
+            : 'Face to face: lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.';
         };
-        drawFace();
         const gd = h('input', { type: 'checkbox' });
         gd.checked = guideAsk;
         gd.addEventListener('change', () => { guideAsk = gd.checked; });
         const extra = h('div', null,
           h('p', { class: 'small muted' }, '2 players: 7 by 7 board. 3 players: 8 by 8 board.'),
           h('h3', { class: 'mt' }, 'How pieces move'), seg, note,
-          h('h3', { class: 'mt' }, 'How are you sitting?'), faceSeg,
-          h('p', { class: 'small muted' }, 'Face to face (2 players): lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.'),
+          h('h3', { class: 'mt' }, 'How are you sitting?'), faceSeg, faceNote,
           h('label', { class: 'iso-gd' }, gd, h('span', null, '👋 Show me how: start with a guided turn')));
-        TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => {
+        const wrapEl = TD.playerSetup(root, { id: ID, min: 2, max: 3, extra }, (ps) => {
           TD.store.del(SAVE);
-          play({ players: ps, mode, moves: [], face: ps.length === 2 && face }, true);
+          const sitFace = ps.length === 2 && face;
+          play({ players: ps, mode, qname: mode === 'mixed' ? ps[0].name : undefined, moves: [], face: sitFace, farName: sitFace ? ps[1].name : undefined }, true);
         });
+        drawFace();
+        // the player count can change after the form is drawn: redraw the sitting choice and the queen's name
+        const hook = () => {
+          root.querySelectorAll('.name-input').forEach((inp, i) => {
+            if (inp.dataset.isoHooked) return;
+            inp.dataset.isoHooked = '1';
+            inp.addEventListener('input', () => { names[i] = inp.value.trim(); if (i === 0) drawSeg(); });
+          });
+        };
+        hook();
+        if (wrapEl) wrapEl.addEventListener('click', () => setTimeout(() => { drawFace(); hook(); }, 0));
       }
 
       function play(game, isNew) {
@@ -315,13 +372,24 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
         window.scrollTo(0, 0);
         const players = game.players, gmode = game.mode || 'knight';
         const sitFace = players.length === 2 && !!game.face;
+        // face to face: the person at the top, by name (older saves: the second player)
+        const farName = sitFace ? (players.some((p) => p.name === game.farName) ? game.farName : players[1].name) : undefined;
+        const farSeat = sitFace ? players.findIndex((p) => p.name === farName) : -1;
+        // older saves start their pieces where they always did; new face-to-face games start each piece at its owner's edge
+        const keepStarts = sitFace && !!game.farName;
+        const qname = game.qname;
         const moves = game.moves.slice();
-        const saveObj = () => ({ players, mode: gmode, moves, face: sitFace });
+        const saveObj = () => ({ players, mode: gmode, qname, moves, face: sitFace, farName: keepStarts ? farName : undefined });
         let st = compute(saveObj()), celebrated = st.over, ended = false, msg = '';
         const save = () => TD.store.set(SAVE, saveObj());
         const N = st.N, S = 100, P = 22, W = N * S + 2 * P;
-        const queenOf = (seat) => isQueen(gmode, players[seat]);
+        const queenOf = (seat) => isQueen(gmode, players[seat], qname);
         const word = (seat) => (queenOf(seat) ? 'queen' : 'knight');
+        const aidOpts = ['all'].concat(players.map((p) => p.name), ['none']);
+        if (!aidOpts.includes(showFor)) showFor = 'all';
+        const showOn = () => !st.over && (showFor === 'all' || showFor === players[st.mover].name);
+        let countStage = 0; // 🔢 Count moves: 0 hidden, 1 "count out loud", 2 numbers shown. Resets after every move.
+        const pulsed = new Set(); // "one move left" is pulsed once per player per game
 
         const el = (tag, attrs, parent) => {
           const e = document.createElementNS(NS, tag);
@@ -368,11 +436,13 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
           const hit = el('rect', { x: X(i), y: Y(i), width: S, height: S, fill: 'transparent', class: 'iso-cell', 'data-i': i }, hitG);
           hit.addEventListener('click', () => tap(i));
         }
-        // Each piece is an outer group that sits on its square and an inner group that the motion moves.
+        // Each piece is an outer group that sits on its square and an inner group that the motion moves. Face to face,
+        // the far player's knight is turned to face them.
         const pieceEls = players.map((p, seat) => {
           const g = el('g', { filter: 'url(#iso-sh)', 'data-td-shape': 'circle' }, pieceG);
           const inner = el('g', {}, g);
-          inner.innerHTML = pieceSVG(queenOf(seat), p.color, 'iso-p' + seat);
+          const turn = el('g', seat === farSeat ? { transform: 'rotate(180 50 50)' } : {}, inner);
+          turn.innerHTML = pieceSVG(queenOf(seat), p.color, 'iso-p' + seat);
           return g;
         });
         const innerOf = (seat) => pieceEls[seat].firstChild;
@@ -386,37 +456,52 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
         const status = h('div', { class: 'iso-status', 'aria-live': 'polite' });
         const wrap = h('div', { class: 'iso-wrap' }, svg);
         const ctrl = h('div', { class: 'iso-ctrl' });
-        const over = h('div', { class: 'game-over hidden mt' },
-          h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => play({ players: players.slice(1).concat(players[0]), mode: gmode, moves: [], face: sitFace }) }, 'Play again'),
-            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
         // Stacked on a phone and in portrait; on a landscape iPad the board sits left at full height (style.css .td-lay).
         wrap.classList.add('td-board');
-        // face to face: a copy of the banner and status for the player at the top, turned to face them
-        const farBanner = TD.turnBanner(), farStatus = h('div', { class: 'iso-status' });
+        // face to face: the far player's banner, chips, status and their own Take back, turned to face them
+        const farBanner = TD.turnBanner(), farStatus = h('div', { class: 'iso-status' }), farChips = h('div', { class: 'iso-chips' }), farCtrl = h('div', { class: 'iso-ctrl iso-farctl' });
         root.appendChild(h('div', { class: 'td-lay iso-lay' + (sitFace ? ' face' : '') },
-          sitFace ? h('div', { class: 'iso-far' }, farBanner, farStatus) : null,
+          sitFace ? h('div', { class: 'iso-far' }, farBanner, farChips, farStatus, farCtrl) : null,
           h('div', { class: 'td-side' }, banner, chips, status),
           wrap,
-          h('div', { class: 'td-bot' }, ctrl, over)));
+          h('div', { class: 'td-bot' }, ctrl)));
 
         let armed = null, armT = 0;
         const disarm = () => { armed = null; clearTimeout(armT); paintCtrl(); };
         const arm = (k) => { armed = k; clearTimeout(armT); armT = setTimeout(disarm, 3500); paintCtrl(); };
+        const undoBtn = (k) => h('button', {
+          class: 'btn ghost' + (armed === k ? ' armed' : ''), disabled: !moves.length,
+          onclick: () => (armed === k ? (disarm(), undo()) : arm(k)),
+        }, armed === k ? 'Tap again' : '↶ Take back');
+        // At the end Play again and Change players take the place of the aids, in the same row, so nothing scrolls.
         function paintCtrl() {
           TD.clear(ctrl);
-          ctrl.appendChild(h('button', {
-            class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: !moves.length,
-            onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
-          }, armed === 'undo' ? 'Tap again to take back' : '↶ Take back'));
-          ctrl.appendChild(h('button', {
-            class: 'btn ghost tgl' + (showMoves ? ' on' : ''), 'aria-pressed': String(showMoves),
-            onclick: () => { showMoves = !showMoves; TD.store.set(SHOW, showMoves); paint(); },
-          }, 'Show moves: ' + (showMoves ? 'on' : 'off')));
-          if (!st.over) ctrl.appendChild(h('button', {
-            class: 'btn ghost' + (armed === 'new' ? ' armed' : ''),
-            onclick: () => (armed === 'new' ? (disarm(), TD.store.del(SAVE), setup()) : arm('new')),
-          }, armed === 'new' ? 'Tap again: new game' : 'New game'));
+          if (st.over) {
+            const next = players.slice(1).concat(players[0]);
+            ctrl.appendChild(h('button', { class: 'btn primary', onclick: () => play({ players: next, mode: gmode, qname, moves: [], face: sitFace, farName }) }, 'Play again (' + next[0].name + ' first)'));
+            ctrl.appendChild(undoBtn('undo'));
+            ctrl.appendChild(h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(true); } }, 'Change players'));
+          } else {
+            ctrl.appendChild(undoBtn('undo'));
+            ctrl.appendChild(h('button', {
+              class: 'btn ghost' + (countStage ? ' tgl on' : ''),
+              onclick: () => { countStage = (countStage + 1) % 3; if (TD.sound) TD.sound('tap'); paint(); },
+            }, countStage === 0 ? '🔢 Count moves' : countStage === 1 ? '🔢 Show me' : '🔢 Hide'));
+            ctrl.appendChild(h('button', {
+              class: 'btn ghost tgl' + (showFor !== 'none' ? ' on' : ''),
+              onclick: () => { showFor = aidOpts[(aidOpts.indexOf(showFor) + 1) % aidOpts.length]; TD.store.set(ID + ':aid', showFor); paint(); },
+            }, '👀 Show moves: ' + (showFor === 'all' ? 'everyone' : showFor === 'none' ? 'nobody' : showFor)));
+            ctrl.appendChild(h('button', {
+              class: 'btn ghost' + (armed === 'new' ? ' armed' : ''),
+              onclick: () => (armed === 'new' ? (disarm(), TD.store.del(SAVE), setup(true)) : arm('new')),
+            }, armed === 'new' ? 'Tap again' : 'New game'));
+          }
+          if (sitFace) {
+            TD.clear(farCtrl);
+            farCtrl.appendChild(undoBtn('undoF'));
+            // only on the far player's own turn; the row keeps its height so the board doesn't move
+            farCtrl.classList.toggle('off', st.over || st.mover !== farSeat);
+          }
         }
 
         function layout() {
@@ -425,13 +510,23 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
           const side = matchMedia('(orientation: landscape) and (min-width: 900px)').matches;
           const lay = wrap.parentNode;
           const below = sitFace && !side ? lay.querySelector('.td-side').offsetHeight + 8 : 0;
-          const maxH = window.innerHeight - top - (side ? 16 : ctrl.offsetHeight + 22 + below);
+          const maxH = window.innerHeight - top - (side ? 26 : ctrl.offsetHeight + 34 + below);
           const maxW = side ? lay.clientWidth - 322 : wrap.clientWidth;
           const w = Math.floor(Math.max(260, Math.min(maxW, maxH, 760)));
           svg.style.width = w + 'px';
         }
         onResize = layout;
         window.addEventListener('resize', onResize);
+
+        // The knight's trace is drawn as the L it jumps: two squares along the long leg, then one across.
+        const traceD = (from, to) => {
+          const ax = X(from) + S / 2, ay = Y(from) + S / 2, bx = X(to) + S / 2, by = Y(to) + S / 2;
+          const dr = Math.floor(to / N) - Math.floor(from / N), dc = to % N - from % N;
+          const knightJump = (Math.abs(dr) === 2 && Math.abs(dc) === 1) || (Math.abs(dr) === 1 && Math.abs(dc) === 2);
+          if (!knightJump) return `M${ax} ${ay} L${bx} ${by}`;
+          return Math.abs(dr) === 2 ? `M${ax} ${ay} L${ax} ${by} L${bx} ${by}` : `M${ax} ${ay} L${bx} ${ay} L${bx} ${by}`;
+        };
+        let guideL = null; // { from, to } while the guided turn shows the L to jump
 
         // mv: { seat, from, to, fromPt } right after a move, so the piece travels and the square it left drops away.
         function paint(mv) {
@@ -465,15 +560,25 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
           const lastStep = st.path[st.path.length - 1];
           if (lastStep) {
             const col = players[lastStep.seat].color;
-            const ax = X(lastStep.from) + S / 2, ay = Y(lastStep.from) + S / 2, bx = X(lastStep.to) + S / 2, by = Y(lastStep.to) + S / 2;
-            el('line', { x1: ax, y1: ay, x2: bx, y2: by, stroke: col, 'stroke-width': 6, 'stroke-dasharray': '12 10', 'stroke-linecap': 'round', opacity: '.75' }, markG);
+            const ax = X(lastStep.from) + S / 2, ay = Y(lastStep.from) + S / 2;
+            el('path', { d: traceD(lastStep.from, lastStep.to), fill: 'none', stroke: col, 'stroke-width': 6, 'stroke-dasharray': '12 10', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: '.75' }, markG);
             el('circle', { cx: ax, cy: ay, r: 12, fill: col, opacity: '.85' }, markG);
             el('rect', { x: X(lastStep.to) + 4, y: Y(lastStep.to) + 4, width: S - 8, height: S - 8, rx: 10, fill: 'none', stroke: col, 'stroke-width': 5, opacity: '.7' }, markG);
           }
-          TD.clear(chips);
-          players.forEach((p, seat) => chips.appendChild(h('div', {
-            class: 'iso-chip' + (!st.over && seat === st.mover ? ' active' : '') + (st.alive[seat] ? '' : ' out'), style: '--pc:' + p.color,
-          }, h('span', null, p.name), h('b', null, st.over && seat === st.winner ? 'wins' : st.alive[seat] ? st.counts[seat] + (st.counts[seat] === 1 ? ' move' : ' moves') : 'out'))));
+          if (guideL && !st.over && moves.length === 0) {
+            el('path', { d: traceD(guideL.from, guideL.to), fill: 'none', stroke: players[st.mover].color, 'stroke-width': 7, 'stroke-dasharray': '4 10', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: '.9', class: 'iso-guideL' }, markG);
+          }
+          // Chips show who is in and who is out. The move counts appear only after 🔢 Count moves, Show me.
+          const showCount = countStage === 2 && !st.over;
+          const fillChips = (box) => {
+            TD.clear(box);
+            players.forEach((p, seat) => box.appendChild(h('div', {
+              class: 'iso-chip' + (!st.over && seat === st.mover ? ' active' : '') + (st.alive[seat] ? '' : ' out'), style: '--pc:' + p.color,
+            }, h('span', null, p.name), st.over && seat === st.winner ? h('b', null, 'wins') : !st.alive[seat] ? h('b', null, 'out')
+              : showCount ? h('b', null, st.counts[seat] + (st.counts[seat] === 1 ? ' move' : ' moves')) : null)));
+          };
+          fillChips(chips);
+          if (sitFace) fillChips(farChips);
           let text = msg;
           msg = '';
           const k = moves.length;
@@ -482,7 +587,22 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
           if (st.over) {
             const w = players[st.winner];
             banner.set(w, w.name + ' wins!');
-            text = text || (newOuts.length ? outNames(newOuts) + (newOuts.length > 1 ? ' have' : ' has') + ' no moves left. ' : '') + w.name + ' is the last one able to move.';
+            const lastOut = st.outs[st.outs.length - 1];
+            const loser = lastOut ? players[lastOut.seat] : null;
+            // the trap: every square the loser could have jumped to, crossed out
+            if (lastOut) {
+              const at = st.pos[lastOut.seat], r0 = Math.floor(at / N), c0 = at % N;
+              (queenOf(lastOut.seat) ? QD : KN).forEach(([dr, dc]) => {
+                const r = r0 + dr, c = c0 + dc;
+                if (r < 0 || c < 0 || r >= N || c >= N) return;
+                const cx = X(r * N + c) + S / 2, cy = Y(r * N + c) + S / 2;
+                el('circle', { cx, cy, r: 20, fill: '#fff', opacity: '.85', class: 'iso-trap' }, markG);
+                el('path', { d: `M${cx - 10} ${cy - 10} L${cx + 10} ${cy + 10} M${cx + 10} ${cy - 10} L${cx - 10} ${cy + 10}`, stroke: '#c0392b', 'stroke-width': 6, 'stroke-linecap': 'round' }, markG);
+              });
+            }
+            const trap = loser ? 'All of ' + loser.name + '’s ' + (queenOf(lastOut.seat) ? 'moves are blocked by holes, pieces or the edge. ' : 'jumps land on holes, pieces or off the board. ') : '';
+            const others = newOuts.filter((o) => !lastOut || o.seat !== lastOut.seat);
+            text = text || (others.length ? outNames(others) + (others.length > 1 ? ' have' : ' has') + ' no moves left. ' : '') + (trap || (newOuts.length ? outNames(newOuts) + ' has no moves left. ' : '')) + w.name + ' is the last one able to move.';
             const lost = st.outs.map((o) => players[o.seat].name);
             if (!celebrated) {
               // the board first: the winner's piece lights up, then the card
@@ -500,22 +620,30 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
             }
             celebrated = true;
             TD.store.del(SAVE);
-            over.classList.remove('hidden');
-            requestAnimationFrame(() => over.scrollIntoView({ block: 'nearest' }));
           } else {
             celebrated = false;
-            over.classList.add('hidden');
             const p = players[st.mover], i = st.pos[st.mover];
             banner.set(p, p.name + "'s turn");
             el('circle', { cx: X(i) + S / 2, cy: Y(i) + S / 2, r: S / 2 - 3, fill: 'none', stroke: p.color, 'stroke-width': 6, class: 'iso-sel' }, markG);
-            if (showMoves) st.options.forEach((t) => {
+            if (showOn()) st.options.forEach((t) => {
               el('circle', { cx: X(t) + S / 2, cy: Y(t) + S / 2, r: 15, fill: p.color, opacity: '.75' }, markG);
               el('circle', { cx: X(t) + S / 2, cy: Y(t) + S / 2, r: 15, fill: 'none', stroke: '#fff', 'stroke-width': 3, opacity: '.8' }, markG);
             });
+            if (!text && countStage === 1) text = 'Count your moves and theirs. Say them out loud. Then tap 🔢 Show me.';
             if (!text) {
               text = newOuts.length ? outNames(newOuts) + (newOuts.length > 1 ? ' have no moves and are out. ' : ' has no moves and is out. ') : '';
-              text += showMoves ? 'Tap a dot to move your ' + word(st.mover) + '.' : 'Tap an open square to move your ' + word(st.mover) + ' there.';
+              text += showOn() ? 'Tap a dot to move your ' + word(st.mover) + '.' : 'Tap an open square to move your ' + word(st.mover) + ' there.';
               if (st.options.length === 1) text += ' Only one move left.';
+            }
+            // one move left: the chip and the piece pulse once in their colour, once per player per game
+            if (st.options.length === 1 && !pulsed.has(st.mover)) {
+              pulsed.add(st.mover);
+              const seat = st.mover, kk = moves.length;
+              Promise.resolve(mv && mv.done).then(() => {
+                if (moves.length !== kk || !svg.isConnected || !TD.fx) return;
+                TD.fx.pop(innerOf(seat), { scale: 1.15, sound: 'pick' });
+                [chips, farChips].forEach((box) => { const c = box.children[seat]; if (c) TD.fx.pop(c, { scale: 1.1 }); });
+              });
             }
           }
           status.textContent = text;
@@ -532,12 +660,13 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
         function tap(i) {
           if (st.over) return;
           finishFx();
-          if (i === st.pos[st.mover]) { msg = 'That is your ' + word(st.mover) + '. Tap ' + (showMoves ? 'a dot' : 'an open square') + ' to move it.'; paint(); if (TD.fx) TD.fx.pop(innerOf(st.mover), { sound: 'tap' }); return; }
+          const dotWord = showOn() ? 'a dot' : 'an open square';
+          if (i === st.pos[st.mover]) { msg = 'That is your ' + word(st.mover) + '. Tap ' + dotWord + ' to move it.'; paint(); if (TD.fx) TD.fx.pop(innerOf(st.mover), { sound: 'tap' }); return; }
           if (!st.options.includes(i)) {
             if (TD.fx) TD.fx.shake(innerOf(st.mover), { sound: 'nope' });
-            msg = st.removed[i] ? 'That square is a hole. Tap ' + (showMoves ? 'a dot' : 'an open square') + '.'
-              : st.pos.includes(i) ? 'Another piece is there. Tap ' + (showMoves ? 'a dot' : 'an open square') + '.'
-                : queenOf(st.mover) ? 'A queen can\'t reach there in one straight line. Tap ' + (showMoves ? 'a dot' : 'another square') + '.' : 'A knight can\'t jump there. Remember the L shape. Tap ' + (showMoves ? 'a dot' : 'another square') + '.';
+            msg = st.removed[i] ? 'That square is a hole. Tap ' + dotWord + '.'
+              : st.pos.includes(i) ? 'Another piece is there. Tap ' + dotWord + '.'
+                : queenOf(st.mover) ? 'A queen can\'t reach there in one straight line. Tap ' + (showOn() ? 'a dot' : 'another square') + '.' : 'A knight can\'t jump there. Remember the L shape. Tap ' + (showOn() ? 'a dot' : 'another square') + '.';
             paint();
             return;
           }
@@ -545,6 +674,8 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
           const seat = st.mover, from = st.pos[seat];
           const fromPt = TD.fx ? TD.fx.where(innerOf(seat)) : null;
           moves.push(i);
+          countStage = 0;
+          guideL = null;
           st = compute(saveObj());
           if (!st.over) save();
           paint({ seat, from, to: i, fromPt });
@@ -555,6 +686,7 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
           finishFx();
           clearTimeout(endT);
           moves.pop();
+          countStage = 0;
           st = compute(saveObj());
           save();
           if (TD.sound) TD.sound('tap');
@@ -565,19 +697,23 @@ svg.rd-isolation, .rules-body svg.rd-isolation { display: block; width: 100%; ma
         paint();
         layout();
         requestAnimationFrame(layout);
-        // Guided first turn: move once, see the hole, then the goal.
+        // Guided first turn: move once (the L is drawn on the board), see the hole, then the goal.
         if (isNew && !st.over && st.options.length) {
           const from0 = st.pos[st.mover], to0 = st.options[Math.floor(st.options.length / 2)];
           const cell = (i) => () => root.querySelector('.iso-cell[data-i="' + i + '"]');
           const first = players[st.mover].name, second = players[(st.mover + 1) % players.length].name;
-          const steps = () => [
-            { target: cell(to0), text: queenOf(st.mover) ? first + ' goes first. Your queen slides in a straight line. Tap the glowing square.'
-              : first + ' goes first. Your knight jumps in an L: two squares one way, then one to the side. Tap the glowing square.' },
-            { target: cell(from0), next: true, text: 'The square you left fell away. It is a hole now. Nobody can land on it.' },
-            { target: () => svg, next: true, text: 'Run out of moves and you are out. The last one who can move wins. Your go, ' + second + '.' },
-          ];
-          if (guideAsk) { guideAsk = false; setTimeout(() => TD.guide(steps(), { id: ID }), 300); }
-          else guideCard = TD.offerGuide(ID, () => { guideCard = null; TD.guide(steps(), { id: ID }); }) || null;
+          const steps = () => {
+            guideL = { from: from0, to: to0 }; paint();
+            return [
+              { target: cell(to0), until: () => moves.length > 0, text: queenOf(st.mover) ? first + ' goes first. Your queen slides in a straight line. Tap the glowing square.'
+                : first + ' goes first. Your knight jumps in an L: two squares one way, then one to the side. Follow the dashed L and tap the glowing square.' },
+              { target: cell(from0), next: true, text: 'The square you left fell away. It is a hole now. Nobody can land on it.' },
+              { target: () => svg, next: true, text: 'Run out of moves and you are out. The last one who can move wins. Your go, ' + second + '.' },
+            ];
+          };
+          const run = () => TD.guide(steps(), { id: ID }).then(() => { if (guideL) { guideL = null; paint(); } });
+          if (guideAsk) { guideAsk = false; setTimeout(run, 300); }
+          else guideCard = TD.offerGuide(ID, () => { guideCard = null; run(); }) || null;
         }
       }
 

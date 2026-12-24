@@ -26,7 +26,7 @@ const FL_RULES = (() => {
 TD.register({
   id: 'fiveletters',
   title: 'Five-Letter Detective',
-  icon: '🕵️',
+  icon: '🔍',
   kind: 'board',
   players: '2–3',
   time: '10 min',
@@ -55,10 +55,10 @@ TD.register({
     <ol>
       <li>Talk together and agree on a real word with the right number of letters.</li>
       <li>Tap the letters on the keyboard. Tap <b>⌫</b> to fix a mistake.</li>
-      <li>Tap <b>Enter</b>. Each letter changes colour.</li>
+      <li>Tap <b>Guess</b>. Each letter changes colour.</li>
       <li>Read the colours out loud. Then the next player types.</li>
     </ol>
-    <p><b>🎯 Gold</b>: right letter, right place. <b>🔄 Blue</b>: the letter is in the word, but in another place. <b>Grey</b>: the letter is not in the word. The keyboard keeps the same colours.</p>
+    <p><b>🎯 Gold</b>: right letter, right place. <b>🔄 Blue</b>: the letter is in the word, but in another place. <b>Grey</b>: the letter is not in the word. The keyboard keeps the same colours, and crosses out grey letters.</p>
     <h3>How to win</h3>
     <p class="win">Get every letter gold before the rows run out.</p>
     <h3>Picture</h3>
@@ -72,7 +72,7 @@ TD.register({
     <h3>Other ways to play</h3>
     <ul>
       <li><b>Duel</b>: one player types a secret word where nobody can see. The others find it. The word maker scores 1 point for each guess used, and 7 if it isn't found. Everyone makes one word. Most points wins.</li>
-      <li><b>Race</b> (2 or 3 players): one shared board and one secret word. Take turns to guess. Each row shows whose guess it was. You can use other people's clues. The first to find the word wins.</li>
+      <li><b>Race</b> (2 or 3 players): one shared board and one secret word. Take turns to guess. Each row starts with the guesser's initial. You can use other people's clues. The first to find the word wins.</li>
       <li><b>4 letters</b> is easier. <b>6 letters</b> is harder.</li>
     </ul>
     <h3>Tips</h3>
@@ -175,7 +175,7 @@ TD.register({
       const n = S.len;
       const steps = () => [
         { target: '.fl-kb', text: 'Tap ' + n + ' letters to make a real word. ⌫ fixes a mistake.', until: 'typed' },
-        { target: '.fl-k.go', text: 'Tap Enter.', wait: 1000 },
+        { target: '.fl-k.go', text: 'Tap Guess.', wait: 1000 },
         { target: () => root.querySelector('.fl-board .fl-row'), text: '🎯 Gold: right letter, right place. 🔄 Blue: in the word, wrong place. Grey: not in the word.', next: true },
         { target: '.fl-kb', text: 'The keyboard keeps the same colours. Your go: talk, agree on a word, and type it.', next: true },
       ];
@@ -209,7 +209,7 @@ TD.register({
       if (saved && saved.v === 1 && ['enter', 'play', 'roundover'].includes(saved.phase) && Array.isArray(saved.players)) {
         root.appendChild(h('div', { class: 'card fl-resume mb' },
           h('h2', null, 'A game is saved'),
-          h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(', ') + ' · ' + saved.guesses.length + ' guesses so far'),
+          h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(', ') + ' · ' + saved.guesses.length + ' guess' + (saved.guesses.length === 1 ? '' : 'es') + ' so far'),
           h('div', { class: 'row mt' },
             h('button', { class: 'btn primary big', onclick: () => { S = saved; resume(); } }, 'Continue'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(KEY); setup(); } }, 'New game'))));
@@ -282,8 +282,15 @@ TD.register({
       });
       return kb;
     }
+    // A short tag for a player: the first letter, or two letters when names share one (Appa and Amma: Ap, Am).
+    const initial = (who) => {
+      const one = (n) => n.slice(0, 1).toUpperCase();
+      return S.players.filter((q) => one(q.name) === one(who.name)).length > 1 ? one(who.name) + who.name.slice(1, 2).toLowerCase() : one(who.name);
+    };
+    // The key just tapped gives a small press, since every tap repaints the keyboard (iPad Safari shows no :active).
+    const pressed = (ch) => { const k = root.querySelector('.fl-kb [data-k="' + ch + '"]'); if (k) TD.fx.pop(k, { scale: 0.9 }); };
     function tileRow(word, marks, len, cls, who) {
-      const row = h('div', { class: 'fl-row' + (cls ? ' ' + cls : ''), style: who ? '--pc:' + who.color : null });
+      const row = h('div', { class: 'fl-row' + (cls ? ' ' + cls : ''), style: who ? '--pc:' + who.color : null, 'data-who': who ? initial(who) : null });
       for (let i = 0; i < len; i++) {
         const ch = word[i];
         const m = marks ? marks[i] : null;
@@ -297,7 +304,7 @@ TD.register({
     async function goEnter() {
       const p = P(S.setter);
       TD.clear(root);
-      root.appendChild(h('div', { class: 'card center fl-wait' }, h('div', { class: 'fl-wait-emoji' }, '🕵️'), h('p', null, p.name + ' is choosing a secret word.')));
+      root.appendChild(h('div', { class: 'card center fl-wait' }, h('div', { class: 'fl-wait-emoji' }, '🔍'), h('p', null, p.name + ' is choosing a secret word.')));
       await TD.passTo(p, 'Choose a secret ' + S.len + '-letter word. Everyone else, look away.');
       if (!alive) return;
       renderEnter();
@@ -312,10 +319,10 @@ TD.register({
         const ok = full && W.isWord(entry) && W.isKidSafe(entry);
         root.appendChild(h('div', { class: 'fl-enter' }, banner,
           h('div', { class: 'fl-board' }, tileRow(entry, null, S.len, 'cur')),
-          h('p', { class: 'fl-status' }, msg || (ok ? 'Remember it. Don\'t say it. Tap Lock.' : full ? (W.isKidSafe(entry) ? up(entry) + ' is not in the word list.' : 'Choose a different word.') + ' Tap ⌫ and try another.' : 'Type a real ' + S.len + '-letter word.')),
-          keyboard({}, (ch) => { if (entry.length < S.len) { entry += ch; msg = ''; TD.sound('tap'); paint(); popLast(); } },
-            () => { entry = entry.slice(0, -1); msg = ''; paint(); }, lock, '🔒 Lock', ok),
-          h('div', { class: 'row center' }, h('button', { class: 'btn ghost', onclick: () => { entry = TD.pick(pool(S.len)); msg = ''; paint(); } }, '🎲 Pick one for me'))));
+          h('p', { class: 'fl-status' + (full ? (ok ? ' ok' : ' bad') : '') }, msg || (ok ? '✅ Remember it. Don\'t say it. Tap Lock.' : full ? '❌ ' + (W.isKidSafe(entry) ? up(entry) + ' is not in the word list.' : 'Choose a different word.') + ' Tap ⌫ and try another.' : 'Type a real ' + S.len + '-letter word.')),
+          keyboard({}, (ch) => { if (entry.length < S.len) { entry += ch; msg = ''; TD.sound('tap'); paint(); popLast(); pressed(ch); } },
+            () => { entry = entry.slice(0, -1); msg = ''; paint(); }, () => { if (!ok) { TD.fx.shake(root.querySelector('.fl-row.cur'), { px: 9, sound: 'nope' }); return; } lock(); }, '🔒 Lock', full),
+          h('div', { class: 'row center' }, h('button', { class: 'btn ghost', onclick: () => { entry = TD.pick(pool(S.len).filter((w) => W.level(w) <= 2)); msg = ''; paint(); } }, '🎲 Pick one for me'))));
       };
       async function lock() {
         S.secret = entry; S.phase = 'play'; save(); TD.sound('place');
@@ -329,16 +336,20 @@ TD.register({
     }
 
     // ---------- guessing ----------
+    // The Duel score strip: active = the card to light (the guesser, or -1); the word maker gets a ✏️ label.
+    function duelBar(active) {
+      const sb = TD.scorebar(S.players); sb.update(S.scores, active);
+      const cell = sb.querySelectorAll('.pscore')[S.setter];
+      if (cell) { cell.classList.add('fl-maker'); cell.querySelector('span').appendChild(h('small', null, '✏️ word maker')); }
+      return sb;
+    }
     function renderPlay() {
       let entry = '', msg = '', fitStep = 0, undoArmed = false, giveArmed = false;
 
       function submit() {
         settle();
         if (entry.length !== S.len) return;
-        if (!W.isWord(entry) || !W.isKidSafe(entry)) {
-          msg = (W.isKidSafe(entry) ? up(entry) + ' is not in the word list.' : 'That word is not allowed here.') + ' Tap ⌫ and try another word.';
-          paint(); TD.fx.shake(root.querySelector('.fl-row.cur'), { px: 9, sound: 'nope' }); return;
-        }
+        if (!W.isWord(entry) || !W.isKidSafe(entry)) { paint(); TD.fx.shake(root.querySelector('.fl-row.cur'), { px: 9, sound: 'nope' }); return; }
         const old = keyStates();
         const m = mark(S.secret, entry);
         S.guesses.push({ p: S.turn, w: entry, m });
@@ -371,23 +382,29 @@ TD.register({
             : p.name + "'s turn · " + left + ' rows left');
         const play = h('div', { class: 'fl-play' });
         const side = h('div', { class: 'fl-side' }, banner);
-        if (S.mode === 'duel') { const sb = TD.scorebar(S.players); sb.update(S.scores, S.setter); side.appendChild(sb); }
+        // Duel: the strip lights the guesser (whose turn it is); the word maker is labelled.
+        if (S.mode === 'duel') side.appendChild(duelBar(S.turn));
+        // Race: a colour key for the initials at the start of each row.
+        if (S.mode === 'race') side.appendChild(h('div', { class: 'fl-key' }, S.players.map((pl) => h('span', { style: '--pc:' + pl.color }, h('i', null, initial(pl)), pl.name))));
 
-        const board = h('div', { class: 'fl-board', style: '--len:' + S.len + ';--rows:' + S.rows });
+        const board = h('div', { class: 'fl-board' + (S.mode === 'race' ? ' race' : ''), style: '--len:' + S.len + ';--rows:' + S.rows });
         S.guesses.forEach((q) => board.appendChild(tileRow(q.w, q.m, S.len, 'who', P(q.p))));
         if (S.guesses.length < S.rows) board.appendChild(tileRow(entry, null, S.len, 'cur who', p));
         for (let i = S.guesses.length + 1; i < S.rows; i++) board.appendChild(tileRow('', null, S.len, 'empty'));
 
         const full = entry.length === S.len;
-        const status = msg || (full ? p.name + ': tap Enter, or Does it fit? first.'
+        // Checked against the word list as soon as the row is full (never against the secret word).
+        const real = full && W.isWord(entry) && W.isKidSafe(entry);
+        const why = full && !real ? '❌ ' + (W.isKidSafe(entry) ? up(entry) + ' is not in the word list.' : 'That word is not allowed here.') + ' Tap ⌫ and try another word.' : '';
+        const status = why || msg || (full ? '✅ ' + p.name + ': tap Guess, or Does it fit? first.'
           : entry.length ? p.name + ': ' + (S.len - entry.length) + ' more letter' + (S.len - entry.length === 1 ? '' : 's') + '.'
-            : S.guesses.length === 0 ? p.name + ': type any ' + S.len + '-letter word, then tap Enter.'
+            : S.guesses.length === 0 ? p.name + ': type any ' + S.len + '-letter word, then tap Guess.'
               : p.name + ': type a ' + S.len + '-letter word. ' + (S.mode === 'team' ? 'Agree on it first.' : 'Use the clues.'));
         const right = h('div', { class: 'fl-right' });
-        right.appendChild(h('div', { class: 'fl-status' }, status));
+        right.appendChild(h('div', { class: 'fl-status' + (why ? ' bad' : full && !msg ? ' ok' : '') }, status));
         right.appendChild(h('div', { class: 'fl-legend' }, h('span', { class: 'lg m2' }, '🎯 right place'), h('span', { class: 'lg m1' }, '🔄 in the word'), h('span', { class: 'lg m0' }, 'grey: not in it')));
         const fit = h('div', { class: 'fl-fit' });
-        if (full && S.guesses.length) {
+        if (real && S.guesses.length) {
           if (fitStep === 0) fit.appendChild(h('button', { class: 'btn ghost', onclick: () => { fitStep = 1; paint(); } }, '🧐 Does it fit?'));
           else {
             fit.appendChild(h('p', null, 'Look at each row. If ' + up(entry) + ' were the word, would every row get the same colours?'));
@@ -397,8 +414,8 @@ TD.register({
         }
         right.appendChild(fit);
         right.appendChild(keyboard(keyStates(),
-          (ch) => { settle(); if (entry.length < S.len) { entry += ch; msg = ''; fitStep = 0; TD.sound('tap'); paint(); popLast(); } },
-          () => { settle(); entry = entry.slice(0, -1); msg = ''; fitStep = 0; paint(); }, submit, 'Enter', full));
+          (ch) => { settle(); if (entry.length < S.len) { entry += ch; msg = ''; fitStep = 0; TD.sound('tap'); paint(); popLast(); pressed(ch); } },
+          () => { settle(); entry = entry.slice(0, -1); msg = ''; fitStep = 0; paint(); }, submit, 'Guess', full));
         const last = S.guesses[S.guesses.length - 1];
         right.appendChild(h('div', { class: 'fl-tools' },
           h('button', { class: 'btn ghost', onclick: showTips }, '💡 How to think'),
@@ -416,7 +433,7 @@ TD.register({
         side.appendChild(board);
         play.appendChild(side); play.appendChild(right);
         root.appendChild(play);
-        if (full && W.isWord(entry) && W.isKidSafe(entry)) guideEvent('typed');
+        if (real) guideEvent('typed');
         maybeGuide();
       }
 
@@ -475,7 +492,7 @@ TD.register({
         const race = S.mode === 'race' ? { winner: solved ? P(last.p) : null, players: S.players } : {};
         if (!solved) card = () => TD.gameOver(Object.assign({ title: 'The word was ' + up(S.secret), sub: gave ? 'You stopped after ' + n + ' guesses.' : 'All ' + S.rows + ' rows were used. Which clue was hardest to use?', color: '#1f4e5f' }, race));
         else if (S.mode === 'race') card = () => TD.gameOver(Object.assign({ title: P(last.p).name + ' found it!', sub: P(last.p).name + ' typed ' + up(S.secret) + ' first, on guess ' + n + ' of the shared board.', color: P(last.p).color }, race));
-        else card = () => TD.gameOver({ title: 'Found in ' + n + ' guess' + (n === 1 ? '' : 'es'), sub: 'The word was ' + up(S.secret) + '. ' + P(last.p).name + ' typed the last guess. ' + (S.rows - n) + ' rows to spare.', color: '#2a9d8f' });
+        else card = () => TD.gameOver({ title: 'Found together in ' + n + ' guess' + (n === 1 ? '' : 'es'), sub: 'The word was ' + up(S.secret) + '. ' + (S.rows - n) + ' row' + (S.rows - n === 1 ? '' : 's') + ' to spare. ' + trailText(), color: '#2a9d8f' });
       }
       save();
       const board = renderEnd();
@@ -488,24 +505,38 @@ TD.register({
         .then(() => { if (alive && g0 === gen) card(); });
     }
 
+    // Everyday words that fit the clues: before any guess, then after each one.
+    function trail() {
+      const words = pool(S.len), out = [words.length];
+      let left = words;
+      for (const q of S.guesses) { left = left.filter((w) => mark(w, q.w).join('') === q.m.join('')); out.push(left.length); }
+      return out;
+    }
+    const trailText = () => { const t = trail(); return t.length > 1 ? 'Words that fitted: ' + t.join(' → ') + '.' : ''; };
     function renderEnd() {
       TD.clear(root);
       const last = S.guesses[S.guesses.length - 1];
       const banner = TD.turnBanner();
       if (S.mode === 'duel' && S.phase === 'over') {
         const best = Math.max(...S.scores), win = S.players.filter((_, i) => S.scores[i] === best);
-        banner.set(win.length > 1 ? null : win[0], win.length > 1 ? 'A tie on ' + best + ' points' : win[0].name + ' wins with ' + best + ' points');
-      } else if (S.found && last) banner.set(P(last.p), P(last.p).name + ' found ' + up(S.secret));
-      else banner.set(null, 'The word was ' + up(S.secret));
+        banner.set(win.length > 1 ? { color: '#1f4e5f' } : win[0], win.length > 1 ? 'A tie on ' + best + ' points' : win[0].name + ' wins with ' + best + ' points');
+      } else if (S.found && last && S.mode === 'team') banner.set({ color: '#2a9d8f' }, 'Found together: ' + up(S.secret) + ' in ' + S.guesses.length);
+      else if (S.found && last) banner.set(P(last.p), P(last.p).name + ' found ' + up(S.secret));
+      else banner.set({ color: '#1f4e5f' }, 'The word was ' + up(S.secret));
       const side = h('div', { class: 'fl-side' }, banner);
-      if (S.mode === 'duel') { const sb = TD.scorebar(S.players); sb.update(S.scores, -1); side.appendChild(sb); }
-      const board = h('div', { class: 'fl-board', style: '--len:' + S.len + ';--rows:' + (S.guesses.length + 1) });
+      if (S.mode === 'duel') side.appendChild(S.phase === 'roundover' ? duelBar(-1) : (() => { const sb = TD.scorebar(S.players); sb.update(S.scores, -1); return sb; })());
+      const board = h('div', { class: 'fl-board' + (S.mode === 'race' ? ' race' : ''), style: '--len:' + S.len + ';--rows:' + (S.guesses.length + 1) });
       S.guesses.forEach((q) => board.appendChild(tileRow(q.w, q.m, S.len, 'who', P(q.p))));
       if (!S.found) board.appendChild(tileRow(S.secret, Array(S.len).fill(2), S.len, 'answer'));
       side.appendChild(board);
       const right = h('div', { class: 'fl-right' });
       right.appendChild(h('div', { class: 'fl-status' }, (S.found ? 'Found in ' + S.guesses.length + ' of ' + S.rows + ' rows.' : 'Not found. The last row shows the word.') +
         (S.mode === 'duel' && S.lastPts != null ? ' ' + P(S.setter).name + ' scores ' + S.lastPts + '.' : '')));
+      // The detective's trail: how many everyday words still fitted after each guess. Which guess taught the most?
+      const tr = trail();
+      if (tr.length > 1) right.appendChild(h('div', { class: 'fl-trail' }, h('b', null, '🔎 Detective\'s trail'),
+        h('div', { class: 'fl-trail-n' }, tr.map((n, i) => [i ? h('span', { class: 'fl-arrow' }, '→') : null, h('span', { class: 'fl-tn' + (i === 0 ? ' start' : '') }, String(n))])),
+        h('p', { class: 'muted small' }, 'Everyday words that could still be the answer, at the start and after each guess. Which guess taught you the most?')));
       const btns = h('div', { class: 'row center' });
       if (S.mode === 'duel' && S.phase === 'roundover') {
         btns.appendChild(h('button', { class: 'btn primary big', onclick: () => { settle(); gen++; startRound(); } }, 'Next: ' + P(S.round).name + ' chooses a word'));
@@ -538,6 +569,21 @@ TD.register({
 }
 .game-fiveletters .fl-row { display: flex; gap: 6px; position: relative; }
 .game-fiveletters .fl-row.who::before { content: ''; position: absolute; left: -14px; top: 50%; width: 9px; height: 9px; margin-top: -5px; border-radius: 50%; background: var(--pc); box-shadow: 0 0 0 2px #fff; }
+/* Race: whose guess each row was, as an initial in the guesser's colour (80% colour + 20% black keeps white text readable) */
+.game-fiveletters .fl-board.race { --t: min(calc((100vw - 110px) / var(--len, 5) - 6px), calc((100dvh - 540px) / var(--rows, 6) - 6px), 64px); padding-left: 40px; padding-right: 40px; }
+.game-fiveletters .fl-board.race .fl-row.who::before { content: attr(data-who); left: -35px; width: 29px; height: 26px; margin-top: -13px; border-radius: 99px; letter-spacing: -.02em; display: flex; align-items: center; justify-content: center;
+  font-size: .9rem; font-weight: 900; color: #fff; background: color-mix(in srgb, var(--pc) 80%, black); box-shadow: 0 0 0 2px #fff; }
+.game-fiveletters .fl-key { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; font-weight: 800; font-size: .9rem; }
+.game-fiveletters .fl-key span { display: inline-flex; align-items: center; gap: 5px; }
+.game-fiveletters .fl-key i { font-style: normal; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: .8rem; background: color-mix(in srgb, var(--pc) 80%, black); }
+.game-fiveletters .pscore.fl-maker span small { display: block; font-size: .72rem; font-weight: 800; color: var(--muted); }
+.game-fiveletters .fl-status.bad { color: #8a2d0e; }
+.game-fiveletters .fl-status.ok { color: #145c41; }
+.game-fiveletters .fl-trail { text-align: center; background: #fffdf8; border: 2px solid var(--line); border-radius: 14px; padding: 8px 10px; }
+.game-fiveletters .fl-trail-n { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 6px; margin: 4px 0; font-weight: 900; font-size: 1.25rem; }
+.game-fiveletters .fl-tn { background: #fbe7b0; color: #6b4a00; border-radius: 99px; padding: 0 10px; }
+.game-fiveletters .fl-tn.start { background: #ece6dc; color: #4b545c; }
+.game-fiveletters .fl-arrow { color: var(--muted); }
 .game-fiveletters .fl-t {
   width: max(30px, var(--t)); height: max(30px, var(--t)); border-radius: 10px; position: relative;
   display: flex; align-items: center; justify-content: center; font-weight: 900; color: #fff;
@@ -576,7 +622,9 @@ TD.register({
 .game-fiveletters .fl-k.wide { flex: 1.6 1 0; max-width: 96px; font-size: 1rem; }
 .game-fiveletters .fl-k.go { background: linear-gradient(180deg, #3bb3a4, #2a9d8f); color: #fff; box-shadow: 0 3px 0 #1d6f65; }
 .game-fiveletters .fl-k:disabled { opacity: .4; }
-.game-fiveletters .fl-k.m0 { background: #cfc9bf; color: #7a7f84; box-shadow: 0 3px 0 #b0a99d; }
+/* key states shared by the word-game keyboards: m0 = not in it (crossed out), m1 = in it elsewhere, m2 = right place */
+.game-fiveletters .fl-k.m0 { background: #ddd6ca; color: #8f887d; box-shadow: none; }
+.game-fiveletters .fl-k.m0::after { content: ''; position: absolute; left: 22%; right: 22%; top: 50%; height: 3px; background: #c0392b; transform: rotate(-35deg); border-radius: 2px; }
 .game-fiveletters .fl-k.m1 { background: #8ecae6; color: #10303f; box-shadow: 0 3px 0 #5c9fbf; }
 .game-fiveletters .fl-k.m2 { background: #f2b632; color: #3b2a00; box-shadow: 0 3px 0 #b9860f; }
 .game-fiveletters .fl-k i { position: absolute; top: 1px; right: 2px; font-style: normal; font-size: .55rem; }
@@ -586,6 +634,7 @@ TD.register({
 .game-fiveletters .fl-enter .fl-board { --t: 60px; }
 @media (max-width: 520px) {
   .game-fiveletters .fl-board { --t: min(calc((100vw - 64px) / var(--len, 5) - 6px), calc((100dvh - 520px) / var(--rows, 6) - 6px), 56px); padding: 8px; gap: 5px; }
+  .game-fiveletters .fl-board.race { --t: min(calc((100vw - 110px) / var(--len, 5) - 6px), calc((100dvh - 545px) / var(--rows, 6) - 6px), 56px); padding-left: 38px; padding-right: 38px; }
   .game-fiveletters .fl-row { gap: 5px; }
   .game-fiveletters .fl-k { min-height: 46px; font-size: 1.05rem; border-radius: 8px; }
   .game-fiveletters .fl-kr { gap: 4px; }
@@ -600,12 +649,15 @@ TD.register({
   .game-fiveletters .fl-k { min-height: 70px; font-size: 1.6rem; max-width: 74px; }
   .game-fiveletters .fl-k.wide { max-width: 110px; font-size: 1.1rem; }
   .game-fiveletters .fl-board { --t: min(calc((100vw - 64px) / var(--len, 5) - 6px), calc((100dvh - 580px) / var(--rows, 6) - 6px), 80px); }
+  .game-fiveletters .fl-board.race { --t: min(calc((100vw - 110px) / var(--len, 5) - 6px), calc((100dvh - 620px) / var(--rows, 6) - 6px), 80px); }
 }
 /* landscape: board on the left, clues and keyboard on the right */
 @media (min-width: 900px) and (max-height: 900px) {
   .game-fiveletters .fl-play { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
   .game-fiveletters .fl-board { --t: min(calc((44vw - 40px) / var(--len, 5) - 6px), calc((100dvh - 250px) / var(--rows, 6) - 6px), 72px); }
-  .game-fiveletters .fl-k { min-height: 60px; font-size: 1.4rem; max-width: 64px; }
+  .game-fiveletters .fl-board.race { --t: min(calc((44vw - 110px) / var(--len, 5) - 6px), calc((100dvh - 290px) / var(--rows, 6) - 6px), 66px); }
+  .game-fiveletters .fl-k { min-height: 72px; font-size: 1.5rem; max-width: 70px; }
+  .game-fiveletters .fl-right { align-self: center; }
 }
 .game-fiveletters .fl-tips-ov { position: fixed; inset: 0; z-index: 60; background: rgba(20,30,38,.5); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .game-fiveletters .fl-tips { max-width: 520px; width: 100%; }

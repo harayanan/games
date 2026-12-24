@@ -89,6 +89,16 @@
   const GUIDE_PARTS = { head: 0, body: ANIMALS.findIndex((a) => a[1] === 'a fish') };
 
   const noArt = (t) => t.replace(/^(a|an|the)\s+/i, '');
+  // Book entries for the cross-game shelf: date in ms (old entries: from the id 'c' + 8 base-36 digits), a small
+  // specimen picture, and the photo of the paper drawing when there is one.
+  const bookDate = (b) => b.t || (/^c[0-9a-z]{8}/.test(b.id || '') ? parseInt(b.id.slice(1, 9), 36) : undefined);
+  const specSvg = (parts) => {
+    const e = (parts && parts.head != null && ANIMALS[parts.head] && ANIMALS[parts.body]) ? [ANIMALS[parts.head][0], ANIMALS[parts.body][0], parts.legs != null && LEGS[parts.legs] ? LEGS[parts.legs][0] : '']
+      : [parts && parts.home != null && HOMES[parts.home] ? HOMES[parts.home][0] : '🧬', '✏️', ''];
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 140" role="img" aria-label="A creature"><rect width="120" height="140" rx="16" fill="#eaf3ec" stroke="#b9d3c3" stroke-width="2"/>' +
+      '<text x="60" y="58" text-anchor="middle" font-size="42">' + e[0] + '</text><text x="60" y="104" text-anchor="middle" font-size="44">' + e[1] + '</text>' +
+      (e[2] ? '<text x="60" y="132" text-anchor="middle" font-size="24">' + e[2] + '</text>' : '') + '</svg>';
+  };
   const partText = (k, i) => {
     if (k === 'head' || k === 'body') return ANIMALS[i][1];
     if (k === 'legs') return LEGS[i][1];
@@ -133,6 +143,8 @@
     needs: 'paper and pencils',
     blurb: 'Spin for a head, a body and a home. Draw the creature, then answer the scientists’ questions.',
     skills: ['creativity', 'words', 'logic'],
+    // Creature Book entries for the cross-game "Made on the train" shelf. Reads the saved book; no mount needed.
+    made: () => (TD.store.get('creaturelab:book', []) || []).filter((b) => b && b.id && b.parts).map((b) => ({ key: b.id, title: b.name, by: b.by, date: bookDate(b), svg: specSvg(b.parts), img: b.photo || undefined })),
     coach: [
       'Look at the home. What is hard about living there?',
       'Which part of your creature helps with that? How?',
@@ -157,7 +169,7 @@
       <li><b>Draw</b> the creature on your own paper. Everyone draws the same parts.</li>
       <li><b>Present</b> your drawing. Say its name and where it lives.</li>
       <li><b>Answer</b> the scientist questions the others read out.</li>
-      <li><b>Name</b> it and save it in the Creature Book.</li>
+      <li><b>Name</b> it and save it in the Creature Book. You can add a photo of the drawing.</li>
     </ol>
     <h3>How to win</h3><p class="win">Everyone wins when every creature has a name, a home and a good answer.</p>
     <h3>Picture</h3>${DIAGRAM}
@@ -272,6 +284,27 @@
   .game-creaturelab .cl-fact .q { font-weight: 800; color: var(--rail); }
   .game-creaturelab .cl-saved { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
   .game-creaturelab .cl-saved .cl-chip { --kc: var(--pc); }
+  .game-creaturelab .cl-q:not(.up) .cl-q-front { visibility: hidden; }
+  .game-creaturelab .cl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 12px; }
+  .game-creaturelab .cl-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 10px 12px; border: 2px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 3px 0 var(--line); color: var(--ink); text-align: center; min-width: 0; }
+  .game-creaturelab .cl-tile .pic { width: 100%; aspect-ratio: 1; border-radius: 12px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 35%, #ffffff, #e6f0e9); }
+  .game-creaturelab .cl-tile .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .game-creaturelab .cl-tile .pic .cl-spec { border: 0; background: none; }
+  .game-creaturelab .cl-tile .pic .cl-spec.big { width: 100%; height: 100%; }
+  .game-creaturelab .cl-tile b { font-size: 1.05rem; line-height: 1.2; overflow-wrap: anywhere; }
+  .game-creaturelab .cl-tile small { color: var(--muted); font-weight: 700; }
+  .game-creaturelab .cl-photo { display: block; width: auto; max-width: min(100%, 480px); max-height: 60vh; border-radius: 14px; border: 3px solid var(--ink); margin: 10px auto 0; }
+  .game-creaturelab .cl-thumb { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; border: 2px solid var(--ink); }
+  .game-creaturelab .cl-photo-row { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+  .game-creaturelab .cl-note { text-align: center; font-weight: 700; color: #7a4b00; min-height: 1.4em; margin-top: 6px; }
+  .game-creaturelab .cl-notes { margin-top: 10px; }
+  .game-creaturelab .cl-notes b { display: block; }
+  .cl-show { position: fixed; inset: 0; z-index: 80; background: rgba(18,32,40,.95); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; text-align: center; }
+  .cl-show img { max-width: min(92vw, 720px); max-height: 66vh; border-radius: 16px; border: 4px solid #fff; }
+  .cl-show .cl-spec { width: 220px; height: 264px; background: radial-gradient(circle at 50% 35%, #ffffff, #e6f0e9); border-radius: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+  .cl-show .cl-spec .h { font-size: 5.4rem; } .cl-show .cl-spec .b { font-size: 5.6rem; margin-top: -10px; } .cl-show .cl-spec .l { font-size: 3rem; }
+  .cl-show h2 { font-size: 2.2rem; margin: 0; color: #fff; }
+  .cl-show p { margin: 0; font-weight: 700; color: #d8e6ea; }
   .game-creaturelab .kb { max-width: 620px; margin: 8px auto 0; }
   .game-creaturelab .kb-out { min-height: 54px; border: 3px solid var(--line); border-radius: 14px; background: #fffdf8; font-size: 1.4rem; font-weight: 800; padding: 8px 14px; margin-bottom: 8px; text-align: center; }
   .game-creaturelab .kb-row { display: flex; gap: 5px; justify-content: center; margin-top: 5px; }
@@ -298,8 +331,76 @@
       let st = TD.store.get('creaturelab:game', null);
       if (st && st.v !== 1) st = null;
       let book = TD.store.get('creaturelab:book', []);
-      const save = () => { if (st) TD.store.set('creaturelab:game', st); };
-      const saveBook = () => TD.store.set('creaturelab:book', book);
+      // localStorage writes that report a full store (TD.store.set hides it). Photos make the book big.
+      const put = (k, v) => { try { localStorage.setItem('td:' + k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+      let fullNote = ''; // shown once on the next screen when a photo could not be kept
+      const save = () => {
+        if (!st || put('creaturelab:game', st)) return;
+        if (st.photo) { st.photo = null; fullNote = 'This iPad has no room for the photo. The creature is still here.'; put('creaturelab:game', st); }
+      };
+      // At most 30 photos: the oldest photo goes first and its creature stays. If the store is full, older photos go
+      // until the book fits. Returns false only if the book cannot be saved even with no photos.
+      const MAX_PHOTOS = 30;
+      let dropped = 0; // photos taken out by the last saveBook()
+      const phAge = (b) => b.pt || bookDate(b) || 0;
+      const oldestPhoto = () => book.filter((b) => b.photo).sort((a, b) => phAge(a) - phAge(b))[0];
+      const saveBook = () => {
+        dropped = 0;
+        while (book.filter((b) => b.photo).length > MAX_PHOTOS) { delete oldestPhoto().photo; dropped++; }
+        for (;;) {
+          if (put('creaturelab:book', book)) return true;
+          const old = oldestPhoto();
+          if (!old) return false;
+          delete old.photo; dropped++;
+        }
+      };
+      const droppedNote = () => (dropped && book.some((b) => b.photo) ? ' To make room, the oldest photo was taken out.' : '');
+      // A photo of the paper drawing: camera or library, made small (about 480 px, JPEG) so it fits on the device.
+      function shrink(file) {
+        return new Promise((res, rej) => {
+          const url = URL.createObjectURL(file), img = new Image();
+          img.onload = () => {
+            URL.revokeObjectURL(url);
+            let out = null;
+            for (const [side, q] of [[480, 0.7], [400, 0.6], [320, 0.5]]) {
+              const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+              const c = document.createElement('canvas');
+              c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+              const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+              out = c.toDataURL('image/jpeg', q);
+              if (out.length < 60000) break;
+            }
+            res(out);
+          };
+          img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('not a picture')); };
+          img.src = url;
+        });
+      }
+      // "📷 Add a photo" button with its hidden file input. onPhoto(dataUrl) is called with the small picture.
+      function photoBtn(label, onPhoto, note) {
+        const inp = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'cl-file', style: 'display:none', 'aria-hidden': 'true' });
+        inp.addEventListener('change', () => {
+          const f = inp.files && inp.files[0];
+          inp.value = '';
+          if (!f) return;
+          if (note) note.textContent = 'Making the photo small…';
+          shrink(f).then((url) => { if (alive) onPhoto(url); }).catch(() => { if (note) note.textContent = 'That file is not a picture. Try again.'; });
+        });
+        return h('span', null, inp, h('button', { class: 'btn', onclick: () => inp.click() }, label));
+      }
+      // Full-screen view to show a creature to someone.
+      function showBig(b) {
+        document.querySelectorAll('.cl-show').forEach((n) => n.remove());
+        const close = () => { ov.remove(); document.removeEventListener('keydown', esc); };
+        const esc = (e) => { if (e.key === 'Escape') close(); };
+        const ov = h('div', { class: 'cl-show', role: 'dialog', 'aria-label': b.name },
+          b.photo ? h('img', { src: b.photo, alt: 'Drawing of ' + b.name }) : specimen(b.parts, true),
+          h('h2', null, b.name),
+          h('p', null, 'Discovered by ' + b.by + (b.parts.home != null ? ' · lives in ' + HOMES[b.parts.home][1] : '') + (b.date ? ' · ' + b.date : '')),
+          h('button', { class: 'btn big', onclick: close }, 'Close'));
+        document.addEventListener('keydown', esc);
+        document.body.appendChild(ov);
+      }
       const qDeck = TD.deck('creaturelab:q', QUESTIONS.map((_, i) => i));
       const qDeckEasy = TD.deck('creaturelab:qe', QUESTIONS.map((q, i) => (q[3] ? i : -1)).filter((i) => i >= 0));
       let timerEl = null, alive = true, again = 0;
@@ -396,10 +497,10 @@
         const card = h('div', { class: 'card center' }, demo, h('p', { class: 'cl-goal' }, 'Invent a creature, draw it, and explain how its body helps it live.'));
         if (st) {
           card.appendChild(h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => go() }, 'Continue (round ' + (st.round + 1) + ')'),
+            h('button', { class: 'btn primary big', onclick: () => go() }, resumeLabel()),
             h('button', { class: 'btn ghost', onclick: () => { st = null; TD.store.del('creaturelab:game'); home(); } }, 'Start a new one')));
         } else {
-          card.appendChild(h('div', { class: 'row center' }, h('button', { class: 'btn primary big', onclick: guideStart }, '▶ Try a quick one')));
+          card.appendChild(h('div', { class: 'row center' }, h('button', { class: 'btn primary big', 'data-quick': true, onclick: guideStart }, '▶ Try a quick one')));
           card.appendChild(h('p', { class: 'small muted mt' }, 'One creature, about two minutes. Have a pencil ready.'));
           if (!offered) { offered = true; TD.offerGuide('creaturelab', () => guideStart()); }
         }
@@ -416,13 +517,23 @@
           h('div', { class: 'row center mt' }, h('button', { class: 'btn sun big', onclick: () => setup(chosen) }, 'Next: who is playing ›'))));
         root.appendChild(bookCard());
       }
+      // The home's Continue button names what happens next.
+      function resumeLabel() {
+        const n = Math.min(st.round + 1, st.rounds), who = st.players[presenterIdx(st.pres)] || st.players[0];
+        if (st.phase === 'debrief' || st.round >= st.rounds) return 'Continue: real creatures';
+        if (st.phase === 'spin') return 'Continue: creature ' + n + ' of ' + st.rounds;
+        if (st.phase === 'home') return 'Continue: pick a home';
+        if (st.phase === 'draw') return 'Continue: drawing creature ' + n;
+        if (st.phase === 'name') return 'Continue: ' + who.name + ' names it';
+        return 'Continue: ' + who.name + ' presents';
+      }
       function bookCard() {
         const c = h('div', { class: 'card' }, h('h2', null, '📗 Creature Book'));
         if (!book.length) { c.appendChild(h('p', { class: 'muted' }, 'Creatures you name are kept here, on this device.')); return c; }
-        c.appendChild(h('p', { class: 'small muted mb' }, book.length + ' creature' + (book.length > 1 ? 's' : '') + ' discovered.'));
-        book.slice().reverse().forEach((b) => c.appendChild(h('button', { class: 'cl-book-item', onclick: () => pageView(b.id) }, specimen(b.parts),
-          h('span', { style: 'flex:1;min-width:0' }, h('b', null, b.name), h('span', { class: 'small muted' }, 'by ' + b.by + (b.parts.home != null ? ' · lives in ' + HOMES[b.parts.home][1] : '') + ' · ' + b.date)),
-          h('span', { class: 'muted' }, '›'))));
+        c.appendChild(h('p', { class: 'small muted mb' }, book.length + ' creature' + (book.length > 1 ? 's' : '') + ' discovered. Tap one to open its page.'));
+        c.appendChild(h('div', { class: 'cl-grid' }, book.slice().reverse().map((b) => h('button', { class: 'cl-tile', onclick: () => pageView(b.id), 'aria-label': b.name + ', by ' + b.by },
+          h('span', { class: 'pic' }, b.photo ? h('img', { src: b.photo, alt: '' }) : specimen(b.parts, true)),
+          h('b', null, b.name), h('small', null, 'by ' + b.by + ' · ' + b.date)))));
         return c;
       }
       function pageView(id) {
@@ -430,11 +541,27 @@
         if (!b) return home();
         TD.clear(root); top();
         const msg = h('div');
-        const page = h('div', { class: 'cl-page' }, h('div', { class: 'small muted center' }, 'Creature Book'),
-          h('div', { class: 'grid' }, specimen(b.parts, true), h('div', null, h('h2', null, b.name), h('div', { class: 'muted' }, 'Discovered by ' + b.by + ' · ' + b.date))),
+        const lv = LEVELS.find((l) => l.id === b.level);
+        const page = h('div', { class: 'cl-page', 'data-menu': true }, h('div', { class: 'small muted center' }, 'Creature Book'),
+          h('div', { class: 'grid' }, specimen(b.parts, true), h('div', null, h('h2', null, b.name), h('div', { class: 'muted' }, 'Discovered by ' + b.by + ' · ' + b.date + (lv ? ' · ' + lv.step : '')))),
           recipe(b.parts));
+        if (b.photo) page.appendChild(h('img', { class: 'cl-photo', src: b.photo, alt: 'Drawing of ' + b.name }));
         if (b.adapt && b.adapt.length) page.appendChild(h('ul', null, b.adapt.map((a) => h('li', null, '✅ ' + a.ch + ': ', h('span', null, ADAPT_PARTS[a.p][0] + ' its ' + ADAPT_PARTS[a.p][1])))));
-        if (b.parts.head == null) page.appendChild(h('p', { class: 'small muted mt' }, 'Drawn on paper. Can you remember what it looked like?'));
+        const qs = (b.qs || []).filter((q) => QUESTIONS[q]);
+        if (qs.length) page.appendChild(h('div', { class: 'cl-notes' }, h('b', null, '📝 Field notes'), h('ul', null, qs.map((q) => h('li', null, '✔ ' + QUESTIONS[q][1])))));
+        if (b.parts.head == null && !b.photo) page.appendChild(h('p', { class: 'small muted mt' }, 'Drawn on paper. Add a photo so you remember what it looked like.'));
+        const note = h('div', { class: 'cl-note', role: 'status' });
+        page.appendChild(h('div', { class: 'cl-photo-row' },
+          h('button', { class: 'btn primary', onclick: () => showBig(b) }, '🔍 Show it'),
+          photoBtn(b.photo ? '📷 Take a new photo' : '📷 Add a photo of my drawing', (url) => {
+            b.photo = url; b.pt = Date.now();
+            const ok = saveBook();
+            pageView(id);
+            const n = root.querySelector('.cl-note');
+            if (n) n.textContent = !ok ? 'This iPad is full. Nothing could be saved.' : b.photo ? 'Photo saved in the book.' + droppedNote() : 'This iPad has no room for the photo. The creature is still in the book.';
+          }, note),
+          b.photo ? h('button', { class: 'btn ghost', onclick: () => { delete b.photo; saveBook(); pageView(id); } }, 'Remove the photo') : null));
+        page.appendChild(note);
         root.appendChild(page);
         root.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: home }, '‹ Back'),
           h('button', { class: 'btn ghost', onclick: () => { TD.clear(msg); msg.appendChild(h('div', { class: 'row center mt' }, h('b', null, 'Delete ' + b.name + '?'),
@@ -650,7 +777,7 @@
         root.appendChild(status);
         const asked = st.qs.length;
         if (asked === 0 && !st.qUp) {
-          status.textContent = p.name + ': hold up your drawing. Say its name and where it lives.';
+          status.textContent = p.name + (st.level === 'own' ? ': hold up your drawing. Say where it lives.' : ': show your drawing. Say one thing it can do.');
           root.appendChild(h('p', { class: 'center' }, others + ': then tap the card and read the question out loud.'));
         } else status.textContent = st.qUp ? p.name + ': answer like a scientist. ' + others + ': listen.' : others + ': tap the card for question ' + (asked + 1) + '.';
         let qi = st.qUp ? st.qs[st.qs.length - 1] : null;
@@ -673,8 +800,10 @@
         root.appendChild(savedRow());
       }
       function savedRow() {
-        if (!st.made.length) return h('div');
-        return h('div', { class: 'cl-saved' }, st.made.map((m) => h('span', { class: 'cl-chip', style: '--pc:' + m.color }, '📗 ' + m.name)));
+        const n = fullNote ? h('div', { class: 'cl-note', role: 'status' }, fullNote) : null;
+        fullNote = '';
+        if (!st.made.length) return h('div', null, n);
+        return h('div', null, n, h('div', { class: 'cl-saved' }, st.made.map((m) => h('span', { class: 'cl-chip', style: '--pc:' + m.color }, '📗 ' + m.name))));
       }
       function nameView() {
         TD.clear(root); top();
@@ -685,7 +814,9 @@
         const parts = st.parts || { home: st.home };
         // Everyone drew the same recipe, so don't offer a name someone already took this round.
         const used = st.made.map((m) => m.name), all = nameIdeas(parts), fresh = all.filter((nm) => !used.includes(nm));
-        const ideas = fresh.length ? fresh : all.map((nm) => nm + ' Junior');
+        // One idea carries the presenter's name, so two creatures from one spin get different names.
+        const mine = p.name + '’s ' + all[0].replace(/^The /, '');
+        const ideas = [mine].concat(fresh.length ? fresh : all.map((nm) => nm + ' Junior')).filter((nm, i, a) => !used.includes(nm) && a.indexOf(nm) === i).slice(0, 4);
         let picked = st.pickName || null;
         let typed = picked && !ideas.includes(picked) ? picked : '';
         root.appendChild(h('div', { class: 'cl-status', style: 'color:' + p.color }, p.name + ': tap a name, or spell your own.'));
@@ -693,18 +824,44 @@
         const saveBtn = h('button', { class: 'btn primary big' }, '📗 Save in the Creature Book');
         const drawList = () => {
           TD.clear(list);
+          const spell = h('button', { class: 'cl-opt' + (typed && picked === typed ? ' on' : ''), onclick: () => { kbw.classList.remove('hidden'); if (typed) { picked = typed; drawList(); } } }, '✏️ ' + (typed || 'Spell our own name'));
+          // After the first creature this round the leftover ideas are similar, so spelling comes first.
+          if (st.made.length) list.appendChild(spell);
           ideas.forEach((nm) => list.appendChild(h('button', { class: 'cl-opt' + (picked === nm ? ' on' : ''), onclick: () => { picked = nm; st.pickName = nm; save(); TD.sound('tap'); drawList(); } }, specimen(parts), nm)));
-          list.appendChild(h('button', { class: 'cl-opt' + (typed && picked === typed ? ' on' : ''), onclick: () => { kbw.classList.remove('hidden'); if (typed) { picked = typed; drawList(); } } }, '✏️ ' + (typed || 'Spell our own name')));
+          if (!st.made.length) list.appendChild(spell);
           saveBtn.disabled = !picked;
         };
         const kbw = h('div', { class: typed ? '' : 'hidden' }, keyboard(typed, 24, (v) => { typed = v.trim(); if (typed) { picked = typed; st.pickName = typed; } else if (!ideas.includes(picked)) picked = null; save(); if (list.childNodes.length) drawList(); }));
         drawList();
         root.appendChild(list);
         root.appendChild(kbw);
+        // Optional photo of the paper drawing; it is kept with this creature's page.
+        const note = h('div', { class: 'cl-note', role: 'status' }, fullNote);
+        fullNote = '';
+        const phRow = h('div', { class: 'cl-photo-row' });
+        const drawPh = () => {
+          TD.clear(phRow);
+          if (st.photo) phRow.appendChild(h('img', { class: 'cl-thumb', src: st.photo, alt: 'Photo of the drawing' }));
+          phRow.appendChild(photoBtn(st.photo ? '📷 Take another photo' : '📷 Add a photo of the drawing', (url) => {
+            st.photo = url; save();
+            note.textContent = st.photo ? 'Photo added. It goes in the book with the name.' : fullNote; fullNote = '';
+            drawPh();
+          }, note));
+          if (st.photo) phRow.appendChild(h('button', { class: 'btn ghost', onclick: () => { st.photo = null; save(); note.textContent = ''; drawPh(); } }, 'Remove'));
+        };
+        drawPh();
+        root.appendChild(phRow);
+        root.appendChild(note);
         saveBtn.onclick = () => {
           if (!picked) return;
-          const entry = { id: 'c' + Date.now().toString(36) + TD.rand(100), name: picked, by: p.name, date: today(), parts: Object.assign({}, parts), adapt: st.level === 'own' ? st.adapt.slice() : null };
-          book.push(entry); book = book.slice(-80); saveBook();
+          const entry = { id: 'c' + Date.now().toString(36) + TD.rand(100), name: picked, by: p.name, date: today(), t: Date.now(), level: st.level, qs: st.qs.slice(),
+            parts: Object.assign({}, parts), adapt: st.level === 'own' ? st.adapt.slice() : null };
+          if (st.photo) { entry.photo = st.photo; entry.pt = Date.now(); }
+          book.push(entry); book = book.slice(-80);
+          if (!saveBook()) fullNote = 'This iPad is full, so the book could not be saved. Delete an old creature to make room.';
+          else if (st.photo && !entry.photo) fullNote = 'This iPad has no room for the photo. ' + picked + ' is saved without it.';
+          else if (st.photo && dropped) fullNote = picked + ' is saved with its photo.' + droppedNote();
+          st.photo = null;
           st.made.push({ name: picked, color: p.color });
           st.pickName = null; st.adapt = [];
           TD.sound('chime');
@@ -782,6 +939,7 @@
         const homes = [st.parts && st.parts.home, st.home].filter((x) => x != null);
         if (homes.some((x) => HOMES[x][1].includes('Atlas') || HOMES[x][1].includes('cedar'))) ids.push('macaque');
         else if (homes.some((x) => HOMES[x][1].includes('Atlantic'))) ids.push('ibis');
+        if (fullNote) { root.appendChild(h('div', { class: 'cl-note', role: 'status' }, fullNote)); fullNote = ''; }
         root.appendChild(h('h2', { class: 'center' }, '🔬 Real creatures that do this'));
         root.appendChild(h('p', { class: 'center' }, 'Read one each, out loud. Then answer its question about your creature.'));
         root.appendChild(h('div', { class: 'cl-facts' }, ids.map((id) => {
@@ -800,9 +958,12 @@
         } }, 'We talked about it. Close the lab ›')));
       }
 
-      home();
+      // Opened from the "Made on the train" shelf: show that creature's page.
+      const want = TD.store.get('creaturelab:showMade', null);
+      if (want) TD.store.del('creaturelab:showMade');
+      if (want && book.some((x) => x.id === want)) pageView(want); else home();
       return () => {
-        alive = false; stopAll();
+        alive = false; stopAll(); document.querySelectorAll('.cl-show').forEach((n) => n.remove());
         dropOffer(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
       };
     },

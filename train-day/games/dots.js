@@ -66,7 +66,7 @@ TD.register({
       <li>Try this later: someone gives you a long chain. Must you take every box? Leave the last two and see what happens.</li>
     </ul>
     <h3>The Warn button</h3>
-    <p>Each player can turn <b>⚠️ Warn</b> on or off. When it is on, a line that gives a box away turns dashed. Tap it again to draw it anyway. It stops warning when no safe lines are left. It starts on for Shakti.</p>
+    <p>Each player can turn <b>⚠️ Warn</b> on or off. When it is on, a line that gives a box away turns dashed, and the box it would give away shows a 3. Tap it again to draw it anyway. It stops warning when no safe lines are left. It starts on for Shakti.</p>
     <h3>Playing an adult vs a child</h3>
     <p>Start on the small board. Turn Warn on for the child and off for the adult. When no safe lines are left, the adult asks: "Which group is smallest?"</p>
     <h3>Make it yours</h3>
@@ -74,7 +74,7 @@ TD.register({
     <h3>Fun fact</h3>
     <p>Édouard Lucas, a French mathematician, wrote about this game in 1889. Mathematicians still study the chains at the end.</p>
     <h3>Sitting and first game</h3>
-    <p><b>Face to face</b> (2 players, on the setup screen): lay the iPad flat between you. The top player's banner is turned to face them. First game? Tick <b>👋 Show me how</b> for a guided turn.</p>
+    <p><b>Face to face</b> (2 players, on the setup screen): lay the iPad flat between you. The top player's score, banner and Warn button are turned to face them. Play again keeps your seats and lets the other player start. First game? Tick <b>👋 Show me how</b> for a guided turn.</p>
     <h3>Take back and saving</h3>
     <p>Tap <b>↶ Take back</b> twice to take back the last line. If you close the app, tap Continue next time.</p>`,
 
@@ -106,6 +106,15 @@ TD.register({
 .game-dots .dots-far { display: none; }
 .game-dots .td-lay.face > .dots-far { display: block; transform: rotate(180deg); margin-bottom: 8px; }
 .game-dots .dots-far .turn { margin-bottom: 4px; }
+.game-dots .dots-frow { display: flex; gap: 16px; align-items: center; justify-content: center; }
+.game-dots .dots-fscore { display: flex; gap: 14px; justify-content: center; font-weight: 800; }
+.game-dots .dots-far .dots-status { min-height: 0; margin: 0 0 6px; }
+.game-dots .dots-fscore span { color: var(--pc); }
+.game-dots .dots-fctrl { display: flex; justify-content: center; }
+.game-dots .dots-fctrl .btn { min-height: 44px; padding: 6px 14px; }
+.game-dots .seg-btn.dim { opacity: .55; }
+.game-dots .dots-ctrl .btn.primary { min-height: 52px; }
+@media (max-width: 520px) { .game-dots .dots-ctrl { gap: 6px; } .game-dots .dots-ctrl .btn { padding: 8px 10px; font-size: .9rem; } }
 .game-dots .dots-gd { display: flex; align-items: center; gap: 10px; font-weight: 700; min-height: 44px; cursor: pointer; margin-top: 10px; }
 .game-dots .dots-gd input { width: 24px; height: 24px; accent-color: var(--leaf); flex: none; }
 @media not all and (orientation: landscape) and (min-width: 900px) {
@@ -113,11 +122,18 @@ TD.register({
   .game-dots .td-lay.face > .td-board { order: 0; }
   .game-dots .td-lay.face > .td-side { order: 1; margin-top: 8px; }
   .game-dots .td-lay.face > .td-bot { order: 2; }
-  .game-dots .td-lay.face .board-svg { width: min(92vw, calc(100dvh - 450px), 720px); }
+  .game-dots .td-lay.face .board-svg { width: min(92vw, calc(100dvh - 480px), 720px); }
 }
+@media (max-width: 520px) { .game-dots .td-lay.face .board-svg { width: min(92vw, calc(100dvh - 496px)); } }
+/* Landscape, flat between two players at the long edges: the far player's row spans the top edge. */
 @media (orientation: landscape) and (min-width: 900px) {
-  .game-dots .td-lay.face { grid-template-rows: auto auto 1fr; grid-template-areas: "board far" "board side" "board bot"; }
-  .game-dots .td-lay.face > .dots-far { grid-area: far; }
+  .game-dots .td-lay.face { grid-template-rows: auto auto 1fr; grid-template-areas: "far far" "board side" "board bot"; }
+  .game-dots .td-lay.face > .dots-far { grid-area: far; display: flex; align-items: center; gap: 14px; justify-content: center; margin-bottom: 10px; }
+  .game-dots .td-lay.face > .dots-far .turn { margin: 0; flex: none; }
+  .game-dots .td-lay.face > .dots-far .dots-frow { order: -1; }
+  .game-dots .td-lay.face > .dots-far .dots-status { min-height: 0; margin: 0; max-width: 380px; text-align: left; justify-content: flex-start; }
+  .game-dots .td-lay.face .board-svg { width: min(calc(min(100vw, 980px) - 354px), calc(100vh - 170px), 720px); }
+  @supports (height: 100dvh) { .game-dots .td-lay.face .board-svg { width: min(calc(min(100vw, 980px) - 354px), calc(100dvh - 170px), 720px); } }
 }`));
     }
     const sizes = h('div', { class: 'seg' });
@@ -128,19 +144,32 @@ TD.register({
     };
     drawSizes();
     let face = TD.store.get('dots:face', true), guideAsk = false, guideCard = null;
+    // Fresh install: 2 players face to face, the way two people sit at a train table.
+    if (TD.store.get('count:dots', null) == null) TD.store.set('count:dots', 2);
     const faceSeg = h('div', { class: 'seg' });
+    const faceNote = h('p', { class: 'small muted' });
+    // Face to face needs exactly 2 players. With 3 it is greyed out; tapping it switches to 2 players.
+    const nPlayers = () => root.querySelectorAll('.setup .name-input').length || 2;
     const drawFace = () => {
       TD.clear(faceSeg);
+      const three = nPlayers() > 2;
       [[true, 'Face to face'], [false, 'Side by side']].forEach(([v, l]) => faceSeg.appendChild(h('button', {
-        class: 'seg-btn' + (face === v ? ' on' : ''), onclick: () => { face = v; TD.store.set('dots:face', v); drawFace(); },
-      }, l)));
+        class: 'seg-btn' + ((three ? !v : face === v) ? ' on' : '') + (three && v ? ' dim' : ''), 'aria-disabled': three && v ? 'true' : null,
+        onclick: () => {
+          face = v; TD.store.set('dots:face', v);
+          if (v && three) { const two = [...root.querySelectorAll('.setup > .seg .seg-btn')].find((b) => /^2 /.test(b.textContent)); if (two) two.click(); }
+          drawFace();
+        },
+      }, l + (three && v ? ' (2 players)' : ''))));
+      faceNote.textContent = three ? 'Face to face is for 2 players. Tap it to switch to 2 players.'
+        : 'Face to face (2 players): lay the iPad flat between you. The second player sits at the top. Their banner, score and Warn button face them.';
     };
     drawFace();
+    root.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.setup > .seg')) setTimeout(() => { if (faceSeg.isConnected) drawFace(); }, 0); }, true);
     const gd = h('input', { type: 'checkbox' });
     gd.addEventListener('change', () => { guideAsk = gd.checked; });
     const extra = h('div', null, h('h3', null, 'Board size'), sizes,
-      h('h3', { class: 'mt' }, 'How are you sitting?'), faceSeg,
-      h('p', { class: 'small muted' }, 'Face to face (2 players): lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.'),
+      h('h3', { class: 'mt' }, 'How are you sitting?'), faceSeg, faceNote,
       h('label', { class: 'dots-gd' }, gd, h('span', null, '👋 Show me how: start with a guided turn')));
     // Close a running guide or its offer card without marking anything as seen.
     const endGuide = () => { if (guideCard) { guideCard.remove(); guideCard = null; } if (TD.guideCancel) TD.guideCancel(); };
@@ -154,7 +183,7 @@ TD.register({
       const B = Array.from({ length: N }, () => Array(N).fill(-1));
       const scores = Array(P).fill(0);
       const sides = (r, c) => (H[r][c] >= 0) + (H[r + 1][c] >= 0) + (V[r][c] >= 0) + (V[r][c + 1] >= 0);
-      let turn = 0, made = 0;
+      let turn = (game.first || 0) % P, made = 0, chainN = 0;
       for (const [kind, r, c] of game.moves) {
         const arr = kind === 'h' ? H : V;
         if (!arr[r] || arr[r][c] !== -1) throw new Error('bad move');
@@ -165,10 +194,10 @@ TD.register({
           if (br < 0 || bc < 0 || br >= N || bc >= N || B[br][bc] >= 0) continue;
           if (sides(br, bc) === 4) { B[br][bc] = turn; scores[turn]++; made++; }
         }
-        if (!made) turn = (turn + 1) % P;
+        if (!made) { turn = (turn + 1) % P; chainN = 0; } else chainN += made;
       }
       const left = 2 * N * (N + 1) - game.moves.length;
-      return { N, H, V, B, scores, turn, made, left, over: left === 0 };
+      return { N, H, V, B, scores, turn, made, chainN, left, over: left === 0 };
     }
     const loadSaved = () => {
       const s = TD.store.get(SAVE, null);
@@ -184,23 +213,33 @@ TD.register({
       if (saved) {
         root.appendChild(h('div', { class: 'card dots-resume center' },
           h('h3', null, 'A game is still going'),
-          h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(', ') + ': ' + saved.moves.length + ' lines drawn on the ' + saved.size + '×' + saved.size + ' board.'),
+          h('p', { class: 'muted' }, (() => {
+            const c = compute(saved);
+            return saved.players.map((p, i) => p.name + ' ' + c.scores[i]).join(' · ') + ' boxes. ' + saved.players[c.turn].name + "'s turn. " +
+              saved.moves.length + ' of ' + (2 * c.N * (c.N + 1)) + ' lines drawn on the ' + saved.size + '×' + saved.size + ' board.';
+          })()),
           h('div', { class: 'row center mt' },
             h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
       }
       gd.checked = guideAsk;
-      TD.playerSetup(root, { id: 'dots', min: 2, max: 3, extra }, (ps) => { TD.store.del(SAVE); play({ players: ps, size, moves: [], face: ps.length === 2 && face }, true); });
+      TD.playerSetup(root, { id: 'dots', min: 2, max: 3, extra }, (ps) => { TD.store.del(SAVE); play({ players: ps, size, moves: [], first: 0, face: ps.length === 2 && face }, true); });
     };
 
     function play(game, isNew) {
       endGuide();
       TD.clear(root);
       window.scrollTo(0, 0);
-      const players = game.players, N = game.size;
+      if (TD.fx && TD.fx.busy && TD.fx.busy()) TD.fx.skip(); // no sparks from the last game on the new board
+      const players = game.players, N = game.size, first = (game.first || 0) % players.length;
       const sitFace = players.length === 2 && !!game.face;
       const moves = game.moves.slice();
-      const gameObj = () => ({ players, size: N, moves, face: sitFace });
+      const gameObj = () => ({ players, size: N, moves, first, face: sitFace });
+      // Box letters: the first letter, or two when two names share it (Appa, Amma -> Ap, Am).
+      const tags = players.map((p) => {
+        const one = p.name.slice(0, 1).toUpperCase();
+        return players.some((q) => q !== p && q.name.slice(0, 1).toUpperCase() === one) ? one + p.name.slice(1, 2).toLowerCase() : one;
+      });
       let st = compute(gameObj()), celebrated = st.over, msg = '';
       let pending = null; // a line that would give a box away, waiting for a second tap ("Warn me")
       // "Warn me" is a per-player choice, remembered by name. It starts on for Shakti.
@@ -241,8 +280,12 @@ TD.register({
       for (let r = 0; r < N; r++) { boxEls[r] = []; boxText[r] = []; for (let c = 0; c < N; c++) {
         const b = el('rect', { x: PAD + c * S + 6, y: PAD + r * S + 6, width: S - 12, height: S - 12, rx: 10, fill: 'transparent' });
         const t = el('text', { x: PAD + c * S + S / 2, y: PAD + r * S + S / 2 + 12, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 800, 'pointer-events': 'none' });
-        svg.appendChild(b); svg.appendChild(t); boxEls[r][c] = b; boxText[r][c] = t;
+        // The letter sits in its own group, so turning it for the far player never fights the landing motion.
+        const tg = el('g', {}); tg.appendChild(t);
+        svg.appendChild(b); svg.appendChild(tg); boxEls[r][c] = b; boxText[r][c] = t;
       } }
+      const halo = el('line', { stroke: 'none', 'stroke-width': 24, 'stroke-linecap': 'round', 'stroke-opacity': 0.28, 'pointer-events': 'none', class: 'dots-halo' });
+      svg.appendChild(halo);
       const mkLine = (kind, r, c, x1, y1, x2, y2) => {
         const vis = el('line', { x1, y1, x2, y2, stroke: '#e6dfd2', 'stroke-width': 8, 'stroke-linecap': 'round', 'pointer-events': 'none' });
         const hit = el('line', { x1, y1, x2, y2, stroke: 'transparent', 'stroke-width': 44, 'stroke-linecap': 'butt', style: 'cursor:pointer', class: 'dots-hit', 'data-k': kind + r + '-' + c });
@@ -261,19 +304,28 @@ TD.register({
       let armed = null, armT = 0;
       const disarm = () => { armed = null; clearTimeout(armT); paintCtrl(); };
       const arm = (k) => { armed = k; clearTimeout(armT); armT = setTimeout(disarm, 3500); timers.push(armT); paintCtrl(); };
+      const warnBtn = (p) => {
+        const on = warnOn(p);
+        return h('button', {
+          class: 'btn ghost dots-warn' + (on ? ' on' : ''), title: 'Warn ' + p.name + ' before a line gives a box away',
+          onclick: () => { setWarn(p, !on); pending = null; TD.beep('tick'); paint(); },
+        }, '⚠️ Warn ' + (sitFace ? 'me' : p.name) + ': ' + (on ? 'on' : 'off')); // face to face: each Warn faces its owner
+      };
       function paintCtrl() {
         TD.clear(ctrl);
+        // At the end, Play again takes the place of the play buttons in the same row, so it is on screen.
+        if (st.over) {
+          const next = players[(first + 1) % players.length];
+          ctrl.appendChild(h('button', { class: 'btn primary', onclick: () => play({ players, size: N, moves: [], first: (first + 1) % players.length, face: sitFace }) }, 'Play again (' + next.name + ' first)'));
+          ctrl.appendChild(h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players'));
+        }
         ctrl.appendChild(h('button', {
           class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: !moves.length,
           onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
         }, armed === 'undo' ? 'Tap again to take back' : '↶ Take back'));
-        if (!st.over) {
-          const p = players[st.turn], on = warnOn(p);
-          ctrl.appendChild(h('button', {
-            class: 'btn ghost dots-warn' + (on ? ' on' : ''), title: 'Warn ' + p.name + ' before a line gives a box away',
-            onclick: () => { setWarn(p, !on); pending = null; TD.beep('tick'); paint(); },
-          }, '⚠️ Warn ' + p.name + ': ' + (on ? 'on' : 'off')));
-        }
+        // Face to face: each player's own Warn sits on their own edge. Otherwise it belongs to whoever's turn it is.
+        if (!st.over) ctrl.appendChild(warnBtn(sitFace ? players[0] : players[st.turn]));
+        if (sitFace) { TD.clear(farCtrl); if (!st.over) farCtrl.appendChild(warnBtn(players[1])); }
         if (!st.over) ctrl.appendChild(h('button', {
           class: 'btn ghost' + (armed === 'new' ? ' armed' : ''),
           onclick: () => (armed === 'new' ? (disarm(), TD.store.del(SAVE), setup()) : arm('new')),
@@ -313,7 +365,7 @@ TD.register({
         pending = null;
         if (!same && warnOn(players[st.turn]) && gives(kind, r, c) && safeLeft()) {
           pending = [kind, r, c];
-          msg = 'That line gives a box away. Tap it again to draw it, or pick another line.';
+          msg = 'That line makes a 3rd side (the box marked 3). Tap it again to draw it, or pick another line.';
           sound('nope');
           paint();
           return;
@@ -357,15 +409,33 @@ TD.register({
             if (who >= 0) hitEls[kind][r][c].dataset.done = '1'; else delete hitEls[kind][r][c].dataset.done;
           }));
         }
+        // The newest line keeps a soft halo in its player's colour until the next line, so "what did you just draw?"
+        // has an answer after a pass.
+        if (lastMove) {
+          const ln = lineEls[lastMove[0]][lastMove[1]][lastMove[2]];
+          ['x1', 'y1', 'x2', 'y2'].forEach((a) => halo.setAttribute(a, ln.getAttribute(a)));
+          const who = (lastMove[0] === 'h' ? st.H : st.V)[lastMove[1]][lastMove[2]];
+          halo.setAttribute('stroke', who >= 0 ? players[who].color : 'none');
+          halo.style.display = '';
+          if (animate && moving()) { halo.style.opacity = '0'; } else halo.style.opacity = '';
+        } else halo.style.display = 'none';
+        // While a warned line waits, the box(es) it would give a 3rd side get a pale fill and a "3".
+        const warnBox = new Set(pending ? touched(pending[0], pending[1], pending[2]).filter(([br, bc]) => st.B[br][bc] < 0 && sidesNow(br, bc) === 2).map(([br, bc]) => br * N + bc) : []);
         for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
-          const o = st.B[r][c];
+          const o = st.B[r][c], wb = warnBox.has(r * N + c);
           if (animate && o >= 0 && !shown[r * N + c]) fresh.push([r, c]);
           shown[r * N + c] = o >= 0;
-          boxEls[r][c].style.opacity = ''; boxText[r][c].style.opacity = '';
-          boxEls[r][c].setAttribute('fill', o >= 0 ? players[o].color : 'transparent');
-          boxEls[r][c].setAttribute('fill-opacity', o >= 0 ? '0.35' : '0');
-          boxText[r][c].textContent = o >= 0 ? players[o].name.slice(0, 1).toUpperCase() : '';
-          boxText[r][c].setAttribute('fill', o >= 0 ? players[o].color : 'none');
+          const bx = boxEls[r][c], tx = boxText[r][c];
+          bx.style.opacity = ''; tx.style.opacity = '';
+          bx.setAttribute('fill', o >= 0 ? players[o].color : wb ? '#f2c94c' : 'transparent');
+          bx.setAttribute('fill-opacity', o >= 0 ? '0.35' : wb ? '0.45' : '0');
+          tx.textContent = o >= 0 ? tags[o] : wb ? '3' : '';
+          tx.setAttribute('font-size', o >= 0 ? (tags[o].length > 1 ? 30 : 34) : 30);
+          tx.setAttribute('fill', o >= 0 ? players[o].color : wb ? '#8a6100' : 'none');
+          // Face to face: the far player's letters (and a "3" shown on their turn) read upright for them.
+          const flip = sitFace && (o >= 0 ? o === 1 : wb && st.turn === 1);
+          const cx = PAD + c * S + S / 2, cy = PAD + r * S + S / 2 + 12;
+          if (flip) tx.parentNode.setAttribute('transform', `rotate(180 ${cx} ${cy - 12})`); else tx.parentNode.removeAttribute('transform');
         }
         // the new line grows, then each box it closed pops in, in the player's colour
         let shown_ = Promise.resolve();
@@ -374,6 +444,7 @@ TD.register({
           fresh.forEach(([r, c]) => { boxEls[r][c].style.opacity = '0'; boxText[r][c].style.opacity = '0'; });
           shown_ = grow(ln).then(() => {
             if (gen !== fxGen) return null;
+            halo.style.opacity = '';
             if (!fresh.length) return null;
             sound('pop');
             return Promise.all(fresh.flatMap(([r, c]) => {
@@ -386,11 +457,11 @@ TD.register({
         let text = msg; msg = '';
         if (!st.over) {
           banner.set(players[st.turn]);
-          if (!text) text = st.made ? players[st.turn].name + ' closed ' + (st.made > 1 ? 'two boxes' : 'a box') + '. Go again: tap another gap.'
+          if (!text) text = st.made && st.chainN >= 3 ? players[st.turn].name + "'s chain: " + st.chainN + ' boxes so far. Go again: tap another gap.'
+            : st.made ? players[st.turn].name + ' closed ' + (st.made > 1 ? 'two boxes' : 'a box') + '. Go again: tap another gap.'
             : !moves.length ? 'Tap the gap between two dots to draw a line.'
             : !safeLeft() ? 'No safe lines left. Every line gives boxes away. Which group is smallest? Draw a line there.'
             : 'Tap the gap between two dots to draw a line. ' + st.left + ' lines left.';
-          over.classList.add('hidden');
           celebrated = false;
         } else {
           const best = Math.max(...st.scores);
@@ -420,39 +491,44 @@ TD.register({
             timers.push(endT);
           }
           celebrated = true;
-          over.classList.remove('hidden');
         }
         status.textContent = text;
-        if (sitFace) { farBanner.textContent = banner.textContent; farBanner.style.cssText = banner.style.cssText; farStatus.textContent = text; }
+        if (sitFace) {
+          farBanner.textContent = banner.textContent; farBanner.style.cssText = banner.style.cssText; farStatus.textContent = text;
+          TD.clear(farScore);
+          [1, 0].forEach((i) => farScore.appendChild(h('span', { style: '--pc:' + players[i].color }, players[i].name + ' ' + st.scores[i])));
+        }
         paintCtrl();
       }
 
-      const over = h('div', { class: 'game-over hidden mt' },
-        h('div', { class: 'row center' },
-          h('button', { class: 'btn primary big', onclick: () => play({ players: players.slice(1).concat(players[0]), size: N, moves: [], face: sitFace }) }, 'Play again'),
-          h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')),
-        h('p', { class: 'muted small mt' }, 'Play again lets the next player start.'));
-
       // Stacked on a phone and in portrait; beside the board on a landscape iPad (style.css .td-lay).
-      // face to face: a copy of the banner and status for the player at the top, turned to face them
+      // face to face: the far player's score, banner, status and own Warn button, turned to face them.
+      // Seats stay with the person: Play again changes who goes first, not who sits where.
       const farBanner = TD.turnBanner(), farStatus = h('div', { class: 'dots-status' });
+      const farScore = h('div', { class: 'dots-fscore' }), farCtrl = h('div', { class: 'dots-fctrl' });
       root.appendChild(h('div', { class: 'td-lay dots-lay' + (sitFace ? ' face' : '') },
-        sitFace ? h('div', { class: 'dots-far' }, farBanner, farStatus) : null,
+        sitFace ? h('div', { class: 'dots-far' }, farBanner, farStatus, h('div', { class: 'dots-frow' }, farScore, farCtrl)) : null,
         h('div', { class: 'td-side' }, bar, banner, status),
         h('div', { class: 'board-wrap td-board' }, svg),
-        h('div', { class: 'td-bot' }, ctrl, over)));
+        h('div', { class: 'td-bot' }, ctrl)));
       save();
       paint();
       // Guided first turn: draw one line, then the box rule and the goal.
       if (isNew && !moves.length) {
         const k = 'h' + Math.floor(N / 2) + '-' + Math.floor((N - 1) / 2);
         const steps = () => [
-          { target: () => root.querySelector('.dots-hit[data-k="' + k + '"]'), text: players[0].name + ' goes first. Tap the glowing gap to draw a line between two dots.' },
+          { target: () => root.querySelector('.dots-hit[data-k="' + k + '"]'), text: players[first].name + ' goes first. Tap the glowing gap to draw a line between two dots.' },
           { target: () => svg, next: true, text: 'Draw the 4th side of a box and the box is yours. Then you go again.' },
-          { target: () => svg, next: true, text: 'Careful with a 3rd side: the next player can close that box. Most boxes wins. Your go, ' + players[1].name + '.' },
+          { target: () => svg, next: true, text: 'Careful with a 3rd side: the next player can close that box. Most boxes wins. Your go, ' + players[(first + 1) % players.length].name + '.' },
         ];
         if (guideAsk) { guideAsk = false; setTimeout(() => TD.guide(steps(), { id: 'dots' }), 300); }
         else guideCard = TD.offerGuide('dots', () => { guideCard = null; TD.guide(steps(), { id: 'dots' }); }) || null;
+        // Face to face: the card sits over the board's centre, not over the far player's banner.
+        if (guideCard && sitFace) requestAnimationFrame(() => {
+          if (!guideCard || !guideCard.isConnected) return;
+          const r = svg.getBoundingClientRect();
+          guideCard.style.top = Math.max(70, Math.round(r.top + r.height / 2 - guideCard.offsetHeight / 2)) + 'px';
+        });
       }
     }
 

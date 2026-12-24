@@ -94,6 +94,18 @@
     return moves[0];
   }
 
+  // The iPad's level. Expert plays the best move it can find (perfect at Medium). Beginner always takes a win in
+  // one move; otherwise it plays the best move two times in three and any free number the third time.
+  function aiPick(key, lvl, me, them) {
+    const n = LEVELS[key].n, free = [];
+    for (let v = 1; v <= n; v++) if (!((me | them) & (1 << (v - 1)))) free.push(v);
+    const win = free.filter((v) => winSetOf(key, me | (1 << (v - 1))));
+    if (win.length) return TD.pick(win);
+    const best = key === 'medium' ? aiMedium(me, them) : aiAdvanced(me, them);
+    if (lvl === 'expert' || Math.random() < 2 / 3) return best;
+    return TD.pick(free);
+  }
+
   const CSS = `
 .game-fifteen .ff-play { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
 .game-fifteen .turn { margin-bottom: 0; }
@@ -129,19 +141,28 @@
 .game-fifteen .ff-rack { align-self: center; padding: 14px; border-radius: 22px;
   background: repeating-linear-gradient(97deg, rgba(255,255,255,.06) 0 3px, rgba(0,0,0,.05) 3px 8px, rgba(255,255,255,0) 8px 13px), linear-gradient(160deg, #c98b4f, #94592a);
   box-shadow: inset 0 2px 0 rgba(255,255,255,.3), inset 0 -5px 0 rgba(0,0,0,.22), 0 10px 22px rgba(60,35,10,.3); }
-.game-fifteen .ff-grid { display: grid; gap: 10px; justify-content: center; }
+.game-fifteen .ff-grid { display: flex; flex-wrap: wrap; gap: var(--gap, 10px); justify-content: center; margin: 0 auto; }
 .game-fifteen .ff-tile { --pc: #888; position: relative; width: var(--ts); height: var(--ts); border: 0; border-radius: 14px; font-weight: 900; font-size: calc(var(--ts) * .46); color: #4a2c10;
   background: linear-gradient(160deg, #fff7e6, #f0d3a2); box-shadow: inset 0 -5px 0 rgba(140,85,30,.35), 0 4px 6px rgba(50,28,8,.35); transition: transform .15s; }
 .game-fifteen .ff-tile:active { transform: translateY(2px); }
 .game-fifteen .ff-tile.own { color: #fff; background: var(--pc); background: linear-gradient(160deg, color-mix(in srgb, var(--pc) 70%, white), var(--pc)); box-shadow: inset 0 -5px 0 rgba(0,0,0,.25), 0 2px 3px rgba(50,28,8,.3); }
 .game-fifteen .ff-tile.own.old { opacity: .9; }
 .game-fifteen .ff-tile.last::after { content: ''; position: absolute; inset: -5px; border: 3px solid #fff; border-radius: 17px; }
-.game-fifteen .ff-tile.win { background: linear-gradient(160deg, #fff1b0, #ffd23f); color: #3b2a00; box-shadow: 0 0 0 4px var(--pc), 0 0 14px #ffd23f; }
+.game-fifteen .ff-tile.win { background: linear-gradient(160deg, #fff1b0, #ffd23f); color: #3b2a00; box-shadow: 0 0 0 6px var(--pc), 0 0 16px 2px var(--pc); }
 .game-fifteen .ff-tile.td-fx-glow { box-shadow: 0 0 0 4px var(--td-glow), 0 0 16px 3px color-mix(in srgb, var(--td-glow) 55%, transparent); }
+.game-fifteen .ff-tile.win.td-fx-glow { box-shadow: 0 0 0 6px var(--pc), 0 0 18px 4px color-mix(in srgb, var(--pc) 60%, transparent); }
+/* The winning sum, large and in the winner's colour, between the board and the buttons. */
+.game-fifteen .ff-sum { text-align: center; font-weight: 900; font-size: clamp(2rem, 6vw, 2.8rem); line-height: 1.15; color: var(--pc); margin: 4px 0; }
+.game-fifteen .ff-sum small { display: block; font-size: .95rem; color: var(--muted); font-weight: 700; }
+.game-fifteen .ff-panel .ff-sum { font-size: 2rem; margin: 0; }
+.game-fifteen .ff-hs { text-align: center; font-weight: 700; color: var(--muted); font-size: .92rem; }
 .game-fifteen .ff-tile.dim { opacity: .45; }
 .game-fifteen .ff-tile.hint-win { box-shadow: 0 0 0 4px #ffd23f, inset 0 -5px 0 rgba(140,85,30,.35); }
-.game-fifteen .ff-tile.hint-block { box-shadow: 0 0 0 4px #e4572e, inset 0 -5px 0 rgba(140,85,30,.35); }
+.game-fifteen .ff-tile.hint-block { outline: 4px dashed #23303a; outline-offset: 3px; }
 .game-fifteen .ff-tile .ff-badge { position: absolute; top: -8px; right: -8px; font-size: 14px; background: #fff; color: var(--ink); border-radius: 99px; padding: 1px 6px; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.game-fifteen .ff-tile.hint-block .ff-badge { background: #23303a; color: #fff; }
+.game-fifteen .ff-hint ol { margin: 0; padding-left: 1.4em; text-align: left; display: inline-block; }
+.game-fifteen .ff-hint li + li { margin-top: 4px; }
 .game-fifteen .ff-controls { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; align-items: center; min-height: 56px; }
 .game-fifteen .ff-hint { background: #fff8e3; border: 2px dashed #d9b14a; border-radius: 14px; padding: 10px 14px; text-align: center; font-weight: 700; }
 .game-fifteen .ff-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -217,7 +238,7 @@
     <h3>Goal</h3>
     <p class="goal">Be first to hold three numbers that add up to exactly 15.</p>
     <h3>Setting up</h3>
-    <p>Two players share the iPad. Or play one against the iPad.</p>
+    <p>Two players share the iPad. Or play one against the iPad, at <b>Beginner</b> or <b>Expert</b>.</p>
     <p><b>Medium</b> uses 1 to 9. Make 15 with three numbers. <b>Advanced</b> uses 1 to 16. Make 34 with four numbers.</p>
     <p>Sitting across a table? Pick <b>Face to face</b>. Each player's tray is on their own side.</p>
     <p>First game? Tap <b>👀 Show me how</b> for a guided first turn.</p>
@@ -246,15 +267,15 @@
       <li>Missing number: with 9 and 4, you need 15 − 9 − 4 = 2.</li>
       <li>Try to make two threats at once. Only one can be blocked.</li>
       <li>Tap <b>Hint</b> for a question. Tap <b>Show me</b> for the answer.</li>
-      <li>A gold ring wins for you. A red ring is what the other player needs.</li>
+      <li>A gold ring wins for you. A dashed ring is what the other player needs.</li>
       <li>All numbers gone and nobody made 15? It is a draw.</li>
     </ul>
     <h3>Head starts</h3>
     <ul>
+      <li>Pick <b>Head start</b> and the child's name. She takes two numbers on her first turn.</li>
       <li>Set <b>Hints for</b> to the child's name. Then only the child gets the Hint button.</li>
-      <li>Type the child's name first. She goes first in game one.</li>
-      <li>After that, players take turns going first.</li>
-      <li>Against the iPad on Medium, a draw is a good result.</li>
+      <li>Type the child's name first. She goes first in game one. After that, players take turns going first.</li>
+      <li>Against the iPad, pick <b>Beginner</b>. It sometimes slips, so it can be beaten. <b>Expert</b> on Medium never makes a mistake: a draw is a good result.</li>
     </ul>
     <h3>The maths inside</h3>
     <p>You add three numbers and find the missing one. There is also a hidden pattern. Play a few games. Then tap <b>Secret</b> at the end.</p>
@@ -278,7 +299,11 @@
       let face = TD.store.get('fifteen:face', false);
       // Who may use the Hint button: 'all', 'none' or one player's name.
       let hintsFor = TD.store.get('fifteen:hintsFor', 'all');
-      let guideNow = false;
+      // The iPad's level, and who gets a head start (two numbers on their first turn). The head start is stored
+      // by name, with the seat as a fallback when the names are typed again.
+      let aiLevel = TD.store.get('fifteen:aiLevel', 'beginner');
+      let hs = TD.store.get('fifteen:hs', { name: null, seat: -1 });
+      let guideNow = false, playGen = 0;
       const dropGuide = () => { if (TD.guideCancel) { TD.guideCancel(); return; } document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove()); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       let timers = [], onResize = null, secretOv = null;
       const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
@@ -304,7 +329,7 @@
         if (saved && saved.players && saved.hist && LEVELS[saved.level]) {
           root.appendChild(h('div', { class: 'card ff-resume' },
             h('h2', null, 'Finish your last game?'),
-            h('p', null, saved.players[0].name + ' and ' + saved.players[1].name + ', ' + LEVELS[saved.level].label + ', ' + saved.hist.length + ' numbers taken.'),
+            h('p', null, saved.players[0].name + ' and ' + saved.players[1].name + ', ' + LEVELS[saved.level].label + ', ' + saved.hist.length + (saved.hist.length === 1 ? ' number' : ' numbers') + ' taken.'),
             h('div', { class: 'row' },
               h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
@@ -315,13 +340,30 @@
             h('p', { class: 'muted small mt' }, LEVELS[level].desc)),
           h('div', null, h('h3', null, 'Play against'),
             seg([[false, 'Each other'], [true, 'The iPad']], vsAI, (v) => { vsAI = v; TD.store.set('fifteen:ai', v); setup(); }),
-            h('p', { class: 'muted small mt' }, !vsAI ? 'Two players take turns on this iPad.' : level === 'medium' ? 'At Medium the iPad never makes a mistake. Aim for a draw.' : 'At Advanced the iPad plays well, but you can beat it.')),
+            h('p', { class: 'muted small mt' }, !vsAI ? 'Two players take turns on this iPad.' : 'You play against the iPad.')),
+          vsAI ? h('div', null, h('h3', null, 'iPad level'),
+            seg([['beginner', 'Beginner'], ['expert', 'Expert']], aiLevel, (v) => { aiLevel = v; TD.store.set('fifteen:aiLevel', v); setup(); }),
+            h('p', { class: 'muted small mt' }, aiLevel === 'beginner' ? 'The iPad always takes a win it can see, but it sometimes slips. You can beat it.'
+              : level === 'medium' ? 'The iPad never makes a mistake. Aim for a draw.' : 'The iPad plays well, but you can beat it.')) : null,
+          (() => {
+            const nm = TD.names(), seats = vsAI ? [0] : [0, 1];
+            const cur = hs && hs.name != null ? (seats.find((i) => nm[i] === hs.name) ?? (seats.includes(hs.seat) ? hs.seat : -1)) : -1;
+            return h('div', null, h('h3', null, 'Head start'),
+              seg([[-1, 'Nobody']].concat(seats.map((i) => [i, nm[i]])), cur, (v) => { hs = v < 0 ? { name: null, seat: -1 } : { name: nm[v], seat: v }; TD.store.set('fifteen:hs', hs); setup(); }),
+              h('p', { class: 'muted small mt' }, cur < 0 ? 'Everyone takes one number a turn.' : nm[cur] + ' takes two numbers on the first turn.'));
+          })(),
           vsAI ? null : h('div', null, h('h3', null, 'How are you sitting?'),
-            seg([[false, 'Side by side'], [true, 'Face to face']], face, (v) => { face = v; TD.store.set('fifteen:face', v); setup(); }),
+            seg([[true, 'Face to face'], [false, 'Side by side']], face, (v) => { face = v; TD.store.set('fifteen:face', v); setup(); }),
             h('p', { class: 'muted small mt' }, face ? 'Lay the iPad flat between you. The second name gets the top tray, turned to face them.' : 'Both players look at the iPad from the same side.')));
         const wrap = TD.playerSetup(root, { id: 'fifteen', min: vsAI ? 1 : 2, max: vsAI ? 1 : 2, extra, title: vsAI ? 'Who is playing the iPad?' : "Who's playing?" }, (ps) => {
           const players = vsAI ? [ps[0], { name: 'iPad', color: TD.COLORS[1], index: 1 }] : ps;
-          play({ level, players, ai: vsAI ? 1 : -1, starter: 0, hist: [], face: !vsAI && face });
+          // Head start by name; if the names were changed, by seat.
+          let hsName = null;
+          if (hs && hs.name != null) {
+            const p = ps.find((x) => x.name === hs.name) || ps[hs.seat];
+            if (p) hsName = p.name;
+          }
+          play({ level, players, ai: vsAI ? 1 : -1, starter: 0, hist: [], face: !vsAI && face, aiLevel: vsAI ? aiLevel : null, hs: hsName });
         });
         root.appendChild(h('div', { class: 'row center mt' },
           h('button', { class: 'btn ghost', onclick: () => { guideNow = true; wrap.querySelector('.btn.primary.big').click(); } }, '👀 Show me how')));
@@ -333,9 +375,18 @@
         const L = LEVELS[cfg.level], key = cfg.level, N = L.n;
         const players = cfg.players, ai = cfg.ai, starter = cfg.starter;
         const hist = cfg.hist.slice();
-        let confirming = false, hintStep = 0, thinking = false;
+        const gen = ++playGen;
+        // Older saves have no iPad level: they were made against the Expert iPad.
+        const aiLvl = ai >= 0 ? (cfg.aiLevel || 'expert') : null;
+        const hsI = cfg.hs ? players.findIndex((p, i) => i !== ai && p.name === cfg.hs) : -1;
+        const square = !!cfg.square;
+        let confirming = false, hintStep = 0, thinking = false, winAt = 0;
 
-        const ownerAt = (i) => (starter + i) % 2;
+        // Who takes the i-th number. Players alternate; a head start gives one player two numbers on their first turn.
+        const order = [];
+        for (let p = starter, dbl = hsI; order.length <= N; p = 1 - p) { order.push(p); if (p === dbl) { order.push(p); dbl = -1; } }
+        const ownerAt = (i) => order[i];
+        const secondPick = () => hsI >= 0 && hist.length > 0 && order[hist.length] === order[hist.length - 1] && hist.length <= 2;
         const turnOf = () => ownerAt(hist.length);
         const masks = () => {
           const m = [0, 0];
@@ -349,7 +400,7 @@
           return null;
         };
         const faceOn = !!cfg.face && ai < 0;
-        const save = () => TD.store.set(SAVE, { level: key, players, ai, starter, hist, face: faceOn });
+        const save = () => TD.store.set(SAVE, { level: key, players, ai, starter, hist, face: faceOn, aiLevel: aiLvl, hs: hsI >= 0 ? players[hsI].name : null, square });
         const numText = (v) => (faceOn && (v === 6 || v === 9) ? h('span', { class: 'u69' }, String(v)) : String(v));
 
         const trays = players.map((p) => {
@@ -365,6 +416,8 @@
         const controls = h('div', { class: 'ff-controls' });
         const hintBox = h('div', { class: 'ff-hint hidden' });
         const over = h('div', { class: 'ff-over hidden' });
+        const sumEl = h('div', { class: 'ff-sum hidden' });
+        const hsNote = h('div', { class: 'ff-hs' + (hsI >= 0 ? '' : ' hidden') }, hsI >= 0 ? 'Head start: ' + players[hsI].name + ' takes two numbers on the first turn.' : '');
         const goal = h('div', { class: 'ff-goal' }, h('span', { class: 'lvl ' + key }, h('i', null, h('b'), h('b'), h('b')), L.label),
           h('span', null, 'Goal: ' + L.k + ' numbers that make ', h('b', null, String(L.t))));
         // Face to face: players[1] sits across the table. Each panel holds that player's tray; the active one also
@@ -374,39 +427,51 @@
           const el = h('div', { class: 'ff-panel' + (i === 1 ? ' far' : ''), style: '--pc:' + players[i].color }, trays[i].el, slot);
           return { el, slot, wait };
         }) : null;
-        if (faceOn) root.appendChild(h('div', { class: 'ff-play face' }, goal, panels[1].el, rack, panels[0].el, over));
-        else root.appendChild(h('div', { class: 'ff-play' }, h('div', { class: 'ff-trays' }, trays.map((t) => t.el)), goal, banner, status, rack, hintBox, controls, over));
+        if (faceOn) root.appendChild(h('div', { class: 'ff-play face' }, goal, hsNote, panels[1].el, rack, panels[0].el, over));
+        else root.appendChild(h('div', { class: 'ff-play' }, h('div', { class: 'ff-trays' }, trays.map((t) => t.el)), goal, hsNote, banner, status, rack, sumEl, hintBox, controls, over));
+        // The winning sum, large and in the winner's colour. Face to face, each player's panel holds its own copy.
+        const bigSum = (res) => {
+          const w = players[res.winner];
+          return h('div', { class: 'ff-sum', style: '--pc:' + w.color }, bitsOf(res.set, N).join(' + ') + ' = ' + L.t, h('small', null, w.name + ' wins'));
+        };
         function paintPanels(res, t) {
           if (!faceOn) return;
           panels.forEach((P, i) => {
             TD.clear(P.slot);
             if (!res && i === t) { if (!hintStep) P.slot.appendChild(status); P.slot.appendChild(hintBox); P.slot.appendChild(controls); }
+            else if (res && res.winner >= 0) P.slot.appendChild(bigSum(res));
             else { P.wait.textContent = res ? status.textContent : players[t].name + ' is picking. Which number does ' + players[t].name + ' need?'; P.slot.appendChild(P.wait); }
           });
           if (res && res.winner >= 0) trays[res.winner].el.classList.add('on');
         }
 
         const tiles = [];
-        for (let v = 1; v <= N; v++) {
-          const b = h('button', { class: 'ff-tile', 'aria-label': 'Number ' + v, onclick: () => take(v) }, String(v));
-          tiles[v] = b; grid.appendChild(b);
-        }
+        for (let v = 1; v <= N; v++) tiles[v] = h('button', { class: 'ff-tile', 'aria-label': 'Number ' + v, onclick: () => take(v) }, String(v));
+        // "Play it on the square" (offered after the Secret) lays the numbers out as the magic square.
+        (square ? SQUARES[key].flat() : tiles.map((_, v) => v).filter(Boolean)).forEach((v) => grid.appendChild(tiles[v]));
 
         function fit() {
-          const W = Math.min(root.clientWidth || window.innerWidth - 32, 760) - 28;
+          const full = Math.min(root.clientWidth || window.innerWidth - 32, 1100) - 28;
           const top = rack.getBoundingClientRect().top + window.scrollY;
-          const below = faceOn ? panels[0].el.offsetHeight + 32 : 76 + (hintBox.classList.contains('hidden') ? 0 : 60) + 10;
+          const extra = (sumEl.classList.contains('hidden') ? 0 : sumEl.offsetHeight + 10) + (over.classList.contains('hidden') ? 0 : over.offsetHeight + 10);
+          const below = faceOn ? panels[0].el.offsetHeight + 32 : 76 + (hintBox.classList.contains('hidden') ? 0 : 60) + 10 + extra;
           const H = Math.max(160, window.innerHeight - top - 28 - below);
-          const Wa = W;
-          const opts = N === 9 ? [9, 5] : [8, 4]; // no 3×3: 1 to 9 in a square would look like noughts and crosses
-          let best = 0, bc = opts[0];
+          // On an iPad (side by side) 1 to 9 sit in one row, like a number line. Phones and face to face use two rows
+          // (5 and 4, centred), so the tiles stay big. No 3×3: in a square, 1 to 9 would look like noughts and crosses,
+          // unless the players chose "Play it on the square" after seeing the Secret.
+          const m = SQUARES[key].length;
+          const oneRow = N === 9 && !faceOn && full >= 560;
+          const opts = square ? [m] : oneRow ? [9] : N === 9 ? [9, 5] : [8, 4];
+          let best = 0, bc = opts[0], bg = 10;
           for (const c of opts) {
-            const r = Math.ceil(N / c), gap = 10;
-            const s = Math.min((Wa - gap * (c - 1)) / c, (H - gap * (r - 1)) / r, 144);
-            if (s > best + 0.5) { best = s; bc = c; }
+            const r = Math.ceil(N / c), gap = c >= 8 ? 8 : 10;
+            const W = c >= 8 ? full : Math.min(full, 760 - 28);
+            const s = Math.min((W - gap * (c - 1)) / c, (H - gap * (r - 1)) / r, faceOn ? 160 : 144);
+            if (s > best + 0.5) { best = s; bc = c; bg = gap; }
           }
           best = Math.max(44, Math.floor(best));
-          grid.style.gridTemplateColumns = `repeat(${bc}, ${best}px)`;
+          grid.style.width = (bc * best + (bc - 1) * bg) + 'px';
+          grid.style.setProperty('--gap', bg + 'px');
           grid.style.setProperty('--ts', best + 'px');
         }
 
@@ -456,15 +521,19 @@
             if (res.winner >= 0) {
               const nums = bitsOf(res.set, N);
               banner.set(players[res.winner], players[res.winner].name + ' wins!');
-              status.textContent = nums.join(' + ') + ' = ' + L.t;
+              status.textContent = faceOn ? nums.join(' + ') + ' = ' + L.t : L.k === 3 ? 'Three of ' + players[res.winner].name + '\'s numbers make ' + L.t + '.' : 'Four of ' + players[res.winner].name + '\'s numbers make ' + L.t + '.';
+              TD.clear(sumEl); sumEl.appendChild(bigSum(res)); sumEl.classList.remove('hidden');
             } else {
               banner.set(null, 'A draw');
               status.textContent = 'All the numbers are taken and nobody made ' + L.t + '.';
             }
           } else {
             const p = players[t];
-            banner.set(p, thinking ? 'The iPad is thinking…' : p.name + "'s turn: pick a number");
+            sumEl.classList.add('hidden');
+            const two = secondPick();
+            banner.set(p, thinking ? 'The iPad is thinking…' : two ? p.name + ': head start, pick one more' : hsI === t && !hist.length ? p.name + "'s turn: pick two numbers" : p.name + "'s turn: pick a number");
             if (thinking) status.textContent = 'Wait for the iPad to pick.';
+            else if (two) status.textContent = p.name + ' took ' + lastV + '. Head start: ' + p.name + ', take one more number.';
             else if (lastV) status.textContent = players[ownerAt(hist.length - 1)].name + ' took ' + lastV + '. ' + p.name + ', tap a free number.';
             else status.textContent = 'Tap a number to take it. Aim for ' + L.k + ' that make ' + L.t + '.';
           }
@@ -479,13 +548,18 @@
           hintBox.classList.remove('hidden');
           TD.clear(hintBox);
           const t = turnOf(), other = players[1 - t];
+          const them = 1 - t === ai ? 'the iPad' : other.name;
           if (hintStep === 1) {
-            hintBox.appendChild(h('div', null, 'Can you make ' + L.t + ' with this pick? Add ' + (L.k - 1) + ' of ' + other.name + '\'s numbers. What does ' + other.name + ' need? Tap Show me to check.'));
+            // Two questions, one per line: first your own 15, then theirs.
+            hintBox.appendChild(h('ol', null,
+              h('li', null, 'Can you make ' + L.t + ' now? Add ' + (L.k - 1) + ' of your numbers.'),
+              h('li', null, 'What does ' + them + ' need to make ' + L.t + '? Add ' + (L.k - 1) + ' of ' + (1 - t === ai ? 'its' : other.name + '\'s') + ' numbers.')));
+            hintBox.appendChild(h('div', { class: 'small mt' }, 'Then tap Show me.'));
           } else {
             const hs = hints();
             const bits = [];
             if (hs.win.length) bits.push('★ Gold ring: ' + hs.win.join(' or ') + ' makes ' + L.t + ' for you.');
-            if (hs.block.length) bits.push('! Red ring: ' + other.name + ' needs ' + hs.block.join(' or ') + '.');
+            if (hs.block.length) bits.push('! Dashed ring: ' + them + ' needs ' + hs.block.join(' or ') + '.');
             if (!bits.length) bits.push('Nobody can make ' + L.t + ' on the next pick. Look for a number that sets up two ways for you.');
             hintBox.appendChild(h('div', null, bits.join(' ')));
           }
@@ -555,14 +629,16 @@
           hist.push(v);
           hintStep = 0; confirming = false;
           const res = result();
-          if (res) TD.store.del(SAVE); else save();
+          if (res) { TD.store.del(SAVE); winAt = performance.now(); } else save();
           paint(true); fit();
           const done = () => { if (res) finish(res); else maybeAI(); };
           const mini = trays[who].tiles.querySelector('.ff-mini.new');
           if (!TD.fx || !mini) { done(); return; }
           pending = done;
-          TD.fx.move(mini, null, { from, duration: 0.42, lift: 1.15, sound: 'place' })
-            .then(() => { if (pending === done) { pending = null; done(); } });
+          const land = () => { if (pending === done) { pending = null; done(); } };
+          TD.fx.move(mini, null, { from, duration: 0.42, lift: 1.15, sound: 'place' }).then(land);
+          // If animation frames are slow (Low Power Mode, a throttled tab), the turn goes on anyway.
+          later(land, 900);
         }
 
         function maybeAI() {
@@ -570,7 +646,7 @@
           thinking = true; paint();
           later(() => {
             const m = masks();
-            const v = key === 'medium' ? aiMedium(m[ai], m[1 - ai]) : aiAdvanced(m[ai], m[1 - ai]);
+            const v = aiPick(key, aiLvl, m[ai], m[1 - ai]);
             thinking = false;
             take(v, true);
           }, 800);
@@ -588,24 +664,40 @@
             if (ai >= 0 && res.winner === ai) sub += ' Tap Secret on the board to see how the iPad thinks.';
           } else {
             title = 'A draw';
-            sub = 'Nobody made ' + L.t + '. ' + (key === 'medium' ? 'When both players make no mistakes, this game is always a draw.' : '');
+            sub = 'Nobody made ' + L.t + '. ' + (key === 'medium' && hsI < 0 && aiLvl !== 'beginner' ? 'When both players make no mistakes, this game is always a draw.' : '');
           }
+          if (hsI >= 0) sub += ' Head start: ' + players[hsI].name + ' took two numbers on the first turn.';
+          if (ai >= 0) sub += ' iPad level: ' + (aiLvl === 'beginner' ? 'Beginner.' : 'Expert.');
           const w = res.winner >= 0 ? players[res.winner] : null;
           const endLen = hist.length;
-          const card = () => { if (root.isConnected && hist.length === endLen && result()) TD.gameOver({ title, sub, color: w ? w.color : '#1f4e5f', winner: w, players }); };
-          // The three numbers that make the total light up on the board first, then the card comes.
+          // Questions that fit the game just played.
+          const own = TD.shuffle(TD.get('fifteen').debrief.filter((q) => !(hsI >= 0 && /went first/.test(q))));
+          if (hsI >= 0) own.unshift('Was the head start fair? Should ' + players[hsI].name + ' keep it next time?');
+          if (ai >= 0) own.unshift(aiLvl === 'beginner' ? 'When did the iPad slip? How did you spot it?' : 'Which of your moves did the iPad block? How did it know?');
+          let shown = false;
+          const card = () => {
+            if (shown || gen !== playGen || !root.isConnected || hist.length !== endLen || !result()) return;
+            shown = true;
+            TD.gameOver({ title, sub: sub.trim(), color: w ? w.color : '#1f4e5f', winner: w, players, questions: own.slice(0, 1).concat(TD.shuffle(own.slice(1)), TD.shuffle(TD.DEBRIEF)) });
+          };
+          // The three numbers that make the total light up on the board first, then the card comes. If a tween
+          // stalls (Low Power Mode, a throttled tab), the card still comes within 2.5 s.
           if (TD.fx && w && !resumed) {
             const lit = nums.map((v) => tiles[v]);
-            TD.fx.glowLine(lit, '#ffd23f', { sound: 'chime' })
+            TD.fx.glowLine(lit, w.color, { sound: 'chime' })
               .then(() => { TD.fx.burst(lit[lit.length - 1], w.color); return TD.fx.wait(900); })
               .then(card);
+            later(card, Math.max(300, 2500 - (winAt ? performance.now() - winAt : 0)));
           } else card();
           TD.clear(over);
           over.classList.remove('hidden');
+          const again = (sq) => play({ level: key, players, ai, starter: 1 - starter, hist: [], face: faceOn, aiLevel: aiLvl, hs: hsI >= 0 ? players[hsI].name : null, square: sq });
           over.appendChild(h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => play({ level: key, players, ai, starter: 1 - starter, hist: [] }) }, 'Play again'),
+            h('button', { class: 'btn primary big', onclick: () => again(square) }, 'Play again'),
             h('button', { class: 'btn sun big', onclick: () => secretAsk(res) }, '🤫 Secret'),
+            square ? h('button', { class: 'btn ghost', onclick: () => again(false) }, 'Play with the number row') : null,
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players')));
+          fit();
         }
 
         // ---------- the secret ----------
@@ -652,6 +744,10 @@
           inner.appendChild(caption);
           inner.appendChild(body);
           inner.appendChild(h('div', { class: 'row center mt' }, again, h('button', { class: 'btn primary', onclick: () => { secretOv.remove(); secretOv = null; } }, 'Close')));
+          // Test the discovery: the next game lays the numbers out as this square.
+          if (!square) inner.appendChild(h('div', { class: 'row center mt' },
+            h('button', { class: 'btn sun', onclick: () => { secretOv.remove(); secretOv = null; play({ level: key, players, ai, starter: 1 - starter, hist: [], face: faceOn, aiLevel: aiLvl, hs: hsI >= 0 ? players[hsI].name : null, square: true }); } },
+              'Next game: put the numbers in this square')));
           if (key === 'medium') {
             body.appendChild(h('p', null, 'In this square every row, every column and both diagonals add up to 15. Check one: 2 + 7 + 6 = 15.'));
             body.appendChild(h('p', null, 'There are exactly 8 ways to pick three different numbers from 1 to 9 that make 15, and they are the 8 lines of this square. So picking numbers that make 15 is the same as getting three in a row. 5 sits in the middle, on 4 lines.'));
@@ -712,9 +808,10 @@
             { target: () => trays[starter].el, next: true,
               text: '2 is yours now. It sits in your tray. You need ' + L.k + ' of your numbers that make ' + L.t + '.' },
           ];
-          if (ai < 0) steps.push({ target: () => tiles[9], text: b + ': tap 9 to take it.' });
+          if (order[1] === order[0]) steps.push({ target: () => tiles[9], text: 'Head start: ' + a + ', tap 9 to take it too.' });
+          else if (ai < 0) steps.push({ target: () => tiles[9], text: b + ': tap 9 to take it.' });
           steps.push({ next: true, text: ai >= 0 ? 'Now the iPad picks. Then you pick again. Take turns until someone makes ' + L.t + '.'
-            : 'Each number can be taken once. First to make ' + L.t + ' wins. ' + a + ', your go.' });
+            : 'Each number can be taken once. First to make ' + L.t + ' wins. ' + players[order[2]].name + ', your go.' });
           TD.guide(steps, { id: 'fifteen' });
         }
       }
@@ -725,5 +822,5 @@
   });
 
   // exposed for self-tests only
-  TD._fifteen = { SETS, LEVELS, SQUARES, squareLines, winSetOf, aiMedium, aiAdvanced, solve };
+  TD._fifteen = { SETS, LEVELS, SQUARES, squareLines, winSetOf, aiMedium, aiAdvanced, aiPick, solve };
 })();

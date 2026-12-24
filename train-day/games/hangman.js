@@ -34,7 +34,7 @@ const HM_SNOW = (k, lives, opts) => {
   // fallen things lie in the puddle
   if (stage >= 5) g += `<g transform="translate(40 190) rotate(-18)"><rect x="0" y="0" width="28" height="4" rx="2" fill="#23303a"/><rect x="4" y="-18" width="20" height="18" rx="3" fill="#23303a"/><rect x="4" y="-6" width="20" height="3" fill="#e4572e"/></g>`;
   if (stage >= 6) g += `<path d="M128 196 l16 3 l-16 4z" fill="#f07c1b"/>`;
-  if (stage >= 8) g += `<circle cx="96" cy="200" r="3" fill="#23303a"/><circle cx="108" cy="203" r="3" fill="#23303a"/><circle cx="84" cy="204" r="2.6" fill="#23303a"/><path d="M60 204 l-20 -6" stroke="#7a4b24" stroke-width="4" stroke-linecap="round"/><path d="M142 205 l20 -7" stroke="#7a4b24" stroke-width="4" stroke-linecap="round"/>`;
+  if (stage >= 8) g += `<circle cx="93" cy="198" r="3" fill="#23303a"/><circle cx="107" cy="198" r="3" fill="#23303a"/><path d="M91 204 q9 6 18 0" stroke="#23303a" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M60 204 l-20 -6" stroke="#7a4b24" stroke-width="4" stroke-linecap="round"/><path d="M142 205 l20 -7" stroke="#7a4b24" stroke-width="4" stroke-linecap="round"/>`;
   const label = stage >= 8 ? 'The snowman has melted into a puddle' : 'A snowman with ' + (lives - k) + ' wrong letters to spare';
   return `<svg class="${o.cls || 'rd-hangman'}" viewBox="0 0 200 220" ${o.size ? `width="${o.size}"` : ''} style="${o.style || 'max-width:100%;height:auto;display:block;margin:10px auto'}" role="img" aria-label="${label}">${g}</svg>`;
 };
@@ -90,7 +90,7 @@ TD.register({
       <li>Tap one letter on the keyboard.</li>
       <li>In the word? It appears in every place it belongs. You score 1 point for each.</li>
       <li>Not in the word? A part of the snowman melts.</li>
-      <li>Know the answer? Tap <b>Solve it</b> and type it.</li>
+      <li>Know the answer? Tap <b>Solve it</b>, type the whole word and tap <b>Guess</b>.</li>
     </ol>
     <p>Then it is the next player's turn. A right solve scores 1 point for each blank still left. A wrong solve melts a part.</p>
     <h3>How to win</h3>
@@ -110,7 +110,7 @@ TD.register({
     </ul>
     <h3>Tips</h3>
     <ul>
-      <li>Start with vowels: A, E, I, O, U. The keyboard tints them.</li>
+      <li>Start with vowels: A, E, I, O, U. They are the gold keys.</li>
       <li>Common letters first: E, T, A, O, I, N, S, R.</li>
       <li>Say the pattern out loud: "C, A, blank, E, L".</li>
       <li>The 💡 Hint button asks a question first. Tap again to see the common letters left.</li>
@@ -130,6 +130,7 @@ TD.register({
     const KEY = 'hangman:game', OKEY = 'hangman:opts';
     const W = TD.WORDS;
     let S = null, alive = true, gen = 0; // gen: which puzzle a delayed end card belongs to
+    let topicsOpen = false, endUndoArmed = false;
     const opts = Object.assign({ mode: 'ipad', topic: 'Any', level: 'easy', each: 1 }, TD.store.get(OKEY, {}));
     injectCss();
 
@@ -230,9 +231,12 @@ TD.register({
         extra.appendChild(h('h3', null, 'Who makes the puzzle?'));
         extra.appendChild(seg([['ipad', '🤖 iPad picks'], ['set', '🙈 One player sets']], 'mode'));
         if (opts.mode === 'ipad') {
+          // One row that opens the topic chips, so Start stays on screen.
           extra.appendChild(h('h3', { class: 'mt' }, 'Topic'));
-          extra.appendChild(h('div', { class: 'hm-topics' }, ['Any', ...topicNames].map((t) => h('button', {
-            class: 'hm-topic' + (opts.topic === t ? ' on' : ''), onclick: () => { opts.topic = t; TD.store.set(OKEY, opts); drawOpts(); },
+          extra.appendChild(h('button', { class: 'hm-topic hm-topicrow' + (topicsOpen ? ' open' : ''), 'aria-expanded': String(topicsOpen),
+            onclick: () => { topicsOpen = !topicsOpen; drawOpts(); } }, (opts.topic === 'Any' ? '🎲 Any topic' : opts.topic) + (topicsOpen ? ' ▴' : ' ▾  change')));
+          if (topicsOpen) extra.appendChild(h('div', { class: 'hm-topics' }, ['Any', ...topicNames].map((t) => h('button', {
+            class: 'hm-topic' + (opts.topic === t ? ' on' : ''), onclick: () => { opts.topic = t; topicsOpen = false; TD.store.set(OKEY, opts); drawOpts(); },
           }, t === 'Any' ? '🎲 Any topic' : t))));
           extra.appendChild(h('h3', { class: 'mt' }, 'Puzzles'));
           extra.appendChild(seg([[1, 'One each'], [2, 'Two each']], 'each'));
@@ -291,7 +295,7 @@ TD.register({
       const kb = h('div', { class: 'hm-kb typing' });
       ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].forEach((r, ri) => {
         const row = h('div', { class: 'hm-kr' });
-        if (ri === 2) row.appendChild(h('button', { class: 'hm-k wide', 'aria-label': 'Delete', onclick: onBack }, '⌫'));
+        if (ri === 2) row.appendChild(h('button', { class: 'hm-k wide back', 'aria-label': 'Delete', onclick: onBack }, '⌫'));
         for (const ch of r) row.appendChild(h('button', { class: 'hm-k', 'data-k': ch, onclick: () => onKey(ch) }, up(ch)));
         if (ri === 2) row.appendChild(h('button', { class: 'hm-k wide go', disabled: !goOk, onclick: onGo }, goLabel));
         kb.appendChild(row);
@@ -299,16 +303,21 @@ TD.register({
       if (onSpace) kb.appendChild(h('div', { class: 'hm-kr' }, h('button', { class: 'hm-k space', 'aria-label': 'Space', onclick: onSpace }, 'space')));
       return kb;
     }
-    function wordTiles(text, show, extraCls) {
+    // clsOf(j): an extra class for the j-th letter (spaces not counted), e.g. the solve cursor.
+    function wordTiles(text, show, extraCls, clsOf) {
       const box = h('div', { class: 'hm-word' + (extraCls ? ' ' + extraCls : '') });
+      let j = 0;
       text.split(' ').forEach((wd) => {
         box.appendChild(h('div', { class: 'hm-wd' }, [...wd].map((ch) => {
-          const vis = show(ch);
-          return h('div', { class: 'hm-t' + (vis ? ' on' : ''), 'data-ch': ch }, vis ? up(vis === true ? ch : vis) : '');
+          const vis = show(ch), extra = clsOf ? clsOf(j) : '';
+          j++;
+          return h('div', { class: 'hm-t' + (vis ? ' on' : '') + (extra ? ' ' + extra : ''), 'data-ch': ch }, vis ? up(vis === true ? ch : vis) : '');
         })));
       });
       return box;
     }
+    // The key just tapped gives a small press, since every tap repaints the keyboard (iPad Safari shows no :active).
+    const pressed = (ch) => { const k = root.querySelector('.hm-kb [data-k="' + ch + '"]'); if (k) TD.fx.pop(k, { scale: 0.9 }); };
 
     // ---------- one player sets ----------
     async function goEnter() {
@@ -321,7 +330,7 @@ TD.register({
     }
     function renderEnter() {
       const p = P(S.setter);
-      let entry = '', hint = '', step = 'word';
+      let entry = '', hint = '', step = 'word', anyway = false; // anyway: "Use anyway" was tapped once for a word not in the list
       const clean = () => entry.trim().replace(/ +/g, ' ');
       const paint = () => {
         TD.clear(root);
@@ -332,11 +341,18 @@ TD.register({
         const rude = c.split(' ').some((w) => w && !W.isKidSafe(w));
         if (step === 'word') {
           wrap.appendChild(h('div', { class: 'hm-entry' }, c ? wordTiles(c, () => true, 'small') : h('span', { class: 'muted' }, 'Your word appears here')));
-          wrap.appendChild(h('p', { class: 'hm-status' }, rude ? 'Choose a different word. Tap ⌫.' : c.replace(/ /g, '').length < 3 ? 'Type a word or a short phrase. At least 3 letters.'
-            : odd.length ? up(odd[0]) + ' is not in the word list. Check the spelling. Then tap Next.' : 'Good. Tap Next to choose a hint.'));
-          wrap.appendChild(typeKeys((ch) => { if (entry.length < 24) { entry += ch; TD.sound('tap'); paint(); } },
-            () => { entry = entry.slice(0, -1); paint(); }, () => { if (entry && !entry.endsWith(' ') && entry.length < 23) { entry += ' '; paint(); } },
-            () => { step = 'hint'; paint(); }, 'Next', c.replace(/ /g, '').length >= 3 && !rude));
+          const short = c.replace(/ /g, '').length < 3;
+          // Checked as you type against the word list. A word not in the list needs a second tap ("Use anyway"), so
+          // names still work but a typo like GIRAF doesn't slip through.
+          wrap.appendChild(h('p', { class: 'hm-status' + (short ? '' : rude || odd.length ? ' bad' : ' ok') }, rude ? '❌ Choose a different word. Tap ⌫.' : short ? 'Type a word or a short phrase. At least 3 letters.'
+            : odd.length ? (anyway ? 'Is ' + up(odd[0]) + ' a name, or spelt right? Tap Use anyway again to keep it.' : '❌ ' + up(odd[0]) + ' is not in the word list. Is it spelt right?')
+              : '✅ Good. Tap Next to choose a hint.'));
+          wrap.appendChild(typeKeys((ch) => { if (entry.length < 24) { entry += ch; anyway = false; TD.sound('tap'); paint(); pressed(ch); } },
+            () => { entry = entry.slice(0, -1); anyway = false; paint(); }, () => { if (entry && !entry.endsWith(' ') && entry.length < 23) { entry += ' '; paint(); } },
+            () => {
+              if (rude || (odd.length && !anyway)) { anyway = !rude; paint(); TD.fx.shake(root.querySelector('.hm-entry'), { px: 9, sound: 'nope' }); return; }
+              step = 'hint'; paint();
+            }, odd.length && !rude ? 'Use anyway' : 'Next', !short));
         } else {
           wrap.appendChild(h('div', { class: 'hm-entry' }, wordTiles(c, () => true, 'small')));
           wrap.appendChild(h('p', { class: 'hm-status' }, 'Which topic is it from? Tap one, or No hint.'));
@@ -361,8 +377,46 @@ TD.register({
     }
 
     // ---------- play ----------
-    function renderPlay() {
-      let msg = '', hintStep = 0, undoArmed = false, solving = false, sol = [];
+    // Take back the last try in S.log (a letter, a wrong solve, or the solve that ended the puzzle). Returns it.
+    function undoTry() {
+      const last = S.log.pop();
+      if (!last) return null;
+      if (last.solve) {
+        if (!last.ok) { S.wrong--; if (S.mode === 'set') S.scores[S.setter] -= 1; }
+        else { S.scores[last.p] -= last.n; if (last.before) S.guessed = last.before.slice(); delete S.solvedBy; }
+      } else {
+        S.guessed = S.guessed.filter((x) => x !== last.l);
+        if (last.n) S.scores[last.p] -= last.n; else { S.wrong--; if (S.mode === 'set') S.scores[S.setter] -= 1; }
+      }
+      S.turn = last.p;
+      return last;
+    }
+    function renderPlay(msg0) {
+      let msg = msg0 || '', hintStep = 0, undoArmed = false, solving = false;
+      // Solve it: a cursor walks every letter of the answer. A typed letter that matches a shown letter at the cursor
+      // steps over it (she typed the whole word); any other letter goes into the next blank (she typed only the
+      // missing letters). Both ways work. fillv: blank position -> letter; trail: what each tap did, for ⌫.
+      let fillv = {}, cur = 0, trail = [];
+      const L = () => [...letters()];
+      const shownAt = (j) => S.guessed.includes(L()[j]);
+      const blanks = () => L().map((_, j) => j).filter((j) => !shownAt(j));
+      const solveReady = () => blanks().every((j) => fillv[j]);
+      function solveKey(ch) {
+        const n = L().length;
+        if (cur >= n) return false;
+        if (shownAt(cur) && ch === L()[cur]) { trail.push({ j: cur, from: cur, step: true }); cur++; return true; }
+        let j = cur;
+        while (j < n && shownAt(j)) j++;
+        if (j >= n) return false;
+        fillv[j] = ch; trail.push({ j, from: cur }); cur = j + 1;
+        return true;
+      }
+      function solveBack() {
+        const t = trail.pop();
+        if (!t) return;
+        if (!t.step) delete fillv[t.j];
+        cur = t.from;
+      }
 
       function finished() {
         if (blanksLeft() === 0) return 'solved';
@@ -392,10 +446,10 @@ TD.register({
       }
       function trySolve() {
         settle();
+        if (!solveReady()) { TD.fx.shake(root.querySelector('.hm-right .hm-word'), { px: 9, sound: 'nope' }); return; }
         const before = { guessed: S.guessed.slice(), wrong: S.wrong };
         const target = letters();
-        let k = 0;
-        const guess = [...target].map((ch) => (S.guessed.includes(ch) ? ch : sol[k++] || '')).join('');
+        const guess = L().map((ch, j) => (shownAt(j) ? ch : fillv[j] || '')).join('');
         const p = S.turn;
         solving = false; hintStep = 0; undoArmed = false;
         if (guess === target) {
@@ -404,7 +458,6 @@ TD.register({
           S.log.push({ p, solve: true, ok: true, n: left, before: S.guessed.slice() });
           [...target].forEach((ch) => { if (!S.guessed.includes(ch)) S.guessed.push(ch); });
           S.solvedBy = p;
-          msg = P(p).name + ' solved it and scores ' + left + '.';
           TD.sound('chime');
           endPuzzle('solved', before);
         } else {
@@ -417,14 +470,9 @@ TD.register({
       }
       function undo() {
         settle();
-        const last = S.log.pop();
+        const last = undoTry();
         if (!last) return;
-        if (last.solve) { if (!last.ok) { S.wrong--; if (S.mode === 'set') S.scores[S.setter] -= 1; } }
-        else {
-          S.guessed = S.guessed.filter((x) => x !== last.l);
-          if (last.n) S.scores[last.p] -= last.n; else { S.wrong--; if (S.mode === 'set') S.scores[S.setter] -= 1; }
-        }
-        S.turn = last.p; msg = 'Took back ' + P(last.p).name + "'s last try. " + P(last.p).name + ': tap a letter.';
+        msg = 'Took back ' + P(last.p).name + "'s last try.";
         save(); paint();
       }
 
@@ -444,23 +492,21 @@ TD.register({
         right.appendChild(h('div', { class: 'hm-info' }, (S.hint ? 'Topic: ' + S.hint + ' · ' : '') + (nW > 1 ? nW + ' words, ' : '') + nLet + ' letters' +
           (S.mode === 'set' ? ' · ' + P(S.setter).name + "'s word" : '') + ' · puzzle ' + (S.round + 1) + ' of ' + S.total));
         if (solving) {
-          let k = 0;
-          const fill = [...letters()].map((ch) => (S.guessed.includes(ch) ? null : k++));
           let idx = 0;
           right.appendChild(wordTiles(S.answer, (ch) => {
             const j = idx++;
-            if (S.guessed.includes(ch)) return true;
-            return sol[fill[j]] || '';
-          }, 'solving'));
-          const need = fill.filter((x) => x !== null).length;
-          right.appendChild(h('div', { class: 'hm-status' }, sol.length < need ? pl.name + ': type the missing letters, in order.' : pl.name + ': tap Check.'));
-          right.appendChild(typeKeys((ch) => { settle(); if (sol.length < need) { sol.push(ch); TD.sound('tap'); paint(); } }, () => { settle(); sol.pop(); paint(); }, null,
-            trySolve, 'Check', sol.length === need));
-          right.appendChild(h('div', { class: 'hm-tools' }, h('button', { class: 'btn ghost', onclick: () => { settle(); solving = false; sol = []; paint(); } }, 'Cancel')));
+            if (shownAt(j)) return true;
+            return fillv[j] || '';
+          }, 'solving', (j) => (j === cur ? 'cur' : '')));
+          const ready = solveReady();
+          right.appendChild(h('div', { class: 'hm-status' }, ready ? pl.name + ': tap Guess.' : trail.length ? pl.name + ': keep typing.' : pl.name + ': type the whole word. Typing only the missing letters works too.'));
+          right.appendChild(typeKeys((ch) => { settle(); if (solveKey(ch)) { TD.sound('tap'); paint(); pressed(ch); } }, () => { settle(); solveBack(); paint(); }, null,
+            trySolve, 'Guess', ready));
+          right.appendChild(h('div', { class: 'hm-tools' }, h('button', { class: 'btn ghost', onclick: () => { settle(); solving = false; paint(); } }, 'Cancel')));
         } else {
           right.appendChild(wordTiles(S.answer, (ch) => S.guessed.includes(ch)));
           const miss = S.guessed.filter((ch) => !letters().includes(ch));
-          right.appendChild(h('div', { class: 'hm-miss' }, miss.length ? 'Not in it: ' + miss.map(up).join(' ') : 'No wrong letters yet.'));
+          right.appendChild(h('div', { class: 'hm-miss' + (miss.length ? '' : ' none') }, miss.length ? 'Not in it: ' + miss.map(up).join(' ') : 'No wrong letters yet.'));
           right.appendChild(h('div', { class: 'hm-status' + (msg ? ' news' : '') }, (msg ? msg + ' ' : '') + pl.name + ': tap a letter, or Solve it.'));
           if (hintStep) {
             const tried = new Set(S.guessed);
@@ -470,9 +516,9 @@ TD.register({
               hintStep === 1 ? h('button', { class: 'btn ghost', onclick: () => { hintStep = 2; paint(); } }, 'Show me')
                 : h('p', { class: 'hm-yes' }, 'Vowels not tried: ' + (vow.map(up).join(' ') || 'none') + '. Common letters left: ' + [...FREQ].filter((ch) => !tried.has(ch)).slice(0, 4).map(up).join(' ') + '.')));
           }
-          right.appendChild(abcKeys(pickLetter, (ch) => (S.guessed.includes(ch) ? (letters().includes(ch) ? 'hit' : 'miss') : '')));
+          right.appendChild(abcKeys((ch) => { pickLetter(ch); pressed(ch); }, (ch) => (S.guessed.includes(ch) ? (letters().includes(ch) ? 'hit' : 'miss') : '')));
           right.appendChild(h('div', { class: 'hm-tools' },
-            h('button', { class: 'btn sun', onclick: () => { settle(); solving = true; sol = []; paint(); } }, '✍️ Solve it'),
+            h('button', { class: 'btn sun', onclick: () => { settle(); solving = true; fillv = {}; cur = 0; trail = []; paint(); } }, '✍️ Solve it'),
             h('button', { class: 'btn ghost', onclick: () => { settle(); hintStep = hintStep ? 0 : 1; paint(); } }, '💡 Hint'),
             S.log.length ? h('button', { class: 'btn ghost', onclick: () => { settle(); if (!undoArmed) { undoArmed = true; paint(); return; } undoArmed = false; undo(); } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null));
         }
@@ -483,8 +529,8 @@ TD.register({
     }
 
     // before: the puzzle just before the last try (not given on a resume). The result shows on the board first:
-    // the missing letters pop in and the word lights up, or the snowman melts and the answer appears. A card comes
-    // only at the end of the whole game.
+    // the missing letters pop in and the word lights up (on a solve the melted parts come back one by one), or the
+    // snowman melts and the answer appears. A card comes only at the end of the whole game.
     function endPuzzle(how, before) {
       S.result = how;
       if (how === 'melted' && S.mode === 'set') S.scores[S.setter] += 2;
@@ -492,6 +538,7 @@ TD.register({
       S.phase = S.round >= S.total ? 'over' : 'roundover';
       save();
       const g0 = ++gen;
+      endUndoArmed = false;
       renderRoundEnd();
       const ans = up(S.answer);
       const lastBy = S.log.length ? P(S.log[S.log.length - 1].p) : null;
@@ -507,32 +554,76 @@ TD.register({
       if (!before) { if (card) card(); return; }
       const tiles = Array.from(root.querySelectorAll('.hm-right .hm-word .hm-t'));
       const fresh = tiles.filter((t) => !before.guessed.includes(t.getAttribute('data-ch')));
+      const col = lastBy ? lastBy.color : '#2a9d8f';
       const show = how === 'solved'
-        ? popIn(fresh).then(() => { TD.fx.glowLine([root.querySelector('.hm-right .hm-word')], lastBy ? lastBy.color : '#2a9d8f'); TD.fx.burst(root.querySelector('.hm-right .hm-word'), lastBy ? lastBy.color : '#2a9d8f', { n: 14, spread: 80 }); return pause(card ? 800 : 0); })
+        ? Promise.all([restore(root.querySelector('.hm-scene'), before.wrong), popIn(fresh).then(() => {
+          if (g0 !== gen) return;
+          TD.fx.glowLine(tiles, col, { gap: 0.04 }); TD.fx.burst(root.querySelector('.hm-right .hm-word'), col, { n: 14, spread: 80 });
+        })]).then(() => pause(card ? 800 : 0))
         : Promise.all([melt(root.querySelector('.hm-scene'), before.wrong), popIn(fresh, 0.3)]).then(() => pause(card ? 600 : 0));
       if (how !== 'solved') TD.sound('splash');
       show.then(() => { if (alive && g0 === gen && card) card(); });
+    }
+    // Saved: the melted parts pop back on one at a time and the sun shrinks. The page already shows the whole snowman.
+    function restore(scene, from) {
+      if (!scene || !from) return Promise.resolve();
+      if (!TD.fx.still()) scene.innerHTML = HM_SNOW(from, S.lives, { cls: 'hm-pic', style: '' });
+      return play((tl) => {
+        for (let k = from; k >= 0; k--) {
+          tl.call(() => {
+            if (!scene.isConnected) return;
+            scene.innerHTML = HM_SNOW(k, S.lives, { cls: 'hm-pic', style: '' });
+            if (k < from) TD.fx.pop(scene.querySelector('svg'), { scale: 1.04 });
+          }, null, (from - k) * 0.26);
+        }
+      });
+    }
+    // One line on what the last try did: "Appa solved it: +4 (1 for each blank left)."
+    function roundLine() {
+      const last = S.log[S.log.length - 1], by = last ? P(last.p) : null;
+      if (S.result !== 'solved') return 'The snowman melted' + (S.mode === 'set' ? ': ' + P(S.setter).name + ' +2' : '');
+      if (!by) return 'Found it';
+      if (last.solve) return by.name + ' solved it: +' + last.n + ' (1 for each blank left)';
+      return by.name + ' found the last letter: +' + last.n;
+    }
+    // Take back on the result screen: the puzzle opens again just before the last try.
+    function undoRoundEnd() {
+      settle(); gen++;
+      if (!S.log.length) return;
+      if (S.result === 'melted' && S.mode === 'set') S.scores[S.setter] -= 2;
+      S.round--; S.phase = 'play'; delete S.result;
+      document.querySelectorAll('.celebrate.td-over').forEach((n) => n.remove());
+      const last = undoTry();
+      save();
+      renderPlay('Took back ' + P(last.p).name + "'s last try.");
     }
 
     function renderRoundEnd() {
       TD.clear(root);
       const banner = TD.turnBanner();
       const over = S.phase === 'over';
+      const line = roundLine();
       if (over) {
         const best = Math.max(...S.scores), win = S.players.filter((_, i) => S.scores[i] === best);
-        banner.set(win.length > 1 ? null : win[0], win.length > 1 ? 'A tie on ' + best + ' points' : win[0].name + ' wins with ' + best + ' points');
+        banner.set(win.length > 1 ? { color: '#1f4e5f' } : win[0], win.length > 1 ? 'A tie on ' + best + ' points' : win[0].name + ' wins with ' + best + ' points');
       } else {
-        const by = S.result === 'solved' && S.log.length ? P(S.log[S.log.length - 1].p) : null;
-        banner.set(by, S.result === 'solved' ? (by ? by.name + ' found the last letter' : 'Found it') : 'The snowman melted');
+        const last = S.log[S.log.length - 1];
+        banner.set(S.result === 'solved' && last ? P(last.p) : { color: '#1f4e5f' }, line);
       }
       const sb = TD.scorebar(S.players); sb.update(S.scores, -1);
-      const left = h('div', { class: 'hm-left' }, banner, sb, h('div', { class: 'hm-scene', html: HM_SNOW(S.wrong, S.lives, { cls: 'hm-pic', style: '' }) }));
+      const saved = S.result === 'solved';
+      const left = h('div', { class: 'hm-left' }, banner, sb, h('div', { class: 'hm-scene', html: HM_SNOW(saved ? 0 : S.wrong, S.lives, { cls: 'hm-pic', style: '' }) }));
       const right = h('div', { class: 'hm-right' });
       right.appendChild(h('div', { class: 'hm-info' }, (S.hint ? 'Topic: ' + S.hint : 'The answer')));
-      right.appendChild(wordTiles(S.answer, () => true, S.result === 'solved' ? 'done' : 'lost'));
+      right.appendChild(wordTiles(S.answer, () => true, saved ? 'done' : 'lost'));
+      // The debrief question "Which letter helped the most?", answered from the log.
+      const hits = S.log.filter((x) => !x.solve && x.n > 0);
+      const bestL = hits.reduce((b, x) => (!b || x.n > b.n ? x : b), null);
       const first = S.log.find((x) => !x.solve);
-      right.appendChild(h('p', { class: 'hm-status' }, (S.result === 'solved' ? 'Found with ' + (S.lives - S.wrong) + ' ⛄ wrong letters to spare. ' : 'The snowman melted. ') +
-        (first ? 'The first letter tried was ' + up(first.l) + '.' : '')));
+      right.appendChild(h('p', { class: 'hm-status' }, (over ? line + '. ' : '') +
+        (saved ? 'The snowman is saved, with ' + (S.lives - S.wrong) + ' wrong letters to spare. ' : '') +
+        (bestL ? 'Best letter: ' + up(bestL.l) + ' (in it ' + (bestL.n === 1 ? 'once' : bestL.n + ' times') + ', found by ' + P(bestL.p).name + ').'
+          : first ? 'The first letter tried was ' + up(first.l) + '.' : '')));
       const btns = h('div', { class: 'row center' });
       if (!over) {
         const nxt = S.mode === 'set' ? P(S.round % S.players.length).name + ' sets the next word' : 'Next puzzle: ' + P(S.round % S.players.length).name + ' starts';
@@ -542,6 +633,10 @@ TD.register({
         btns.appendChild(h('button', { class: 'btn primary big', onclick: () => { settle(); gen++; TD.store.del(KEY); startNew(players.slice(1).concat(players[0])); } }, 'Play again'));
         btns.appendChild(h('button', { class: 'btn ghost', onclick: () => { settle(); gen++; TD.store.del(KEY); S = null; setup(); } }, 'Change setup'));
       }
+      if (S.log.length) btns.appendChild(h('button', { class: 'btn ghost', onclick: () => {
+        if (!endUndoArmed) { endUndoArmed = true; settle(); renderRoundEnd(); return; }
+        endUndoArmed = false; undoRoundEnd();
+      } }, endUndoArmed ? 'Tap again to take back' : '↶ Take back'));
       right.appendChild(h('div', { class: 'game-over mt' }, btns));
       root.appendChild(h('div', { class: 'hm-play' }, left, right));
     }
@@ -578,6 +673,13 @@ TD.register({
 .game-hangman .hm-word.lost .hm-t { background: #6c7a85; }
 .game-hangman .hm-word.done .hm-t { background: #2a9d8f; border-color: #1d6f65; }
 .game-hangman .hm-miss { text-align: center; font-weight: 800; color: #8a2d0e; min-height: 1.4em; letter-spacing: .06em; }
+.game-hangman .hm-miss.none { color: var(--muted); letter-spacing: 0; }
+.game-hangman .hm-word.solving .hm-t.cur { border-color: #e4572e; box-shadow: 0 0 0 3px rgba(228,87,46,.35); }
+.game-hangman .hm-status.bad { color: #8a2d0e; }
+.game-hangman .hm-status.ok { color: #145c41; }
+.game-hangman .hm-topicrow { display: block; width: 100%; text-align: left; padding: 8px 16px; }
+.game-hangman .hm-topicrow.open { border-color: var(--rail); }
+.game-hangman .hm-topicrow + .hm-topics { margin-top: 8px; }
 .game-hangman .hm-status { text-align: center; font-weight: 800; min-height: 2.8em; display: flex; align-items: center; justify-content: center; line-height: 1.3; }
 .game-hangman .hm-status.news { background: #fff4c9; border-radius: 12px; padding: 4px 10px; }
 .game-hangman .hm-hint { text-align: center; background: #fffdf8; border: 2px dashed var(--line); border-radius: 14px; padding: 6px 10px; }
@@ -589,7 +691,7 @@ TD.register({
   position: relative; flex: 1 1 0; max-width: 60px; min-width: 0; min-height: 52px; border: 0; border-radius: 10px; padding: 0;
   font-weight: 900; font-size: 1.25rem; color: var(--ink); background: linear-gradient(180deg, #fff, #f1ebdf); box-shadow: 0 3px 0 #cfc4b0;
 }
-.game-hangman .hm-k.vow { background: linear-gradient(180deg, #fffaf0, #fbeccd); box-shadow: 0 3px 0 #e0c78f; }
+.game-hangman .hm-k.vow { background: linear-gradient(180deg, #fff3d6, #fde2a6); box-shadow: 0 3px 0 #d9a93a; }
 .game-hangman .hm-k:active { transform: translateY(2px); box-shadow: 0 1px 0 #cfc4b0; }
 .game-hangman .hm-k.wide { flex: 1.6 1 0; max-width: 96px; font-size: 1rem; }
 .game-hangman .hm-k.go { background: linear-gradient(180deg, #3bb3a4, #2a9d8f); color: #fff; box-shadow: 0 3px 0 #1d6f65; }
@@ -625,11 +727,18 @@ TD.register({
   .game-hangman .hm-k.space { max-width: 340px; font-size: 1.1rem; }
   .game-hangman .hm-t { width: 50px; height: 60px; font-size: 2rem; }
   .game-hangman .hm-pic { width: min(100%, 320px, calc(100dvh - 760px)); }
+  .game-hangman .hm-tools .btn { min-height: 56px; font-size: 1rem; padding: 8px 18px; }
 }
 @media (min-width: 900px) and (max-height: 900px) {
   .game-hangman .hm-play { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 18px; align-items: start; }
   .game-hangman .hm-pic { width: min(100%, 330px, calc(100dvh - 300px)); }
   .game-hangman .hm-k { min-height: 60px; font-size: 1.4rem; max-width: 64px; }
+}
+/* landscape setup: names and Start on the left, this game's options on the right, so Start stays on screen */
+@media (min-width: 900px) and (max-height: 900px) {
+  .game-hangman .setup.card { max-width: 980px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; align-content: start; }
+  .game-hangman .setup.card > * { grid-column: 1; }
+  .game-hangman .setup.card > .hm-opts { grid-column: 2; grid-row: 1 / span 12; }
 }`;
       document.head.appendChild(h('style', { id: 'css-hangman' }, css));
     }

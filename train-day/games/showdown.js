@@ -73,6 +73,46 @@
       <text x="${apex + 8}" y="${10 + hh / 2}" fill="#e4572e">${ht} cm</text>
       <text x="${40 + w / 2}" y="${hh + 40}" text-anchor="middle">${b} cm</text></svg>`;
   }
+  // R6: the iPad's way drawn, for the commonest Grade 4 topics: times as an area model, a fraction of an amount as
+  // a bar in equal parts, a percent as a strip of ten 10% parts.
+  function methodSvg(d) {
+    if (!d) return '';
+    const T = (x, y, t, cls, anc) => `<text x="${x}" y="${y}" text-anchor="${anc || 'middle'}" class="${cls || ''}">${t}</text>`;
+    if (d.k === 'area') {
+      const W = 400, wo = Math.max(124, Math.round(W * d.o / (d.t + d.o))), wt = W - wo, x0 = 50, y0 = 34, hh = 80;
+      return `<svg class="sd-draw" viewBox="0 0 ${x0 + wt + wo + 20} ${y0 + hh + 46}" role="img" aria-label="Area model">
+        ${T(x0 + wt / 2, y0 - 10, d.t, 'lab')}${T(x0 + wt + wo / 2, y0 - 10, d.o, 'lab')}${T(x0 - 12, y0 + hh / 2 + 7, d.b, 'lab', 'end')}
+        <rect x="${x0}" y="${y0}" width="${wt}" height="${hh}" fill="#dcecf0" stroke="#1f4e5f" stroke-width="3"/>
+        <rect x="${x0 + wt}" y="${y0}" width="${wo}" height="${hh}" fill="#fbeccd" stroke="#b9860f" stroke-width="3"/>
+        ${T(x0 + wt / 2, y0 + hh / 2 + 7, d.t + ' × ' + d.b + ' = ' + d.t * d.b)}${T(x0 + wt + wo / 2, y0 + hh / 2 + 7, d.o + ' × ' + d.b + ' = ' + d.o * d.b)}
+        ${T(x0 + (wt + wo) / 2, y0 + hh + 34, d.t * d.b + ' + ' + d.o * d.b + ' = ' + (d.t + d.o) * d.b, 'sum')}</svg>`;
+    }
+    if (d.k === 'bar') {
+      const W = 420, x0 = 14, y0 = 34, hh = 54, pw = W / d.d;
+      let o = `<svg class="sd-draw" viewBox="0 0 ${W + 28} ${y0 + hh + 46}" role="img" aria-label="Bar in ${d.d} equal parts">`;
+      o += T(x0 + W / 2, y0 - 12, 'All of it: ' + d.amt, 'lab');
+      for (let i = 0; i < d.d; i++) {
+        o += `<rect x="${x0 + i * pw}" y="${y0}" width="${pw}" height="${hh}" fill="${i < d.t ? '#f5d58a' : '#fff'}" stroke="#b9860f" stroke-width="2.5"/>`;
+        o += T(x0 + i * pw + pw / 2, y0 + hh / 2 + 7, d.each, pw < 40 ? 'sm' : '');
+      }
+      o += T(x0 + W / 2, y0 + hh + 34, d.amt + ' ÷ ' + d.d + ' = ' + d.each + ' in each part. ' + d.t + (d.t > 1 ? ' parts' : ' part') + ' = ' + d.t * d.each, 'sum');
+      return o + '</svg>';
+    }
+    if (d.k === 'pct') {
+      const W = 420, x0 = 14, y0 = 34, hh = 50, pw = W / 10, ten = d.N / 10, v = d.p * d.N / 100;
+      let o = `<svg class="sd-draw" viewBox="0 0 ${W + 28} ${y0 + hh + 46}" role="img" aria-label="Ten parts of 10 percent">`;
+      o += T(x0 + W / 2, y0 - 12, '100% = ' + d.N + '. Each part is 10% = ' + ten, 'lab');
+      o += `<rect x="${x0}" y="${y0}" width="${W * d.p / 100}" height="${hh}" fill="#f5d58a"/>`;
+      for (let i = 0; i < 10; i++) {
+        o += `<rect x="${x0 + i * pw}" y="${y0}" width="${pw}" height="${hh}" fill="none" stroke="#b9860f" stroke-width="2.5"/>`;
+        if (String(ten).length <= 3) o += T(x0 + i * pw + pw / 2, y0 + hh / 2 + 6, ten, 'sm');
+      }
+      o += T(x0 + W / 2, y0 + hh + 34, 'The shaded part: ' + d.p + '% = ' + v, 'sum');
+      return o + '</svg>';
+    }
+    return '';
+  }
+
   const ITEMS = [['pens', 'pen'], ['notebooks', 'notebook'], ['mangoes', 'mango'], ['train tickets', 'train ticket'], ['samosas', 'samosa'], ['stickers', 'sticker'],
     ['postcards', 'postcard'], ['bottles of water', 'bottle of water'], ['erasers', 'eraser'], ['glasses of mint tea', 'glass of mint tea'], ['balloons', 'balloon'], ['bracelets', 'bracelet']];
 
@@ -89,7 +129,7 @@
     { id: 'mul', topic: 'Times', icon: '✖️', hint: 'Can you split the big number into tens and ones?', gen() {
       let a = ri(13, 99); if (a % 10 === 0) a++;
       const b = ri(3, 9), t = a - (a % 10), o = a % 10;
-      return { q: `${a} × ${b}`, a: R(a * b), m: `${a} × ${b} = ${t} × ${b} + ${o} × ${b} = ${t * b} + ${o * b} = ${a * b}.` };
+      return { q: `${a} × ${b}`, a: R(a * b), m: `${a} × ${b} = ${t} × ${b} + ${o} × ${b} = ${t * b} + ${o * b} = ${a * b}.`, d: { k: 'area', t, o, b } };
     } },
     { id: 'div', topic: 'Sharing', icon: '➗', hint: 'How many tens of the small number fit in the big one?', gen() {
       const d = ri(3, 9), q = ri(12, 40), a = d * q, t = q - (q % 10), o = q % 10;
@@ -140,7 +180,7 @@
       const d = pick([2, 3, 4, 5, 6, 8, 10]);
       let t; do { t = ri(1, d - 1); } while (gcd(t, d) !== 1);
       const k = ri(2, 12), amt = d * k;
-      return { q: `What is ${fr(t, d)} of ${amt}?`, a: R(t * k), m: t === 1 ? `${amt} ÷ ${d} = ${k}.` : `${amt} ÷ ${d} = ${k}, and ${t} × ${k} = ${t * k}.` };
+      return { q: `What is ${fr(t, d)} of ${amt}?`, a: R(t * k), m: t === 1 ? `${amt} ÷ ${d} = ${k}.` : `${amt} ÷ ${d} = ${k}, and ${t} × ${k} = ${t * k}.`, d: { k: 'bar', d, t, amt, each: k } };
     } },
     { id: 'fracadd', topic: 'Fractions', icon: '🍰', frac: true, hint: 'The bottom numbers are the same. What happens to the top numbers?', gen() {
       const d = ri(5, 12), a = ri(1, d - 2), b = ri(1, d - 1 - a), add = Math.random() < 0.6;
@@ -221,7 +261,7 @@
         const m = p === 50 ? `50% is half: ${N} ÷ 2 = ${v}.` : p === 25 ? `25% is a quarter: ${N} ÷ 4 = ${v}.` : p === 75 ? `25% is ${N / 4}, so 75% is 3 × ${N / 4} = ${v}.`
           : p === 5 ? `10% is ${ten}, so 5% is half of that: ${v}.` : p === 15 ? `10% is ${ten} and 5% is ${ten / 2}, so 15% is ${v}.`
             : `10% of ${N} is ${ten}, so ${p}% is ${p / 10} × ${ten} = ${v}.`;
-        return { q: `What is ${p}% of ${N}?`, a: R(v), m };
+        return { q: `What is ${p}% of ${N}?`, a: R(v), m, d: { k: 'pct', p, N } };
       }
       if (f === 1) {
         const [whole, part, p] = pick([[40, 10, 25], [50, 10, 20], [80, 20, 25], [200, 50, 25], [25, 5, 20], [60, 15, 25], [20, 5, 25], [40, 30, 75], [50, 35, 70], [80, 60, 75], [30, 6, 20], [120, 30, 25]]);
@@ -408,6 +448,17 @@
 .game-showdown .sd-steal { --pc: #888; background: var(--pc); color: #fff; border-color: var(--pc); box-shadow: 0 3px 0 color-mix(in srgb, var(--pc) 60%, black); }
 .game-showdown .sd-right > .turn { margin: 0; }
 .game-showdown .sd-method b { color: var(--rail); }
+/* R6: the answer big, the method behind a button and drawn where it helps */
+.game-showdown .sd-bigans { font-size: 2.5rem; font-weight: 900; line-height: 1.15; margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
+.game-showdown .sd-result .sd-ask { font-size: 1.1rem; font-weight: 700; }
+.game-showdown .sd-method { font-size: 1.25rem; line-height: 1.4; }
+.game-showdown .sd-draw { display: block; width: 100%; max-width: 440px; height: auto; margin: 8px auto 0; }
+.game-showdown .sd-draw text { font: 800 18px var(--font); fill: var(--ink); }
+.game-showdown .sd-draw text.lab { font-size: 17px; fill: #1f4e5f; }
+.game-showdown .sd-draw text.sm { font-size: 14px; }
+.game-showdown .sd-draw text.sum { font-size: 19px; fill: #a87f10; }
+.game-showdown .sd-ans .sd-fr { font-size: .8em; }
+.game-showdown .sd-ans .sd-fr i:last-child:empty::before { content: ''; display: inline-block; width: .7em; height: .9em; border: 2px dashed var(--muted); border-radius: 4px; vertical-align: middle; }
 .game-showdown .sd-levels .name-row { justify-content: space-between; flex-wrap: wrap; }
 .game-showdown .sd-levels .who { font-weight: 800; display: flex; align-items: center; gap: 10px; }
 @media (max-width: 520px) {
@@ -433,6 +484,10 @@
   .game-showdown .sd-key.fn { font-size: 1.6rem; box-shadow: 0 4px 0 #a9c0c7; }
   .game-showdown .sd-key.ok { box-shadow: 0 4px 0 #0f2c36; }
   .game-showdown .sd-ans { min-height: 88px; font-size: 2.8rem; }
+  .game-showdown .sd-result { padding: 22px; }
+  .game-showdown .sd-bigans { font-size: 3rem; }
+  .game-showdown .sd-result h2 { font-size: 1.6rem; }
+  .game-showdown .sd-result p { font-size: 1.15rem; }
 }
 /* R3 reduced motion: keep every state change, drop the movement */
 @media (prefers-reduced-motion: reduce) {
@@ -485,7 +540,7 @@
         <li>Tap <b>Show my question</b>. Read it out loud.</li>
         <li>Work it out. You can use paper. A small train shows the time left.</li>
         <li>Type your answer on the number pad. Tap <b>OK</b>.</li>
-        <li>Say how you worked it out. Then read the iPad's way. Was it the same?</li>
+        <li>Say how you worked it out. Then tap <b>Compare with the iPad's way</b>. Was it the same?</li>
         <li>Pass the iPad to the next player.</li>
       </ol>
       <p><b>Second chance</b>: if you miss, the answer stays hidden. Another player can tap their name and try. They need a level the same as the question's, or easier.</p>
@@ -536,7 +591,7 @@
         <li>Say your method out loud before you type. A clear method earns 1 extra point.</li>
         <li>Play as a team. Answer 10 questions together. How many can you get right?</li>
       </ul>`,
-    _test: { MEDIUM, ADVANCED, parse, fmtR, R, eqR, makeQ },
+    _test: { MEDIUM, ADVANCED, parse, fmtR, R, eqR, makeQ, methodSvg },
 
     mount(root) {
       const { h } = TD;
@@ -632,6 +687,7 @@
         const seen = new Set();
         const total = g.rounds * g.players.length;
         const save = () => TD.store.set(SAVE, g);
+        if (g.q < total) save(); // R6: saved from Start, so leaving during the first question still offers Continue
 
         function turn() {
           leave();
@@ -675,7 +731,13 @@
           const paintAns = () => {
             TD.clear(ans);
             if (Q.pre) ans.appendChild(h('span', { class: 'unit' }, Q.pre));
-            ans.appendChild(h('span', null, input.replace(/-/g, MINUS)));
+            // R6: once "/" is typed, the answer is drawn as a stacked fraction, like the question.
+            const sl = input.indexOf('/');
+            if (sl >= 0) {
+              const top = input.slice(0, sl), neg2 = top.startsWith('-');
+              if (neg2) ans.appendChild(h('span', null, MINUS));
+              ans.appendChild(h('span', { class: 'sd-fr' }, h('i', null, neg2 ? top.slice(1) : top), h('i', null, input.slice(sl + 1))));
+            } else ans.appendChild(h('span', null, input.replace(/-/g, MINUS)));
             ans.appendChild(h('span', { class: 'cur' }));
             if (Q.post) ans.appendChild(h('span', { class: 'unit' }, Q.post));
           };
@@ -767,6 +829,9 @@
           const p = g.players[pi];
           const unit = (Q.pre && Q.pre !== 'x = ' ? Q.pre : '') + fmtR(Q.a, Q.frac) + (Q.post ? ' ' + Q.post : '');
           const shown = (Q.pre === 'x = ' ? 'x = ' : '') + unit;
+          // R6: the big answer on the result card: a fraction answer is drawn stacked, like the question.
+          const fracAns = Q.a.d !== 1 && (Q.frac || !terminates(Q.a.d));
+          const shownHtml = !fracAns ? TD.esc(shown) : (Q.pre === 'x = ' ? 'x = ' : Q.pre ? TD.esc(Q.pre) : '') + (Q.a.n < 0 ? MINUS : '') + fr(Math.abs(Q.a.n), Q.a.d) + (Q.post ? ' ' + TD.esc(Q.post) : '');
           const typedTxt = (t) => t.replace(/-/g, MINUS);
           const repaintBar = () => { const bar = wrap.querySelector('.scorebar'); if (bar && bar.update) bar.update(g.scores, pi); };
           const nextLabel = () => { const nextP = g.q < total ? g.players[(g.starter + g.q) % g.players.length] : null; return nextP ? 'Next: ' + nextP.name : 'Final scores'; };
@@ -842,13 +907,18 @@
             const got = tries.find((t) => t.ok);
             const gp = got ? g.players[got.i] : null;
             TD.clear(right);
+            // R6: the family explains first; the iPad's method waits behind a button (say it, then check it).
+            const method = h('div', { class: 'sd-method hidden' }, h('b', null, 'The iPad\'s way: '), Q.m, Q.d ? h('div', { html: methodSvg(Q.d) }) : null);
+            const cmpBtn = h('button', { class: 'btn ghost wide sd-cmp', onclick: () => { method.classList.remove('hidden'); cmpBtn.classList.add('hidden'); } },
+              ok || got ? 'Compare with the iPad\'s way' : 'Show the iPad\'s way');
             right.appendChild(h('div', { class: 'sd-result ' + (ok || got ? 'good' : 'bad') },
-              h('h2', null, ok ? 'Correct: ' + shown : got ? gp.name + ' got it: ' + shown : timeUp && !tries.length ? 'Time is up' : 'Not this time'),
-              ok ? null : h('p', null, said + ' ' + tries.map((t) => g.players[t.i].name + ' said ' + typedTxt(t.typed) + '.').join(' ') + ' The answer is ', h('b', null, shown), '.'),
-              h('p', { class: 'small' }, ok ? 'How did you work it out? Tell the others, then compare with the iPad.'
-                : got ? gp.name + ', how did you work it out? Then everyone find the step that went wrong for ' + p.name + '.'
-                  : 'Which step went wrong? Read the method out loud and find it.'),
-              h('div', { class: 'sd-method' }, h('b', null, 'How to work it out: '), Q.m),
+              h('h2', null, ok ? 'Correct' : got ? gp.name + ' got it' : timeUp && !tries.length ? 'Time is up' : 'Not this time'),
+              h('div', { class: 'sd-bigans', html: shownHtml }),
+              ok ? null : h('p', null, said + ' ' + tries.map((t) => g.players[t.i].name + ' said ' + typedTxt(t.typed) + '.').join(' ')),
+              h('p', { class: 'sd-ask' }, ok ? p.name + ', tell the others how you did it.'
+                : got ? gp.name + ', tell the others how you did it. Then find the step that went wrong for ' + p.name + '.'
+                  : 'Who can find a way to get ' + shown + '? Say it out loud first.'),
+              cmpBtn, method,
               h('p', { class: 'small' }, (ok ? '+' + BASE + ' points.' : got ? '+1 point for ' + gp.name + '.' : 'No points this time.') + ' Then pass the iPad on.'),
               h('button', { class: 'btn primary big wide mt', onclick: turn }, nextLabel())));
           }
@@ -861,25 +931,29 @@
           const best = Math.max(...g.scores);
           const winners = g.players.filter((_, i) => g.scores[i] === best);
           const bar = TD.scorebar(g.players); bar.update(g.scores, -1);
-          const title = winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(' and ') : winners[0].name + ' wins!';
+          const nm = winners.map((p) => p.name);
+          const title = winners.length > 1 ? 'A tie: ' + nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1] : winners[0].name + ' wins!';
           const ranked = g.players.map((p, i) => [p, i]).sort((a, b) => g.scores[b[1]] - g.scores[a[1]]);
           root.appendChild(bar);
           root.appendChild(h('div', { class: 'card game-over' },
             h('h2', null, title),
             h('ul', { class: 'stack mt', style: 'list-style:none' }, ranked.map(([p, i]) => h('li', { style: 'font-weight:800;color:' + p.color },
-              p.name + ': ' + g.scores[i] + ' points. ✅ ' + g.right[i] + ' of ' + g.rounds + ' right (' + LEVELS[g.levels[i]].name + ')' + (g.stole[i] ? '. 🔁 ' + g.stole[i] + ' second chance' + (g.stole[i] > 1 ? 's' : '') : '')))),
+              p.name + ': ' + g.scores[i] + ' points. ' + (g.right[i] ? '✅ ' : '') + g.right[i] + ' of ' + g.rounds + ' right (' + LEVELS[g.levels[i]].name + ')' + (g.stole[i] ? '. 🔁 ' + g.stole[i] + ' second chance' + (g.stole[i] > 1 ? 's' : '') : '')))),
             h('div', { class: 'row center mt' },
               h('button', { class: 'btn primary big', onclick: () => play({ players: g.players, levels: g.levels, rounds: g.rounds, time: g.time, steal: g.steal, q: 0, scores: g.players.map(() => 0), right: g.players.map(() => 0), stole: g.players.map(() => 0), starter: (g.starter + 1) % g.players.length }) }, 'Play again'),
               h('button', { class: 'btn ghost', onclick: setup }, 'Change players'))));
           // Why: each player's points, made of right answers (2 each) and second chances (1 each).
-          const why = ranked.map(([p, i]) => p.name + ' ' + g.scores[i] + ' (' + g.right[i] + ' ✅' + (g.stole[i] ? ', ' + g.stole[i] + ' 🔁' : '') + ')').join(', ')
-            + '. ✅ right answer: 2 points. 🔁 second chance: 1 point.';
+          const why = ranked.map(([p, i]) => p.name + ' ' + g.scores[i] + ' (' + (g.right[i] ? g.right[i] + ' ✅' : 'none right') + (g.stole[i] ? ', ' + g.stole[i] + ' 🔁' : '') + ')').join(', ')
+            + '. ✅ right answer: 2 points.' + (g.steal === false ? '' : ' 🔁 second chance: 1 point.');
           // R5: the winner's score lights up on the board first, then the end card.
           const cells = bar.querySelectorAll('.pscore');
           const wEls = winners.map((p) => cells[g.players.indexOf(p)]).filter(Boolean);
           TD.fx.glowLine(wEls, winners[0].color);
           if (wEls[0] && winners.length === 1) TD.fx.burst(wEls[0], winners[0].color);
-          const end = () => { overT = null; TD.gameOver({ title, sub: why, color: winners[0].color, winner: winners.length > 1 ? winners : winners[0], players: g.players }); };
+          // R6: talk-about-it questions that fit this game's settings (no second-chance question when they were off).
+          const own = (self.debrief || []).filter((q) => g.steal !== false || !/second chance/i.test(q));
+          const questions = TD.shuffle(own).concat(TD.shuffle(TD.DEBRIEF || []));
+          const end = () => { overT = null; TD.gameOver({ title, sub: why, color: winners[0].color, winner: winners.length > 1 ? winners : winners[0], players: g.players, questions }); };
           if (TD.fx.still()) end(); else overT = setTimeout(end, 900);
         }
 

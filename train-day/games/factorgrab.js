@@ -12,12 +12,15 @@
   const divisorsOf = (x) => { const d = []; for (let k = 1; k < x; k++) if (x % k === 0) d.push(k); return d; };
 
   // Pure game logic (used by the page and by the self-test).
-  function replay(N, starter, hist) {
+  // hs: the player with a head start (or -1). Their first take gives nothing away: its factors stay on the board.
+  function replay(N, starter, hist, hs) {
     const owner = Array(N + 1).fill(-1);
     const given = [];
+    let free = hs == null ? -1 : hs;
     hist.forEach((x, i) => {
       const p = (starter + i) % 2;
       owner[x] = p;
+      if (p === free) { free = -1; given.push([]); return; }
       const g = divisorsOf(x).filter((d) => owner[d] === -1);
       g.forEach((d) => { owner[d] = 1 - p; });
       given.push(g);
@@ -71,7 +74,20 @@
 .game-factorgrab .fg-tile { --pc:#888; position: relative; width: var(--ts); height: var(--ts); border: 0; border-radius: calc(var(--ts) * .18);
   font-weight: 900; font-size: calc(var(--ts) * .42); color: #4a2c10; background: linear-gradient(160deg, #fff7e6, #f0d3a2);
   box-shadow: inset 0 -4px 0 rgba(140,85,30,.35), 0 3px 5px rgba(50,28,8,.35); transition: transform .18s, opacity .25s, filter .25s; padding: 0; }
-.game-factorgrab .fg-tile.legal::before { content: ''; position: absolute; top: 5px; left: 5px; width: 9px; height: 9px; border-radius: 50%; background: #2a9d8f; box-shadow: 0 0 0 2px #fff; }
+/* "Can take" mark: a neutral white dot with a dark ring, so it is nobody's colour and shows across a table. */
+.game-factorgrab .fg-tile.legal::before { content: ''; position: absolute; top: 5px; left: 5px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2.5px #23303a; }
+.game-factorgrab .fg-tile > span { display: inline-block; transition: transform .3s ease; }
+/* Face to face: every number is underlined (the line shows which way is down) and the labels turn to face the
+   player whose turn it is. */
+.game-factorgrab .fg-grid.face .fg-tile > span { text-decoration: underline; text-underline-offset: .12em; text-decoration-thickness: .08em; }
+.game-factorgrab .fg-grid.flip .fg-tile > span { transform: rotate(180deg); }
+.game-factorgrab .fg-net { font-size: .95rem; margin-top: 2px; }
+.game-factorgrab .fg-hsnote { font-size: .9rem; color: #6b4a00; }
+.game-factorgrab .fg-moves { margin-top: 8px; }
+.game-factorgrab .fg-moves summary { cursor: pointer; font-weight: 800; }
+.game-factorgrab .fg-moves ol { margin: 6px 0 0; padding-left: 1.6em; }
+.game-factorgrab .fg-moves li { margin: 2px 0; padding: 1px 6px; border-radius: 8px; }
+.game-factorgrab .fg-moves li.big { background: #ffe9a8; box-shadow: 0 0 0 2px #d9b14a; }
 .game-factorgrab .fg-tile.stuck { filter: saturate(.3); opacity: .55; }
 .game-factorgrab .fg-tile.own { color: #fff; background: var(--pc); background: linear-gradient(160deg, color-mix(in srgb, var(--pc) 68%, white), var(--pc));
   box-shadow: inset 0 -4px 0 rgba(0,0,0,.25), 0 2px 3px rgba(50,28,8,.25); }
@@ -85,7 +101,7 @@
 .game-factorgrab .pscore.td-fx-glow, .game-factorgrab .fg-panel.td-fx-glow { box-shadow: 0 0 0 4px var(--td-glow), 0 0 16px 3px color-mix(in srgb, var(--td-glow) 55%, transparent); }
 .game-factorgrab .fg-tile.last-take::after { content: ''; position: absolute; inset: -5px; border: 3px solid #fff; border-radius: calc(var(--ts) * .22); }
 .game-factorgrab .fg-tile.last-give::after { content: ''; position: absolute; inset: -5px; border: 3px dashed #fff; border-radius: calc(var(--ts) * .22); }
-.game-factorgrab .fg-controls { min-height: 112px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.game-factorgrab .fg-controls { min-height: 140px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
 .game-factorgrab .fg-preview { background: #fff8e3; border: 2px solid #d9b14a; border-radius: 14px; padding: 8px 14px; text-align: center; font-weight: 700; max-width: 560px; }
 .game-factorgrab .fg-preview b.mine { color: var(--mc); }
 .game-factorgrab .fg-preview b.theirs { color: var(--oc); }
@@ -185,11 +201,12 @@
       <li>While 1 is free, a prime gives away only 1. Which prime is best?</li>
       <li>When 1 is gone, primes can never be taken.</li>
       <li>Add up what you give away first. Taking 12 can give away 16.</li>
-      <li>A green dot marks the numbers you may take. The <b>Dots</b> button shows them for everyone, for one player, or for nobody.</li>
+      <li>A white dot marks the numbers you may take. The <b>Dots</b> button shows them for everyone, for one player, or for nobody.</li>
       <li>Numbers left at the end go to nobody.</li>
     </ul>
     <h3>Head starts</h3>
     <ul>
+      <li>Pick <b>Head start</b> and the child's name. Her first take gives nothing away: its factors stay on the board.</li>
       <li>Type the child's name first. She goes first in game one.</li>
       <li>After that, players take turns going first.</li>
       <li>Set <b>Dots</b> to the child's name. Then only the child sees the dots.</li>
@@ -215,7 +232,9 @@
       // Who sees the dots: 'all', 'none' or one player's name. Older versions stored a true/false switch.
       let hintsFor = TD.store.get('factorgrab:hintsFor', TD.store.get('factorgrab:show', true) === false ? 'none' : 'all');
       let face = TD.store.get('factorgrab:face', false);
-      let guideNow = false;
+      // Head start, stored by name (the seat is a fallback when names are typed again).
+      let hs = TD.store.get('factorgrab:hs', { name: null, seat: -1 });
+      let guideNow = false, playGen = 0;
       const dropGuide = () => { if (TD.guideCancel) { TD.guideCancel(); return; } document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove()); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       let timers = [], onResize = null;
       const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
@@ -239,7 +258,7 @@
         if (saved && saved.players && saved.hist && saved.N) {
           root.appendChild(h('div', { class: 'card fg-resume' },
             h('h2', null, 'Finish your last game?'),
-            h('p', null, saved.players[0].name + ' and ' + saved.players[1].name + ', numbers 1 to ' + saved.N + ', ' + saved.hist.length + ' moves so far.'),
+            h('p', null, saved.players[0].name + ' and ' + saved.players[1].name + ', numbers 1 to ' + saved.N + ', ' + saved.hist.length + (saved.hist.length === 1 ? ' move' : ' moves') + ' so far.'),
             h('div', { class: 'row' },
               h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
@@ -253,11 +272,20 @@
             seg([[false, 'Each other'], [true, 'The iPad']], vsAI, (v) => { vsAI = v; TD.store.set('factorgrab:ai', v); setup(); }),
             h('p', { class: 'muted small mt' }, vsAI ? 'The iPad grabs the best points right now. It never plans ahead.' : 'Two players take turns on this iPad.')),
           vsAI ? null : h('div', null, h('h3', null, 'How are you sitting?'),
-            seg([[false, 'Side by side'], [true, 'Face to face']], face, (v) => { face = v; TD.store.set('factorgrab:face', v); setup(); }),
-            h('p', { class: 'muted small mt' }, face ? 'Lay the iPad flat between you. The second name gets the top panel, turned to face them.' : 'Both players look at the iPad from the same side.')));
+            seg([[true, 'Face to face'], [false, 'Side by side']], face, (v) => { face = v; TD.store.set('factorgrab:face', v); setup(); }),
+            h('p', { class: 'muted small mt' }, face ? 'Lay the iPad flat between you. The second name gets the top panel, turned to face them. The numbers turn to face whoever\'s turn it is.' : 'Both players look at the iPad from the same side.')),
+          (() => {
+            const nm = TD.names(), seats = vsAI ? [0] : [0, 1];
+            const cur = hs && hs.name != null ? (seats.find((i) => nm[i] === hs.name) ?? (seats.includes(hs.seat) ? hs.seat : -1)) : -1;
+            return h('div', null, h('h3', null, 'Head start'),
+              seg([[-1, 'Nobody']].concat(seats.map((i) => [i, nm[i]])), cur, (v) => { hs = v < 0 ? { name: null, seat: -1 } : { name: nm[v], seat: v }; TD.store.set('factorgrab:hs', hs); setup(); }),
+              h('p', { class: 'muted small mt' }, cur < 0 ? 'Every take gives its factors away.' : nm[cur] + '\'s first take gives nothing away. Its factors stay on the board.'));
+          })());
         const wrap = TD.playerSetup(root, { id: 'factorgrab', min: vsAI ? 1 : 2, max: vsAI ? 1 : 2, extra, title: vsAI ? 'Who is playing the iPad?' : "Who's playing?" }, (ps) => {
           const players = vsAI ? [ps[0], { name: 'iPad', color: TD.COLORS[1], index: 1 }] : ps;
-          play({ N: level === 'medium' ? 20 : advN, players, ai: vsAI ? 1 : -1, starter: 0, hist: [], face: !vsAI && face });
+          let hsName = null;
+          if (hs && hs.name != null) { const p = ps.find((x) => x.name === hs.name) || ps[hs.seat]; if (p) hsName = p.name; }
+          play({ N: level === 'medium' ? 20 : advN, players, ai: vsAI ? 1 : -1, starter: 0, hist: [], face: !vsAI && face, hs: hsName });
         });
         root.appendChild(h('div', { class: 'row center mt' },
           h('button', { class: 'btn ghost', onclick: () => { guideNow = true; wrap.querySelector('.btn.primary.big').click(); } }, '👀 Show me how')));
@@ -268,14 +296,19 @@
         TD.clear(root);
         const { N, players, ai, starter } = cfg;
         const hist = cfg.hist.slice();
-        let sel = 0, confirming = false, thinking = false, msg = '';
-        let st = replay(N, starter, hist);
+        const gen = ++playGen;
+        const hsI = cfg.hs ? players.findIndex((p, i) => i !== ai && p.name === cfg.hs) : -1;
+        let sel = 0, confirming = false, thinking = false, msg = '', winAt = 0;
+        const replayNow = () => replay(N, starter, hist, hsI);
+        let st = replayNow();
+        // True while player t still has their head start (their first take gives nothing away).
+        const hsLeft = (t) => t === hsI && !hist.some((_, i) => ownerAt(i) === t);
         const ownerAt = (i) => (starter + i) % 2;
         const turnOf = () => ownerAt(hist.length);
         const scores = () => { const s = [0, 0]; for (let x = 1; x <= N; x++) if (st.owner[x] >= 0) s[st.owner[x]] += x; return s; };
         const isOver = () => legalMoves(st.owner, N).length === 0;
         const faceOn = !!cfg.face && ai < 0;
-        const save = () => TD.store.set(SAVE, { N, players, ai, starter, hist, face: faceOn });
+        const save = () => TD.store.set(SAVE, { N, players, ai, starter, hist, face: faceOn, hs: hsI >= 0 ? players[hsI].name : null });
         const isAITurn = () => ai >= 0 && turnOf() === ai;
 
         const bar = TD.scorebar(players);
@@ -300,9 +333,10 @@
         else root.appendChild(h('div', { class: 'fg-play' }, bar, banner, statusRow, board, controls, over));
 
         const tiles = [];
+        // Face to face: every number is underlined, and the labels turn to face the player whose turn it is.
+        if (faceOn) grid.classList.add('face');
         for (let x = 1; x <= N; x++) {
-          // Face to face: 6 and 9 are underlined so they read the same way up from both sides.
-          const b = h('button', { class: 'fg-tile' + (faceOn && (x === 6 || x === 9) ? ' u69' : ''), 'aria-label': 'Number ' + x, onclick: () => tap(x) }, h('span', null, String(x)));
+          const b = h('button', { class: 'fg-tile', 'aria-label': 'Number ' + x, onclick: () => tap(x) }, h('span', null, String(x)));
           tiles[x] = b; grid.appendChild(b);
         }
         function paintPanels(t, over_) {
@@ -323,7 +357,7 @@
           const W = Math.min(root.clientWidth || window.innerWidth - 32, 900) - 24;
           const top = board.getBoundingClientRect().top + window.scrollY;
           const sideBySide = faceOn && window.matchMedia('(min-aspect-ratio: 5/4) and (min-width: 900px)').matches;
-          const below = faceOn ? (sideBySide ? 0 : panels[0].el.offsetHeight + 8) : 120 + 12;
+          const below = faceOn ? (sideBySide ? 0 : panels[0].el.offsetHeight + 8) : (window.innerWidth <= 520 ? 168 : 148) + 12;
           const H = Math.max(200, window.innerHeight - top - 24 - below);
           const Wa = sideBySide ? W - 2 * 236 : W;
           const opts = { 20: [5, 4, 10], 36: [6, 9, 4, 12], 48: [8, 6, 12] }[N] || [Math.ceil(Math.sqrt(N))];
@@ -344,14 +378,13 @@
           const over_ = isOver(), t = turnOf();
           const lastI = hist.length - 1;
           const lastX = lastI >= 0 ? hist[lastI] : 0, lastG = lastI >= 0 ? st.given[lastI] : [];
-          const give = sel ? freeFactors(st.owner, sel) : [];
+          const give = sel && !hsLeft(t) ? freeFactors(st.owner, sel) : [];
           const legal = new Set(legalMoves(st.owner, N));
           const showMoves = hintsOn(t);
           grid.style.setProperty('--oc', players[1 - t].color);
           for (let x = 1; x <= N; x++) {
             const b = tiles[x], o = st.owner[x];
             const cls = ['fg-tile'];
-          if (faceOn && (x === 6 || x === 9)) cls.push('u69');
             if (o >= 0) {
               cls.push('own');
               b.style.setProperty('--pc', players[o].color);
@@ -367,6 +400,7 @@
             b.className = cls.join(' ');
             b.disabled = over_ || o >= 0 || thinking || isAITurn();
           }
+          if (faceOn) grid.classList.toggle('flip', !over_ && t === 1);
           const sc = scores();
           bar.update(sc, over_ ? -1 : t);
           paintPanels(t, over_);
@@ -376,7 +410,8 @@
           if (msg) status.textContent = msg;
           else if (thinking) status.textContent = 'Wait for the iPad to take a number.';
           else if (sel) status.textContent = 'Tap Take ' + sel + ', or tap another number.';
-          else if (lastX) status.textContent = players[ownerAt(lastI)].name + ' took ' + lastX + '. ' + players[1 - ownerAt(lastI)].name + ' got ' + lastG.join(', ') + '. Now tap a number.';
+          else if (lastX) status.textContent = players[ownerAt(lastI)].name + ' took ' + lastX + '. ' + (lastG.length ? players[1 - ownerAt(lastI)].name + ' got ' + lastG.join(', ') + '.' : 'Head start: its factors stay on the board.') + ' Now tap a number.';
+          else if (hsLeft(t)) status.textContent = 'Head start: ' + players[t].name + '\'s first take gives nothing away. Tap a number.';
           else status.textContent = 'Tap a number to take it. ' + them + ' gets its factors.';
           drawControls();
         }
@@ -398,10 +433,16 @@
           TD.clear(controls);
           const t = turnOf();
           if (sel) {
-            const give = freeFactors(st.owner, sel);
+            const free = hsLeft(t);
+            const give = free ? [] : freeFactors(st.owner, sel);
+            const g = sum(give), diff = sel - g;
             const box = h('div', { class: 'fg-preview', style: '--mc:' + players[t].color + ';--oc:' + players[1 - t].color },
-              h('div', null, players[t].name + ' takes ', h('b', { class: 'mine' }, String(sel)), '. ',
-                players[1 - t].name + ' gets ', h('b', { class: 'theirs' }, give.join(' + ') + (give.length > 1 ? ' = ' + sum(give) : '')), '.'));
+              free ? h('div', null, players[t].name + ' takes ', h('b', { class: 'mine' }, String(sel)), '. Head start: ' + players[1 - t].name + ' gets nothing this time.')
+                : h('div', null, players[t].name + ' takes ', h('b', { class: 'mine' }, String(sel)), '. ',
+                  players[1 - t].name + ' gets ', h('b', { class: 'theirs' }, give.join(' + ') + (give.length > 1 ? ' = ' + g : '')), '.'),
+              // The trade in one line: what each player adds to their score.
+              h('div', { class: 'fg-net' }, h('b', { class: 'mine' }, players[t].name + ' +' + sel), ', ', h('b', { class: 'theirs' }, players[1 - t].name + ' +' + g), ': ',
+                diff === 0 ? 'even' : (diff > 0 ? players[t].name : players[1 - t].name) + ' gains ' + Math.abs(diff) + ' more'));
             controls.appendChild(box);
             if (!thinking) controls.appendChild(h('div', { class: 'row center' },
               h('button', { class: 'btn primary', onclick: () => commit(sel) }, 'Take ' + sel),
@@ -460,10 +501,10 @@
           const from = hist.length, taker = turnOf();
           const before = scores();
           hist.push(x);
-          st = replay(N, starter, hist);
+          st = replayNow();
           sel = 0; msg = '';
           const over_ = isOver();
-          if (over_) TD.store.del(SAVE); else save();
+          if (over_) { TD.store.del(SAVE); winAt = performance.now(); } else save();
           paint();
           const given = st.given[from];
           const done = () => { [0, 1].forEach((i) => { scoreEl(i).textContent = scores()[i]; }); if (over_) finish(); else maybeAI(); };
@@ -475,7 +516,10 @@
           const mine = fly(x, taker, 0).then(() => { if (pending !== done) return null; if (TD.sound) TD.sound('place'); return TD.fx.count(scoreEl(taker), before[taker], before[taker] + x, { duration: 0.3 }); });
           const theirs = Promise.all(given.map((d, k) => fly(d, 1 - taker, 120 + k * gap * 1000)))
             .then(() => (pending !== done || !given.length ? null : TD.fx.count(scoreEl(1 - taker), before[1 - taker], before[1 - taker] + sum(given), { duration: 0.3 })));
-          Promise.all([mine, theirs]).then(() => { if (pending === done) { pending = null; done(); } });
+          const land = () => { if (pending === done) { pending = null; done(); } };
+          Promise.all([mine, theirs]).then(land);
+          // If animation frames are slow (Low Power Mode, a throttled tab), the game goes on anyway.
+          later(land, 1500);
         }
 
         function undo() {
@@ -483,7 +527,7 @@
           confirming = false;
           if (ai >= 0) { while (hist.length) { const who = ownerAt(hist.length - 1); hist.pop(); if (who !== ai) break; } }
           else hist.pop();
-          st = replay(N, starter, hist);
+          st = replayNow();
           sel = 0; msg = '';
           if (TD.sound) TD.sound('slide');
           save();
@@ -520,25 +564,49 @@
           controls.classList.add('hidden');
           paintPanels(-1, true);
           if (faceOn && sc[0] !== sc[1]) panels[sc[0] > sc[1] ? 0 : 1].el.classList.add('on');
-          const sub = players[0].name + ' ' + sc[0] + ', ' + players[1].name + ' ' + sc[1] + '. Leftovers for nobody: ' + (left.length ? left.join(', ') + ' (' + sum(left) + ')' : 'none') + '.';
+          let sub = players[0].name + ' ' + sc[0] + ', ' + players[1].name + ' ' + sc[1] + '. Leftovers for nobody: ' + (left.length ? left.join(', ') + ' (' + sum(left) + ')' : 'none') + '.';
+          if (hsI >= 0) sub += ' Head start: ' + players[hsI].name + '\'s first take gave nothing away.';
           const w = sc[0] === sc[1] ? null : players[sc[0] > sc[1] ? 0 : 1];
           const endLen = hist.length;
-          const card = () => { if (root.isConnected && isOver() && hist.length === endLen) TD.gameOver({ title, sub, color, winner: w, players }); };
+          // Questions that fit the game just played.
+          const own = TD.shuffle(TD.get('factorgrab').debrief.slice());
+          if (hsI >= 0) own.splice(1, 0, 'Was the head start fair? Should ' + players[hsI].name + ' keep it next time?');
+          if (ai >= 0) own.splice(1, 0, 'The iPad only looks one move ahead. Where did that cost it points?');
+          let shown = false;
+          const card = () => {
+            if (shown || gen !== playGen || !root.isConnected || !isOver() || hist.length !== endLen) return;
+            shown = true;
+            TD.gameOver({ title, sub, color, winner: w, players, questions: own.concat(TD.shuffle(TD.DEBRIEF)) });
+          };
           if (TD.fx && w && !resumed) {
             const box = scoreBox(players.indexOf(w));
             TD.fx.glowLine([box], w.color, { sound: 'chime' });
             TD.fx.burst(box, w.color);
             TD.fx.wait(900).then(card);
+            // The card comes within 2.5 s of the last take even if a tween stalls.
+            later(card, Math.max(300, 2500 - (winAt ? performance.now() - winAt : 0)));
           } else card();
           const listOf = (p) => { const a = []; for (let x = 1; x <= N; x++) if (st.owner[x] === p) a.push(x); return a; };
           TD.clear(over);
           over.classList.remove('hidden');
-          over.appendChild(h('div', { class: 'card fg-summary' },
-            players.map((p, i) => h('p', null, h('b', { style: 'color:' + p.color }, p.name + ': ' + sc[i]), ' (' + listOf(i).join(', ') + ')')),
-            h('p', { class: 'muted' }, 'Nobody: ' + (left.length ? left.join(', ') + ' = ' + sum(left) : 'none'))));
-          over.appendChild(h('div', { class: 'row center mt' },
-            h('button', { class: 'btn primary big', onclick: () => play({ N, players, ai, starter: 1 - starter, hist: [] }) }, 'Play again'),
+          // Buttons first, so Play again is on screen on a phone; the summary and the move list follow.
+          over.appendChild(h('div', { class: 'row center' },
+            h('button', { class: 'btn primary big', onclick: () => play({ N, players, ai, starter: 1 - starter, hist: [], face: faceOn, hs: hsI >= 0 ? players[hsI].name : null }) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players')));
+          // Move by move: what each take gave away. The biggest give-away is marked only when someone asks.
+          const rows = hist.map((x, i) => {
+            const p = ownerAt(i), g = st.given[i], gv = sum(g);
+            const txt = players[p].name + ' took ' + x + ' → ' + (g.length ? players[1 - p].name + ' got ' + g.join(' + ') + (g.length > 1 ? ' = ' + gv : '') : (p === hsI ? 'head start, nothing given' : 'nothing'))
+              + ' (' + (x - gv >= 0 ? '+' : '−') + Math.abs(x - gv) + ')';
+            return { li: h('li', null, txt), gv };
+          });
+          const maxG = Math.max(0, ...rows.map((r) => r.gv));
+          const which = h('button', { class: 'btn ghost mt', onclick: () => { rows.forEach((r) => r.li.classList.toggle('big', r.gv === maxG && maxG > 0)); which.remove(); } }, 'Which take gave away the most?');
+          over.appendChild(h('div', { class: 'card fg-summary mt' },
+            players.map((p, i) => h('p', null, h('b', { style: 'color:' + p.color }, p.name + ': ' + sc[i]), ' (' + listOf(i).join(', ') + ')')),
+            h('p', { class: 'muted' }, 'Nobody: ' + (left.length ? left.join(', ') + ' = ' + sum(left) : 'none')),
+            hsI >= 0 ? h('p', { class: 'fg-hsnote' }, 'Head start: ' + players[hsI].name + '\'s first take gave nothing away.') : null,
+            h('details', { class: 'fg-moves' }, h('summary', null, 'Move by move (' + hist.length + ')'), h('ol', null, rows.map((r) => r.li)), which)));
         }
 
         onResize = () => { if (root.isConnected) fit(); };
@@ -557,7 +625,8 @@
           const a = players[turnOf()].name, b = ai >= 0 ? 'the iPad' : players[1 - turnOf()].name;
           TD.guide([
             { target: () => tiles[9], text: a + ': tap 9.' },
-            { target: () => controls.querySelector('.fg-preview'), next: true, text: 'The factors of 9 are 1 and 3. They are still on the board, so ' + b + ' gets them: 1 + 3 = 4.' },
+            { target: () => controls.querySelector('.fg-preview'), next: true, text: hsLeft(turnOf()) ? 'The factors of 9 are 1 and 3. Head start: this time they stay on the board, so ' + b + ' gets nothing.'
+              : 'The factors of 9 are 1 and 3. They are still on the board, so ' + b + ' gets them: 1 + 3 = 4.' },
             { target: () => controls.querySelector('.btn.primary'), text: 'Tap Take 9. You score 9.' },
             { next: true, text: ai >= 0 ? 'Now the iPad takes a number, and you get its factors. Then it is your go again.'
               : 'Now ' + b + ' takes a number, and ' + a + ' gets its factors. ' + b + ', your go.' },

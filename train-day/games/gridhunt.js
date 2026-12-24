@@ -56,7 +56,7 @@
 
   const RULES = `
     <h3>Goal</h3>
-    <p class="goal">Find the hidden treasure on the map in as few guesses as you can.</p>
+    <p class="goal">Dig on the hidden treasure before anyone else. When a player hides it, hide it well, then find the other treasures in few digs.</p>
     <h3>Setting up</h3>
     <p>You need this iPad and 2 or 3 players. Choose who hides the treasure: <b>The iPad</b> or <b>A player</b>.</p>
     <p><b>Medium</b>: the map goes from 0 to 10. <b>Advanced</b>: it goes from −10 to 10, with negative numbers.</p>
@@ -92,7 +92,8 @@
       <li>In Advanced you can type a point, like (−3, 4), and tap Go.</li>
     </ul>
     <h3>Head starts</h3>
-    <p>Tap <b>Hints for</b> until it shows the child's name. Then only she can use Hint. For more help, the grown-up skips their first turn on each treasure.</p>
+    <p>On the setup screen, pick a name under <b>Head start</b>. That player digs twice before anyone else on every treasure. The end screen says who had it.</p>
+    <p>You can also tap <b>Hints for</b> until it shows the child's name. Then only she can use Hint.</p>
     <h3>The maths inside</h3>
     <p>Steps from (a, b) to (c, d) = steps across + steps up. All the points the same number of steps away make a diamond, not a circle.</p>
     <p>Advanced can use <b>Straight line</b> clues instead. That is how a bird flies. Square the steps across, square the steps up, add them, then take the square root. This is called Pythagoras. All the points the same straight-line distance away make a circle.</p>
@@ -140,6 +141,9 @@
       let shapes = TD.store.get('gridhunt:shapes', 'all');
       // Who may use the Hint button: 'all' | 'none' | a player's name.
       let hintsFor = TD.store.get('gridhunt:hintsFor', 'all');
+      // Head start: the setup row (seat) whose name digs twice first on every treasure (-1 nobody).
+      let headSlot = TD.store.get('gridhunt:headSlot', -1);
+      let headFor = null;
       let guideNow = false;
       let token = { dead: false };
       const dropOffer = () => document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove());
@@ -169,6 +173,25 @@
               h('button', { class: 'btn primary', onclick: () => play(saved.players, saved) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
         }
+        // "Head start: Nobody / name / name": the buttons read the names as they are typed. The game keeps the name.
+        const headSeg = h('div', { class: 'seg' }), headNote = h('p', { class: 'muted small mt' });
+        let wrap0 = null;
+        const liveNames = () => {
+          const ins = wrap0 ? Array.from(wrap0.querySelectorAll('.name-input')) : [];
+          const savedN = TD.names();
+          return ins.length ? ins.map((x, i) => x.value.trim() || savedN[i] || 'Player ' + (i + 1)) : savedN.slice(0, 3);
+        };
+        const drawHead = () => {
+          wrap0 = root.querySelector('.setup.card:not(.gh-resume)') || wrap0;
+          const names = liveNames();
+          if (headSlot >= names.length) headSlot = -1;
+          TD.clear(headSeg);
+          [[-1, 'Nobody']].concat(names.map((n, i) => [i, n])).forEach(([v, label]) => headSeg.appendChild(h('button', {
+            class: 'seg-btn' + (headSlot === v ? ' on' : ''), onclick: () => { headSlot = v; TD.store.set('gridhunt:headSlot', v); drawHead(); },
+          }, v >= 0 ? h('span', { class: 'dot', style: 'width:12px;height:12px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[v] }) : null, label)));
+          headNote.textContent = headSlot < 0 ? 'Tap a name: that player digs twice before anyone else on every treasure. A good head start for a child.'
+            : names[headSlot] + ' digs twice before anyone else on every treasure.';
+        };
         const metricBox = h('div', { class: level === 'advanced' ? '' : 'hidden' }, h('h3', null, 'Clue'),
           seg([['steps', 'Steps along the streets'], ['line', 'Straight line']], metric, (v) => { metric = v; TD.store.set('gridhunt:metric', v); }),
           h('p', { class: 'muted small mt' }, 'Steps: walk along the lines. Straight line: how a bird flies.'));
@@ -182,10 +205,18 @@
           h('div', null, h('h3', null, 'Who hides the treasure?'),
             seg([['ipad', 'The iPad'], ['player', 'A player']], mode, (v) => { mode = v; TD.store.set('gridhunt:mode', v); }),
             h('p', { class: 'muted small mt' }, 'The iPad: 3 treasures, and the finder wins each one. A player: take turns to hide; the hider scores 1 point per guess.')),
+          h('div', null, h('h3', null, 'Head start'), headSeg, headNote),
           h('div', { class: 'row' },
             h('button', { class: 'btn ghost', onclick: () => { guideNow = true; wrap.querySelector('.btn.primary.big').click(); } }, '👀 Show me how'),
             h('span', { class: 'muted small' }, 'Starts the game with one guided dig.')));
-        const wrap = TD.playerSetup(root, { id: 'gridhunt', min: 2, max: 3, extra }, (ps) => play(ps, null));
+        const wrap = TD.playerSetup(root, { id: 'gridhunt', min: 2, max: 3, extra }, (ps) => {
+          headFor = headSlot >= 0 && ps[headSlot] ? ps[headSlot].name : null;
+          play(ps, null);
+        });
+        // Typing a name or changing the number of players redraws the head-start buttons.
+        wrap.addEventListener('input', drawHead);
+        wrap.addEventListener('click', () => setTimeout(drawHead, 0));
+        drawHead();
       }
 
       function newRound(G) {
@@ -198,6 +229,14 @@
           G.hider = -1; G.turn = first; G.phase = 'guess';
           G.treasure = { x: G.min + TD.rand(G.max - G.min + 1), y: G.min + TD.rand(G.max - G.min + 1) };
         }
+        const hs = headIdx(G);
+        if (hs >= 0 && hs !== G.hider) G.turn = hs;
+      }
+      // The player with the head start this treasure (-1: nobody, or they are hiding it).
+      function headIdx(G) {
+        if (!G.headFor) return -1;
+        const i = G.players.findIndex((p) => p.name === G.headFor);
+        return i >= 0 && i !== G.hider ? i : -1;
       }
 
       function play(players, saved) {
@@ -209,7 +248,7 @@
         if (!G) {
           const adv = level === 'advanced';
           G = { players, level, mode, metric: adv ? metric : 'steps', min: adv ? -10 : 0, max: 10, starter: 0,
-            rounds: mode === 'player' ? players.length : 3, round: 0, scores: players.map(() => 0), over: false };
+            rounds: mode === 'player' ? players.length : 3, round: 0, scores: players.map(() => 0), over: false, headFor };
           newRound(G);
         }
         G.players = players;
@@ -241,6 +280,7 @@
         const gMarks = el('g', {}, svg);
         const gSel = el('g', { 'pointer-events': 'none' }, svg);
         const gTreasure = el('g', { 'pointer-events': 'none' }, svg);
+        let gMeet = null;
 
         function baseMap() {
           let s = `<defs>
@@ -256,7 +296,7 @@
           <rect x="8" y="8" width="${VB - 16}" height="${VB - 16}" rx="18" filter="url(#gh-grain)"/>
           <rect x="16" y="16" width="${VB - 32}" height="${VB - 32}" rx="12" fill="none" stroke="#8a6331" stroke-width="2"/>
           <rect x="22" y="22" width="${VB - 44}" height="${VB - 44}" rx="9" fill="none" stroke="#8a6331" stroke-width=".8"/>`;
-          s += compass(X(G.max) - 62, Y(G.max) + 62, 46);
+          s += compass(30, VB - 24, 13); // in the frame margin, clear of every playable point
           const every = adv ? 2 : 1;
           for (let v = G.min; v <= G.max; v++) {
             const axis = v === 0;
@@ -275,13 +315,13 @@
         }
         function compass(cx, cy, r) {
           const pt = (a, rr) => (cx + rr * Math.sin(a)).toFixed(1) + ',' + (cy - rr * Math.cos(a)).toFixed(1);
-          let s = `<g opacity=".5" pointer-events="none"><circle cx="${cx}" cy="${cy}" r="${r * .78}" fill="none" stroke="#7a5426" stroke-width="1.2"/><circle cx="${cx}" cy="${cy}" r="${r * .7}" fill="none" stroke="#7a5426" stroke-width=".6"/>`;
+          let s = `<g opacity="${r < 20 ? .8 : .5}" pointer-events="none"><circle cx="${cx}" cy="${cy}" r="${r * .78}" fill="none" stroke="#7a5426" stroke-width="1.2"/><circle cx="${cx}" cy="${cy}" r="${r * .7}" fill="none" stroke="#7a5426" stroke-width=".6"/>`;
           for (let i = 0; i < 8; i++) {
             const a = i * Math.PI / 4, long = i % 2 === 0, rr = long ? r : r * .55, wa = long ? .26 : .3;
             s += `<polygon points="${pt(a, rr)} ${pt(a + wa, r * .16)} ${pt(a - wa, r * .16)}" fill="${long ? '#7a5426' : '#b08a50'}"/>`;
             s += `<polygon points="${pt(a, rr)} ${pt(a + wa, r * .16)} ${cx},${cy}" fill="${long ? '#c9a46a' : '#e2c896'}"/>`;
           }
-          s += `<text x="${cx}" y="${cy - r - 4}" text-anchor="middle" font-weight="800" font-size="16" fill="#5b3d1a">N</text></g>`;
+          s += `<text x="${cx}" y="${cy - r - 4}" text-anchor="middle" font-weight="800" font-size="${Math.max(11, Math.round(r * .75))}" fill="#5b3d1a">N</text></g>`;
           return s;
         }
 
@@ -307,6 +347,10 @@
         const track = h('div', { class: 'gh-track', 'aria-label': 'Treasures' });
         const shapeSeg = seg([['off', 'Off'], ['last', 'Last guess'], ['all', 'All']], shapes, (v) => { shapes = v; TD.store.set('gridhunt:shapes', v); paint(); });
         const list = h('div', { class: 'gh-list' });
+        // On a portrait iPad the guesses list folds behind a button, so the map and every control fit the screen.
+        // (The map already shows each guess and its distance.)
+        const listBtn = h('button', { class: 'btn ghost small gh-listbtn', onclick: () => { listBox.classList.toggle('open'); paint(); } });
+        const listBox = h('div', { class: 'gh-listbox' }, list);
         const next = h('div', { class: 'gh-next hidden' });
         const controls = h('div', { class: 'gh-controls' },
           h('div', { class: 'gh-selrow' }, selLab,
@@ -315,7 +359,7 @@
         const side = h('div', { class: 'gh-side' }, track, clue, controls, next,
           h('div', { class: 'gh-tools' }, h('div', { class: 'gh-tool' }, h('span', { class: 'small muted' }, G.metric === 'line' ? 'Distance circles' : 'Distance diamonds'), shapeSeg),
             h('div', { class: 'gh-tool gh-hintbox' }, hintBtn, hintsForBtn)),
-          hintText, list);
+          hintText, listBox);
 
         root.appendChild(h('div', { class: 'gh-play' },
           h('div', { class: 'gh-top' }, bar, banner),
@@ -358,10 +402,15 @@
         }
 
         function guessersLeft() { return G.players.map((_, i) => i).filter((i) => i !== G.hider); }
-        function advanceTurn() {
+        // Who digs after the current turn. A head start is a second dig before anyone else.
+        function nextTurn() {
+          const hs = headIdx(G);
+          if (hs >= 0 && G.turn === hs && G.guesses.length === 1 && G.guesses[0].p === hs) return hs;
           const order = guessersLeft();
-          G.turn = order[(order.indexOf(G.turn) + 1) % order.length];
+          return order[(order.indexOf(G.turn) + 1) % order.length];
         }
+        const headDig = () => { const hs = headIdx(G); return hs >= 0 && G.turn === hs && G.guesses.length < 2 && G.guesses.every((g) => g.p === hs) ? G.guesses.length + 1 : 0; };
+        function advanceTurn() { G.turn = nextTurn(); }
 
         let lastClue = null;
         function dig() {
@@ -405,18 +454,25 @@
             const chest = gTreasure.querySelector('.gh-chest');
             const chip = track.querySelectorAll('.gh-chip')[G.round];
             showing = true;
-            fx.sequence([
-              () => Promise.all([fx.land(chest, { sound: 'chime' }), fx.burst(chest, players[finder].color, { n: 12, spread: 56 })]),
-              () => fx.pop(chip, { scale: 1.2 }),
-              last ? 300 : 0,
-            ]).then(() => {
+            // Every clue's diamond (or circle) is drawn again so they visibly meet at the treasure.
+            const meet = Array.from(gShapes.children).concat(gMeet ? [gMeet] : []);
+            let ended = false;
+            const end = () => {
               showing = false;
-              if (my.dead || !last) return;
+              if (ended || my.dead || !last) return;
+              ended = true;
               const best = Math.max(...G.scores);
               const win = players.filter((_, i) => G.scores[i] === best);
-              const title = win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' wins!';
-              TD.gameOver({ title, sub: whyText(), color: win.length > 1 ? '#1f4e5f' : win[0].color, winner: win.length > 1 ? win : win[0], players });
-            });
+              const title = win.length > 1 ? 'A tie: ' + nameList(win) : win[0].name + ' wins!';
+              TD.gameOver({ title, sub: whyText(), color: win.length > 1 ? '#1f4e5f' : win[0].color, winner: win.length > 1 ? win : win[0], players, questions: questions() });
+            };
+            // The end card never waits on a stalled tween: it comes within about 2.5 s whatever happens.
+            if (last) setTimeout(end, 2200);
+            fx.sequence([
+              () => Promise.all([fx.land(chest, { sound: 'chime' }), fx.burst(chest, players[finder].color, { n: 12, spread: 56 })]),
+              () => Promise.all([fx.pop(chip, { scale: 1.2 }), ...meet.map((e, i) => fx.wait(i * 90).then(() => fx.land(e)))]),
+              last ? 500 : 0,
+            ]).then(end);
             return;
           }
           let txt = fmtPt(sel) + ' is ' + showDist(G.metric, d) + (G.metric === 'line' ? ' away in a straight line.' : ' from the treasure.');
@@ -450,17 +506,24 @@
         }
         // Why the game was won, one line per treasure: who found it and in how many digs.
         const digs = (n) => '⛏️ ' + n + (n === 1 ? ' dig' : ' digs');
+        const nameList = (ps) => { const n = ps.map((p) => p.name); return n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1]; };
+        // Talk-about-it questions that fit this game: the hider question only when a player hid the treasure.
+        function questions() {
+          const own = TD.shuffle((TD.get('gridhunt').debrief || []).filter((q) => G.mode === 'player' || !/^Hiders/.test(q)));
+          return own.concat(TD.shuffle(TD.DEBRIEF || []));
+        }
+        const headLine = () => (G.headFor && G.players.some((p) => p.name === G.headFor) ? G.headFor + ' had a head start: two digs first on every treasure.' : '');
         function whyText() {
           const per = G.log.map((e) => G.mode === 'player'
             ? players[e.hider].name + ' hid it at ' + fmtPt(e) + ': ' + digs(e.n) + ' to find'
             : 'Treasure ' + (e.r + 1) + ': ' + players[e.p].name + ', ' + digs(e.n));
           const tot = players.map((p, i) => p.name + ' ' + (G.mode === 'player' ? '⛏️ ' : '💰 ') + G.scores[i]).join(', ');
-          return tot + '. ' + per.join('. ') + '.';
+          return tot + '. ' + per.join('. ') + '.' + (headLine() ? ' ' + headLine() : '');
         }
         // Guided first dig. Runs on the first treasure of a new game, after any hiding cover.
         function runGuide() {
-          const order = guessersLeft();
-          const nxt = players[order[(order.indexOf(G.turn) + 1) % order.length]];
+          const hsNow = headIdx(G) === G.turn;
+          const nxt = players[hsNow ? G.turn : guessersLeft()[(guessersLeft().indexOf(G.turn) + 1) % guessersLeft().length]];
           const line = G.metric === 'line';
           let scrolled = false;
           return TD.guide([
@@ -470,7 +533,7 @@
             { target: () => { const c = root.querySelector('.gh-clue'); if (c && !scrolled) { scrolled = true; const r = c.getBoundingClientRect(); if (r.bottom + 200 > innerHeight) window.scrollBy(0, r.bottom + 200 - innerHeight); } return c; }, next: true,
               text: line ? 'The clue says how far away the treasure is, as a bird flies. The dashed circle shows every point that far.'
                 : 'The clue says how many steps away the treasure is. The dashed diamond shows every point that far.' },
-            { text: 'The treasure is somewhere on that ' + (line ? 'circle' : 'diamond') + '.' + (G.level === 'medium' ? ' Later clues also say hotter or colder.' : '') + ' Now ' + nxt.name + ' digs. Your go, ' + nxt.name + '.' },
+            { text: 'The treasure is somewhere on that ' + (line ? 'circle' : 'diamond') + '.' + (G.level === 'medium' ? ' Later clues also say hotter or colder.' : '') + (hsNow ? ' ' + nxt.name + ' has a head start, so ' + nxt.name + ' digs again.' : ' Now ' + nxt.name + ' digs. Your go, ' + nxt.name + '.') },
           ], { id: 'gridhunt' });
         }
         function maybeGuide() {
@@ -512,24 +575,27 @@
             track.appendChild(h('span', { class: 'gh-chip' + (e ? ' done' : cur ? ' cur' : ''), style: col ? '--pc:' + col : '',
               title: e ? players[e.p].name + ' found it' : '' }, '💰', e ? h('small', null, players[e.p].name + ' · ⛏️' + e.n) : cur ? h('small', null, 'now') : null));
           }
+          track.appendChild(listBtn); // portrait iPad only (CSS): it sits at the end of the treasures row
           // banner
           if (G.over) {
             const best = Math.max(...G.scores);
             const win = players.filter((_, i) => G.scores[i] === best);
-            banner.set(win.length > 1 ? null : win[0], win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') + '!' : win[0].name + ' wins!');
+            banner.set(win.length > 1 ? null : win[0], win.length > 1 ? 'A tie: ' + nameList(win) : win[0].name + ' wins!');
           } else if (G.phase === 'found') {
             banner.set(players[G.found.p], players[G.found.p].name + ' found the treasure');
           } else if (inHide) {
             banner.set(players[G.hider], players[G.hider].name + ': tap where to hide the treasure');
           } else {
-            banner.set(players[G.turn], players[G.turn].name + ': pick a spot to dig');
+            const hd = headDig();
+            banner.set(players[G.turn], players[G.turn].name + (hd ? ': head start, dig ' + hd + ' of 2' : ': pick a spot to dig'));
           }
           // clue
           clue.style.setProperty('--pc', lastClue ? players[lastClue.p].color : '#a98652');
           if (G.phase === 'found') {
             clue.className = 'gh-clue found';
             clue.textContent = '💰 ' + players[G.found.p].name + ' dug at ' + fmtPt(G.treasure) + ' and found it: ' + digs(G.found.n) + '.'
-              + (G.mode === 'player' ? ' ' + players[G.hider].name + ' scores ' + G.found.n + '.' : '') + (G.over ? '' : ' Tap Next treasure.');
+              + (G.mode === 'player' ? ' ' + players[G.hider].name + ' scores ' + G.found.n + '.' : '')
+              + (G.guesses.length > 1 ? ' Every clue meets here.' : '') + (G.over ? '' : ' Tap Next treasure.');
           } else if (inHide) {
             clue.className = 'gh-clue';
             clue.textContent = 'Tap a hiding place, then tap Hide it here. Nobody else is looking.';
@@ -538,7 +604,8 @@
             clue.textContent = lastClue.txt + ' ' + players[G.turn].name + ', your turn to dig.';
           } else {
             clue.className = 'gh-clue';
-            clue.textContent = G.guesses.length ? 'Look at the clues on the map. Then tap a point and Dig here.' : 'Treasure ' + (G.round + 1) + ' of ' + G.rounds + ' is hidden where two lines cross. Tap a point, then Dig here.';
+            clue.textContent = G.guesses.length ? 'Look at the clues on the map. Then tap a point and Dig here.' : 'Treasure ' + (G.round + 1) + ' of ' + G.rounds + ' is hidden where two lines cross. Tap a point, then Dig here.'
+              + (headDig() ? ' ' + players[G.turn].name + ' has a head start: two digs first.' : '');
           }
           // controls
           controls.classList.toggle('hidden', G.phase === 'found' || G.over);
@@ -559,7 +626,8 @@
                   h('span', null, digs(e.n)))),
                 h('div', { class: 'gh-sum-t' }, players.map((p, i) => h('span', { style: 'color:' + p.color },
                   p.name + ' ' + (G.mode === 'player' ? '⛏️ ' : '💰 ') + G.scores[i]))),
-                G.mode === 'player' ? h('p', { class: 'muted small' }, 'Hiders score one point per dig. The hardest place to find wins.') : null));
+                G.mode === 'player' ? h('p', { class: 'muted small' }, 'Hiders score one point per dig. The hardest place to find wins.') : null,
+                headLine() ? h('p', { class: 'muted small' }, headLine()) : null));
               next.appendChild(h('div', { class: 'row center' },
                 h('button', { class: 'btn primary big', onclick: () => { TD.store.del(SAVE); play(players.slice(1).concat(players[0]), null); } }, 'Play again'),
                 h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
@@ -589,6 +657,8 @@
           }
           // guess list
           TD.clear(list);
+          listBtn.classList.toggle('hidden', !G.guesses.length);
+          listBtn.textContent = (listBox.classList.contains('open') ? '▾ Hide guesses' : '▸ Show guesses') + ' (' + G.guesses.length + ')';
           if (G.guesses.length) {
             list.appendChild(h('div', { class: 'small muted' }, 'Treasure ' + (G.round + 1) + ' of ' + G.rounds + ': guesses'));
             G.guesses.slice().reverse().forEach((g, k) => {
@@ -600,7 +670,8 @@
           }
           // SVG layers
           TD.clear(gShapes); TD.clear(gCands); TD.clear(gMarks); TD.clear(gSel); TD.clear(gTreasure);
-          const shown = shapes === 'off' ? [] : shapes === 'last' ? G.guesses.slice(-1) : G.guesses;
+          const shown = G.phase === 'found' ? G.guesses : shapes === 'off' ? [] : shapes === 'last' ? G.guesses.slice(-1) : G.guesses;
+          gMeet = null;
           shown.forEach((g) => {
             if (g.d === 0) return;
             const col = players[g.p].color;
@@ -617,8 +688,19 @@
           if (G.phase === 'found' && G.treasure) {
             const tx = X(G.treasure.x), ty = Y(G.treasure.y);
             el('path', { d: `M${tx - 16},${ty - 16}L${tx + 16},${ty + 16}M${tx + 16},${ty - 16}L${tx - 16},${ty + 16}`, stroke: '#b3261e', 'stroke-width': 6, 'stroke-linecap': 'round' }, gTreasure);
-            const t = el('text', { x: tx, y: ty - 18, 'text-anchor': 'middle', 'font-size': 38, class: 'gh-chest' }, gTreasure);
+            // Near the top edge the chest sits under the cross, so the frame never cuts it off.
+            const below = ty < T + 60;
+            const t = el('text', { x: tx, y: below ? ty + 52 : ty - 18, 'text-anchor': 'middle', 'font-size': 38, class: 'gh-chest' }, gTreasure);
             t.textContent = '💰';
+            if (G.guesses.length > 1) {
+              const k = svg.clientWidth && svg.clientWidth < 480 ? 1.6 : 1; // bigger on phones, where the map is small
+              const w = 236 * k, bx = Math.max(24, Math.min(VB - 24 - w, tx - w / 2)), by = below ? ty + 66 : ty + 26;
+              const gm = el('g', { class: 'gh-meet' }, gTreasure);
+              el('rect', { x: bx, y: by, width: w, height: 32 * k, rx: 16 * k, fill: '#fffaf0', stroke: '#b3261e', 'stroke-width': 2 }, gm);
+              const mt = el('text', { x: bx + w / 2, y: by + 22 * k, 'text-anchor': 'middle', class: 'gh-dl', fill: '#7a1d16', 'font-size': 18 * k }, gm);
+              mt.textContent = 'Every clue meets here';
+              gMeet = gm;
+            }
           }
           if (!G.over && G.phase !== 'found') {
             const col = inHide ? players[G.hider].color : players[G.turn].color;
@@ -699,6 +781,13 @@
   .game-gridhunt .gh-top .turn { flex: 1; display: flex; align-items: center; justify-content: center; }
   .game-gridhunt .gh-svg { width: min(calc(100vw - 420px), calc(100dvh - 170px), 700px); }
   .game-gridhunt .gh-side { max-width: 330px; }
+}
+.game-gridhunt .gh-listbtn { display: none; margin-left: auto; }
+@media (min-width: 600px) and (max-aspect-ratio: 1/1) {
+  .game-gridhunt .gh-svg { width: min(100%, calc(100dvh - 504px), 720px); }
+  .game-gridhunt .gh-side { max-width: 720px; }
+  .game-gridhunt .gh-listbtn { display: inline-flex; }
+  .game-gridhunt .gh-listbox:not(.open) .gh-list { display: none; }
 }
 @media (max-width: 520px) {
   .game-gridhunt .gh-svg { width: min(100%, calc(100dvh - 300px)); border-radius: 16px; }

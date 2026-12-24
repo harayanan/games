@@ -82,6 +82,16 @@
       <li>Equal turns: when someone reaches the target, everyone else gets one last turn.</li>
     </ul>`;
 
+  // Talk-about-it questions; `when` keeps a question to the settings it fits.
+  const DEBRIEF = [
+    { q: 'Which bank number did you use? Did it work?' },
+    { q: 'Was there a turn where you should have stopped sooner? Or kept going?' },
+    { q: 'Did being far ahead or far behind change how you played?' },
+    { q: 'Was this game won by luck or by choices? Some of each?' },
+    { q: 'Two dice: did doubles help you or hurt you? Why?', when: (o) => o.two },
+    { q: 'Did the Thinking panel change a choice you made? Which one?', when: (o) => o.thinkUsed },
+  ];
+
   // ---------- pure game logic (exposed for tests) ----------
   function newState(players, level, target, starter) {
     return { players, level, target, starter, turn: starter, scores: players.map(() => 0), tt: 0, rolls: [], must: false, hist: [], over: false, winner: -1,
@@ -176,12 +186,7 @@
       'If you were far behind, would you roll more or less? Why?',
       'Two dice: you rolled doubles. What does that mean for you now?',
     ],
-    debrief: [
-      'Which bank number did you use? Did it work?',
-      'Was there a turn where you should have stopped sooner? Or kept going?',
-      'Did being far ahead or far behind change how you played?',
-      'Was this game won by luck or by choices? Some of each?',
-    ],
+    debrief: DEBRIEF.map((x) => x.q),
     _test: { newState, step, bank, odds, simulate },
 
     mount(root) {
@@ -245,8 +250,10 @@
         dropGuide();
         if (endPlay) endPlay();
         let alive = true;
+        const timers = [];
+        const later = (fn, ms) => timers.push(setTimeout(fn, ms));
         const onResize = () => { if (!busy) restDice(lastRoll()); };
-        endPlay = () => { alive = false; endPlay = null; window.removeEventListener('resize', onResize); if (TD.fx) TD.fx.skip(); };
+        endPlay = () => { alive = false; endPlay = null; timers.forEach(clearTimeout); window.removeEventListener('resize', onResize); if (TD.fx) TD.fx.skip(); };
         TD.clear(root);
         const S = saved || newState(players, level, target, starter);
         S.players = players;
@@ -304,13 +311,11 @@
             h('button', { class: 'btn primary big', onclick: () => { TD.store.del(SAVE); play(players.slice(1).concat(players[0]), 0, null); } }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
 
+        // Two columns in iPad landscape: the race and the dice on the left, the Thinking panel and the turn list on
+        // the right (it scrolls on its own), so the scores and the track never leave the screen.
         root.appendChild(h('div', { class: 'pg-play' },
-          bar, track, banner, tray, chips, msg,
-          btnRow,
-          over,
-          h('div', { class: 'row center' }, thinkBtn),
-          thinkPanel,
-          hist));
+          h('div', { class: 'pg-main' }, bar, track, banner, tray, chips, msg, btnRow, over),
+          h('div', { class: 'pg-side' }, h('div', { class: 'row center' }, thinkBtn), thinkPanel, hist)));
 
         // ---- motion: every roll and bank is seen on the board, and the next tap waits for it ----
         const FX = TD.fx;
@@ -353,6 +358,9 @@
             const p = players[ev.p];
             const pawn0 = pawnAt(ev.p);
             let motion;
+            // The end card never waits on a tween alone: if frames stall (Low Power Mode, a half-hidden tab), it
+            // still comes about 2.2 s after the winning roll.
+            if (ev.type === 'win') later(() => { if (!alive) return; if (busy) { busy = false; if (FX) FX.skip(); paint(); } showEnd(); }, 2200);
             if (ev.type === 'add') {
               msg.textContent = '🎲 +' + ev.sum + (ev.doubles ? '. Doubles: tap Roll again.' : '. Tap Roll again, or Bank to keep ' + S.tt + '.');
               motion = countTo(ttNum, fromTT, S.tt, 0.35).then(() => FX && FX.pop(ttNum, { scale: 1.12 }));
@@ -379,14 +387,26 @@
               // The win is seen on the board first: the winner's score glows, a few dots drift out, then the card.
               const cell = scoreEl(ev.p).parentNode;
               if (FX) { FX.glowLine([cell], p.color, { sound: 'chime' }); FX.burst(cell, p.color); }
-              return (FX ? FX.wait(900) : Promise.resolve()).then(() => {
-                if (!alive || !S.over) return;
-                const lastT = S.hist[S.hist.length - 1];
-                const others = players.map((q, i) => (i === ev.p ? null : q.name + ' had ' + S.scores[i])).filter(Boolean).join(', ');
-                TD.gameOver({ title: p.name + ' wins!', sub: `${p.name} reached ${S.scores[ev.p]} 🏁 with a turn of ${lastT ? lastT.pts : ev.sum}. ${others}.`, color: p.color, winner: p, players });
-              });
+              return (FX ? FX.wait(900) : Promise.resolve()).then(showEnd);
             });
           });
+        }
+
+        let ended = false;
+        function showEnd() {
+          if (!alive || !S.over || ended) return;
+          ended = true;
+          const p = players[S.winner];
+          const lastT = S.hist[S.hist.length - 1];
+          const others = players.map((q, i) => (i === S.winner ? null : q.name + ' had ' + S.scores[i])).filter(Boolean).join(', ');
+          TD.gameOver({ title: p.name + ' wins!', sub: `${p.name} reached ${S.scores[S.winner]} 🏁 with a turn of ${lastT ? lastT.pts : 0}. ${others}.`, color: p.color, winner: p, players,
+            questions: questions() });
+        }
+        // Talk-about-it questions that fit this game's settings, then the general ones.
+        function questions() {
+          const thinkUsed = hintsFor !== 'none';
+          const own = DEBRIEF.filter((x) => !x.when || x.when({ two, thinkUsed, n: players.length })).map((x) => x.q);
+          return TD.shuffle(own).concat(TD.shuffle(TD.DEBRIEF || []));
         }
 
         function doBank() {
@@ -397,6 +417,10 @@
           busy = true;
           save();
           paintButtons();
+          // The banner moves to the next player at once, so it agrees with the line below it.
+          const nx = players[S.turn];
+          banner.set(nx, nx.name + "'s turn: tap Roll");
+          tray.style.setProperty('--pc', nx.color);
           msg.className = 'pg-msg good';
           msg.textContent = `${players[ev.p].name} banks ${ev.pts}. Score: ${S.scores[ev.p]}. ${players[S.turn].name}, tap Roll.`;
           flyToScore(ev.p, ev.pts, fromScore).then(() => {
@@ -443,6 +467,33 @@
           track.innerHTML = s + '</svg>';
         }
 
+        // Every way the dice can land, so the chance can be counted. One die: six faces, the 1 in red. Two dice: a 6 × 6
+        // grid (first die across, second down); the 11 squares with a 1 are red, the darker corner is double 1s.
+        function chancePic() {
+          const C = two ? 26 : 40, L = two ? 18 : 0;
+          const W = L + 6 * C, H = two ? L + 6 * C : C;
+          let s = `<svg viewBox="0 0 ${W + 2} ${H + 2}" class="pg-chance-svg" role="img" aria-label="${two ? '11 of the 36 squares have a 1' : '1 of the 6 faces is a 1'}">`;
+          const box = (x, y, fill, stroke, txt, col) => `<rect x="${x + 1.5}" y="${y + 1.5}" width="${C - 3}" height="${C - 3}" rx="${C * 0.2}" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>` +
+            `<text x="${x + C / 2}" y="${y + C / 2 + (two ? 4.5 : 7)}" text-anchor="middle" font-size="${two ? 12 : 19}" font-weight="800" fill="${col}">${txt}</text>`;
+          if (!two) {
+            for (let f = 1; f <= 6; f++) s += box((f - 1) * C, 0, f === 1 ? '#d13b2a' : '#fffaf0', f === 1 ? '#9d2318' : '#cdbd9f', f, f === 1 ? '#fff' : '#23303a');
+          } else {
+            for (let a = 1; a <= 6; a++) {
+              s += `<text x="${L + (a - 0.5) * C}" y="13" text-anchor="middle" font-size="12" font-weight="800" fill="${a === 1 ? '#c2401f' : '#8a7a5c'}">${a}</text>`;
+              s += `<text x="8" y="${L + (a - 0.5) * C + 4}" text-anchor="middle" font-size="12" font-weight="800" fill="${a === 1 ? '#c2401f' : '#8a7a5c'}">${a}</text>`;
+              for (let b = 1; b <= 6; b++) {
+                const one = a === 1 || b === 1, both = a === 1 && b === 1;
+                s += box(L + (a - 1) * C, L + (b - 1) * C, both ? '#9d2318' : one ? '#f4a99a' : '#fffaf0', one ? '#c2401f' : '#e0d4bd', one ? '' : a + b, '#5a4a30');
+              }
+            }
+          }
+          s += '</svg>';
+          return h('div', { class: 'pg-chance' + (two ? ' two' : '') }, h('div', { html: s }),
+            h('p', { class: 'small' }, two
+              ? 'Every way two dice can land. Count the red squares: 11 of the 36 have a 1. The dark one is double 1s. The white squares show the sum.'
+              : 'A die has 6 faces. Only 1 of them is a 1, so the chance is 1 in 6.'));
+        }
+
         function fmt1(num, den) {
           const v = num / den;
           const r = Math.round(Math.abs(v) * 10) / 10;
@@ -472,6 +523,7 @@
               h('b', null, `${o.wipe[0]} in ${o.wipe[1]}`), h('small', null, 'about ' + pct(o.wipe[0], o.wipe[1]) + '%')) : null,
             h('div', { class: 'pg-stat' }, h('span', null, 'Points you still need to reach ' + S.target),
               h('b', null, String(need)), h('small', null, T ? 'counting this turn' : 'this turn has not started'))));
+          thinkPanel.appendChild(chancePic());
           // The average gain is the answer to "roll or bank?", so it waits behind a tap (question first).
           if (!showAvg) {
             thinkPanel.appendChild(h('div', { class: 'pg-ask' },
@@ -566,6 +618,9 @@
           if (S.rolls.length && !S.over) {
             chips.appendChild(h('span', { class: 'muted small' }, 'This turn:'));
             S.rolls.forEach((r) => chips.appendChild(h('span', { class: pairCls }, miniDice(r))));
+            // The running addition, written out: 5 + 5 + 6 = 16 (with two dice, each throw's sum).
+            const sums = S.rolls.map((r) => r.reduce((a, b) => a + b, 0));
+            if (sums.length > 1) chips.appendChild(h('span', { class: 'pg-sumline' }, sums.join(' + ') + ' = ' + S.tt));
           } else if (!S.over) {
             chips.appendChild(h('span', { class: 'muted small' }, 'Tap Roll to start. Everyone else: shout "Roll!" or "Bank!" before each roll.'));
           }
@@ -605,6 +660,23 @@
     st.textContent = `
 .game-pig .pg-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
 .game-pig .pg-play { max-width: 760px; margin: 0 auto; }
+.game-pig .pg-sumline { font-weight: 800; font-size: 1.05rem; font-variant-numeric: tabular-nums; margin-left: 4px; }
+.game-pig .pg-chance { display: flex; align-items: center; gap: 12px; margin-top: 10px; background: #fbf7ee; border-radius: 12px; padding: 8px 10px; }
+.game-pig .pg-chance > div { flex: none; }
+.game-pig .pg-chance-svg { display: block; width: 240px; height: auto; }
+.game-pig .pg-chance.two .pg-chance-svg { width: 176px; }
+.game-pig .pg-chance p { margin: 0; line-height: 1.35; }
+@media (orientation: landscape) and (min-width: 960px) {
+  .game-pig .pg-play { max-width: 1160px; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 18px; align-items: start; }
+  .game-pig .pg-side { position: sticky; top: 76px; max-height: calc(100dvh - 110px); overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+  .game-pig .pg-side .pg-think-btn { margin-top: 0; }
+  .game-pig .pg-tray { min-height: 170px; padding: 14px 18px; }
+  .game-pig .pg-dice { height: 136px; }
+  .game-pig .pg-chance { flex-direction: column; align-items: flex-start; }
+}
+@media (max-width: 520px) {
+  .game-pig .pg-chance { flex-direction: column; align-items: flex-start; }
+}
 .game-pig .scorebar { margin-bottom: 4px; }
 .game-pig .pg-track-svg { display: block; width: 100%; height: auto; max-height: 104px; margin: 2px 0 8px; }
 .game-pig .pg-tray {

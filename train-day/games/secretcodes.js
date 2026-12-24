@@ -84,25 +84,58 @@
   }
 
   // ---------- cipher wheel: outer ring = message letters, inner ring = code letters ----------
+  // Letters are drawn large (outer 16, inner 14 units): at 300 px that is 24 px and 21 px, at 240 px 19 px and 17 px.
+  // Tapping a letter turns it to the top (see wheelTap in mount).
   function wheelSvg(k, size) {
-    const R1 = 92, R2 = 66, C = 100;
+    const C = 100;
     let s = `<svg class="sc-wheel" viewBox="0 0 200 200" width="${size || 240}" height="${size || 240}" role="img" aria-label="Cipher wheel, key ${k}">
       <circle cx="${C}" cy="${C}" r="99" fill="#f2b632" stroke="#9a6d00" stroke-width="2"/>
-      <circle cx="${C}" cy="${C}" r="80" fill="#fffdf6" stroke="#9a6d00" stroke-width="2"/>
-      <path d="M${C - 9} 2h18l-9 26z" fill="#e4572e" opacity=".9"/>`;
+      <circle cx="${C}" cy="${C}" r="79" fill="#fffdf6" stroke="#9a6d00" stroke-width="2"/>
+      <rect x="${C - 12}" y="3" width="24" height="73" rx="9" fill="#e4572e" opacity=".22"/>
+      <path d="M${C - 6} 0h12l-6 6z" fill="#e4572e"/>`;
     for (let i = 0; i < 26; i++) {
       const a = (i * 360) / 26;
-      s += `<text transform="rotate(${a} ${C} ${C})" x="${C}" y="${C - R1 + 12}" text-anchor="middle" font-size="13" font-weight="900" fill="#3b2a00">${ABC[i]}</text>`;
+      s += `<text transform="rotate(${a} ${C} ${C})" x="${C}" y="${C - 83}" text-anchor="middle" font-size="16" font-weight="900" fill="#3b2a00">${ABC[i]}</text>`;
     }
     s += `<g class="sc-inner" style="transform-origin:${C}px ${C}px;transform:rotate(${(-k * 360) / 26}deg)">`;
     for (let i = 0; i < 26; i++) {
       const a = (i * 360) / 26;
-      s += `<text transform="rotate(${a} ${C} ${C})" x="${C}" y="${C - R2 + 12}" text-anchor="middle" font-size="12" font-weight="800" fill="#1f4e5f">${ABC[i]}</text>`;
+      s += `<text transform="rotate(${a} ${C} ${C})" x="${C}" y="${C - 62}" text-anchor="middle" font-size="14" font-weight="900" fill="#1f4e5f">${ABC[i]}</text>`;
     }
-    s += `</g><circle cx="${C}" cy="${C}" r="40" fill="#1f4e5f"/><text x="${C}" y="${C - 6}" text-anchor="middle" font-size="11" font-weight="800" fill="#cfe3ea">KEY</text>
-      <text x="${C}" y="${C + 18}" text-anchor="middle" font-size="26" font-weight="900" fill="#fff">${k}</text></svg>`;
+    s += `</g><circle cx="${C}" cy="${C}" r="33" fill="#1f4e5f"/><text x="${C}" y="${C - 7}" text-anchor="middle" font-size="10" font-weight="800" fill="#cfe3ea">KEY</text>
+      <text class="sc-keyn" x="${C}" y="${C + 17}" text-anchor="middle" font-size="25" font-weight="900" fill="#fff">${k}</text></svg>`;
     return s;
   }
+  // A coded line as boxed letters (code letter over an empty line), for the code book and the shelf of made things.
+  function bookSvg(e, opts) {
+    opts = opts || {};
+    const words = e.msg.split(' ').filter(Boolean);
+    const cw = 26, gap = 14, rowMax = opts.rowMax || 12;
+    const rows = [[]];
+    let len = 0;
+    words.forEach((w) => { if (len && len + w.length > rowMax) { rows.push([]); len = 0; } rows[rows.length - 1].push(w); len += w.length + 1; });
+    const W = Math.max(...rows.map((r) => r.reduce((a, w) => a + w.length * cw, 0) + (r.length - 1) * gap)) + 16;
+    const H = rows.length * 52 + 12;
+    let out = '';
+    rows.forEach((r, ri) => {
+      let x = 8;
+      const y = 10 + ri * 52;
+      r.forEach((w) => {
+        [...w].forEach((ch) => {
+          if (e.paper) out += `<rect x="${x + 3}" y="${y + 4}" width="${cw - 6}" height="26" rx="4" fill="#fff4d6"/>`;
+          else if (e.sym) out += `<g transform="translate(${x + 1} ${y + 2}) scale(.6)" color="#1f4e5f">${glyphPath(ch)}</g>`;
+          else out += `<text x="${x + cw / 2}" y="${y + 24}" text-anchor="middle" font-size="22" font-weight="900" fill="#1f4e5f">${shiftL(ch, e.shift || 0)}</text>`;
+          out += `<path d="M${x + 3} ${y + 42} H${x + cw - 3}" stroke="#23303a" stroke-width="2.5" stroke-linecap="round"/>`;
+          x += cw;
+        });
+        x += gap;
+      });
+    });
+    return `<svg viewBox="0 0 ${W} ${H}" width="${opts.width || W}" style="max-width:100%;height:auto;display:block" role="img" aria-label="A message in code"><rect width="${W}" height="${H}" rx="10" fill="#fffdf6"/>${out}</svg>`;
+  }
+  const BOOK = ID + ':book';
+  const getBook = () => { const b = TD.store.get(BOOK, []); return Array.isArray(b) ? b.filter((x) => x && typeof x.msg === 'string') : []; };
+  const fmtDate = (ms) => { try { return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); } catch (e) { return ''; } };
 
   // ---------- rule book picture ----------
   const RULES_SVG = `<svg class="rd-secretcodes" viewBox="0 0 330 134" width="330" style="max-width:100%;height:auto;display:block;margin:10px auto" role="img" aria-label="With key 3, CAT becomes FDW">
@@ -119,7 +152,7 @@
   TD.register({
     id: ID,
     title: 'Secret Codes',
-    icon: '🕵️',
+    icon: '📜',
     kind: 'table',
     coop: true,
     players: '2–3',
@@ -127,6 +160,8 @@
     needs: 'paper and pencil',
     blurb: 'Make secret messages for each other and crack them: a cipher wheel, a symbol code, and your own alphabet.',
     skills: ['logic', 'words', 'creativity'],
+    // Things the family made, for a shelf across games: messages from the code book, drawn in code.
+    made: () => getBook().slice().reverse().map((e) => ({ key: e.id, title: e.msg, by: e.by || '', date: e.date || 0, svg: bookSvg(e, { rowMax: 12 }) })),
     coach: [
       'Find a word with one letter. In English it is almost always A or I.',
       'Which code letter shows up most? It could be E, the most common letter.',
@@ -161,11 +196,13 @@
     <hr>
     <h3>The four levels</h3>
     <ul>
-      <li><b>1. Shift code.</b> Every letter moves the same number of steps. Turn the wheel to the key. Find the code letter on the inner ring. The real letter is just outside it.</li>
+      <li><b>1. Shift code.</b> Every letter moves the same number of steps. Turn the wheel to the key: tap a letter and it turns to the top (key 3 is D). Find the code letter on the inner ring. The real letter is just outside it.</li>
       <li><b>2. Symbol code.</b> Each letter is a little shape. Find the shape in the key. A dot is part of the shape.</li>
       <li><b>3. Crack it.</b> A shift code, but nobody tells you the key. Look for short words and the letter that comes most often.</li>
       <li><b>4. Your own alphabet.</b> The code-maker draws 26 symbols on paper and writes a message. The others get 3 to 5 letters as clues. Stuck? Tap <b>💡 One more letter</b>.</li>
     </ul>
+    <h3>The code book</h3>
+    <p>Every message you make goes into the 📜 code book once it is cracked. Open it on the first screen to read your messages again.</p>
     <h3>Code-breaking tricks</h3>
     <ul>
       <li>A word with one letter is almost always A or I.</li>
@@ -226,7 +263,8 @@
         if (e.target.closest('.sc-guide')) return;
         const t = G.step.target && G.step.target();
         if (!t || !t.contains(e.target)) { e.stopPropagation(); e.preventDefault(); return; }
-        setTimeout(() => guideNext(), 0);
+        // A step with `until` stays until it is true (the wheel may need a few taps).
+        setTimeout(() => { if (G && G.step && G.step.until && !G.step.until()) { paintGuide(); return; } guideNext(); }, 0);
       }, true);
 
       // ---------- home ----------
@@ -239,14 +277,14 @@
         root.appendChild(h('div', { class: 'card center sc-home' },
           h('div', { class: 'sc-hero', html: wheelSvg(3, 150) }),
           h('p', { class: 'sc-goal' }, 'Make secret messages and crack each other’s codes.'),
-          h('button', { class: 'btn primary big sc-quick', onclick: quickOne }, '▶ Try a quick one'),
-          h('p', { class: 'muted small mt' }, 'One minute. The iPad shows you each tap.')));
+          h('button', { class: 'btn primary big sc-quick', 'data-quick': '', onclick: quickOne }, '▶ Try a quick one'),
+          h('p', { class: 'muted small mt' }, 'Two minutes. Crack one, then make one. The iPad shows you each tap.')));
         if (S.cur && S.cur.phase && S.cur.phase !== 'intro') {
           root.appendChild(h('div', { class: 'card sc-resume row between' },
             h('div', null, h('b', null, 'Carry on: '), 'level ' + S.lv + ', ' + LV[S.lv].title),
             h('button', { class: 'btn primary', onclick: resume }, 'Continue')));
         }
-        const lv = h('div', { class: 'sc-levels' });
+        const lv = h('div', { class: 'sc-levels', 'data-menu': '' });
         for (let i = 1; i <= 4; i++) {
           lv.appendChild(h('button', { class: 'sc-level', onclick: () => startLevel(i) },
             h('span', { class: 'sc-lv-n' }, String(i)), h('span', { class: 'sc-lv-ic' }, LV[i].icon),
@@ -254,6 +292,14 @@
             h('span', { class: 'sc-lv-done' }, S.done[i] ? '✓' : '')));
         }
         root.appendChild(lv);
+        const book = getBook();
+        if (book.length) {
+          const last = book[book.length - 1];
+          root.appendChild(h('div', { class: 'card sc-bookhome row between' },
+            h('div', { class: 'sc-bookmini', 'aria-hidden': 'true', html: bookSvg(last, { rowMax: 10 }) }),
+            h('div', { style: 'flex:1;min-width:140px' }, h('b', null, '📜 Code book'), h('div', { class: 'small muted' }, book.length + ' message' + (book.length === 1 ? '' : 's') + ' you made and cracked.')),
+            h('button', { class: 'btn', onclick: bookView }, 'Open ›')));
+        }
         root.appendChild(h('div', { class: 'card sc-players' },
           h('div', { class: 'row between' },
             h('div', null, h('b', null, 'Players: '), ps.map((p) => h('span', { class: 'sc-pchip', style: '--pc:' + p.color }, p.name))),
@@ -270,6 +316,36 @@
         dropOffer();
         TD.gameOver({ title: S.cracked ? 'Codes cracked' : 'See you next time',
           sub: '🔓 ' + S.cracked + ' message' + (S.cracked === 1 ? '' : 's') + ' cracked. ✉️ ' + S.made + ' made by you.', color: '#1f4e5f' });
+      }
+
+      // ---------- the code book: messages you made, kept after they were cracked ----------
+      function bookView() {
+        G = null; dropOffer(); TD.clear(root); top();
+        const book = getBook().slice().reverse();
+        const wrap = h('div', { class: 'sc-book', 'data-menu': '' }, h('h2', { class: 'center' }, '📜 Code book'),
+          h('p', { class: 'center muted' }, 'Every message you made, in code. Tap one to see it big and read it.'));
+        if (!book.length) wrap.appendChild(h('p', { class: 'center' }, 'Nothing here yet. Make a message in level 1 to start it.'));
+        book.forEach((e) => wrap.appendChild(h('button', { class: 'sc-bookrow', onclick: () => bookShow(e.id) },
+          h('div', { class: 'sc-bookcode', html: bookSvg(e, { rowMax: 14 }) }),
+          h('div', { class: 'sc-bookby' }, h('b', { style: 'color:' + (e.color || 'var(--ink)') }, 'by ' + e.by), ' · ', (e.gaveUp ? 'too hard for ' : 'cracked by ') + (e.crackedBy || []).join(' and '), e.date ? ' · ' + fmtDate(e.date) : ''))));
+        wrap.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: home }, '‹ Back')));
+        root.appendChild(wrap);
+      }
+      // One message, big: the code first, then a tap reads it.
+      function bookShow(id) {
+        G = null; dropOffer(); TD.clear(root); top();
+        const e = getBook().find((x) => x.id === id);
+        if (!e) { bookView(); return; }
+        const plain = h('div', { class: 'sc-reveal hidden' }, e.msg);
+        const how = e.paper ? 'Written on paper in ' + e.by + '’s own alphabet. Clue letters: ' + (e.clues || []).join(', ') + '.'
+          : e.sym ? 'Symbol code (level 2).' : 'Shift code, key ' + e.shift + '.';
+        const readBtn = h('button', { class: 'btn primary big', onclick: () => { plain.classList.remove('hidden'); readBtn.remove(); TD.sound('chime'); TD.fx.pop(plain); } }, '👀 Read it');
+        root.appendChild(h('div', { class: 'card center sc-bookbig', 'data-menu': '' },
+          h('h2', { style: 'margin-bottom:2px' }, 'A message from ' + e.by),
+          h('p', { class: 'muted', style: 'margin-top:0' }, how + (e.date ? ' · ' + fmtDate(e.date) : '')),
+          h('div', { class: 'sc-bookcode big', html: bookSvg(e, { rowMax: 12 }) }),
+          plain,
+          h('div', { class: 'row center mt' }, readBtn, h('button', { class: 'btn ghost', onclick: bookView }, '‹ Code book'))));
       }
 
       // ---------- rounds: the iPad's message, then each player makes one ----------
@@ -364,8 +440,9 @@
         const c = S.cur;
         if (!c.opts) { c.opts = TD.shuffle(long ? LONG : SHORT).slice(0, 3); c.blank = TD.pick(BLANKS); save(); }
         const box = h('div', { class: 'sc-choose' });
-        box.appendChild(h('p', { class: 'sc-do' }, '1. Pick a message (or fill in the gap, or write your own).'));
-        c.opts.forEach((m) => box.appendChild(h('button', { class: 'sc-opt', onclick: () => onPick(m) }, m)));
+        box.appendChild(h('p', { class: 'sc-do' }, c.quick ? '1. Pick a message.' : '1. Pick a message (or fill in the gap, or write your own).'));
+        c.opts.forEach((m) => box.appendChild(h('button', { class: 'sc-opt', 'data-m': m, onclick: () => onPick(m) }, m)));
+        if (c.quick) return box;
         const b = c.blank;
         box.appendChild(h('div', { class: 'sc-opt blank' },
           h('span', null, b.pre.trim() + ' ___ ' + b.post.trim()),
@@ -374,11 +451,17 @@
         box.appendChild(h('button', { class: 'btn ghost', onclick: () => { c.opts = null; save(); redraw(); } }, '🔄 Three other messages'));
         return box;
       }
+      // The message as the breakers will see it: each code letter (or shape) over an empty line.
+      function codeRow(msg, key, sym) {
+        return h('div', { class: 'sc-msg sc-preview', 'aria-label': 'The message in code' }, msg.split(' ').filter(Boolean).map((w) => h('span', { class: 'sc-word' },
+          [...w].map((ch) => h('span', { class: 'sc-cell' }, h('span', { class: 'sc-top', html: sym ? glyph(ch, 30) : TD.esc(shiftL(ch, key)) }), h('span', { class: 'sc-ans' }))))));
+      }
       function makeMsgView() {
         const c = S.cur, p = players()[c.maker], lv = S.lv;
         TD.clear(root); top();
+        if (G) { root.appendChild(h('div', { class: 'sc-guide' })); root.appendChild(h('i', { class: 'td-guide', hidden: true, 'aria-hidden': 'true' })); }
         const banner = TD.turnBanner(); banner.set(p, p.name + ': make a secret message');
-        root.appendChild(banner);
+        if (!c.quick) root.appendChild(banner);
         if (c.step === 'own') {
           root.appendChild(h('p', { class: 'sc-do' }, 'Type your message. Letters and spaces only.'));
           const shown = h('div', { class: 'sc-own' }, c.own || ' ');
@@ -401,32 +484,38 @@
         }
         if (c.step === 'msg') {
           root.appendChild(messageChooser((m) => { c.msg = m; c.step = lv === 2 ? 'lock' : 'key'; save(); makeMsgView(); }, lv === 3, makeMsgView));
+          paintGuide();
           return;
         }
         // key + lock
         root.appendChild(h('p', { class: 'sc-msg-plain' }, h('span', { class: 'small muted' }, 'Your message: '), c.msg));
         if (lv !== 2) {
-          root.appendChild(h('p', { class: 'sc-do' }, '2. Turn the wheel to pick a secret key.' + (lv === 3 ? ' Don’t tell anyone.' : '')));
-          const wrap = h('div', { class: 'sc-wheelrow' });
+          root.appendChild(h('p', { class: 'sc-do' }, '2. Turn the wheel to pick a secret key. Tap a letter or ◀ ▶.' + (lv === 3 ? ' Don’t tell anyone.' : '')));
+          const wrap = h('div', { class: 'sc-wheelbox sc-makewheel' });
+          const setK = (k, from) => { c.key = k; save(); paint(); TD.sound('wood-click'); spin(wrap, from, k); };
           const paint = () => {
             TD.clear(wrap);
-            wrap.appendChild(h('button', { class: 'btn big', 'aria-label': 'Turn left', onclick: () => { c.key = (c.key + 24) % 25 + 1; save(); paint(); } }, '◀'));
-            wrap.appendChild(h('div', { html: wheelSvg(c.key, 200) }));
-            wrap.appendChild(h('button', { class: 'btn big', 'aria-label': 'Turn right', onclick: () => { c.key = c.key % 25 + 1; save(); paint(); } }, '▶'));
-            prev.textContent = encode(c.msg, c.key);
+            wrap.appendChild(h('div', { class: 'sc-wheelrow' },
+              h('button', { class: 'btn big sc-turn', 'data-dir': 'l', 'aria-label': 'Turn left', onclick: () => setK((c.key + 24) % 25 + 1, c.key) }, '◀'),
+              h('div', { class: 'sc-wheelhost', html: wheelSvg(c.key, 300) }),
+              h('button', { class: 'btn big sc-turn', 'data-dir': 'r', 'aria-label': 'Turn right', onclick: () => setK(c.key % 25 + 1, c.key) }, '▶')));
+            TD.clear(prev); prev.appendChild(codeRow(c.msg, c.key, false));
+            paintGuide();
           };
-          const prev = h('div', { class: 'sc-code-prev' });
+          wheelTap(wrap, () => c.key, setK, (k) => k !== 0);
+          const prev = h('div');
           root.appendChild(wrap);
-          root.appendChild(h('p', { class: 'small muted center' }, 'In code it looks like this:'));
+          root.appendChild(h('p', { class: 'small muted center', style: 'margin:6px 0 2px' }, 'This is what the others will see:'));
           root.appendChild(prev);
           paint();
         } else {
-          root.appendChild(h('p', { class: 'sc-do' }, '2. In the symbol code it looks like this:'));
-          root.appendChild(h('div', { class: 'sc-sym-prev', html: [...c.msg].map((ch) => (ch === ' ' ? '<i></i>' : glyph(ch, 28))).join('') }));
+          root.appendChild(h('p', { class: 'sc-do' }, '2. In the symbol code the others will see this:'));
+          root.appendChild(codeRow(c.msg, 0, true));
         }
         root.appendChild(h('div', { class: 'row center mt' },
           h('button', { class: 'btn ghost', onclick: () => { c.step = 'msg'; save(); makeMsgView(); } }, '‹ Change the message'),
-          h('button', { class: 'btn primary big', onclick: lockIt }, '🔒 Lock it ›')));
+          h('button', { class: 'btn primary big sc-lock', onclick: () => (c.quick ? quickLocked() : lockIt()) }, '🔒 Lock it ›')));
+        paintGuide();
       }
       async function lockIt() {
         const c = S.cur, maker = c.maker;
@@ -506,6 +595,9 @@
         banner.set(maker ? breakers[0] : { color: '#1f4e5f' }, (maker ? breakers.map((b) => b.name).join(' and ') + ': crack ' + maker.name + '’s message' : c.quick ? 'Crack the code' : 'Everyone: crack the iPad’s message'));
         // In the quick one the guide box already says what to do, so the banner is left out (it pushed the
         // keyboard below the fold on a phone).
+        // On a phone the iPad's own round drops the banner (the clue line below says the same), so the wheel,
+        // keyboard and Check fit on one screen.
+        if (!maker) banner.classList.add('sc-ipadbanner');
         if (!c.quick) root.appendChild(banner);
         // what you know
         let clue;
@@ -514,7 +606,8 @@
         else if (c.sym) clue = 'Symbol code. Find each shape in the key below.';
         else if (lv === 3 && !c.quick) clue = 'No key this time. Look for short words, and the letter that comes most often.';
         else clue = 'The key is ' + c.key + '. Turn the wheel to ' + c.key + '. Find each code letter on the inner ring.';
-        root.appendChild(h('p', { class: 'sc-clue' }, clue));
+        // In the quick one the guide box says the same thing, so the clue line is left out.
+        if (!c.quick) root.appendChild(h('p', { class: 'sc-clue' }, clue));
         // the message
         if (c.sel == null || c.typed[c.sel] === undefined || !ABC.includes(c.msg[c.sel])) c.sel = firstEmpty();
         const msgEl = h('div', { class: 'sc-msg' });
@@ -540,16 +633,21 @@
         });
         root.appendChild(msgEl);
         // status
-        const status = h('div', { class: 'sc-status' + (c.solved ? ' good' : c.wrong ? ' ask' : '') });
+        const status = h('div', { class: 'sc-status' + (c.solved ? ' good' : c.wrong ? ' ask' : '') + (c.quick && !c.solved ? ' sc-qstatus' : '') });
         root.appendChild(status);
         if (c.solved) {
           status.textContent = '✓ Cracked! ' + (c.tries ? 'Tries with the key finder: ' + c.tries + '. ' : '') + 'Read it out loud together.';
           root.appendChild(h('div', { class: 'sc-reveal' }, c.msg));
-          root.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big', onclick: () => (c.quick ? quickDone() : nextRound()) }, c.quick ? 'Next ›' : 'Next round ›')));
+          root.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big sc-next', onclick: () => (c.quick ? quickMake() : nextRound()) }, c.quick ? 'Now make one ›' : 'Next round ›')));
           paintGuide();
           return;
         }
-        status.textContent = c.msgText || (c.wrong ? '' : 'Tap a box, then tap the real letter.');
+        // What to do next. Boxes are mentioned only when none is picked; typing works at once when one is.
+        const todo = c.sel == null ? 'Tap a box, then tap the real letter.'
+          : c.paper || c.ipad4 ? 'Work out the letter for the yellow box. Tap it on the keyboard.'
+          : c.sym ? 'Find the shape in the key. Tap the letter for it.'
+          : 'Find the code letter on the inner ring. Tap the real letter outside it.';
+        status.textContent = c.msgText || (c.wrong ? '' : todo);
         // tools + keyboard
         const tools = h('div', { class: 'sc-tools' });
         if (!c.paper && !c.sym && !c.ipad4) tools.appendChild(wheelTool());
@@ -574,7 +672,7 @@
         if (c.wrong && !c.showWrong) acts.appendChild(h('button', { class: 'btn sun', onclick: () => { c.showWrong = true; save(); breakView(); } }, '👀 Show me'));
         acts.appendChild(h('button', { class: 'btn ghost', onclick: (e) => {
           const b = e.currentTarget;
-          if (b.dataset.sure) { settle(); c.typed = [...c.msg]; c.solved = true; c.gaveUp = true; save(); breakView(); decode([...c.msg].map((_, i) => i)); } else { b.dataset.sure = '1'; b.textContent = 'Sure? Show the answer'; }
+          if (b.dataset.sure) { settle(); c.typed = [...c.msg]; c.solved = true; c.gaveUp = true; keepInBook(c); save(); breakView(); decode([...c.msg].map((_, i) => i)); } else { b.dataset.sure = '1'; b.textContent = 'Sure? Show the answer'; }
         } }, 'Give up'));
         right.appendChild(acts);
         tools.appendChild(right);
@@ -586,6 +684,16 @@
         }
         if (c.countShown) root.appendChild(countEl());
         paintGuide();
+      }
+      // A player-made message goes into the code book once it is cracked (or given up), so it can be read again.
+      function keepInBook(c) {
+        if (c.quick || c.maker == null || c.maker < 0 || c.booked) return;
+        const ps = players(), m = ps[c.maker];
+        if (!m) return;
+        c.booked = true;
+        const e = { id: Date.now().toString(36) + TD.rand(100), msg: c.msg, shift: c.sym || c.paper ? 0 : c.key, sym: !!c.sym, paper: !!c.paper, clues: c.clues ? c.clues.slice() : null,
+          lv: S.lv, by: m.name, color: m.color, crackedBy: ps.filter((_, i) => i !== c.maker).map((p) => p.name), tries: c.checks || 0, gaveUp: !!c.gaveUp, date: Date.now() };
+        TD.store.set(BOOK, getBook().concat([e]).slice(-40));
       }
       function firstEmpty(from) {
         const c = S.cur;
@@ -618,9 +726,11 @@
         const c = S.cur;
         const wrong = [];
         [...c.msg].forEach((ch, i) => { if (ABC.includes(ch) && !(c.ipad4 && c.clues.includes(ch)) && c.typed[i] !== ch) wrong.push(i); });
+        c.checks = (c.checks || 0) + 1;
         if (!wrong.length) {
           c.solved = true; c.wrong = null;
           if (!c.quick) S.cracked++;
+          keepInBook(c);
         } else { c.wrong = wrong; c.showWrong = false; }
         save(); breakView();
         if (c.solved) cracked();
@@ -690,29 +800,47 @@
           h('div', { class: 'sc-bars' }, top6.map((k) => h('div', { class: 'sc-bar' }, h('span', null, k), h('i', { style: 'width:' + Math.round((100 * cnt[k]) / max) + '%' }), h('b', null, String(cnt[k]))))),
           h('p', { class: 'small muted' }, 'In English, E is the most common letter. Then T, A and O.'));
       }
+      // Tap a letter on the wheel (either ring): the inner letter at that spot turns to the top, under the red
+      // window, so the key becomes its place in the alphabet (D = 3). ok(k) can refuse a key.
+      function wheelTap(host, getK, setK, ok) {
+        host.addEventListener('click', (e) => {
+          const svg = host.querySelector('svg.sc-wheel');
+          if (!svg || !svg.contains(e.target)) return;
+          const r = svg.getBoundingClientRect();
+          const x = ((e.clientX - r.left) / r.width) * 200 - 100, y = ((e.clientY - r.top) / r.height) * 200 - 100;
+          const d = Math.hypot(x, y);
+          if (d < 34 || d > 102) return;
+          let a = (Math.atan2(x, -y) * 180) / Math.PI;
+          if (a < 0) a += 360;
+          const k0 = getK(), k = (Math.round(a / (360 / 26)) % 26 + k0) % 26;
+          if (k === k0 || (ok && !ok(k))) return;
+          setK(k, k0);
+        });
+      }
+      // The inner ring turns the short way round from key `from` to the key it now shows.
+      function spin(host, from, to) {
+        const inner = host.querySelector('.sc-inner');
+        if (!inner) return;
+        let d = ((to - from) % 26 + 26) % 26;
+        if (d > 13) d -= 26;
+        const end = (-to * 360) / 26, o = { a: end + (d * 360) / 26 };
+        const set = () => { inner.style.transform = 'rotate(' + o.a + 'deg)'; };
+        play((tl) => { tl.call(set); tl.to(o, { a: end, duration: Math.min(0.55, 0.25 + 0.025 * Math.abs(d)), ease: 'power2.out', onUpdate: set }); });
+      }
       function wheelTool() {
         const c = S.cur;
         const box = h('div', { class: 'sc-wheelbox' });
+        const setK = (k, from) => { settle(); c.wheel = k; save(); paint(); TD.sound('wood-click'); spin(box, from, k); };
         const paint = () => {
           TD.clear(box);
           box.appendChild(h('div', { class: 'sc-wheelrow' },
-            h('button', { class: 'btn sc-turn', 'data-dir': 'l', 'aria-label': 'Turn the wheel left', onclick: () => turn(-1) }, '◀'),
-            h('div', { html: wheelSvg(c.wheel || 0, 210) }),
-            h('button', { class: 'btn sc-turn', 'data-dir': 'r', 'aria-label': 'Turn the wheel right', onclick: () => turn(1) }, '▶')));
-          box.appendChild(h('p', { class: 'small muted center' }, 'Outside: real letters. Inside: code letters.'));
+            h('button', { class: 'btn sc-turn', 'data-dir': 'l', 'aria-label': 'Turn the wheel left', onclick: () => setK(((c.wheel || 0) + 25) % 26, c.wheel || 0) }, '◀'),
+            h('div', { class: 'sc-wheelhost', html: wheelSvg(c.wheel || 0, 300) }),
+            h('button', { class: 'btn sc-turn', 'data-dir': 'r', 'aria-label': 'Turn the wheel right', onclick: () => setK(((c.wheel || 0) + 1) % 26, c.wheel || 0) }, '▶')));
+          box.appendChild(h('p', { class: 'small muted center sc-wheelhelp' }, 'Outside: real letters. Inside: code letters. Tap a letter to turn it to the top.'));
           paintGuide();
         };
-        // The inner ring turns one letter (repainted, then rotated in from where it was).
-        const turn = (dir) => {
-          settle();
-          c.wheel = (c.wheel + (dir > 0 ? 1 : 25)) % 26; save(); paint();
-          TD.sound('wood-click');
-          const inner = box.querySelector('.sc-inner');
-          if (!inner) return;
-          const end = (-c.wheel * 360) / 26, o = { a: end + (dir * 360) / 26 };
-          const set = () => { inner.style.transform = 'rotate(' + o.a + 'deg)'; };
-          play((tl) => { tl.call(set); tl.to(o, { a: end, duration: 0.3, ease: 'power2.out', onUpdate: set }); });
-        };
+        wheelTap(box, () => c.wheel || 0, setK);
         paint();
         return box;
       }
@@ -743,9 +871,34 @@
           { text: 'Find I on the inner ring. Just outside it is H. Tap H.', target: key('H') },
           { text: 'Now J. Outside it is I. Tap I.', target: key('I') },
           { text: 'Every box is full. Tap Check.', target: () => root.querySelector('.sc-check') },
+          { text: '✓ You cracked HI. Now you make one for ' + other() + '. Tap “Now make one”.', target: () => root.querySelector('.sc-next') },
+          { text: 'Pick a message for ' + other() + ': tap MEET ME.', target: () => root.querySelector('.sc-opt[data-m="MEET ME"]') },
+          { text: 'Pick a key: turn the wheel to 3. Tap D on the inner ring, or tap ▶ twice.', target: () => root.querySelector('.sc-makewheel'), until: () => !!(S.cur && S.cur.key === 3) },
+          { text: 'Key 3: every letter moves 3 steps. M becomes P. Tap 🔒 Lock it.', target: () => root.querySelector('.sc-lock') },
         ] };
         breakView();
         guideNext();
+      }
+      const other = () => (players()[1] || { name: 'Appa' }).name;
+      // The quick one's making half: pick a message, set the key, lock it. It stops before the pass cover.
+      function quickMake() {
+        settle();
+        S.cur = { phase: 'make', maker: 0, step: 'msg', msg: '', key: 1, opts: ['MEET ME', 'HIDE THE RED PEN', 'WAVE AT APPA'], blank: null, own: '', quick: true };
+        save();
+        makeMsgView();
+      }
+      function quickLocked() {
+        const c = S.cur;
+        TD.clear(root); top();
+        root.appendChild(h('div', { class: 'sc-guide' }));
+        root.appendChild(h('i', { class: 'td-guide', hidden: true, 'aria-hidden': 'true' }));
+        root.appendChild(h('div', { class: 'card center' },
+          h('div', { class: 'sc-big' }, '🔒'),
+          h('p', { class: 'sc-do' }, 'Locked. ' + other() + ' will see this:'),
+          codeRow(c.msg, c.key, false),
+          h('p', null, 'In a real round you pass the iPad now, and ' + other() + ' cracks it with the wheel.')));
+        TD.sound('chime');
+        G.i = G.steps.length; G.step = null; paintGuide();
       }
       function quickDone() {
         G = null; S.cur = null; S.lv = S.quickFrom || 1; save();
@@ -765,12 +918,14 @@
           const t = G.step.target && G.step.target();
           if (t) { t.classList.add('sc-glow'); if (t.scrollIntoView) t.scrollIntoView({ block: 'nearest' }); }
         } else {
-          bar.appendChild(h('span', { class: 'sc-guide-t' }, '✓ You cracked your first code: 2 letters, HI. Your go: a longer one.'));
-          bar.appendChild(h('button', { class: 'btn primary', onclick: quickDone }, 'Level 1 ›'));
+          bar.appendChild(h('span', { class: 'sc-guide-t' }, '✓ You cracked a code and made one. That is the whole game: ' + other() + ' cracks it next.'));
+          bar.appendChild(h('button', { class: 'btn primary', onclick: quickDone }, 'Play level 1 ›'));
         }
       }
 
-      home();
+      // Opened from a shelf of made things: show that message big.
+      const want = TD.store.get(ID + ':showMade', null);
+      if (want != null) { TD.store.del(ID + ':showMade'); if (getBook().some((x) => x.id === want)) bookShow(want); else home(); } else home();
       return () => {
         alive = false; dropOffer(); settle();
         const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
@@ -822,6 +977,20 @@
 .game-secretcodes .sc-right { display: flex; flex-direction: column; gap: 10px; flex: 1 1 340px; max-width: 520px; }
 .game-secretcodes .sc-wheelbox { flex: 0 0 auto; }
 .game-secretcodes .sc-wheelrow { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.game-secretcodes .sc-wheelhost { line-height: 0; }
+.game-secretcodes .sc-wheelhost .sc-wheel { width: 300px; height: auto; aspect-ratio: 1; cursor: pointer; touch-action: manipulation; }
+.game-secretcodes .sc-wheelhelp { max-width: 420px; margin: 4px auto 0; }
+.game-secretcodes .sc-preview { pointer-events: none; max-width: 720px; margin-left: auto; margin-right: auto; }
+.game-secretcodes .sc-preview .sc-cell { min-height: 70px; }
+.game-secretcodes .sc-book { max-width: 720px; margin: 0 auto; }
+.game-secretcodes .sc-bookrow { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 16px; border: 2px solid var(--line); background: #fff; box-shadow: 0 3px 0 var(--line); margin-bottom: 10px; color: var(--ink); }
+.game-secretcodes .sc-bookcode svg { margin: 0 auto; }
+.game-secretcodes .sc-bookcode.big { margin: 8px 0 12px; }
+.game-secretcodes .sc-bookcode.big svg { width: 100%; max-width: 700px; }
+.game-secretcodes .sc-bookby { font-size: .95rem; color: var(--muted); font-weight: 700; }
+.game-secretcodes .sc-bookbig { max-width: 760px; margin: 0 auto; }
+.game-secretcodes .sc-bookhome { max-width: 640px; margin: 14px auto 0; gap: 12px; align-items: center; flex-wrap: wrap; }
+.game-secretcodes .sc-bookmini svg { width: 170px; max-height: 90px; }
 /* the cells flip their letters in from above (td-fx decode) */
 .game-secretcodes .sc-msg { perspective: 400px; }
 .game-secretcodes .sc-turn { min-width: 52px; min-height: 52px; font-size: 1.2rem; }
@@ -865,7 +1034,13 @@
   .game-secretcodes .sc-msg { gap: 8px 12px; padding: 8px; }
   .game-secretcodes .sc-key { min-height: 46px; font-size: 1.05rem; border-radius: 10px; }
   .game-secretcodes .sc-kb-row { gap: 4px; }
-  .game-secretcodes .sc-wheel { width: 150px; height: 150px; }
+  .game-secretcodes .sc-wheelhost .sc-wheel { width: min(240px, calc(100vw - 148px)); }
+  .game-secretcodes .sc-wheelhelp { display: none; }
+  .game-secretcodes .sc-ipadbanner { display: none; }
+  .game-secretcodes .sc-qstatus { display: none; }
+  .game-secretcodes .sc-wheelbox { max-width: 100%; }
+  .game-secretcodes .sc-acts { position: sticky; bottom: 0; z-index: 3; background: var(--bg); padding: 6px 0 8px; margin-bottom: -8px; }
+  .game-secretcodes .sc-preview .sc-cell { min-height: 60px; }
   .game-secretcodes .sc-turn { min-width: 46px; min-height: 46px; }
   .game-secretcodes .sc-clue { font-size: .95rem; margin-bottom: 6px; }
   .game-secretcodes .sc-status { min-height: 2.4em; font-size: .95rem; padding: 4px 10px; margin-bottom: 8px; }

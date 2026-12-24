@@ -376,7 +376,7 @@
       `<path d="M${cx} ${cy - 15} L${cx + 4} ${cy} L${cx - 4} ${cy} Z" fill="#e4572e"/>` +
       `<path d="M${cx - 15} ${cy} L${cx} ${cy - 3.5} L${cx + 15} ${cy} L${cx} ${cy + 3.5} Z" fill="#6b4a1f" opacity=".7"/>` +
       `<text x="${cx}" y="${cy - 19}" text-anchor="middle" font-size="11" font-weight="900" fill="#e4572e">N</text></g>`;
-    for (const i of o.fits || []) s += `<rect x="${X(i) + 4}" y="${Y(i) + 4}" width="${S0 - 8}" height="${S0 - 8}" rx="8" fill="#fff3b0" opacity=".55" stroke="#c9911a" stroke-width="2.5" stroke-dasharray="5 4"/>`;
+    for (const i of o.fits || []) s += `<rect class="ti-fit" x="${X(i) + 4}" y="${Y(i) + 4}" width="${S0 - 8}" height="${S0 - 8}" rx="8" fill="#fff3b0" opacity=".55" stroke="#c9911a" stroke-width="2.5" stroke-dasharray="5 4"/>`;
     if (o.treasure != null && o.treasure >= 0) {
       const x = X(o.treasure), y = Y(o.treasure);
       s += `<g class="ti-chest"><rect x="${x + 9}" y="${y + 22}" width="32" height="20" rx="3" fill="#8a5a2b" stroke="#4a2f12" stroke-width="2"/>` +
@@ -402,6 +402,35 @@
     return s + '</svg>';
   }
 
+  // ---------- the map log: every finished round, kept small ----------
+  // An island is stored as one letter per square (the generator uses Math.random, so a seed alone can't rebuild it).
+  const LOGKEY = 'treasureisland:log';
+  const FCODE = { hill: 'h', lighthouse: 'l', cave: 'c', palm: 'p', lagoon: 'g', river: 'v', rocks: 'r', wreck: 'w' };
+  const FDECODE = Object.fromEntries(Object.entries(FCODE).map(([k, v]) => [v, k]));
+  function encMap(map) {
+    if (map.paper) return { n: map.n, paper: 1, name: map.name };
+    return { n: map.n, name: map.name, seed: map.seed, river: map.river, m: map.land.map((l, i) => (map.feat[i] ? FCODE[map.feat[i]] : l ? '.' : '~')).join('') };
+  }
+  function decMap(e) {
+    if (!e || e.paper) return paperMap((e && e.n) || 8);
+    const land = [], feat = [];
+    for (const ch of e.m) { land.push('~rw'.includes(ch) ? 0 : 1); feat.push(FDECODE[ch] || null); }
+    return { n: e.n, name: e.name, land, feat, river: e.river || [], seed: e.seed || 1, paper: false };
+  }
+  const logGet = () => { const l = TD.store.get(LOGKEY, []); return Array.isArray(l) ? l : []; };
+  // A picture of a logged round: the island, the dig holes and the chest. Ids are made unique for each picture.
+  function logSvg(e, width, label) {
+    const map = decMap(e.map);
+    const digs = (e.digs || []).slice(0, -1).map(([i, kind, n]) => ({ i, kind, n }));
+    const uid = 'tis-' + String(e.id).replace(/\W/g, '') + '-' + width;
+    return mapSvg(map, { digs, treasure: e.treasure, label: label || (e.title || map.name) })
+      .replace('class="board-svg ti-map"', 'class="ti-logmap" width="' + width + '" height="' + width + '"')
+      .replace(/id="ti-sea"/g, 'id="' + uid + '"').replace(/url\(#ti-sea\)/g, 'url(#' + uid + ')');
+  }
+  function madeItems() {
+    return logGet().slice().reverse().map((e) => ({ key: e.id, title: e.title || (e.map && e.map.name) || 'Treasure map', by: e.pirate || '', date: e.date, svg: logSvg(e, 160) }));
+  }
+
   // Rules picture: a small island, two clues, and the walk from the cave.
   const RULES_PIC = (() => {
     const svg = mapSvg(QUICK, { path: [2 * 6 + 1, 2 * 6 + 2, 2 * 6 + 3], treasure: 2 * 6 + 3, label: 'A 6 by 6 island. From the cave at B3, walk 2 squares east to D3, which has a palm tree. The treasure is there.' });
@@ -418,6 +447,7 @@
     time: '15–30 min',
     blurb: 'The Pirate hides treasure on an island map and writes 3 clues. The others dig. Fewest digs wins.',
     skills: ['logic', 'words', 'creativity'],
+    made: madeItems,
     coach: [
       'Which clue cuts out the most squares? Start with that one.',
       'Put your finger on the cave. Count the squares out loud as you walk.',
@@ -461,6 +491,7 @@
       <li><b>Expert:</b> clues may only use squares and compass directions, like “It is 3 steps from C4.”</li>
       <li><b>Make your own:</b> draw an island on paper with the same grid. The iPad keeps the secret and says warmer or colder.</li>
     </ul>
+    <p>Every found treasure goes into <b>🗺️ Our treasure maps</b>, with the Pirate’s clues. Tap one to see it large or give it a name.</p>
     <h3>Tips</h3>
     <ul>
       <li>Diggers: say which squares fit each clue before you dig.</li>
@@ -568,8 +599,8 @@
           h('div', { class: 'ti-hero-pic', html: mapSvg(QUICK, { treasure: 2 * 6 + 3, label: 'A small island with a treasure chest' }) }),
           h('h2', null, 'Treasure Island'),
           h('p', { class: 'ti-goal' }, 'Find the Pirate’s treasure in as few digs as you can.'),
-          h('button', { class: 'btn primary big', onclick: quick }, '▶ Try a quick one'),
-          h('p', { class: 'muted small' }, 'Two minutes. Follow two clues to the treasure.'));
+          h('button', { class: 'btn primary big', 'data-quick': '', onclick: quick }, '▶ Try a quick one'),
+          h('p', { class: 'muted small' }, 'Two minutes. Follow two clues to the treasure, then hide one.'));
         if (note) hero.appendChild(h('p', { class: 'ti-note' }, note));
         root.appendChild(hero);
         if (saved && saved.v === 1 && saved.players && saved.map) {
@@ -586,41 +617,77 @@
         root.appendChild(h('div', { class: 'card' },
           h('h3', null, 'Levels, easiest first'),
           h('div', { class: 'ti-steps' }, step(1, 'starter', '🐣'), step(2, 'pirate', '🏴‍☠️'), step(3, 'expert', '🧭'), step(4, 'paper', '✏️'))));
+        const log = logGet();
+        if (log.length) {
+          root.appendChild(h('button', { class: 'card ti-shelf', onclick: () => logView() },
+            h('span', { class: 'ti-shelf-t' }, h('b', null, '🗺️ Our treasure maps'), h('span', { class: 'small muted' }, log.length + ' map' + (log.length === 1 ? '' : 's') + ' with the Pirate’s clues')),
+            h('span', { class: 'ti-shelf-pics', html: log.slice(-3).reverse().map((e) => logSvg(e, 64)).join('') })));
+        }
         TD.offerGuide('treasureisland', () => quick());
       }
       const dropOffer = () => document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
 
-      // ---------- Try a quick one ----------
+      // ---------- Try a quick one: dig with two clues, then be the Pirate for one hide ----------
       function quick() {
         dropOffer(); TD.store.set('guide:treasureisland', true); top();
         const n = 6, cave = 2 * n + 1, T = 2 * n + 3;
-        let step = 0, msg = '', path = [], dug = false;
+        let step = 0, msg = '', path = [], dug = false, myT = -1, myClues = [];
         const STEPS = [
           'Clue 1: “From the cave, walk 2 squares east.” Tap the cave.',
           'East is to the right. Look at the compass: N is up. Tap the next square east.',
           'That is 1 step. Tap the next square east.',
           'That is 2 steps. Clue 2: “It is in a square with a palm tree.” Is there one here? Tap Dig.',
-          '💰 Found in 1 dig. In a real game the Pirate hides it. A wrong dig hears “warmer” (closer) or “colder”. Your go.',
+          '💰 Found in 1 dig. A wrong dig hears “warmer” (closer) or “colder”. Now you be the Pirate: tap a land square to hide it.',
+          'The iPad wrote 3 clues for your square. Tap 🔄 Swap on the clue you like least.',
+          'That is how a Pirate starts: hide it, then check the clues. Your go.',
         ];
+        const last = STEPS.length - 1;
         const glowFor = () => (step === 0 ? [cave] : step === 1 ? [cave + 1] : step === 2 ? [cave + 2] : []);
         const paint = () => {
           TD.clear(root);
-          const m = mapEl(QUICK, { glow: glowFor(), path, treasure: dug ? T : -1, aim: step === 3 ? T : -1, exp: { i: path.length ? path[path.length - 1] : -1 }, label: 'Practice island' }, tap);
+          const pirate = step >= 5;
+          const m = mapEl(QUICK, { glow: glowFor(), path: pirate ? [] : path, treasure: pirate ? myT : dug ? T : -1, aim: step === 3 ? T : -1,
+            exp: { i: pirate ? -1 : path.length ? path[path.length - 1] : -1 }, label: 'Practice island' }, tap);
           const btn = step === 3 ? h('button', { class: 'btn sun big ti-pulse', onclick: () => { settle(); dug = true; step = 4; paint(); arrive(T, T, true, QUICK.n); } }, '⛏️ Dig at D3')
-            : step === 4 ? h('button', { class: 'btn primary big', onclick: () => setup('starter') }, 'Play Starter ›') : null;
+            : step === last ? h('button', { class: 'btn primary big', onclick: () => setup('starter') }, 'Play Starter ›') : null;
+          const clues = pirate
+            ? h('div', { class: 'ti-clues ti-clues-st' }, h('b', null, 'Your clues for ' + coord(myT, n)),
+              h('ol', null, myClues.map((cl, k) => h('li', null, h('span', null, (k + 1) + '. ' + clueText(cl, n)),
+                step === 5 ? h('button', { class: 'btn ghost ti-swap ti-glowbtn', onclick: () => qSwap(k) }, '🔄 Swap') : null))))
+            : h('div', { class: 'ti-clues small' }, h('b', null, 'Clues'), h('ol', null, h('li', null, 'From the cave, walk 2 squares east.'), h('li', null, 'It is in a square with a palm tree.')));
           root.appendChild(h('div', { class: 'td-lay ti-lay' },
             h('div', { class: 'td-side' },
               h('div', { class: 'ti-guide' },
-                h('span', { class: 'ti-guide-n' }, Math.min(step + 1, 5) + ' of 5'),
+                h('span', { class: 'ti-guide-n' }, Math.min(step + 1, STEPS.length) + ' of ' + STEPS.length),
                 h('span', { class: 'ti-say' }, msg || STEPS[step]),
-                step < 4 ? h('button', { class: 'btn ghost ti-skip', onclick: () => home() }, 'Skip') : null,
+                step < last ? h('button', { class: 'btn ghost ti-skip', onclick: () => home() }, 'Skip') : null,
                 // hidden marker: app.js skips its goal card while a guided round runs
                 h('i', { class: 'td-guide', hidden: true, 'aria-hidden': 'true' })),
-              h('div', { class: 'ti-clues small' }, h('b', null, 'Clues'), h('ol', null, h('li', null, 'From the cave, walk 2 squares east.'), h('li', null, 'It is in a square with a palm tree.')))),
+              clues),
             m,
             h('div', { class: 'td-bot ti-bot' }, btn)));
         };
+        // The making half: swap one clue for another true one that still points the same way.
+        function qSwap(k) {
+          settle();
+          const texts = myClues.map((cl) => clueText(cl, n));
+          const others = myClues.filter((_, j) => j !== k);
+          const pool = TD.shuffle(trueClues(QUICK, myT, 'starter', rng(newSeed())).filter((cl) => !texts.includes(clueText(cl, n))));
+          const now = fitAll(myClues, QUICK).length;
+          const better = pool.find((cl) => fitAll(others.concat([cl]), QUICK).length <= Math.max(1, now)) || pool[0];
+          if (better) myClues[k] = better;
+          TD.sound('tap'); msg = ''; step = last; paint();
+          const li = root.querySelectorAll('.ti-clues-st li')[k];
+          if (li) TD.fx.pop(li, { scale: 1.04 });
+        }
         function tap(i) {
+          if (step === 4) {
+            if (!diggable(QUICK, i)) { TD.sound('nope'); msg = QUICK.land[i] ? 'Not in the ' + FEAT[QUICK.feat[i]].name + '. Tap a land square.' : 'That is the sea. Tap a land square.'; paint(); return; }
+            msg = ''; myT = i; myClues = autoClues(QUICK, i, 'starter', rng(newSeed())); step = 5; paint();
+            const ch = root.querySelector('.ti-chest');
+            if (ch) TD.fx.land(ch, { sound: 'place' });
+            return;
+          }
           const g = glowFor();
           if (!g.length) return;
           if (!g.includes(i)) {
@@ -683,7 +750,7 @@
         const n = LEVELS[S.level].n;
         S.map = S.level === 'paper' ? paperMap(n) : genMap(n, S.seed + S.round * 104729) || genMap(n, S.seed + S.round * 104729 + 7);
         S.treasure = -1; S.clues = [null, null, null]; S.slot = 0; S.showFits = false; S.showMe = -1;
-        S.phase = 'hide'; S.covered = true; S.digs = []; S.aim = -1; S.lastMsg = '';
+        S.phase = 'hide'; S.covered = true; S.digs = []; S.aim = -1; S.lastMsg = ''; S.logged = null;
       }
       async function resume() {
         dropOffer();
@@ -726,7 +793,7 @@
         }
         side.appendChild(status(text));
         const showMeCl = S.showMe >= 0 ? S.clues[S.showMe] : null;
-        const path = showMeCl && showMeCl.t === 'walk' ? walkPath(showMeCl, map) : [];
+        const path = showMeCl && showMeCl.t === 'walk' ? walkPath(showMeCl, map, T) : [];
         const m = mapEl(map, {
           treasure: T, fits: S.showFits ? fitSet : (showMeCl && showMeCl.t !== 'walk' ? fits(showMeCl, map) : []), path,
           label: map.name + ', the Pirate’s private view',
@@ -753,7 +820,8 @@
             if (lvl === 'pirate' || lvl === 'expert') S.clues = S.clues.filter(Boolean);
             S.phase = 'dig'; S.covered = true; S.showFits = false; S.showMe = -1; save(); resume();
           } }, '🔒 Hide it')));
-        root.appendChild(h('div', { class: 'td-lay ti-lay' }, side, m, bot));
+        const writing = T >= 0 && (lvl === 'pirate' || lvl === 'expert');
+        root.appendChild(h('div', { class: 'td-lay ti-lay' + (writing ? ' ti-writing' : '') }, side, m, bot));
       }
       // "Show me" for a walking clue: the numbered steps appear one after another, from the start square.
       function revealSteps() {
@@ -761,7 +829,7 @@
         if (!mk.length) return;
         play((tl) => mk.forEach((m, k) => tl.fromTo(m, { autoAlpha: 0, scale: 0.4 }, { autoAlpha: 1, scale: 1, duration: 0.2, ease: 'back.out(2)', transformOrigin: '50% 50%' }, k * 0.16)));
       }
-      function walkPath(cl, map) {
+      function walkPath(cl, map, T) {
         const n = map.n;
         const src = cl.expert ? sqOf(cl, n) : map.feat.indexOf(cl.f);
         if (src == null || src < 0) return [];
@@ -769,7 +837,7 @@
         let s = src;
         if (!cl.expert && !FEAT[cl.f].unique) {
           const all = map.feat.map((f, i) => (f === cl.f ? i : -1)).filter((i) => i >= 0);
-          s = all.sort((a, b) => steps(a, S.treasure, n) - steps(b, S.treasure, n))[0];
+          s = all.sort((a, b) => steps(a, T, n) - steps(b, T, n))[0];
         }
         const out = [s]; let r = Math.floor(s / n), c = s % n;
         for (let k = 0; k < cl.n; k++) { r += DIRS[cl.d][0]; c += DIRS[cl.d][1]; if (r < 0 || c < 0 || r >= n || c >= n) break; out.push(r * n + c); }
@@ -860,7 +928,7 @@
       function digView(msg) {
         TD.clear(root);
         const map = S.map, n = map.n, pir = P(pirateIdx()), me = P(digger());
-        const sb = TD.scorebar(S.players); sb.update(S.scores.map((x) => '⛏️ ' + x), digger());
+        const sb = TD.scorebar(S.players); sb.update(scoreLabels(), digger());
         const side = h('div', { class: 'td-side' }, sb, banner(me, '⛏️ ' + me.name + ': your dig'));
         if (S.level !== 'paper') side.appendChild(h('div', { class: 'ti-clues' }, h('b', null, '🏴‍☠️ ' + pir.name + '’s clues'),
           h('ol', null, S.clues.map((cl) => h('li', null, clueText(cl, n))))));
@@ -898,6 +966,7 @@
           const k = S.digs.length;
           diggers().forEach((j) => { S.scores[j] += k; });
           S.phase = 'found'; S.lastMsg = '';
+          logRound();
           save(); foundView(); arrive(from, i, true); return;
         }
         const prev = S.digs.length ? S.digs[S.digs.length - 1].d : null;
@@ -909,23 +978,76 @@
           : pir + ' says: “' + { warmer: 'Warmer!', colder: 'Colder!', same: 'Same as last time.' }[kind] + '”');
         save(); digView(); arrive(from, i, false);
       }
-      function foundView(pop) {
+      // Scores count only rounds that are over. Before a player's first dig round ends they show "–", and the
+      // Pirate's tile says so, so a Pirate's 0 never reads as winning.
+      function scoreLabels() {
+        const len = S.players.length, over = S.round + (S.phase === 'found' ? 1 : 0), narrow = !(window.innerWidth >= 700 && window.innerHeight > window.innerWidth); // the word fits only on the wide portrait scorebar
+        return S.players.map((_, j) => {
+          let dugIn = false;
+          for (let r = 0; r < over; r++) if (r % len !== j) dugIn = true;
+          const sc = dugIn ? '⛏️ ' + S.scores[j] : '⛏️ –';
+          return j === pirateIdx() ? (narrow ? '🏴‍☠️' : '🏴‍☠️ Pirate') + (dugIn ? ' · ' + sc : '') : sc;
+        });
+      }
+      // Keep the finished round in the map log (once), newest last, at most 20.
+      function logRound() {
+        if (S.logged) return;
+        const id = 'k' + Date.now().toString(36);
+        const last = S.digs[S.digs.length - 1];
+        const e = { id, date: Date.now(), level: S.level, map: encMap(S.map), title: S.map.paper ? 'Paper island' : S.map.name, treasure: S.treasure,
+          clues: S.level === 'paper' ? [] : S.clues, digs: S.digs.map((d) => [d.i, d.kind, d.n]), pirate: P(pirateIdx()).name, foundBy: P(last.by).name };
+        const log = logGet().concat([e]).slice(-20);
+        TD.store.set(LOGKEY, log);
+        S.logged = id;
+      }
+      // One clue at a time: which squares are still possible, and the walk for walking clues.
+      function clueStep(map, clues, T, k) {
+        const cl = clues[k], set = fitAll(clues.slice(0, k + 1), map), n = map.n;
+        const path = cl.t === 'walk' ? walkPath(cl, map, T) : [];
+        const lastOne = k === clues.length - 1;
+        const text = 'Clue ' + (k + 1) + ': “' + clueText(cl, n) + '” '
+          + (lastOne ? (set.length === 1 ? 'Only ' + coord(T, n) + ' fits all ' + clues.length + ' clues. That is the treasure.'
+            : set.length + ' squares fit all ' + clues.length + ' clues. Warmer and colder had to find the right one.')
+            : set.length + (set.length === 1 ? ' square fits' : ' squares fit') + (k ? ' clues 1 to ' + (k + 1) : ' this clue') + '.');
+        return { fits: set, path, text };
+      }
+      // Fade the squares in, and number the walk one step at a time (instant with reduced motion).
+      function showStep(scope) {
+        const fitsEls = Array.from(scope.querySelectorAll('.ti-fit'));
+        const mk = Array.from(scope.querySelectorAll('.ti-stepmark'));
+        play((tl) => {
+          mk.forEach((m, k) => tl.fromTo(m, { autoAlpha: 0, scale: 0.4 }, { autoAlpha: 1, scale: 1, duration: 0.18, ease: 'back.out(2)', transformOrigin: '50% 50%' }, k * 0.14));
+          if (fitsEls.length) tl.fromTo(fitsEls, { autoAlpha: 0 }, { autoAlpha: 0.55, duration: 0.3, stagger: Math.min(0.03, 0.6 / fitsEls.length) }, mk.length ? '>-0.05' : 0);
+        });
+      }
+      function foundView(rep) {
         TD.clear(root);
         const map = S.map, n = map.n, pir = P(pirateIdx()), k = S.digs.length, last = S.digs[k - 1];
         const total = S.players.length * S.times, isLast = S.round + 1 >= total;
-        const sb = TD.scorebar(S.players); sb.update(S.scores.map((x) => '⛏️ ' + x), -1);
+        const sb = TD.scorebar(S.players); sb.update(scoreLabels(), -1);
         const side = h('div', { class: 'td-side' }, sb, banner(P(last.by), '💰 ' + P(last.by).name + ' found it at ' + coord(S.treasure, n)));
-        side.appendChild(status('Found on dig ' + k + '. ' + diggers().map((j) => P(j).name).join(' and ') + ' each add ' + k + '. ' + pir.name + ', which clue did you think was hardest?'));
-        if (S.level !== 'paper') side.appendChild(h('div', { class: 'ti-clues' }, h('b', null, pir.name + '’s clues'),
-          h('ol', null, S.clues.map((cl) => h('li', null, clueText(cl, n) + ' ✅')))));
-        const m = mapEl(map, { digs: S.digs.slice(0, -1), treasure: S.treasure, exp: { i: S.treasure, color: P(last.by).color }, label: map.name + ' with the treasure found' });
-        const bot = h('div', { class: 'td-bot ti-bot' }, h('div', { class: 'row ti-btns' },
-          h('button', { class: 'btn primary big', onclick: () => {
-            settle();
-            if (isLast) return gameEnd();
-            S.round++; newRound(); save(); resume();
-          } }, isLast ? 'Finish' : 'Next Pirate: ' + P((S.round + 1) % S.players.length).name)));
+        const ds = diggers().map((j) => P(j).name);
+        const replay = rep != null && S.level !== 'paper' && S.clues.length ? clueStep(map, S.clues, S.treasure, rep) : null;
+        side.appendChild(status(replay ? replay.text : 'Found on dig ' + k + '. ' + (ds.length === 1 ? ds[0] + ' adds ' + k : ds.join(' and ') + ' each add ' + k) + '. ' + pir.name + ', which clue did you think was hardest?'));
+        // The replay control sits on the clue list, where the eyes already are.
+        const showBtn = S.level === 'paper' || !S.clues.length ? null
+          : rep == null ? h('button', { class: 'btn sun ti-repbtn', onclick: () => { settle(); foundView(0); } }, '🗺️ How they lead here')
+            : rep < S.clues.length - 1 ? h('button', { class: 'btn sun ti-repbtn', onclick: () => { settle(); foundView(rep + 1); } }, 'Clue ' + (rep + 2) + ' ›')
+              : h('button', { class: 'btn ghost ti-repbtn', onclick: () => { settle(); foundView(); } }, 'Done');
+        if (S.level !== 'paper') side.appendChild(h('div', { class: 'ti-clues' }, h('div', { class: 'ti-clueshead' }, h('b', null, pir.name + '’s clues'), showBtn),
+          h('ol', null, S.clues.map((cl, j) => h('li', { class: replay && j === rep ? 'ti-now' : replay && j > rep ? 'ti-later' : '' }, clueText(cl, n) + ' ✅')))));
+        const m = mapEl(map, { digs: S.digs.slice(0, -1), treasure: S.treasure, exp: replay ? null : { i: S.treasure, color: P(last.by).color },
+          fits: replay ? replay.fits : [], path: replay ? replay.path : [], label: map.name + ' with the treasure found' });
+        const bot = h('div', { class: 'td-bot ti-bot' },
+          h('div', { class: 'row ti-btns' },
+            h('button', { class: 'btn primary big', onclick: () => {
+              settle();
+              if (isLast) return gameEnd();
+              S.round++; newRound(); save(); resume();
+            } }, isLast ? 'Finish' : 'Next Pirate: ' + P((S.round + 1) % S.players.length).name)),
+          S.logged ? h('p', { class: 'small muted center ti-kept ti-hide-phone' }, '🗺️ Kept in Our treasure maps.') : null);
         root.appendChild(h('div', { class: 'td-lay ti-lay' }, side, m, bot));
+        if (replay) showStep(m);
       }
       function gameEnd() {
         const ps = S.players, sc = S.scores.slice(), lvl = S.level;
@@ -949,7 +1071,114 @@
           h('p', { class: 'muted small mt' }, 'Play again makes new islands. The next player is the first Pirate.')));
       }
 
-      home();
+      // ---------- Our treasure maps: every found treasure, with the Pirate's clues ----------
+      const dayOf = (t) => (t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '');
+      function logView() {
+        alive = true; dropOffer();
+        TD.clear(root); top();
+        const log = logGet().slice().reverse();
+        root.appendChild(h('div', { class: 'row between mb ti-loghead', 'data-menu': '' },
+          h('button', { class: 'btn ghost', onclick: () => home() }, '‹ Back'),
+          h('h2', { class: 'ti-h' }, '🗺️ Our treasure maps')));
+        if (!log.length) root.appendChild(h('p', { class: 'muted center' }, 'No maps yet. Each found treasure is kept here.'));
+        const g = h('div', { class: 'ti-gal' });
+        log.forEach((e) => g.appendChild(h('button', { class: 'ti-gcard', 'aria-label': 'Show ' + (e.title || 'this map') + ' large', onclick: () => showLog(e.id) },
+          h('span', { html: logSvg(e, 150) }),
+          h('b', null, e.title || 'Treasure map'),
+          h('span', { class: 'small muted' }, '🏴‍☠️ ' + e.pirate + ' · found by ' + e.foundBy + ' on dig ' + (e.digs || []).length))));
+        root.appendChild(g);
+      }
+      // One map large, to show someone: the island, the digs, the chest and the clues, step by step if you like.
+      function showLog(id, rep) {
+        const e = logGet().find((x) => x.id === id);
+        if (!e) return;
+        const map = decMap(e.map), n = map.n, clues = (e.clues || []).filter(complete);
+        const digs = (e.digs || []).slice(0, -1).map(([i, kind, nn]) => ({ i, kind, n: nn }));
+        overlay((inner, close) => {
+          const step = rep != null && clues.length ? clueStep(map, clues, e.treasure, rep) : null;
+          const pic = h('div', { class: 'ti-big', html: mapSvg(map, { digs, treasure: e.treasure, fits: step ? step.fits : [], path: step ? step.path : [], label: (e.title || map.name) + ', treasure at ' + coord(e.treasure, n) })
+            .replace(/id="ti-sea"/g, 'id="ti-sea-big"').replace(/url\(#ti-sea\)/g, 'url(#ti-sea-big)') });
+          inner.appendChild(h('h2', null, e.title || 'Treasure map'));
+          inner.appendChild(h('p', { class: 'muted' }, '🏴‍☠️ Pirate: ' + e.pirate + ' · 💰 found by ' + e.foundBy + ' on dig ' + (e.digs || []).length + (e.date ? ' · ' + dayOf(e.date) : '')));
+          inner.appendChild(pic);
+          if (step) inner.appendChild(h('p', { class: 'ti-status' }, step.text));
+          if (clues.length) inner.appendChild(h('ol', { class: 'ti-bigclues' }, clues.map((cl, j) => h('li', { class: step && j === rep ? 'ti-now' : '' }, clueText(cl, n)))));
+          else inner.appendChild(h('p', { class: 'small muted' }, 'The clues were on paper. The treasure was at ' + coord(e.treasure, n) + '.'));
+          inner.appendChild(h('div', { class: 'row center' },
+            clues.length ? (rep == null ? h('button', { class: 'btn sun', onclick: () => showLog(id, 0) }, '🗺️ Show how the clues lead here')
+              : rep < clues.length - 1 ? h('button', { class: 'btn sun', onclick: () => showLog(id, rep + 1) }, 'Clue ' + (rep + 2) + ' ›')
+                : h('button', { class: 'btn ghost', onclick: () => showLog(id) }, 'Done')) : null,
+            h('button', { class: 'btn ghost', onclick: () => nameLog(e) }, '🏷️ Name it'),
+            h('button', { class: 'btn ghost', 'aria-label': 'Delete this map', onclick: (ev) => {
+              const b = ev.currentTarget;
+              if (b.dataset.sure) { TD.store.set(LOGKEY, logGet().filter((x) => x.id !== id)); close(); logView(); } else { b.dataset.sure = '1'; b.textContent = 'Sure? Take it out'; }
+            } }, '🗑'),
+            h('button', { class: 'btn primary', onclick: close }, 'Close')));
+          if (step) showStep(pic);
+        });
+      }
+      function nameLog(e) {
+        const map = decMap(e.map);
+        const feat = present(map).filter((k) => FEAT[k].unique);
+        const ideas = [map.paper ? 'Paper island' : map.name, e.pirate + '’s ' + (feat.length ? FEAT[TD.pick(feat)].name.replace(/^./, (c) => c.toUpperCase()) : 'Island') + ' Map', 'Treasure at ' + coord(e.treasure, map.n)];
+        let name = e.title || ideas[0];
+        overlay((inner, close) => {
+          const saveBtn = h('button', { class: 'btn primary big', onclick: () => {
+            if (!name) return;
+            TD.store.set(LOGKEY, logGet().map((x) => (x.id === e.id ? Object.assign({}, x, { title: name }) : x)));
+            close(); TD.sound('tap'); if (root.querySelector('.ti-gal')) logView(); showLog(e.id);
+          } }, '💾 Save the name');
+          inner.appendChild(h('h2', null, '🏷️ Name this map'));
+          inner.appendChild(h('p', null, 'Tap one, or spell your own.'));
+          inner.appendChild(namePicker(ideas.filter((x, i) => ideas.indexOf(x) === i), name, (v) => { name = v; saveBtn.disabled = !name; }));
+          inner.appendChild(h('div', { class: 'row center mt' }, saveBtn, h('button', { class: 'btn ghost', onclick: () => { close(); showLog(e.id); } }, 'Not now')));
+        });
+      }
+      function overlay(build) {
+        root.querySelectorAll('.ti-ov').forEach((x) => x.remove());
+        const inner = h('div', { class: 'ti-ov-in' });
+        const ov = h('div', { class: 'ti-ov', role: 'dialog', 'aria-modal': 'true' }, inner);
+        const close = () => { settle(); ov.remove(); };
+        ov.addEventListener('click', (ev) => { if (ev.target === ov) close(); });
+        build(inner, close);
+        root.appendChild(ov);
+        return close;
+      }
+      // Name ideas plus "✏️ Spell our own name" on the on-screen keyboard (as in Story Chain and Creature Lab).
+      function namePicker(ideas, initial, onChange) {
+        let picked = initial, typed = ideas.includes(initial) ? '' : initial;
+        const list = h('div', { class: 'ti-names' });
+        const kbw = h('div', { class: typed ? '' : 'hidden' });
+        const drawList = () => {
+          TD.clear(list);
+          ideas.forEach((t) => list.appendChild(h('button', { class: 'ti-name' + (picked === t ? ' on' : ''), onclick: () => { picked = t; onChange(t); TD.sound('tap'); drawList(); } }, t)));
+          list.appendChild(h('button', { class: 'ti-name' + (typed && picked === typed ? ' on' : ''), onclick: () => { kbw.classList.remove('hidden'); if (typed) { picked = typed; onChange(typed); drawList(); } } }, '✏️ ' + (typed || 'Spell our own name')));
+        };
+        kbw.appendChild(keyboard(typed, 28, (v) => {
+          typed = v.trim();
+          if (typed) { picked = typed; onChange(typed); } else if (!ideas.includes(picked)) { picked = ideas[0]; onChange(picked); }
+          if (list.childNodes.length) drawList();
+        }));
+        drawList();
+        return h('div', null, list, kbw);
+      }
+      function keyboard(initial, max, onChange) {
+        let val = initial || '';
+        const out = h('div', { class: 'kb-out' });
+        const paint = () => { out.textContent = val || ' '; onChange(val); };
+        const key = (label, fn, cls) => h('button', { class: cls || '', onclick: () => { fn(); TD.sound('tap'); paint(); } }, label);
+        const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((r, ri) => h('div', { class: 'kb-row' },
+          r.split('').map((ch) => key(ch, () => { if (val.length < max) { const prev = val.slice(-1); val += (!val || prev === ' ') ? ch : ch.toLowerCase(); } })),
+          ri === 2 ? key('⌫', () => { val = val.slice(0, -1); }, 'm') : null));
+        rows.push(h('div', { class: 'kb-row' }, key('space', () => { if (val && val.length < max && val.slice(-1) !== ' ') val += ' '; }, 'w'), key("'", () => { if (val.length < max) val += "'"; }, ''), key('Clear', () => { val = ''; }, 'm')));
+        const el = h('div', { class: 'kb' }, out, rows);
+        paint();
+        return el;
+      }
+
+      // Opened from a shelf outside the game: show that map large.
+      const showKey = TD.store.get('treasureisland:showMade', null);
+      if (showKey) { TD.store.del('treasureisland:showMade'); logView(); showLog(String(showKey)); } else home();
       return () => {
         alive = false; timers.forEach(clearTimeout); settle(); document.querySelectorAll('.ti-ideas').forEach((x) => x.remove()); dropOffer();
         const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
@@ -1044,6 +1273,54 @@
   .game-treasureisland .ti-lay .ti-clues ol { font-size: .9rem; }
   .game-treasureisland .ti-lay .ti-status { min-height: 0; padding: 4px 8px; font-size: .92rem; }
   .game-treasureisland .ti-bot { margin-top: 4px; gap: 6px; }
+}
+.game-treasureisland .ti-glowbtn { animation: ti-glowb 1.1s ease-in-out infinite; }
+@keyframes ti-glowb { 0%,100% { box-shadow: 0 0 0 3px #f2b632, 0 0 12px 3px rgba(242,182,50,.75); } 50% { box-shadow: 0 0 0 5px #f2b632, 0 0 18px 6px rgba(242,182,50,.4); } }
+@media (prefers-reduced-motion: reduce) { .game-treasureisland .ti-glowbtn { animation: none; box-shadow: 0 0 0 4px #f2b632; } }
+.game-treasureisland .ti-shelf { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; color: var(--ink); cursor: pointer; }
+.game-treasureisland .ti-shelf-t { display: flex; flex-direction: column; }
+.game-treasureisland .ti-shelf-pics { display: flex; gap: 4px; flex: none; }
+.game-treasureisland .ti-h { margin: 0; }
+.game-treasureisland .ti-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 10px; }
+.game-treasureisland .ti-gcard { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px; border-radius: 16px; border: 2px solid var(--line); background: #fff; box-shadow: 0 3px 0 var(--line); color: var(--ink); text-align: center; cursor: zoom-in; }
+.game-treasureisland .ti-gcard svg, .game-treasureisland .ti-shelf-pics svg { display: block; }
+.game-treasureisland .ti-ov { position: fixed; inset: 0; z-index: 70; background: rgba(20, 32, 40, .6); display: flex; align-items: center; justify-content: center; padding: 12px; }
+.game-treasureisland .ti-ov-in { background: #fffdf6; border-radius: 20px; width: 100%; max-width: 760px; max-height: 100%; overflow-y: auto; padding: 14px 18px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+.game-treasureisland .ti-ov-in h2 { margin: 0 0 2px; }
+.game-treasureisland .ti-big { display: flex; justify-content: center; margin: 8px 0; }
+.game-treasureisland .ti-big svg { width: min(100%, 56vh, 600px); height: auto; }
+.game-treasureisland .ti-bigclues { text-align: left; display: inline-block; margin: 0 auto 8px; font-weight: 700; padding-left: 22px; }
+.game-treasureisland .ti-ov-in .ti-status { text-align: left; }
+.game-treasureisland .ti-now { background: #fff3b0; border-radius: 6px; }
+.game-treasureisland .ti-later { opacity: .45; }
+.game-treasureisland .ti-kept { margin: 0; }
+.game-treasureisland .ti-clueshead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.game-treasureisland .ti-repbtn { min-height: 44px; padding: 4px 12px; font-size: .95rem; }
+.game-treasureisland .ti-names { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 6px 0; }
+.game-treasureisland .ti-name { min-height: 48px; padding: 6px 14px; border-radius: 14px; border: 2px solid var(--line); background: #fff; font-weight: 800; color: var(--ink); font-size: 1.05rem; }
+.game-treasureisland .ti-name.on { border-color: var(--leaf); background: #e3f4ef; box-shadow: inset 0 0 0 2px var(--leaf); }
+.game-treasureisland .kb { max-width: 620px; margin: 8px auto 0; }
+.game-treasureisland .kb-out { min-height: 50px; border: 3px solid var(--line); border-radius: 14px; background: #fff; font-size: 1.3rem; font-weight: 800; padding: 6px 14px; margin-bottom: 6px; text-align: center; }
+.game-treasureisland .kb-row { display: flex; gap: 5px; justify-content: center; margin-top: 5px; }
+.game-treasureisland .kb-row button { flex: 1 1 0; max-width: 54px; min-height: 48px; border-radius: 10px; border: 2px solid var(--line); background: #fff; font-weight: 800; font-size: 1.1rem; box-shadow: 0 2px 0 var(--line); padding: 0; color: var(--ink); }
+.game-treasureisland .kb-row button.w { max-width: 200px; flex-grow: 4; font-size: .95rem; }
+.game-treasureisland .kb-row button.m { max-width: 90px; flex-grow: 1.6; font-size: .95rem; }
+/* Writing clues: a smaller map in portrait, and Hide it stays on screen. */
+.game-treasureisland .ti-writing .ti-btns { position: sticky; bottom: 0; z-index: 3; background: var(--bg); padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); margin: 0; }
+@media (orientation: portrait), (max-width: 899px) {
+  .game-treasureisland .ti-writing .board-svg { width: min(92vw, 36vh, 480px); }
+}
+/* Landscape iPad: the island takes the full height next to the panel. */
+@media (orientation: landscape) and (min-width: 900px) {
+  .game-treasureisland .ti-lay .board-svg { width: min(calc(100vh - 110px), 58vw, 760px); }
+  .game-treasureisland .ti-lay { grid-template-columns: auto minmax(280px, 340px); }
+}
+@media (max-width: 520px) {
+  .game-treasureisland .ti-gal { grid-template-columns: 1fr 1fr; }
+  .game-treasureisland .ti-gcard svg { width: 140px; height: 140px; }
+  .game-treasureisland .kb-row { gap: 3px; }
+  .game-treasureisland .kb-row button { min-height: 44px; font-size: 1rem; }
+  .game-treasureisland .ti-shelf-pics svg:nth-child(n+3) { display: none; }
 }
 .game-treasureisland .ti-clues-st ol { list-style: none; padding-left: 0; }
 .game-treasureisland .ti-clues-st li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

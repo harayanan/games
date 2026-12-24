@@ -143,14 +143,41 @@
     forms.push(fracStr(v));
     if (Math.abs(v.n) > v.d) forms.push(mixedStr(v));
     forms.push(decStr(v));
-    if (item.type !== 'ten' && item.type !== 'tenA') forms.push(pctStr(v));
+    const L = LINES[item.type];
+    // A percent helps on a 0 to 1 ruler (or when the number was a percent); 166.7% does not help on a 0 to 2 ruler.
+    if (item.kind === 'pct' || (L.lo === 0 && L.hi === 1)) forms.push(pctStr(v));
     // the form that was shown goes first
     const shown = item.disp && item.kind === 'frac' ? item.disp[0] + '/' + item.disp[1] : showText(v, item.kind);
     forms = [shown].concat(forms.filter((x) => x !== shown));
     out.push(forms.join(' = ').replace(/= ≈/g, '≈'));
+    if ((item.kind === 'frac' || item.kind === 'mixed') && L.lo === 0 && L.hi === 2) {
+      const way = R(v.n - L.lo * v.d, v.d * (L.hi - L.lo));
+      out.push(shown + ' is ' + (way.n * 2 === way.d ? 'halfway' : fracStr(way) + ' of the way') + ' along this line.');
+    }
+    const fp = fracParts(item);
+    if (fp) out.push(fp.text);
     const x = v.n / v.d, lo = Math.floor(x), hi = lo + 1;
-    if (Math.abs(x) >= 1 || x < 0) out.push('It is between ' + intStr(lo) + ' and ' + intStr(hi) + '.');
+    if (!fp && (Math.abs(x) >= 1 || x < 0)) out.push('It is between ' + intStr(lo) + ' and ' + intStr(hi) + '.');
     return out;
+  }
+
+  // Equal parts for a fraction: { parts: [[k0, k1, shaded]], text } with every part 1/d long, or null when there
+  // would be too many to count (more than 40) or the number is not a fraction.
+  function fracParts(item) {
+    if (item.kind !== 'frac' && item.kind !== 'mixed') return null;
+    const L = LINES[item.type], v = item.v, d = item.disp ? item.disp[1] : v.d, span = L.hi - L.lo, n = span * d;
+    if (n > 40 || d < 2) return null;
+    const num = item.disp ? item.disp[0] * Math.sign(v.n || 1) : v.n * d / v.d; // the number in d-ths (whole)
+    if (!Number.isInteger(num)) return null;
+    const zero = -L.lo * d; // index of the part boundary at 0
+    const parts = [];
+    for (let i = 0; i < n; i++) {
+      const shaded = num >= 0 ? i >= zero && i < zero + num : i < zero && i >= zero + num;
+      parts.push([1000 * i / n, 1000 * (i + 1) / n, shaded]);
+    }
+    const a = Math.abs(num), whole = L.lo === 0 && L.hi === 1 ? 'the line' : 'each 1';
+    const text = (item.disp ? item.disp[0] + '/' + item.disp[1] : showText(v, item.kind)) + ': split ' + whole + ' into ' + d + ' equal parts and count ' + a + (num < 0 ? ' back from 0.' : ' from 0.');
+    return { parts, text, d };
   }
 
   // Tick positions for a line (k units) with labels.
@@ -268,9 +295,8 @@
   const CSS = `
 .game-numberline .nl-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .game-numberline .nl-tag { position: relative; margin: 6px auto 14px; width: max-content; max-width: 100%; min-width: 200px; background: linear-gradient(#fffaf0, #f5e8cc);
-  border: 3px solid #b9860f; border-radius: 18px 18px 18px 18px; padding: 14px 34px 14px 48px; text-align: center; box-shadow: 0 6px 0 #b9860f, 0 10px 18px rgba(0,0,0,.1);
+  border: 3px solid #b9860f; border-radius: 18px 18px 18px 18px; padding: 14px 34px; text-align: center; box-shadow: 0 6px 0 #b9860f, 0 10px 18px rgba(0,0,0,.1);
   animation: nl-swing .6s cubic-bezier(.3,1.5,.5,1); transform-origin: 50% -20px; }
-.game-numberline .nl-tag::before { content: ''; position: absolute; left: 16px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--bg); border: 3px solid #b9860f; }
 .game-numberline .nl-tag .lbl { font-size: .8rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #8a6100; }
 .game-numberline .nl-num { font-size: 3rem; font-weight: 900; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
 @keyframes nl-swing { 0% { transform: rotate(-8deg); } 60% { transform: rotate(3deg); } 100% { transform: none; } }
@@ -305,9 +331,19 @@
 .game-numberline .nl-pr .pts.zero { background: #ddd5c6; color: var(--ink); }
 .game-numberline .nl-ways { margin-top: 12px; }
 .game-numberline .nl-ways .big { font-size: 1.35rem; font-weight: 900; }
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+  .game-numberline .nl-after { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; max-width: 1000px; margin: 0 auto; }
+  .game-numberline .nl-after .nl-ways { margin-top: 0; }
+  .game-numberline .nl-after .nl-res { margin-top: 8px; }
+  .game-numberline .nl-after .nl-help { font-size: .9rem; }
+  .game-numberline .nl-after .nl-pr { padding: 6px 12px; }
+  .game-numberline .nl-tag { margin: 2px auto 8px; padding: 10px 30px; }
+  .game-numberline .nl-num { font-size: 2.5rem; }
+  .game-numberline .nl-svg { max-width: 880px; }
+}
 @media (max-width: 520px) {
   .game-numberline .nl-num { font-size: 2.3rem; }
-  .game-numberline .nl-tag { padding: 10px 22px 10px 40px; }
+  .game-numberline .nl-tag { padding: 10px 22px; }
   .game-numberline .nl-pr { grid-template-columns: 1fr auto; }
   .game-numberline .nl-pr .d { grid-column: 1 / -1; grid-row: 2; font-size: .85rem; }
   .game-numberline .nl-pr { padding: 6px 12px; gap: 2px 10px; }
@@ -671,9 +707,32 @@
           const goldA = r.layer.appendChild(hide(svgEl('line', { x1: kx(tk), y1: 96, x2: kx(tk), y2: 160, stroke: '#8a6100', 'stroke-width': 3 })));
           const goldB = r.layer.appendChild(hide(svgEl('line', { x1: kx(tk), y1: 194, x2: kx(tk), y2: 226, stroke: '#8a6100', 'stroke-width': 3 })));
           r.layer.appendChild(hide(st));
+          // A fraction shows its equal parts: dividers across the ruler, and the parts up to the number shaded.
+          const fp = fracParts(g.item), partEls = [];
+          if (fp) {
+            const pg = svgEl('g', { class: 'nl-parts', 'pointer-events': 'none' });
+            r.layer.insertBefore(pg, r.layer.firstChild);
+            fp.parts.forEach(([a, b, on]) => {
+              if (a > 0) pg.appendChild(svgEl('line', { x1: kx(a), y1: 122, x2: kx(a), y2: 214, stroke: '#8a6100', 'stroke-width': 2, 'stroke-opacity': '.55', 'stroke-dasharray': '5 4' }));
+              if (on) partEls.push(pg.appendChild(hide(svgEl('rect', { x: kx(a) + 3, y: 124, width: Math.max(2, kx(b) - kx(a) - 6), height: 88, rx: 6, fill: '#f2b632', 'fill-opacity': '.42', stroke: '#b9860f', 'stroke-width': 2 }))));
+            });
+          }
 
           const fmtD = (o) => { const units = o / den; const val = units * span / 1000; return val === 0 ? '0' : (Math.round(val * Math.pow(10, dp)) / Math.pow(10, dp)).toString(); };
-          const markVal = (kk) => { const val = L.lo + kk * span / 1000; return (Math.round(val * Math.pow(10, dp)) / Math.pow(10, dp)).toString().replace('-', M); };
+          const markVal = (kk) => {
+            const val = L.lo + kk * span / 1000;
+            const dec = (Math.round(val * Math.pow(10, dp)) / Math.pow(10, dp)).toString().replace('-', M);
+            const it = g.item;
+            // Marks read in the number's own form: a percent as a percent, a fraction next to the nearest fraction
+            // with the same bottom number.
+            if (it.kind === 'pct') return sgn(val) + Math.abs(Math.round(val * 100)) + '%';
+            if (it.kind === 'frac' || it.kind === 'mixed') {
+              const d = it.disp ? it.disp[1] : it.v.d, nn = Math.round(val * d);
+              const near = it.kind === 'mixed' && Math.abs(nn) > d ? mixedStr({ n: nn, d }) : nn === 0 ? '0' : fracStr({ n: nn, d });
+              return dec + ' (near ' + near + ')';
+            }
+            return dec;
+          };
           const list = h('div', { class: 'nl-res' });
           const pills = [];
           order.forEach((i, j) => {
@@ -682,16 +741,20 @@
             if (pts[i]) pills.push([pill, p]);
             list.appendChild(h('div', { class: 'nl-pr', style: '--pc:' + p.color + ';animation-delay:' + (0.6 + j * 0.15) + 's' },
               h('span', null, p.name),
-              h('span', { class: 'd' }, 'marked about ' + markVal(marks[i]) + ' · ' + (spot ? 'spot on' : fmtD(off[i]) + ' away')),
+              h('span', { class: 'd' }, 'about ' + markVal(marks[i]) + ' · ' + (spot ? 'spot on' : fmtD(off[i]) + ' away')),
               pill));
           });
-          root.appendChild(h('div', { class: 'nl-help' }, 'The gold star shows the right spot. The dotted lines show each gap. 🎯 spot on: 3 points. 📍 closest: 2.'
-            + (wideP ? ' The dashed band is ' + wideP.name + "'s wider zone." : '')));
-          root.appendChild(list);
           const ws = ways(g.item);
-          root.appendChild(h('div', { class: 'reveal nl-ways' },
-            h('div', { class: 'big' }, ws[0]),
-            ws.slice(1).map((w) => h('div', null, w))));
+          const nextRow = h('div', { class: 'row center mt' }, last
+            ? h('button', { class: 'btn primary big', onclick: () => over(g) }, 'Final scores')
+            : h('button', { class: 'btn primary big', onclick: () => round(Object.assign({}, g, { round: g.round + 1 })) }, 'Next round'));
+          // On a landscape iPad the results sit beside the explanation, so Next round needs no scrolling.
+          root.appendChild(h('div', { class: 'nl-after' },
+            h('div', null, h('div', { class: 'nl-help' }, 'The gold star shows the right spot. The dotted lines show each gap. 🎯 spot on: 3 points. 📍 closest: 2.'
+              + (wideP ? ' The dashed band is ' + wideP.name + "'s wider zone." : '')), list),
+            h('div', { class: 'nl-right' }, h('div', { class: 'reveal nl-ways' },
+              h('div', { class: 'big' }, ws[0]),
+              ws.slice(1).map((w) => h('div', null, w))), nextRow)));
           const anySpot = pts.includes(3);
           const spotP = g.players.find((_, i) => pts[i] === 3);
           fx.sequence([
@@ -700,10 +763,10 @@
             () => Promise.all([fx.land(st, { sound: anySpot ? 'chime' : 'pop' }), ...zones.concat([goldA, goldB]).map((e) => fx.land(e))]),
             () => Promise.all([fx.glowLine([st], '#f2b632'), spotP ? fx.burst(st, spotP.color) : null, ...gaps.map((e) => fx.land(e))]),
             () => Promise.all(pills.map(([pill]) => fx.pop(pill, { scale: 1.2 }))),
+            // the shaded parts appear one by one, so they can be counted (at most about 1.5 s in all)
+            () => Promise.all(partEls.map((e, i) => fx.wait(i * Math.min(220, 1500 / Math.max(1, partEls.length))).then(() => fx.land(e, { sound: i ? null : 'tick' })))),
           ]);
-          root.appendChild(h('div', { class: 'row center mt' }, last
-            ? h('button', { class: 'btn primary big', onclick: () => over(g) }, 'Final scores')
-            : h('button', { class: 'btn primary big', onclick: () => round(Object.assign({}, g, { round: g.round + 1 })) }, 'Next round')));
+
         }
       }
 
@@ -713,7 +776,8 @@
         const best = Math.max(...g.scores);
         const winners = g.players.filter((_, i) => g.scores[i] === best);
         const bar = TD.scorebar(g.players); bar.update(g.scores, -1);
-        const title = winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(' and ') : winners[0].name + ' wins!';
+        const nm = winners.map((p) => p.name);
+        const title = winners.length > 1 ? 'A tie: ' + nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1] : winners[0].name + ' wins!';
         const spot = g.spot || g.players.map(() => 0), close = g.close || g.players.map(() => 0);
         const why = (i) => '🎯 ' + spot[i] + ' spot on · 📍 ' + close[i] + ' closest';
         const ranked = g.players.map((p, i) => [p, g.scores[i], i]).sort((a, b) => b[1] - a[1]);
@@ -726,7 +790,10 @@
             h('button', { class: 'btn primary big', onclick: () => round({ players: g.players, level: g.level, rounds: g.rounds, wideFor: g.wideFor, round: 1, scores: g.players.map(() => 0), starter: (g.starter + 1) % g.players.length, types: TD.shuffle(LEVEL_LINES[g.level]) }) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players'))));
         const subWhy = winners.map((p) => { const i = g.players.indexOf(p); return p.name + ': ' + spot[i] + ' spot on, ' + close[i] + ' closest'; }).join('. ');
-        TD.gameOver({ title, sub: ranked.map(([p, s]) => p.name + ' ' + s).join(', ') + ' after ' + g.rounds + ' rounds. ' + subWhy + '.', color: winners.length > 1 ? '#1f4e5f' : winners[0].color, winner: winners.length > 1 ? winners : winners[0], players: g.players });
+        // Talk-about-it questions that fit the level played: Medium has no negative numbers.
+        const own = TD.shuffle((self.debrief || []).filter((q) => g.level === 'advanced' || !/negative/i.test(q)));
+        TD.gameOver({ title, sub: ranked.map(([p, s]) => p.name + ' ' + s).join(', ') + ' after ' + g.rounds + ' rounds. ' + subWhy + '.', color: winners.length > 1 ? '#1f4e5f' : winners[0].color, winner: winners.length > 1 ? winners : winners[0], players: g.players,
+          questions: own.concat(TD.shuffle(TD.DEBRIEF || [])) });
       }
 
       setup();

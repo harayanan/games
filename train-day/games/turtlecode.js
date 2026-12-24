@@ -135,6 +135,8 @@
   const PENS = ['#1f4e5f', '#e4572e', '#2a9d8f', '#7b5ea7', '#d99a00', '#3a86ff'];
   const PEN_NAMES = ['Dark', 'Orange', 'Green', 'Purple', 'Gold', 'Blue'];
   const WORD = { F: 'Forward', L: 'Left', R: 'Right', l: 'Tilt', r: 'Tilt', U: 'Lift', D: 'Draw', C: 'Colour', REP: 'Repeat' };
+  // The palette says which way a Tilt goes; the strip keeps the short word and the arrow.
+  const PAL_WORD = Object.assign({}, WORD, { l: 'Tilt left', r: 'Tilt right' });
   const SAY = { F: (n) => 'Forward ' + n, L: () => 'Turn left', R: () => 'Turn right', l: () => 'Tilt left (half a turn)', r: () => 'Tilt right (half a turn)',
     U: () => 'Lift the pen', D: () => 'Put the pen down', C: () => 'Change colour', REP: (n) => 'Repeat ' + n + ' times' };
   const IDEAS = [
@@ -180,6 +182,58 @@
     return s + '</svg>';
   }
 
+  // A bold gallery picture: no grid, thick lines, cropped to the drawing plus one square.
+  function boundsOf(pts) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    pts.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+    if (!isFinite(x0)) { x0 = y0 = 0; x1 = y1 = TCS.SIZE; }
+    // square view, centred on the drawing, one square of margin
+    const side = Math.max(x1 - x0, y1 - y0, 2) + 2, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    return { x: cx - side / 2, y: cy - side / 2, side };
+  }
+  function galleryPic(d, attrs) {
+    const res = TCS.run(TCS.parse(d.prog), d.start);
+    const pts = [];
+    res.segs.forEach((_, k) => { const [a, b, c, e] = k.split(',').map(Number); pts.push([a, b], [c, e]); });
+    const B = boundsOf(pts), sw = Math.max(0.3, B.side * 0.045);
+    let s = `<svg viewBox="${B.x} ${B.y} ${B.side} ${B.side}" ${attrs || ''}>`;
+    s += `<rect x="${B.x}" y="${B.y}" width="${B.side}" height="${B.side}" rx="${B.side * 0.06}" fill="#fffdf6"/>`;
+    res.segs.forEach((col, k) => { const [a, b, c, e] = k.split(',').map(Number); s += `<line x1="${a}" y1="${b}" x2="${c}" y2="${e}" stroke="${PENS[col] || PENS[0]}" stroke-width="${sw.toFixed(2)}" stroke-linecap="round"/>`; });
+    return s + '</svg>';
+  }
+  // A saved design's date: new ones keep t (ms); old ones have a base-36 time as their id.
+  const designTime = (d) => {
+    if (d.t) return d.t;
+    const ms = parseInt(String(d.id), 36);
+    return ms > 1.5e12 && ms < 4e12 ? ms : undefined;
+  };
+  // Name ideas from the drawing idea she picked ("🧱 A wall of bricks" gives "Wall of bricks").
+  function ideaName(idea, by) {
+    if (!idea) return '';
+    let t = idea.replace(/^✏️ Changing /, '');
+    if (t !== idea) return t.slice(0, 24);
+    t = t.replace(/^[^A-Za-z]+/, '').replace(/^(a|an|the) /i, '');
+    if (/letter of your name/i.test(t)) return 'Letter ' + ((by || 'A')[0] || 'A').toUpperCase();
+    t = t.split(':')[0].split(' that ')[0];
+    if (t.length > 24) t = t.split(' with ')[0];
+    return (t.charAt(0).toUpperCase() + t.slice(1)).slice(0, 24);
+  }
+  // On-screen keyboard (the same one Story Chain and Creature Lab use), so naming never opens the iPad keyboard.
+  function keyboard(initial, max, onChange) {
+    const h = TD.h;
+    let val = initial || '';
+    const out = h('div', { class: 'kb-out' });
+    const paint = () => { out.textContent = val || ' '; onChange(val); };
+    const key = (label, fn, cls) => h('button', { class: cls || '', onclick: () => { fn(); TD.sound('tap'); paint(); } }, label);
+    const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((r, ri) => h('div', { class: 'kb-row' },
+      r.split('').map((ch) => key(ch, () => { if (val.length < max) { const prev = val.slice(-1); val += (!val || prev === ' ' || prev === '-') ? ch : ch.toLowerCase(); } })),
+      ri === 2 ? key('⌫', () => { val = val.slice(0, -1); }, 'm') : null));
+    rows.push(h('div', { class: 'kb-row' }, key('space', () => { if (val && val.length < max && val.slice(-1) !== ' ') val += ' '; }, 'w'), key('-', () => { if (val && val.length < max) val += '-'; }, ''), key('Clear', () => { val = ''; }, 'm')));
+    const el = h('div', { class: 'kb' }, out, rows);
+    paint();
+    return el;
+  }
+
   // ---------- rule book picture: a program strip and what it draws ----------
   const RULES_SVG = (() => {
     const sq = TCS.run(TCS.parse('4[F2 R]'), [6, 7, 0]);
@@ -213,6 +267,11 @@
     players: '1–3',
     time: '15–40 min',
     blurb: 'Build a program from big tiles. The turtle walks it and draws. Match the picture, fix bugs, make your own.',
+    // Saved designs, for a shelf of everything made on the train. Reads the gallery straight from storage.
+    made: () => (TD.store.get(ID + ':gallery', []) || []).map((d) => ({
+      key: String(d.id), title: d.name, by: d.by, date: designTime(d),
+      svg: galleryPic(d, 'xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' + TD.esc(d.name) + '"'),
+    })).reverse(),
     skills: ['logic', 'creativity', 'teamwork'],
     coach: [
       'Point to where the turtle is. Which way is it facing?',
@@ -252,10 +311,10 @@
     <ul>
       <li><b>Forward 1, 2, 3</b>: walk that many squares and draw.</li>
       <li><b>Left</b> and <b>Right</b>: turn a quarter turn. It is the turtle's left, not yours.</li>
-      <li><b>Tilt</b>: half of a turn, to walk on a slant.</li>
+      <li><b>Tilt left</b> and <b>Tilt right</b>: half of a turn, to walk on a slant.</li>
       <li><b>Lift</b> and <b>Draw</b>: lift the pen to walk without a line. Draw puts it down.</li>
       <li><b>Colour</b>: change the pen colour. Tap the tile in the strip to pick a colour.</li>
-      <li><b>Repeat</b>: do the tiles inside it again. Tap the number to change it.</li>
+      <li><b>Repeat</b>: do the tiles inside it again. A new Repeat does it 2 times. Tap − or + to change it. Later, tap the Repeat tile in the strip to change it again.</li>
     </ul>
     <h3>Changing the program</h3>
     <ul>
@@ -269,7 +328,7 @@
       <li><b>Starter</b>: lines, corners, a square, stairs.</li>
       <li><b>Repeat</b>: the same kind of picture in fewer tiles.</li>
       <li><b>Fix the bug</b>: the iPad shows a broken program. Find the bug together.</li>
-      <li><b>Make your own</b>: draw anything and save it. Then challenge the others to copy it with your number of tiles.</li>
+      <li><b>Make your own</b>: draw anything and save it with your name. Tap a picture in the gallery to watch the turtle draw it again. Then challenge the others to copy it with your number of tiles.</li>
     </ul>
     <h3>Tips</h3>
     <ul>
@@ -298,6 +357,9 @@
       const saveGallery = () => TD.store.set(GKEY, gallery);
       const players = () => S.players || TD.names().slice(0, TD.store.get('count:' + ID, 3)).map((name, i) => ({ name, color: TD.COLORS[i], index: i }));
       const coder = () => { const ps = players(); return ps[S.coder % ps.length]; };
+      // Make your own has its own maker (S.maker, a name), so puzzle turns never decide who made a drawing.
+      const maker = () => { const ps = players(); return ps.find((p) => p.name === S.maker) || coder(); };
+      const overlays = () => document.querySelectorAll('.tc-ov').forEach((n) => { if (n.stop) n.stop(); n.remove(); });
       let alive = true;
       let play = null; // running playback
       let G = null; // guided first round
@@ -321,10 +383,10 @@
         const head = h('div', { class: 'card center tc-home' },
           h('div', { class: 'tc-hero', html: pictureSvg({ segs: TCS.run(TCS.parse('4[4[F2 R] R]'), [5, 5, 0]).segs, start: [5, 5, 1], attrs: 'aria-hidden="true"' }) }),
           h('p', { class: 'tc-goal' }, 'Build a program from tiles. The turtle walks it and draws.'),
-          h('button', { class: 'btn primary big tc-quick', onclick: () => quickOne() }, '▶ Try a quick one'),
+          h('button', { class: 'btn primary big tc-quick', 'data-quick': '', onclick: () => quickOne() }, '▶ Try a quick one'),
           h('p', { class: 'muted small mt' }, 'One minute. The iPad shows you each tap.'));
         root.appendChild(head);
-        const lv = h('div', { class: 'tc-levels' });
+        const lv = h('div', { class: 'tc-levels', 'data-menu': '' });
         LEVELS.forEach((L, i) => {
           const done = L.puzzles.filter((p) => S.solved[p.id]).length;
           lv.appendChild(h('button', { class: 'tc-level', onclick: () => levelView(L) },
@@ -377,6 +439,7 @@
         root.appendChild(h('div', { class: 'row between mb' },
           h('button', { class: 'btn ghost', onclick: home }, '‹ Levels'),
           h('h2', { class: 'tc-h' }, L.icon + ' ' + L.title)));
+        root.lastChild.setAttribute('data-menu', '');
         root.appendChild(h('p', { class: 'tc-goal' }, L.what));
         const grid = h('div', { class: 'tc-pgrid' });
         L.puzzles.forEach((p, i) => {
@@ -400,9 +463,21 @@
           { text: 'It drew a line up. Now it must turn. Tap Right.', target: pal('R') },
           { text: 'Tap Forward 2.', target: pal('F2') },
           { text: 'Tap Run again. The turtle always starts from the beginning.', target: run, wait: 'run' },
+          { text: 'It matches. Keep it: tap Save it to the gallery.', target: () => root.querySelector('.tc-qsave') },
         ] };
         puzzleView(QUICK, { fresh: true });
         guideNext();
+      }
+      const QUICK_NAME = 'My first corner';
+      // The quick one ends by keeping her program: it goes into the gallery under the coder's name (once).
+      function quickSave(btn) {
+        const prog = TCS.fmt(W.prog), by = coder().name;
+        if (!gallery.some((d) => d.prog === prog && d.name === QUICK_NAME && d.by === by)) {
+          gallery.push({ id: Date.now().toString(36), t: Date.now(), name: QUICK_NAME, by, start: W.p.start.slice(), prog, tiles: TCS.count(W.prog), date: new Date().toLocaleDateString() });
+          saveGallery();
+        }
+        TD.sound('chime');
+        if (btn) { btn.disabled = true; btn.textContent = '✓ Saved by ' + by; TD.fx.pop(btn); }
       }
       function guideNext() {
         if (!G) return;
@@ -426,8 +501,11 @@
           const t = G.step.target && G.step.target();
           if (t) { t.classList.add('tc-glow'); if (t.scrollIntoView) t.scrollIntoView({ block: 'nearest' }); }
         } else {
-          bar.appendChild(h('span', { class: 'tc-guide-t' }, '✓ Your first program: 3 tiles, and it matches. Your go.'));
-          bar.appendChild(h('button', { class: 'btn primary', onclick: () => { G = null; levelView(LEVELS[0]); } }, 'Starter puzzles ›'));
+          bar.classList.add('end');
+          bar.appendChild(h('span', { class: 'tc-guide-t' }, '✓ "' + QUICK_NAME + '" is in the gallery. Next: copy pictures, or draw your own.'));
+          bar.appendChild(h('div', { class: 'tc-guide-btns' },
+            h('button', { class: 'btn primary', onclick: () => { G = null; levelView(LEVELS[0]); } }, 'Starter puzzles ›'),
+            h('button', { class: 'btn sun', onclick: () => { G = null; makeHome(); } }, '🎨 Make your own')));
         }
       }
 
@@ -448,7 +526,7 @@
         W.hist.push(JSON.stringify({ prog: W.prog, cursor: W.cursor }));
         if (W.hist.length > 60) W.hist.shift();
         fn();
-        if (!keepSel) W.sel = null; W.result = null; W.verdict = null; W.showMe = false; W.guesses = []; W.phase = 'edit';
+        if (!keepSel) W.sel = null; W.repNote = null; W.result = null; W.verdict = null; W.showMe = false; W.guesses = []; W.phase = 'edit';
         S.work[W.p.id] = TCS.fmt(W.prog); save();
         clearDrawing();
         drawBench();
@@ -480,9 +558,18 @@
           else item = { k: t };
           list.splice(W.cursor.pos, 0, item);
           placed = { path: W.cursor.path.join('.'), idx: W.cursor.pos };
-          if (t === 'REP') W.cursor = { path: W.cursor.path.concat(W.cursor.pos), pos: 0 };
-          else W.cursor = { path: W.cursor.path, pos: W.cursor.pos + 1 };
-        });
+          if (t === 'REP') {
+            // A new Repeat is selected at once, so its − 2 times + control shows. Tiles tapped next go inside it.
+            W.sel = { path: W.cursor.path.slice(), idx: W.cursor.pos };
+            W.cursor = { path: W.cursor.path.concat(W.cursor.pos), pos: 0 };
+          } else W.cursor = { path: W.cursor.path, pos: W.cursor.pos + 1 };
+        }, t === 'REP');
+        if (t === 'REP') {
+          W.repNote = S.repTip ? 'Repeat 2 times. Tap − or + to change it. Then add the tiles to repeat.'
+            : 'New Repeat: 2 times. Tap − or + to change it. Later, tap the Repeat tile to change how many times.';
+          if (!S.repTip) { S.repTip = true; save(); }
+          setStatus(W.repNote, 'ask');
+        }
         // The new tile travels from the palette into its place in the strip. A copy flies over the page, because
         // the strip scrolls and would clip the real tile on its way in.
         const el = placed && root.querySelector('.tc-strip [data-path="' + placed.path + '"][data-idx="' + placed.idx + '"]');
@@ -550,7 +637,8 @@
           // One button shows the speed and switches it (it used to be a second row of buttons under Run).
           h('button', { class: 'btn ghost tc-spd', 'aria-label': 'Turtle speed: ' + (S.speed === 'quick' ? 'quick' : 'calm') + '. Tap to change.',
             onclick: () => { if (play) return; S.speed = S.speed === 'quick' ? 'calm' : 'quick'; save(); drawBench(); } }, S.speed === 'quick' ? '🐇 Quick' : '🐢 Calm'),
-          ps.length > 1 ? h('span', { class: 'tc-coder', style: '--pc:' + cd.color }, '🧑‍💻 ' + cd.name) : null);
+          ps.length > 1 && isMake ? makerChip()
+            : ps.length > 1 ? h('span', { class: 'tc-coder', style: '--pc:' + cd.color }, '🧑‍💻 ' + cd.name) : null);
         root.appendChild(head);
         // A hidden .td-guide marker tells app.js a guided round is running, so it skips its goal card.
         if (G) { root.appendChild(h('div', { class: 'tc-guide' })); root.appendChild(h('i', { class: 'td-guide', hidden: true, 'aria-hidden': 'true' })); }
@@ -569,11 +657,22 @@
         enableDrag();
       }
 
+      // In Make your own the chip says whose drawing it is. Tap it to pass the credit to the next player.
+      function makerChip() {
+        const ps = players(), mk = maker();
+        return h('button', { class: 'tc-coder tc-maker', style: '--pc:' + mk.color, 'aria-label': 'Drawing by ' + mk.name + '. Tap to change who is drawing.',
+          onclick: () => {
+            if (play) return;
+            const i = ps.findIndex((p) => p.name === mk.name);
+            S.maker = ps[(i + 1) % ps.length].name; save(); TD.sound('tap'); drawBench();
+          } }, '🎨 ' + mk.name + ' ⇄');
+      }
       function statusText() {
-        const n = TCS.count(W.prog), cd = coder(), ps = players();
+        const n = TCS.count(W.prog), cd = W.mode === 'make' ? maker() : coder(), ps = players();
         const who = ps.length > 1 ? cd.name + ': ' : '';
         if (W.p.level === 'debug' && !W.hist.length) return 'This program has a bug. Tap Run to see what it draws.';
         if (!n) return who + (W.mode === 'make' ? 'tap tiles to start your drawing.' : 'tap a tile to start your program.');
+        if (W.repNote) return W.repNote;
         if (W.cursor.path.length) return who + 'add tiles inside the Repeat. Tap "Done with Repeat" when it is ready.';
         return who + 'add more tiles, or tap Run. (' + n + ' tile' + (n > 1 ? 's' : '') + ')';
       }
@@ -795,7 +894,7 @@
             onclick: () => addTile(t), 'aria-label': SAY[k](t[1] || 2),
           }, h('span', { class: 'ic', html: tileIcon(k, t === 'C' ? PENS[1] : null) }),
           k === 'F' ? h('span', { class: 'num' }, t[1]) : null,
-          h('span', { class: 'w' }, WORD[k])));
+          h('span', { class: 'w' }, PAL_WORD[k])));
         });
         return pal;
       }
@@ -939,7 +1038,7 @@
         const n = TCS.count(W.prog);
         let v;
         if (G) guideEvent('run');
-        if (G && G.step) v = { text: 'Half done. The dashed line turns at the top.', kind: 'run' };
+        if (G && G.step && G.i < 4) v = { text: 'Half done. The dashed line turns at the top.', kind: 'run' };
         else if (r.res.stop === 'bump') { v = { text: 'Bump! The turtle reached the edge of the grid. Which tile sent it there?' + gtext, kind: 'bad', bump: true }; }
         else if (r.res.stop === 'long') v = { text: 'That program runs a very long time. Try smaller Repeat numbers.', kind: 'bad' };
         else if (W.mode === 'make') v = { text: 'Done: ' + n + ' tiles.' + gtext + ' Change it, or tap Save to keep it.', kind: 'good' };
@@ -984,6 +1083,10 @@
         setStatus(v.text, v.kind);
         const rb = root.querySelector('.tc-runbar');
         if (v.bump) markTile(r.res.events[r.res.events.length - 1]);
+        if (W.p.level === 'quick' && r.cmp && r.cmp.match) {
+          const qs = h('button', { class: 'btn sun big tc-qsave', onclick: (e) => quickSave(e.currentTarget) }, '💾 Save it to the gallery');
+          rb.insertBefore(qs, rb.firstChild);
+        }
         if (v.next) {
           TD.clear(rb);
           const nextP = nextPuzzle(W.p);
@@ -1037,13 +1140,13 @@
           h('div', { class: 'row center mt' },
             h('button', { class: 'btn primary big', onclick: () => { S.idea = ''; save(); startFree(); } }, S.work.free ? 'Carry on drawing ›' : 'Start drawing ›'),
             S.work.free ? h('button', { class: 'btn ghost', onclick: () => { S.work.free = ''; S.idea = ''; save(); startFree(); } }, 'Blank page') : null)));
-        const c = h('div', { class: 'card' }, h('h2', null, '🖼️ Gallery'));
+        const c = h('div', { class: 'card', 'data-menu': '' }, h('h2', null, '🖼️ Gallery'));
         if (!gallery.length) c.appendChild(h('p', { class: 'muted' }, 'Designs you save go here, on this iPad.'));
+        else c.appendChild(h('p', { class: 'small muted' }, 'Tap a picture to see it big and watch the turtle draw it.'));
         const g = h('div', { class: 'tc-gal' });
         gallery.slice().reverse().forEach((d) => {
-          const res = TCS.run(TCS.parse(d.prog), d.start);
           const card = h('div', { class: 'tc-gcard' },
-            h('div', { class: 'tc-pz-pic', html: pictureSvg({ segs: res.segs, attrs: 'aria-hidden="true"' }) }),
+            h('button', { class: 'tc-gpic', 'aria-label': 'Show ' + d.name + ' big', onclick: () => bigView(d), html: galleryPic(d, 'aria-hidden="true"') }),
             h('b', null, d.name), h('span', { class: 'small muted' }, 'by ' + d.by + ' · ' + d.tiles + ' tiles'),
             h('div', { class: 'row center' },
               h('button', { class: 'btn primary', onclick: () => challenge(d) }, '🎯 Copy it'),
@@ -1072,34 +1175,136 @@
         S.work[p.id] = S.work[p.id] || '';
         puzzleView(p, { mode: 'challenge', fresh: true });
       }
+      // The big view: the picture fills the screen and the turtle draws it again at Calm speed.
+      function bigView(d) {
+        overlays();
+        const ov = h('div', { class: 'celebrate tc-ov tc-big', style: '--pc:#1f4e5f', role: 'dialog', 'aria-label': d.name });
+        const pic = h('div', { class: 'tc-big-pic' });
+        let gen = 0, tw = null, tm = 0;
+        const stop = () => { gen++; clearTimeout(tm); if (tw) { tw.kill(); tw = null; } };
+        ov.stop = stop;
+        function replay() {
+          stop();
+          const me = gen;
+          const res = TCS.run(TCS.parse(d.prog), d.start);
+          const moves = [];
+          res.events.forEach((ev) => ev.moves.forEach((m) => moves.push(m)));
+          const pts = [[d.start[0], d.start[1]]];
+          moves.forEach((m) => pts.push([m[2], m[3]]));
+          const B = boundsOf(pts), sw = Math.max(0.24, B.side * 0.03);
+          pic.innerHTML = `<svg viewBox="${B.x} ${B.y} ${B.side} ${B.side}" role="img" aria-label="${TD.esc(d.name)}"><rect x="${B.x}" y="${B.y}" width="${B.side}" height="${B.side}" rx="${B.side * 0.04}" fill="#fffdf6"/><g class="tcb-lines"></g><g class="tcb-t">${TURTLE}</g></svg>`;
+          const lines = pic.querySelector('.tcb-lines'), tg = pic.querySelector('.tcb-t');
+          const sc = Math.max(0.6, B.side * 0.09);
+          let deg = d.start[2] * 45;
+          const put = (x, y) => tg.setAttribute('transform', `translate(${x} ${y}) rotate(${deg}) scale(${sc})`);
+          const line = (m) => {
+            const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            ['x1', 'y1', 'x2', 'y2'].forEach((k, i) => ln.setAttribute(k, m[i]));
+            ln.setAttribute('stroke', PENS[m[5]] || PENS[0]); ln.setAttribute('stroke-width', sw.toFixed(2)); ln.setAttribute('stroke-linecap', 'round');
+            lines.appendChild(ln); return ln;
+          };
+          put(d.start[0], d.start[1]);
+          const g = window.gsap;
+          if (RM() || TD.fx.still() || !g || !moves.length) {
+            moves.forEach((m) => { if (m[4]) line(m); });
+            const last = moves[moves.length - 1];
+            if (last) { deg = Math.atan2(last[3] - last[1], last[2] - last[0]) * 180 / Math.PI + 90; put(last[2], last[3]); }
+            return;
+          }
+          // Calm speed, squeezed into about 10 s for a long drawing.
+          const per = Math.max(0.12, Math.min(0.5, 10 / moves.length));
+          let k = 0;
+          const next = () => {
+            if (me !== gen || !ov.isConnected) return;
+            if (k >= moves.length) { tw = null; return; }
+            const m = moves[k++];
+            deg = Math.atan2(m[3] - m[1], m[2] - m[0]) * 180 / Math.PI + 90;
+            const ln = m[4] ? line([m[0], m[1], m[0], m[1], true, m[5]]) : null;
+            const o = { x: m[0], y: m[1] };
+            tw = g.to(o, { x: m[2], y: m[3], duration: per, ease: 'none', onUpdate: () => { put(o.x, o.y); if (ln) { ln.setAttribute('x2', o.x); ln.setAttribute('y2', o.y); } },
+              onComplete: () => { put(m[2], m[3]); if (ln) { ln.setAttribute('x2', m[2]); ln.setAttribute('y2', m[3]); } tm = setTimeout(next, 40); } });
+          };
+          tm = setTimeout(next, 350);
+        }
+        const close = () => { stop(); ov.remove(); };
+        const when = designTime(d);
+        ov.appendChild(h('div', { class: 'celebrate-in tc-big-in' },
+          h('h2', null, d.name),
+          h('p', { class: 'tc-big-by' }, 'by ' + d.by + ' · ' + d.tiles + ' tiles' + (when ? ' · ' + new Date(when).toLocaleDateString() : '')),
+          pic,
+          h('div', { class: 'row center' },
+            h('button', { class: 'btn big', onclick: () => { TD.sound('tap'); replay(); } }, '▶ Watch it again'),
+            h('button', { class: 'btn', onclick: () => { close(); challenge(d); } }, '🎯 Copy it'),
+            h('button', { class: 'btn', onclick: close }, 'Close'))));
+        document.body.appendChild(ov);
+        replay();
+      }
+      // Save box: an overlay, so nothing scrolls. Who made it (chips), then a name: one from her idea, two more,
+      // or spelled on the on-screen keyboard.
       function saveDesign() {
         const res = TCS.run(W.prog, W.p.start);
         if (!res.segs.size) { setStatus('Nothing is drawn yet. Is the pen lifted?', 'bad'); return; }
-        const rb = root.querySelector('.tc-runbar');
-        TD.clear(rb);
-        const names = TD.shuffle(NAMES).slice(0, 3);
-        const inp = h('input', { class: 'field', maxLength: 24, placeholder: 'Or type a name' });
-        let pick = names[0];
-        const choose = h('div', { class: 'seg' }, names.map((nm) => h('button', { class: 'seg-btn' + (nm === pick ? ' on' : ''), onclick: (e) => {
-          pick = nm; inp.value = ''; choose.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('on', b === e.currentTarget));
-        } }, nm)));
-        const box = h('div', { class: 'tc-savebox' },
-          h('b', null, coder().name + '’s …'), choose, inp,
-          h('div', { class: 'row' },
-            h('button', { class: 'btn primary', onclick: () => {
-              const name = inp.value.trim() || pick;
-              gallery.push({ id: Date.now().toString(36), name, by: coder().name, start: W.p.start.slice(), prog: TCS.fmt(W.prog), tiles: TCS.count(W.prog), date: new Date().toLocaleDateString() });
-              saveGallery(); TD.sound('chime');
-              S.work.free = ''; S.idea = ''; save();
-              makeHome();
-            } }, '💾 Save to the gallery'),
-            h('button', { class: 'btn ghost', onclick: () => drawBench() }, 'Cancel')));
-        rb.appendChild(box);
+        overlays();
+        const ps = players();
+        let by = maker().name;
+        const extra = TD.shuffle(NAMES).slice(0, 3);
+        const ideasFor = (who) => {
+          const first = ideaName(S.idea, who) || extra[2];
+          return [first, who + '’s ' + extra[0], extra[1]].filter((x, i, a) => a.indexOf(x) === i);
+        };
+        let ideas = ideasFor(by), pick = ideas[0], typed = '';
+        const draft = { id: Date.now().toString(36), start: W.p.start.slice(), prog: TCS.fmt(W.prog), tiles: TCS.count(W.prog) };
+        const ov = h('div', { class: 'celebrate tc-ov tc-save', style: '--pc:#2a9d8f', role: 'dialog', 'aria-label': 'Save to the gallery' });
+        const whoRow = h('div', { class: 'tc-chips' });
+        const nameRow = h('div', { class: 'tc-chips' });
+        const saveBtn = h('button', { class: 'btn big tc-save-go' }, '💾 Save');
+        const kbw = h('div', { class: 'tc-kbw hidden' }, keyboard('', 24, (v) => {
+          typed = v.trim();
+          if (typed) pick = typed; else if (!ideas.includes(pick)) pick = ideas[0];
+          if (nameRow.childNodes.length) drawRows();
+        }));
+        function drawRows() {
+          TD.clear(whoRow); TD.clear(nameRow);
+          if (ps.length > 1) ps.forEach((p) => whoRow.appendChild(h('button', { class: 'tc-chip' + (p.name === by ? ' on' : ''), style: '--pc:' + p.color, 'aria-pressed': p.name === by ? 'true' : 'false',
+            onclick: () => { const wasIdea = ideas.indexOf(pick); by = p.name; S.maker = by; save(); ideas = ideasFor(by); if (wasIdea >= 0) pick = ideas[wasIdea] || ideas[0]; TD.sound('tap'); drawRows(); } }, p.name)));
+          ideas.forEach((nm) => nameRow.appendChild(h('button', { class: 'tc-chip name' + (pick === nm ? ' on' : ''), 'aria-pressed': pick === nm ? 'true' : 'false',
+            onclick: () => { pick = nm; TD.sound('tap'); drawRows(); } }, nm)));
+          nameRow.appendChild(h('button', { class: 'tc-chip name' + (typed && pick === typed ? ' on' : ''), onclick: () => {
+            kbw.classList.remove('hidden'); ov.classList.add('typing'); if (typed) pick = typed; drawRows();
+          } }, '✏️ ' + (typed || 'Spell our own name')));
+          saveBtn.textContent = '💾 Save “' + pick + '”';
+          saveBtn.disabled = !pick;
+        }
+        saveBtn.onclick = () => {
+          if (!pick) return;
+          gallery.push(Object.assign(draft, { t: Date.now(), name: pick, by, date: new Date().toLocaleDateString() }));
+          saveGallery(); TD.sound('chime');
+          S.work.free = ''; S.idea = ''; save();
+          ov.remove();
+          makeHome();
+          const first = root.querySelector('.tc-gcard');
+          if (first) TD.fx.land(first);
+        };
+        drawRows();
+        ov.appendChild(h('div', { class: 'celebrate-in tc-save-in' },
+          h('h2', null, 'Save to the gallery'),
+          h('div', { class: 'tc-save-pic', html: galleryPic(draft, 'aria-hidden="true"') }),
+          ps.length > 1 ? h('p', { class: 'tc-lab' }, 'Made by') : null, ps.length > 1 ? whoRow : null,
+          h('p', { class: 'tc-lab' }, 'Its name'), nameRow, kbw,
+          h('div', { class: 'row center' }, saveBtn, h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Cancel'))));
+        document.body.appendChild(ov);
       }
 
+      // A shelf of everything made on the train can open one design here.
+      const showKey = TD.store.get(ID + ':showMade', null);
+      if (showKey != null) {
+        TD.store.del(ID + ':showMade');
+        const d = gallery.find((x) => String(x.id) === String(showKey));
+        if (d) { makeHome(); bigView(d); } else home();
+      } else
       home();
       return () => {
-        alive = false; stopPlay(); dropOffer(); TD.fx.undrag(root); TD.fx.skip();
+        alive = false; stopPlay(); dropOffer(); overlays(); TD.fx.undrag(root); TD.fx.skip();
         const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
       };
     },
@@ -1211,10 +1416,45 @@
 .game-turtlecode .tc-ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin-top: 8px; }
 .game-turtlecode .tc-idea { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 12px; border-radius: 14px; border: 2px solid var(--line); background: #fffdf6; text-align: left; box-shadow: 0 3px 0 var(--line); color: var(--ink); }
 .game-turtlecode .tc-idea span { font-size: 1.6rem; }
-.game-turtlecode .tc-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.game-turtlecode .tc-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
 .game-turtlecode .tc-gcard { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px; border: 2px solid var(--line); border-radius: 16px; text-align: center; }
 .game-turtlecode .tc-gcard .btn { min-height: 44px; padding: 6px 10px; }
-.game-turtlecode .tc-savebox { display: flex; flex-direction: column; gap: 8px; width: 100%; background: #fff8e3; border: 2px solid #e7cf8a; border-radius: 14px; padding: 10px; }
+.game-turtlecode .tc-gcard .row { gap: 6px; }
+.game-turtlecode .tc-gpic { padding: 0; border: 2px solid #e4dccd; border-radius: 12px; background: #fffdf6; width: 100%; max-width: 160px; aspect-ratio: 1; overflow: hidden; }
+.game-turtlecode .tc-gpic svg { width: 100%; height: 100%; display: block; }
+.game-turtlecode .tc-maker { border: 0; font: inherit; font-weight: 800; min-height: 44px; box-shadow: 0 3px 0 rgba(0,0,0,.25); }
+.game-turtlecode .tc-guide.end { flex-wrap: wrap; }
+.game-turtlecode .tc-guide-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.game-turtlecode .tc-guide.end .tc-guide-btns { flex: 1 1 auto; justify-content: flex-end; }
+@media (max-width: 520px) { .game-turtlecode .tc-guide.end .tc-guide-btns { flex-basis: 100%; flex-wrap: nowrap; justify-content: flex-start; } .game-turtlecode .tc-guide-btns .btn { padding: 6px 12px; font-size: .95rem; } }
+.tc-ov { padding: 14px; }
+.tc-ov .celebrate-in { max-width: 640px; width: 100%; gap: 10px; }
+.tc-ov h2 { margin: 0; font-size: 1.7rem; }
+.tc-ov .tc-lab { margin: 0; font-weight: 800; }
+.tc-ov .tc-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.tc-ov .tc-chip { min-height: 48px; padding: 6px 16px; border-radius: 999px; border: 3px solid #fff; background: rgba(255,255,255,.14); color: #fff; font: inherit; font-weight: 800; font-size: 1.05rem; }
+.tc-ov .tc-chip.on { background: #fff; color: #17675d; box-shadow: 0 0 0 3px var(--pc), 0 0 0 6px #fff; }
+.tc-ov .tc-chip:not(.name).on { background: var(--pc); color: #fff; }
+.tc-ov .tc-save-pic svg { width: 120px; height: 120px; display: block; border-radius: 12px; }
+.tc-ov .tc-save-go:disabled { opacity: .6; }
+.tc-ov .hidden { display: none; }
+.tc-ov .tc-kbw { width: 100%; }
+.tc-ov .kb { max-width: 620px; margin: 0 auto; }
+.tc-ov .kb-out { min-height: 50px; border: 3px solid #fff; border-radius: 14px; background: #fffdf8; color: var(--ink); font-size: 1.35rem; font-weight: 800; padding: 6px 14px; margin-bottom: 6px; text-align: center; }
+.tc-ov .kb-row { display: flex; gap: 5px; justify-content: center; margin-top: 5px; }
+.tc-ov .kb-row button { flex: 1 1 0; max-width: 54px; min-height: 48px; border-radius: 10px; border: 2px solid #fff; background: #fff; color: var(--ink); font: inherit; font-weight: 800; font-size: 1.1rem; box-shadow: 0 2px 0 rgba(0,0,0,.25); padding: 0; }
+.tc-ov .kb-row button.w { max-width: 200px; flex-grow: 4; font-size: .95rem; }
+.tc-ov .kb-row button.m { max-width: 90px; flex-grow: 1.6; font-size: .95rem; }
+.tc-ov .tc-big-by { margin: 0; font-weight: 700; }
+.tc-ov .tc-big-pic svg { width: min(86vw, calc(100vh - 260px), 640px); height: auto; display: block; border-radius: 18px; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+@media (max-width: 520px), (max-height: 760px) {
+  .tc-ov h2 { font-size: 1.35rem; }
+  .tc-ov .celebrate-in { gap: 8px; }
+  .tc-ov.typing .tc-save-pic { display: none; }
+  .tc-ov .tc-chip { min-height: 44px; padding: 4px 12px; font-size: .98rem; }
+  .tc-ov .kb-row { gap: 3px; }
+  .tc-ov .kb-row button { min-height: 44px; font-size: 1rem; }
+}
 @media (max-width: 520px) {
   .game-turtlecode .tc-tile { width: 50px; min-height: 56px; }
   .game-turtlecode .tc-tile.big { width: 52px; min-height: 60px; }

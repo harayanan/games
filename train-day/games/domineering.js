@@ -74,7 +74,8 @@
 .game-domineering .dm-resume { max-width: 520px; margin: 0 auto 14px; }
 .game-domineering .dm-opt h3 { margin-top: 4px; }
 .game-domineering .dm-opt p { margin-bottom: 6px; }
-.game-domineering .dm-count b { color: color-mix(in srgb, var(--pc) 78%, black); }
+.game-domineering .dm-count b { color: color-mix(in srgb, var(--pc) 78%, black); line-height: 1; }
+.game-domineering .dm-count { min-height: 34px; }
 .game-domineering .btn.tgl.on { border-color: var(--rail); box-shadow: 0 3px 0 var(--rail); }
 /* Face to face: the far player's banner and status sit above the board, turned to face them; the near player's
    sit below the board. */
@@ -90,6 +91,18 @@
 @media (orientation: landscape) and (min-width: 900px) {
   .game-domineering .td-lay.face { grid-template-rows: auto auto 1fr; grid-template-areas: "board far" "board side" "board bot"; }
   .game-domineering .td-lay.face > .dm-far { grid-area: far; }
+}
+.game-domineering .dm-far .dm-counts { margin-bottom: 4px; }
+.game-domineering .dm-far .dm-status { min-height: 2.4em; margin: 0 0 2px; }
+.game-domineering .dm-farctl { margin-top: 0; min-height: 46px; }
+.game-domineering .dm-farctl.off { visibility: hidden; }
+@media (orientation: landscape) and (min-width: 900px) {
+  main#app:has(> .game-domineering) { max-width: 1180px; }
+  .game-domineering .td-bot .dm-ctrl { display: grid; grid-template-columns: 1fr 1fr; }
+  .game-domineering .td-bot .dm-ctrl .btn { width: 100%; padding: 8px 8px; }
+  .game-domineering .td-lay.face { grid-template-rows: 1fr auto auto; }
+  .game-domineering .td-lay.face > .dm-far { align-self: start; }
+  .game-domineering .td-lay.face > .td-side { align-self: end; }
 }
 .game-domineering .dm-gd { display: flex; align-items: center; gap: 10px; font-weight: 700; min-height: 44px; cursor: pointer; margin-top: 10px; }
 .game-domineering .dm-gd input { width: 24px; height: 24px; accent-color: var(--leaf); flex: none; }
@@ -172,7 +185,7 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
       <h3>On your turn</h3>
       <ol>
         <li>Look at the coloured bar. It says whose turn it is and which way.</li>
-        <li>Tap an empty square. A see-through domino appears.</li>
+        <li>Tap an empty square. A see-through domino with a ✓ appears.</li>
         <li>Like it? Tap the see-through domino again to put it down.</li>
         <li>Want a different spot? Tap another square instead.</li>
         <li>Pass the iPad to the other player.</li>
@@ -187,8 +200,8 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
       <hr>
       <h3>Tips</h3>
       <ul>
-        <li>The boxes above the board count places left for each player. Keep yours bigger.</li>
-        <li>With Show moves on, squares where your domino fits are tinted.</li>
+        <li>Count the places left for each of you. Keep yours bigger. Tap <b>🔢 Count places</b>, say your counts out loud, then tap again to check.</li>
+        <li>With Show moves on, squares where your domino can't fit are greyed. A "−2" shows when your domino took two of the other player's places.</li>
         <li>One domino can block two of the other player's places. Look for those.</li>
         <li>Find a gap only your domino fits. Save it for the end.</li>
       </ul>
@@ -202,11 +215,11 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
       <h3>Fun fact</h3>
       <p>Göran Andersson invented Domineering around 1973. Mathematicians love it. The board splits into small parts, and each part is a little game. They add these little games like numbers.</p>
       <h3>Sitting and first game</h3>
-      <p><b>Face to face</b> (on the setup screen): lay the iPad flat between you. The top player's banner is turned to face them. Dominoes look the same way round from both sides. First game? Tick <b>👋 Show me how</b> for a guided turn.</p>
+      <p><b>Face to face</b> (on the setup screen): lay the iPad flat between you. The top player's banner, places and Take back are turned to face them. Dominoes look the same way round from both sides. Play again keeps everyone in their seat. First game? Tick <b>👋 Show me how</b> for a guided turn.</p>
       <h3>Take back and saving</h3>
       <p>Tap <b>↶ Take back</b> twice to take back the last domino. If you close the app, tap Continue next time.</p>`,
 
-    engine: { compute, legal, moverOf },
+    engine: { compute, legal, moverOf, legalFor },
 
     mount(root) {
       const { h } = TD;
@@ -219,6 +232,8 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
         if (TD.guideCancel) TD.guideCancel(); // closes a running guide without marking it seen
       };
       let showMoves = TD.store.get(SHOW, true);
+      // Show moves for everyone, for one player, or for nobody. Older versions kept on/off.
+      let showFor = TD.store.get(ID + ':aid', showMoves ? 'all' : 'none');
       let size = TD.store.get(ID + ':size', 6);
       let hs = TD.store.get(ID + ':hs', -1);
 
@@ -229,17 +244,20 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
         return s;
       };
 
-      function setup() {
+      function setup(force) {
         unbind();
         TD.clear(root);
-        const saved = loadSaved();
+        const saved = force ? null : loadSaved();
         if (saved) {
-          root.appendChild(h('div', { class: 'card dm-resume center' },
-            h('h3', null, 'A game is still going'),
-            h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(' and ') + ': ' + saved.moves.length + ' dominoes placed on the ' + saved.size + ' by ' + saved.size + ' board.'),
-            h('div', { class: 'row center mt' },
-              h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
-              h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
+          // the resume card alone; New game opens the setup form
+          const st0 = compute(saved), p0 = saved.players[st0.mover];
+          root.appendChild(h('div', { class: 'setup card dm-resume' },
+            h('h2', null, 'A game is still going'),
+            h('p', null, saved.players.map((p) => p.name).join(' vs ') + '. ' + saved.moves.length + ' dominoes on the ' + saved.size + ' by ' + saved.size + ' board. ' + p0.name + '’s turn (' + DIR[st0.mover] + ' ' + ARROW[st0.mover] + ').'),
+            h('div', { class: 'row' },
+              h('button', { class: 'btn primary big', onclick: () => play(saved) }, 'Continue'),
+              h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(true); } }, 'New game'))));
+          return;
         }
         const sizeSeg = h('div', { class: 'seg' }), hsSeg = h('div', { class: 'seg' });
         let names = TD.names();
@@ -249,7 +267,7 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
             class: 'seg-btn' + (n === size ? ' on' : ''), onclick: () => { size = n; TD.store.set(ID + ':size', n); drawOpts(); },
           }, l)));
           TD.clear(hsSeg);
-          [[-1, 'Off'], [0, names[0]], [1, names[1]]].forEach(([v, l]) => hsSeg.appendChild(h('button', {
+          [[-1, 'Nobody'], [0, names[0]], [1, names[1]]].forEach(([v, l]) => hsSeg.appendChild(h('button', {
             class: 'seg-btn' + (v === hs ? ' on' : ''), onclick: () => { hs = v; TD.store.set(ID + ':hs', v); drawOpts(); },
           }, v >= 0 ? h('span', { class: 'dot', style: 'width:14px;height:14px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[v] }) : null, l || 'Player ' + (v + 1))));
         };
@@ -275,7 +293,7 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
           h('label', { class: 'dm-gd' }, gd, h('span', null, '👋 Show me how: start with a guided turn')));
         TD.playerSetup(root, { id: ID, min: 2, max: 2, extra }, (ps) => {
           TD.store.del(SAVE);
-          play({ players: ps, size, hs, moves: [], face }, true);
+          play({ players: ps, size, hs, moves: [], face, farName: face ? ps[1].name : undefined }, true);
         });
         root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { names[i] = inp.value.trim(); drawOpts(); }));
       }
@@ -287,10 +305,17 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
         const { players, size: N } = game;
         const hsSlot = game.hs == null ? -1 : game.hs;
         const sitFace = !!game.face;
+        // face to face: the person at the top, by name (older saves: the second player), so Play again keeps the seats
+        const farName = sitFace ? (players.some((p) => p.name === game.farName) ? game.farName : players[1].name) : undefined;
+        const farSeat = sitFace ? players.findIndex((p) => p.name === farName) : -1;
         const moves = game.moves.slice();
-        const saveObj = () => ({ players, size: N, hs: hsSlot, moves, face: sitFace });
+        const saveObj = () => ({ players, size: N, hs: hsSlot, moves, face: sitFace, farName });
         let st = compute(saveObj()), celebrated = st.over, ended = false, preview = null, msg = '';
         const save = () => TD.store.set(SAVE, saveObj());
+        const aidOpts = ['all'].concat(players.map((p) => p.name), ['none']);
+        if (!aidOpts.includes(showFor)) showFor = 'all';
+        const showOn = () => !st.over && (showFor === 'all' || showFor === players[st.mover].name);
+        let countStage = 0; // 🔢 Count places: 0 hidden, 1 "count out loud", 2 numbers shown. Resets after every domino.
 
         const S = 100, P = 22, W = N * S + 2 * P;
         const el = (tag, attrs, parent) => {
@@ -311,6 +336,10 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
         el('path', { d: 'M0 14 C30 8 60 20 120 12 M0 34 C40 28 80 42 120 30 M0 52 C30 48 70 58 120 50', fill: 'none', stroke: '#7a4c1e', 'stroke-width': 2, opacity: '.18' }, grain);
         const sh = el('filter', { id: 'dm-sh', x: '-10%', y: '-10%', width: '130%', height: '130%' }, defs);
         el('feDropShadow', { dx: 0, dy: 5, stdDeviation: 4, 'flood-color': '#3a2410', 'flood-opacity': '.4' }, sh);
+        // soft grey hatch for squares where the mover's domino can't fit (Show moves)
+        const hatch = el('pattern', { id: 'dm-hatch', width: 16, height: 16, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
+        el('rect', { x: 0, y: 0, width: 16, height: 16, fill: '#8a7a66', opacity: '.18' }, hatch);
+        el('line', { x1: 0, y1: 0, x2: 0, y2: 16, stroke: '#5e5040', 'stroke-width': 5, opacity: '.32' }, hatch);
         players.forEach((p, i) => {
           const g = el('linearGradient', { id: 'dm-d' + i, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
           el('stop', { offset: '0', 'stop-color': shade(p.color, 0.25) }, g);
@@ -338,7 +367,7 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
           const color = players[seat].color, dk = shade(color, -0.35);
           const g = el('g', { class: opts.cls || '' }, parent);
           if (!opts.ghost) g.setAttribute('filter', 'url(#dm-sh)');
-          el('rect', { x, y, width: w, height: hh, rx: 16, fill: opts.ghost ? color : `url(#dm-d${seat})`, stroke: dk, 'stroke-width': 3, opacity: opts.ghost ? '.45' : '1', 'stroke-dasharray': opts.ghost ? '10 7' : 'none' }, g);
+          el('rect', { x, y, width: w, height: hh, rx: 16, fill: opts.ghost ? color : `url(#dm-d${seat})`, stroke: dk, 'stroke-width': 3, opacity: opts.ghost ? (opts.faint ? '.3' : '.45') : '1', 'stroke-dasharray': opts.ghost ? '10 7' : 'none' }, g);
           if (!opts.ghost) {
             el('rect', { x: x + 6, y: y + 5, width: w - 12, height: Math.min(hh, w) * 0.22, rx: 8, fill: '#fff', opacity: '.22' }, g);
             if (v) el('line', { x1: x + 14, y1: y + hh / 2, x2: x + w - 14, y2: y + hh / 2, stroke: dk, 'stroke-width': 3, opacity: '.6' }, g);
@@ -347,8 +376,11 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
             const halves = v ? [[x + w / 2, y + hh / 4], [x + w / 2, y + (3 * hh) / 4]] : [[x + w / 4, y + hh / 2], [x + (3 * w) / 4, y + hh / 2]];
             halves.forEach(([px, py]) => el('circle', { cx: px, cy: py, r: 8, fill: '#fff', opacity: '.75' }, g));
             if (opts.last) el('circle', { cx: x + w / 2, cy: y + hh / 2, r: 9, fill: '#fff', stroke: '#23303a', 'stroke-width': 3 }, g);
-          } else {
-            el('text', { x: x + w / 2, y: y + hh / 2 + 9, 'text-anchor': 'middle', 'font-size': 26, 'font-weight': 800, fill: '#23303a' }, g).textContent = 'tap';
+          } else if (!opts.faint) {
+            // a tick in a small white circle: "tap to put it down", the same from both sides of the table
+            const cx = x + w / 2, cy = y + hh / 2;
+            el('circle', { cx, cy, r: 22, fill: '#fff', stroke: dk, 'stroke-width': 3 }, g);
+            el('path', { d: `M${cx - 11} ${cy + 1} L${cx - 3} ${cy + 9} L${cx + 12} ${cy - 8}`, fill: 'none', stroke: '#23303a', 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
           }
           return g;
         };
@@ -358,37 +390,52 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
         const status = h('div', { class: 'dm-status', 'aria-live': 'polite' });
         const wrap = h('div', { class: 'dm-wrap' }, svg);
         const ctrl = h('div', { class: 'dm-ctrl' });
-        const over = h('div', { class: 'game-over hidden mt' },
-          h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => play({ players: players.slice(1).concat(players[0]), size: N, hs: hsSlot, moves: [], face: sitFace }) }, 'Play again'),
-            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
         // Stacked on a phone and in portrait; on a landscape iPad the board sits left at full height (style.css .td-lay).
         wrap.classList.add('td-board');
-        // face to face: a copy of the banner and status for the player at the top, turned to face them
-        const farBanner = TD.turnBanner(), farStatus = h('div', { class: 'dm-status' });
+        // face to face: the far player's banner, chips, status and their own Take back, turned to face them
+        const farBanner = TD.turnBanner(), farStatus = h('div', { class: 'dm-status' }), farCounts = h('div', { class: 'dm-counts' }), farCtrl = h('div', { class: 'dm-ctrl dm-farctl' });
         root.appendChild(h('div', { class: 'td-lay dm-lay' + (sitFace ? ' face' : '') },
-          sitFace ? h('div', { class: 'dm-far' }, farBanner, farStatus) : null,
+          sitFace ? h('div', { class: 'dm-far' }, farBanner, farCounts, farStatus, farCtrl) : null,
           h('div', { class: 'td-side' }, banner, counts, status),
           wrap,
-          h('div', { class: 'td-bot' }, ctrl, over)));
+          h('div', { class: 'td-bot' }, ctrl)));
 
         let armed = null, armT = 0;
         const disarm = () => { armed = null; clearTimeout(armT); paintCtrl(); };
         const arm = (k) => { armed = k; clearTimeout(armT); armT = setTimeout(disarm, 3500); paintCtrl(); };
+        const undoBtn = (k) => h('button', {
+          class: 'btn ghost' + (armed === k ? ' armed' : ''), disabled: !moves.length,
+          onclick: () => (armed === k ? (disarm(), undo()) : arm(k)),
+        }, armed === k ? 'Tap again' : '↶ Take back');
+        // At the end Play again and Change players take the place of the aids, in the same row, so nothing scrolls.
         function paintCtrl() {
           TD.clear(ctrl);
-          ctrl.appendChild(h('button', {
-            class: 'btn ghost' + (armed === 'undo' ? ' armed' : ''), disabled: !moves.length,
-            onclick: () => (armed === 'undo' ? (disarm(), undo()) : arm('undo')),
-          }, armed === 'undo' ? 'Tap again to take back' : '↶ Take back'));
-          ctrl.appendChild(h('button', {
-            class: 'btn ghost tgl' + (showMoves ? ' on' : ''), 'aria-pressed': String(showMoves),
-            onclick: () => { showMoves = !showMoves; TD.store.set(SHOW, showMoves); paint(); },
-          }, 'Show moves: ' + (showMoves ? 'on' : 'off')));
-          if (!st.over) ctrl.appendChild(h('button', {
-            class: 'btn ghost' + (armed === 'new' ? ' armed' : ''),
-            onclick: () => (armed === 'new' ? (disarm(), TD.store.del(SAVE), setup()) : arm('new')),
-          }, armed === 'new' ? 'Tap again: new game' : 'New game'));
+          if (st.over) {
+            const next = players.slice(1).concat(players[0]);
+            ctrl.appendChild(h('button', { class: 'btn primary', onclick: () => play({ players: next, size: N, hs: hsSlot, moves: [], face: sitFace, farName }) }, 'Play again (' + next[0].name + ' first)'));
+            ctrl.appendChild(undoBtn('undo'));
+            ctrl.appendChild(h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(true); } }, 'Change players'));
+          } else {
+            ctrl.appendChild(undoBtn('undo'));
+            ctrl.appendChild(h('button', {
+              class: 'btn ghost' + (countStage ? ' tgl on' : ''),
+              onclick: () => { countStage = (countStage + 1) % 3; if (TD.sound) TD.sound('tap'); paint(); },
+            }, countStage === 0 ? '🔢 Count places' : countStage === 1 ? '🔢 Show me' : '🔢 Hide'));
+            ctrl.appendChild(h('button', {
+              class: 'btn ghost tgl' + (showFor !== 'none' ? ' on' : ''),
+              onclick: () => { showFor = aidOpts[(aidOpts.indexOf(showFor) + 1) % aidOpts.length]; TD.store.set(ID + ':aid', showFor); paint(); },
+            }, '👀 Show moves: ' + (showFor === 'all' ? 'everyone' : showFor === 'none' ? 'nobody' : showFor)));
+            ctrl.appendChild(h('button', {
+              class: 'btn ghost' + (armed === 'new' ? ' armed' : ''),
+              onclick: () => (armed === 'new' ? (disarm(), TD.store.del(SAVE), setup(true)) : arm('new')),
+            }, armed === 'new' ? 'Tap again' : 'New game'));
+          }
+          if (sitFace) {
+            TD.clear(farCtrl);
+            farCtrl.appendChild(undoBtn('undoF'));
+            // only on the far player's own turn; the row keeps its height so the board doesn't move
+            farCtrl.classList.toggle('off', st.over || st.mover !== farSeat);
+          }
         }
 
         function layout() {
@@ -397,7 +444,7 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
           const side = matchMedia('(orientation: landscape) and (min-width: 900px)').matches;
           const lay = wrap.parentNode;
           const below = sitFace && !side ? lay.querySelector('.td-side').offsetHeight + 8 : 0;
-          const maxH = window.innerHeight - top - (side ? 16 : ctrl.offsetHeight + 22 + below);
+          const maxH = window.innerHeight - top - (side ? 26 : ctrl.offsetHeight + 34 + below);
           const maxW = side ? lay.clientWidth - 322 : wrap.clientWidth;
           const w = Math.floor(Math.max(260, Math.min(maxW, maxH, 760)));
           svg.style.width = w + 'px';
@@ -406,7 +453,8 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
         window.addEventListener('resize', onResize);
 
         const fxOn = () => !!(TD.fx && !TD.fx.still());
-        let endT = 0, landing = null;
+        let endT = 0, landing = null, blocked = null;
+        // blocked: { n, m, seat } after a domino that took 2 or more of the other player's places (Show moves on)
         function paint(animateLast) {
           if (TD.fx) TD.fx.unglow(svg);
           TD.clear(domG); TD.clear(tintG); TD.clear(prevG);
@@ -417,16 +465,26 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
           });
           // the domino just put down lands on the board
           landing = animateLast && newest && TD.fx ? TD.fx.land(newest, { sound: 'place' }) : null;
-          TD.clear(counts);
-          players.forEach((p, seat) => counts.appendChild(h('div', { class: 'dm-count' + (!st.over && seat === st.mover ? ' active' : ''), style: '--pc:' + p.color },
-            h('span', null, p.name + ' ' + ARROW[seat]), h('b', null, String(st.counts[seat])))));
-          counts.appendChild(h('span', { class: 'small muted', style: 'align-self:center' }, 'places left'));
+          // Chips show the name and the direction. The counts appear after 🔢 Count places, Show me, and at the end.
+          const showCount = countStage === 2 || st.over;
+          const fillCounts = (box) => {
+            TD.clear(box);
+            players.forEach((p, seat) => box.appendChild(h('div', { class: 'dm-count' + (!st.over && seat === st.mover ? ' active' : ''), style: '--pc:' + p.color },
+              h('span', null, p.name + ' ' + ARROW[seat]), showCount ? h('b', null, st.counts[seat] + (st.counts[seat] === 1 ? ' place' : ' places')) : null)));
+          };
+          fillCounts(counts);
+          if (sitFace) fillCounts(farCounts);
           let text = msg;
           msg = '';
           if (st.over) {
             const w = players[st.winner], l = players[st.loser];
             banner.set(w, w.name + ' wins!');
-            text = l.name + ' has no room for ' + ART[st.loser] + ' ' + DIR[st.loser] + ' domino.';
+            const wl = st.counts[st.winner];
+            text = l.name + ' has no room for ' + ART[st.loser] + ' ' + DIR[st.loser] + ' domino. ' + w.name + ' still had ' + wl + (wl === 1 ? ' place. ' : ' places. ') + l.name + ' had none.';
+            // the end board: every empty square outlined, and the winner's spare places as dashed dominoes
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (st.g[r][c] < 0)
+              el('rect', { x: P + c * S + 6, y: P + r * S + 6, width: S - 12, height: S - 12, rx: 10, fill: 'none', stroke: '#fff', 'stroke-width': 4, class: 'dm-empty' }, tintG);
+            legalFor(st.g, N, st.winner).forEach((m) => drawDomino(prevG, m, st.winner, { ghost: true, faint: true, cls: 'dm-spare' }));
             if (!celebrated) {
               // the board first: the last domino lights up in the winner's colour, then the card
               const k = moves.length, last = newest;
@@ -438,35 +496,44 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
               clearTimeout(endT);
               endT = setTimeout(() => {
                 if (!st.over || moves.length !== k || !svg.isConnected) return;
-                end(w.name + ' wins!', l.name + ' had no room left for ' + ART[st.loser] + ' ' + DIR[st.loser] + ' domino. ' + w.name + ' placed the last one, after ' + k + ' dominoes.', w.color, w);
+                end(w.name + ' wins!', l.name + ' had no room left for ' + ART[st.loser] + ' ' + DIR[st.loser] + ' domino. ' + w.name + ' still had ' + wl + (wl === 1 ? ' place' : ' places') + ', after ' + k + ' dominoes.', w.color, w);
               }, fxOn() ? 1200 : 300);
             }
             celebrated = true;
             TD.store.del(SAVE);
-            over.classList.remove('hidden');
-            requestAnimationFrame(() => over.scrollIntoView({ block: 'nearest' }));
           } else {
             celebrated = false;
-            over.classList.add('hidden');
             const p = players[st.mover];
             const k = moves.length;
             const first2 = moverOf(k + 1, players, hsSlot) === st.mover;
             const second2 = k > 0 && moverOf(k - 1, players, hsSlot) === st.mover;
             banner.set(p, p.name + "'s turn: " + DIR[st.mover] + ' ' + ARROW[st.mover]);
-            if (showMoves) {
-              const seen = new Set();
-              legal(st).forEach((m) => cellsOf(m, st.mover).forEach(([r, c]) => {
-                const key = r * N + c;
-                if (seen.has(key)) return;
-                seen.add(key);
-                el('rect', { x: P + c * S + 3, y: P + r * S + 3, width: S - 6, height: S - 6, rx: 10, fill: p.color, opacity: '.2' }, tintG);
-              }));
+            if (showOn()) {
+              // Show moves: squares where the mover's domino can't go get a soft hatch; the rest stay plain
+              const fitsHere = new Set();
+              legal(st).forEach((m) => cellsOf(m, st.mover).forEach(([r, c]) => fitsHere.add(r * N + c)));
+              for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+                if (st.g[r][c] >= 0 || fitsHere.has(r * N + c)) continue;
+                el('rect', { x: P + c * S + 3, y: P + r * S + 3, width: S - 6, height: S - 6, rx: 10, fill: 'url(#dm-hatch)', class: 'dm-nofit' }, tintG);
+              }
             }
             if (preview) {
               drawDomino(prevG, preview, st.mover, { ghost: true, cls: 'dm-prev' });
               if (!text) text = 'Tap the see-through domino to put it down, or tap another square.';
             }
+            if (!text && countStage === 1) text = 'Count the places each of you can still put a domino. Say them out loud. Then tap 🔢 Show me.';
             if (!text) text = first2 ? 'Head start: you place two dominoes in a row. Tap an empty square.' : second2 ? 'Head start: now place your second domino. Tap an empty square.' : 'Tap an empty square to try a domino there.';
+          }
+          // after a domino that took 2 or more of the other player's places: a small "−2" in their colour
+          if (blocked && animateLast && newest) {
+            const bb = blocked; blocked = null;
+            const m = moves[moves.length - 1], v = st.seats[moves.length - 1] === 0;
+            const cx = P + m.c * S + (v ? S / 2 : S), cy = P + m.r * S + (v ? S : S / 2);
+            const t = el('text', { x: cx, y: cy - 40, 'text-anchor': 'middle', 'font-size': 46, 'font-weight': 900, fill: players[bb.seat].color, stroke: '#fff', 'stroke-width': 7, 'paint-order': 'stroke', class: 'dm-minus', 'pointer-events': 'none' }, prevG);
+            t.textContent = '−' + bb.n;
+            const gone = () => { if (t.isConnected) t.remove(); };
+            if (fxOn() && window.gsap) window.gsap.fromTo(t, { y: 0, opacity: 1 }, { y: -30, opacity: 0, duration: 0.8, delay: 0.25, ease: 'power1.in', onComplete: gone });
+            else setTimeout(gone, 900);
           }
           status.textContent = text;
           if (sitFace) { farBanner.textContent = banner.textContent; farBanner.style.cssText = banner.style.cssText; farStatus.textContent = text; }
@@ -485,9 +552,13 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
           const seat = st.mover;
           if (preview && cellsOf(preview, seat).some(([a, b]) => a === r && b === c)) {
             disarm();
+            const before = st.counts[1 - seat], aid = showOn();
             moves.push(preview);
             preview = null;
+            countStage = 0;
             st = compute(saveObj());
+            const took = before - st.counts[1 - seat];
+            blocked = aid && took >= 2 ? { n: took, seat: 1 - seat } : null;
             if (!st.over) save();
             paint(true);
             return;
@@ -498,7 +569,7 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
           else if (seat === 1 && fits(st.g, N, r, c - 1, seat)) m = { r, c: c - 1 };
           if (!m) {
             preview = null;
-            msg = st.g[r][c] >= 0 ? 'That square is taken.' : 'No room for ' + ART[seat] + ' ' + DIR[seat] + ' domino there.';
+            msg = st.g[r][c] >= 0 ? 'That square is taken. Tap an empty square.' : 'No room for ' + ART[seat] + ' ' + DIR[seat] + ' domino there. Tap another empty square.';
             paint();
             // a gentle shake on the domino under the finger says "taken"; an empty square with no room just says why
             const x = P + c * S + S / 2, y = P + r * S + S / 2;
@@ -518,6 +589,7 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
           clearTimeout(endT);
           moves.pop();
           preview = null;
+          countStage = 0;
           st = compute(saveObj());
           save();
           if (TD.sound) TD.sound('tap');
@@ -528,13 +600,15 @@ svg.rd-domineering, .rules-body svg.rd-domineering { display: block; width: 100%
         paint();
         layout();
         requestAnimationFrame(layout);
-        // Guided first turn: try a square, put the domino down, then the goal.
+        // Guided first turn: try a square, put the domino down, then the goal. Step 2 points at the see-through domino
+        // itself, so the ring covers both of its squares and the bubble sits clear of it.
         if (isNew && !st.over) {
           const seat = st.mover, r0 = Math.floor(N / 2) - 1, c0 = Math.floor(N / 2) - 1;
           const cell = () => root.querySelector('.dm-cell[data-r="' + r0 + '"][data-c="' + c0 + '"]');
+          const ghost = () => root.querySelector('.dm-prev');
           const steps = () => [
-            { target: cell, text: players[seat].name + ' places ' + DIR[seat] + ' ' + ARROW[seat] + '. Tap the glowing square.' },
-            { target: cell, text: 'A see-through domino shows where it would go. Tap it again to put it down.' },
+            { target: cell, until: () => !!preview || moves.length > 0, text: players[seat].name + ' places ' + DIR[seat] + ' ' + ARROW[seat] + '. Tap the glowing square.' },
+            { target: ghost, until: () => moves.length > 0, text: 'A see-through domino shows where it would go. Tap it again to put it down.' },
             { target: () => svg, next: true, text: players[1 - seat].name + ' places ' + DIR[1 - seat] + ' ' + ARROW[1 - seat] + '. If you have no room on your turn, you lose. Your go, ' + players[1 - seat].name + '.' },
           ];
           if (guideAsk) { guideAsk = false; setTimeout(() => TD.guide(steps(), { id: ID }), 300); }

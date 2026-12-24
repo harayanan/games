@@ -80,13 +80,13 @@ TD.register({
     <p class="goal">Sink every boat on the other seas before yours are sunk.</p>
     <h3>Setting up</h3>
     <p>2 or 3 players share this iPad. Each player hides 4 boats on a secret sea.</p>
-    <p><b>Face to face</b> (2 players): lay the iPad flat between you. Each half of the screen faces its player. You both hide your boats at the same time. Eyes on your own side! <b>Pass the iPad</b>: take turns hiding while everyone else looks away.</p>
+    <p><b>Face to face</b> (2 players, on the iPad): lay the iPad flat between you. Each half of the screen faces its player. You both hide your boats at the same time. Eyes on your own side! <b>Pass the iPad</b>: take turns hiding while everyone else looks away. On a phone, pass it: the screen is too small for two halves.</p>
     <ol>
       <li>Tap a boat in the list. Then tap a square on your sea. Or drag the boat onto your sea.</li>
       <li>While you drag or hold, an outline shows where it goes. Green fits. Red has no room.</li>
       <li>To turn a boat, tap it again. It turns around the square you tap. <b>↻ Turn</b> also works.</li>
       <li>To move a boat, drag it. Or tap it, then tap a new square. <b>🎲 Random</b> places all four for you.</li>
-      <li>Press <b>Ready</b> and pass the iPad on.</li>
+      <li>Press <b>Ready</b>. Pass the iPad on, or wait for the other player.</li>
     </ol>
     ${SB_RULES.placing}
     <h3>On your turn</h3>
@@ -95,10 +95,10 @@ TD.register({
       <li>Say a square out loud, like "C4". Tap it to aim. A crosshair appears.</li>
       <li>Tap <b>🔥 Fire</b>, or tap the same square again.</li>
       <li>The shell lands on the square. Read the result out loud. <b>Splash</b> is water. <b>Hit</b> is a boat. <b>Sunk</b> means every square of that boat is hit.</li>
-      <li>Tap <b>Done, pass on</b>. Fired at the wrong square? Tap <b>↶ Take back</b> first.</li>
+      <li>Tap <b>Done, pass on</b>. Fired at the wrong square? Tap <b>↶ Take back</b> and ask the others. They say yes or no.</li>
     </ol>
-    <p>Face to face: only the player whose turn it is can tap. A shell flies over the middle, and both halves show the result. The turn then passes by itself. Your fleet turns red where it is hit.</p>
-    <p>The fleet strip shows every player's 4 boats. A sunk boat turns dark. 🎯 counts shots fired, 💥 counts hits.</p>
+    <p>Face to face: only the player whose turn it is can tap. The shell flies onto your aim, and both halves show the result. The turn then passes by itself.</p>
+    <p>The fleet strip shows every player's 4 boats. A sunk boat turns dark. 🎯 counts shots fired, 💥 counts hits. Your fleet shows how many hits you have taken. Hold <b>🙈 Peek</b> to see which boats are hit.</p>
     <p>Everyone can watch your turn. Your own boats stay covered. To check them, say "look away" and hold down <b>🙈 Hold to peek</b>. They hide again when you let go.</p>
     <h3>How to win</h3>
     <p class="win">All your boats sunk? You are out. The last player with a boat wins.</p>
@@ -119,6 +119,7 @@ TD.register({
     <p>Turn helper dots on for the child. Let her go first. For more help, the adult uses Random and keeps it. The child chooses every boat's place.</p>
     <h3>Make it yours</h3>
     <ul>
+      <li>House rule <b>Say which boat is hit</b> (on the setup screen): a hit names the boat, like "Hit: Appa's ferry". The fleet strip counts the hits on each boat. It never shows the square. Easier for a younger player.</li>
       <li>A hit earns one more shot straight away. Faster or less fair?</li>
       <li>Play on paper with a 10×10 sea and a fifth boat. Which is more fun?</li>
     </ul>
@@ -141,8 +142,10 @@ TD.register({
     ];
     // Guided turns: one for hiding boats, one for the first shot. "Show me how" on setup runs both in the next game.
     const G_PLACE = 'seabattle', G_FIRE = 'seabattle-fire';
-    const SKEY = 'seabattle:sit';
-    const sitPick = () => (TD.store.get(SKEY, 'face') === 'pass' ? 'pass' : 'face');
+    const SKEY = 'seabattle:sit', SAYKEY = 'seabattle:sayboat';
+    // Face to face needs two halves of a big screen. On a phone (under 600 px wide) the halves don't fit: pass it.
+    const narrow = () => innerWidth < 600;
+    const sitPick = () => (narrow() || TD.store.get(SKEY, 'face') === 'pass' ? 'pass' : 'face');
     const forceGuide = new Set();
     let offerCard = null;
     const dropOffer = () => { if (offerCard) { offerCard.remove(); offerCard = null; } };
@@ -194,6 +197,9 @@ TD.register({
       return from;
     };
     const opponents = (p) => alivePlayers().filter((i) => i !== p);
+    // hits on boat si of player p (only shown with the house rule "Say which boat is hit"), and all hits taken by p
+    const hitsOn = (p, si) => S.fleets[p][si].filter(([r, c]) => !!S.shots[p][idx(r, c)]).length;
+    const hitsTaken = (p) => S.shots[p].filter((sh) => sh && sh[1]).length;
     // shots fired and hits scored by player p, on every other sea
     function stats(p) {
       let shots = 0, hits = 0;
@@ -229,6 +235,37 @@ TD.register({
     function popSunk(scope, si) {
       if (!scope || !TD.fx || si == null) return;
       scope.querySelectorAll('.sb-sil[data-si="' + si + '"].sunk, .sb-ship[data-si="' + si + '"].sunk').forEach((el) => TD.fx.pop(el, { scale: 1.25 }));
+    }
+    // The sinking moment: on the sea it was fired at, the sunk boat's icon tips and slides down, and one ring spreads
+    // from the boat's middle (about 0.6 s). The tipped icon is the CSS end state, so reduced motion shows it at once.
+    function sinkFx(g, p, si) {
+      if (!g || si == null) return;
+      const ship = g.querySelector('.sb-ship.sunk[data-si="' + si + '"]');
+      if (!ship || !fxOn() || !window.gsap) return;
+      const ico = ship.querySelector('.sb-ship-ico');
+      if (ico) window.gsap.from(ico, { rotation: -20, y: '-=6', opacity: 1, duration: 0.6, ease: 'power2.in' });
+      window.gsap.from(ship, { opacity: 0.55, duration: 0.6, ease: 'power1.out' });
+      const cells = S.fleets[p][si], mid = cells[Math.floor((cells.length - 1) / 2)];
+      splash(g, idx(mid[0], mid[1]));
+    }
+    // One line per boat of player p for the end board: when it was first hit and when it sank. viewer: the player
+    // reading it (face to face: "your shot 6"), or null (pass the iPad: the shooter's name). Shots saved by older
+    // versions have no shot number; their lines leave the numbers out.
+    function boatLines(p, viewer) {
+      const who = (by) => (by === viewer ? 'your' : P(by).name + "'s");
+      return h('ul', { class: 'sb-boatlines' }, SHIPS.map((sp, si) => {
+        const hits = S.fleets[p][si].map(([r, c]) => S.shots[p][idx(r, c)]).filter(Boolean);
+        const nums = hits.every((x) => x[2] != null);
+        const sorted = hits.slice().sort((a, b) => a[2] - b[2]);
+        let txt;
+        if (!hits.length) txt = 'never found';
+        else {
+          const f = sorted[0], l = sorted[sorted.length - 1], sunk = hits.length === sp.len;
+          const found = nums ? 'found on ' + who(f[0]) + ' shot ' + f[2] : 'found';
+          txt = found + (sunk ? (nums ? ', sunk on ' + (l[0] === f[0] ? '' : who(l[0]) + ' ') + 'shot ' + l[2] : ', sunk') : ', still afloat');
+        }
+        return h('li', null, sp.icon + ' ' + (viewer === p ? 'Your ' + sp.name : viewer == null ? sp.label : P(p).name + "'s " + sp.name) + ': ' + txt);
+      }));
     }
     // Screen point -> sea square (row, col as decimals). Measured from three squares, so it works on a half that is
     // turned 90° or 180°.
@@ -355,6 +392,15 @@ TD.register({
       });
     }
 
+    // One boat silhouette: public information only. Sunk boats are dark. With the house rule "Say which boat is hit",
+    // a boat that is hit but afloat shows how many hits it has taken (never which square).
+    function sil(p, si) {
+      const sunk = isSunk(p, si), n = S.sayBoat && !sunk ? hitsOn(p, si) : 0;
+      return h('span', {
+        class: 'sb-sil' + (sunk ? ' sunk' : ''), style: '--len:' + SHIPS[si].len, 'data-si': String(si),
+        title: SHIPS[si].label + (sunk ? ', sunk' : n ? ', ' + n + (n > 1 ? ' hits' : ' hit') : ''),
+      }, n ? h('b', { class: 'sb-sil-n' }, '💥' + n) : null);
+    }
     // One row of the fleet strip: name, the 4 boats as silhouettes in the player's colour (dark once sunk),
     // and shots fired / hits scored. role: 'firing' | 'target' | 'wait'. onPick makes the row a button.
     function fleetRow(p, role, onPick) {
@@ -365,10 +411,7 @@ TD.register({
         'aria-label': onPick ? 'Fire at ' + P(p).name + "'s sea" : null,
       },
         h('span', { class: 'sb-fl-name' }, h('span', { class: 'dot', style: 'background:' + P(p).color }), h('span', null, P(p).name)),
-        h('span', { class: 'sb-fl-boats', title: afloat(p) + ' of 4 boats afloat' }, S.fleets[p].map((_, i) => h('span', {
-          class: 'sb-sil' + (isSunk(p, i) ? ' sunk' : ''), style: '--len:' + SHIPS[i].len, 'data-si': String(i),
-          title: SHIPS[i].label + (isSunk(p, i) ? ', sunk' : ''),
-        }))),
+        h('span', { class: 'sb-fl-boats', title: afloat(p) + ' of 4 boats afloat' }, S.fleets[p].map((_, i) => sil(p, i))),
         h('span', { class: 'sb-fl-stat' }, '🎯 ' + st.shots, h('small', null, ' shots'), ' · 💥 ' + st.hits, h('small', null, ' hits')),
         tag ? h('span', { class: 'sb-fl-tag' }, tag) : null);
     }
@@ -386,12 +429,11 @@ TD.register({
       TD.clear(root);
       const saved = TD.store.get(KEY, null);
       if (saved && saved.v === 1 && (saved.phase !== 'over' || saved.pending) && Array.isArray(saved.players)) {
-        const where = saved.phase === 'place' ? 'hiding boats' : 'shot ' + saved.shotCount;
         root.appendChild(h('div', { class: 'card sb-resume mb' },
           h('h2', null, 'A game is saved'),
-          h('p', { class: 'muted' }, saved.players.map((p) => p.name).join(', ') + ' · ' + where),
+          h('p', { class: 'muted' }, resumeLine(saved)),
           h('div', { class: 'row mt' },
-            h('button', { class: 'btn primary big', onclick: () => { S = saved; resume(); } }, 'Continue' + (saved.face ? ' (face to face)' : '')),
+            h('button', { class: 'btn primary big', onclick: () => { S = saved; resume(); } }, 'Continue' + (saved.face && !narrow() ? ' (face to face)' : '')),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(KEY); setup(); } }, 'New game'))));
       }
       const showMe = h('button', { class: 'btn ghost sb-showme' }, '🧭 Show me how');
@@ -405,38 +447,90 @@ TD.register({
         showNote.textContent = on ? 'The guided turn starts when you hide your boats.' : 'A guided turn walks you through hiding a boat and firing a shot.';
         sbSnd('tap', 'tick');
       };
+      // A fresh setup starts at 2 players: face to face on the iPad, the way the family plays it most.
+      if (TD.store.get('count:seabattle', null) == null) TD.store.set('count:seabattle', 2);
       // How are you sitting? Face to face (2 players, iPad flat between them) or pass the iPad (2 or 3 players).
+      // Face to face is greyed out for 3 players and on a phone; tapping it with 3 players switches to 2.
       const sitSeg = h('div', { class: 'seg' });
+      const sitNote = h('p', { class: 'muted small mt sb-sitnote' });
+      let form = null;
+      const count = () => (form ? form.querySelectorAll('.name-input').length : 2);
       const drawSit = () => {
         TD.clear(sitSeg);
+        const n = count(), phone = narrow();
+        const faceOk = n === 2 && !phone;
+        const pick = faceOk ? sitPick() : 'pass';
         [['face', 'Face to face'], ['pass', 'Pass the iPad']].forEach(([v, label]) => sitSeg.appendChild(h('button', {
-          class: 'seg-btn' + (sitPick() === v ? ' on' : ''), onclick: () => { TD.store.set(SKEY, v); sbSnd('tap', 'tick'); drawSit(); },
-        }, label)));
+          class: 'seg-btn' + (pick === v ? ' on' : '') + (v === 'face' && !faceOk ? ' sb-off' : ''),
+          disabled: v === 'face' && phone, 'aria-disabled': v === 'face' && !faceOk ? 'true' : null,
+          onclick: () => {
+            if (v === 'face' && n !== 2) { // with 3 players, Face to face switches to 2 players
+              const two = form && Array.from(form.querySelectorAll('.seg-btn')).find((b) => b.textContent === '2 players');
+              if (two) two.click();
+            }
+            TD.store.set(SKEY, v); sbSnd('tap', 'tick'); drawSit();
+          },
+        }, label, v === 'face' && n !== 2 && !phone ? h('small', null, ' (2 players only)') : null)));
+        sitNote.textContent = phone ? 'Face to face needs the iPad: each player gets half the screen, and a phone is too small for two halves. On a phone, pass it.'
+          : 'Face to face: lay the iPad flat between 2 players. Each half of the screen faces its player. No passing. Pass the iPad: for 3 players, or sitting side by side.';
       };
-      drawSit();
-      TD.playerSetup(root, {
+      // House rule, off unless chosen: a hit names the boat (never the square).
+      const sayBtn = h('button', { class: 'btn ghost sb-sayboat' });
+      const drawSay = () => { const on = !!TD.store.get(SAYKEY, false); sayBtn.classList.toggle('on', on); sayBtn.textContent = '📣 Say which boat is hit: ' + (on ? 'on' : 'off'); };
+      sayBtn.onclick = () => { TD.store.set(SAYKEY, !TD.store.get(SAYKEY, false)); sbSnd('tap', 'tick'); drawSay(); };
+      drawSay();
+      form = TD.playerSetup(root, {
         id: 'seabattle', min: 2, max: 3, title: "Who's playing Sea Battle?", startLabel: 'Hide the boats',
         extra: h('div', null,
-          h('h3', { class: 'mt' }, 'How are you sitting?'), sitSeg,
-          h('p', { class: 'muted small mt' }, 'Face to face: lay the iPad flat between 2 players. Each half of the screen faces its player. No passing. Pass the iPad: for 3 players, or sitting side by side.'),
+          h('h3', { class: 'mt' }, 'How are you sitting?'), sitSeg, sitNote,
           h('p', { class: 'muted small' }, 'Each player hides a ferry, a speedboat, a fishing boat and a canoe. Starting a new game replaces any saved game.'),
+          h('h3', { class: 'mt' }, 'Make it yours'),
+          h('div', { class: 'row sb-showrow' }, sayBtn, h('p', { class: 'muted small sb-shownote' }, 'House rule for an easier game: a hit names the boat, like "Hit: Appa\'s ferry". It never shows the square.')),
           h('div', { class: 'row sb-showrow' }, showMe, showNote)),
       }, (ps) => startNew(ps));
+      // the player count lives in TD.playerSetup: redraw the sitting choice after any tap on the form
+      if (form) form.addEventListener('click', () => setTimeout(() => { if (sitSeg.isConnected) drawSit(); }, 0));
+      drawSit();
+    }
+    // The resume card says who is playing, whose turn it is and how many boats each fleet has left.
+    function resumeLine(sv) {
+      const names = sv.players.map((p) => p.name).join(', ');
+      if (sv.phase === 'place') return names + ' · hiding boats';
+      const afl = sv.players.map((_, p) => (sv.fleets[p] || []).filter((cells) => !cells.every(([r, c]) => sv.shots[p][r * N + c])).length);
+      const who = sv.players[sv.turn] ? sv.players[sv.turn].name : '';
+      const turn = sv.phase === 'over' ? 'last shot fired' : sv.pending ? who + ' fired, pass on next' : who + ' to fire';
+      return names + ' · ' + turn + ' · boats afloat ' + afl.join(' v ') + ' · shot ' + sv.shotCount;
     }
 
-    function startNew(players, face) {
-      const ff = players.length === 2 && (face == null ? sitPick() === 'face' : !!face);
+    // first: face to face only. The players stay in their seats (index 0 near, 1 far) and `first` says who fires
+    // first, so Play again keeps each person on their own edge.
+    function startNew(players, face, first) {
+      const ff = players.length === 2 && !narrow() && (face == null ? sitPick() === 'face' : !!face);
       S = {
         v: 1, players, phase: 'place', placeIdx: 0, draft: [],
         fleets: players.map(() => []), shots: players.map(() => Array(N * N).fill(null)),
         turn: 0, aim: players.map(() => -1), log: [], shotCount: 0, pending: null, winner: -1,
       };
-      if (ff) { S.face = true; S.drafts = [[], []]; S.ready = [false, false]; }
+      if (TD.store.get(SAYKEY, false)) S.sayBoat = true;
+      if (ff) { S.face = true; S.drafts = [[], []]; S.ready = [false, false]; S.first = first ? 1 : 0; S.plan = [-1, -1]; }
       save();
       if (ff) renderFace(); else goPlace();
     }
 
+    // A face-to-face save opened on a phone plays on in the pass-the-iPad layout (the halves don't fit).
+    function faceToPass() {
+      if (S.phase === 'place') {
+        [0, 1].forEach((k) => { if (S.ready && S.ready[k] && S.drafts[k].filter(Boolean).length === SHIPS.length) S.fleets[k] = SHIPS.map((sh, j) => cellsOf(S.drafts[k][j], sh.len)); });
+        S.placeIdx = S.fleets[0].length ? (S.fleets[1].length ? 2 : 1) : 0;
+        S.draft = S.placeIdx < 2 ? (S.drafts[S.placeIdx] || []) : [];
+        if (S.placeIdx >= 2) { S.phase = 'play'; S.turn = S.first || 0; }
+      }
+      S.face = false; delete S.drafts; delete S.ready; delete S.plan;
+      save();
+    }
+
     function resume() {
+      if (S.face && narrow()) faceToPass();
       if (S.face) { renderFace(); return; }
       if (S.phase === 'place') goPlace();
       else if (S.pending) showResult();
@@ -455,9 +549,14 @@ TD.register({
 
     // One player's boat-placing tools, used by the pass-the-iPad screen and by each face-to-face half.
     // draft: array of { r, c, v } per ship (edited in place). repaint(): redraw the screen that shows it.
-    function makePlacer(draft, repaint) {
-      const st = { sel: SHIPS.findIndex((_, i) => !draft[i]), vert: false, last: -1, ghost: null,
+    // onAct(kind, si): told about 'pick', 'place', 'turn', 'random' and 'clear' (the in-half guided turn listens).
+    // Taps on boats are read on pointerup (a press that moved less than 8 px): Draggable on a boat swallows the
+    // browser's click and, in WebKit, may send its own click late (over 700 ms seen under load). After a pointerup
+    // handles a tap, the next click on that element is ignored; the next pointerdown clears that flag.
+    function makePlacer(draft, repaint, onAct) {
+      const st = { sel: SHIPS.findIndex((_, i) => !draft[i]), vert: false, last: -1, ghost: null, turns: 0, dragging: 0, picked: {},
         msg: 'Tap a boat, then tap a square on your sea. Hold to see it first.' };
+      const act = (k, si) => { if (onAct) onAct(k, si); };
       const turnableNow = () => ((st.sel >= 0 && draft[st.sel]) ? st.sel : (st.last >= 0 && draft[st.last] ? st.last : -1));
       const occDraft = () => {
         const o = Array(N * N).fill(-1);
@@ -484,7 +583,7 @@ TD.register({
         if (here >= 0 && here !== st.sel) { // pick up a placed boat
           st.sel = here; st.vert = draft[here].v; st.last = here;
           st.msg = 'Picked up the ' + SHIPS[here].name + '. Tap it again to turn it ↻, or tap a new square to move it.';
-          sbSnd('tap', 'tick'); repaint(); return;
+          sbSnd('tap', 'tick'); act('pick', here); repaint(); return;
         }
         if (st.sel < 0) { st.msg = 'All four boats are on your sea. Tap a boat to move or turn it, or press Ready.'; sbSnd('nope', 'bad'); repaint(); return; }
         const pl = clampPl(r, c, st.vert, SHIPS[st.sel].len);
@@ -498,7 +597,7 @@ TD.register({
         st.sel = nxt;
         st.msg = (nxt >= 0 ? 'To turn the ' + SHIPS[st.last].name + ', tap it again. Or tap a square for the ' + SHIPS[nxt].name + '.'
           : 'All four boats are hidden. Tap a boat with ↻ to turn it, or press Ready.');
-        save(); repaint();
+        save(); act('place', st.last); repaint();
       }
       function turn(target, pr, pc) {
         // Turn the boat tapped (around the tapped square), else the picked boat if it is on the sea, else the one
@@ -508,7 +607,7 @@ TD.register({
         if (t >= 0) {
           const d = draft[t];
           const pl = pr == null ? turnAround(draft, t, d.r, d.c) : turnAround(draft, t, pr, pc);
-          if (pl) { draft[t] = pl; st.vert = pl.v; save(); st.msg = 'Turned the ' + SHIPS[t].name + (pl.v ? ' to go down.' : ' to go across.'); sbSnd('tap', 'tick'); }
+          if (pl) { draft[t] = pl; st.vert = pl.v; st.turns++; save(); st.msg = 'Turned the ' + SHIPS[t].name + (pl.v ? ' to go down.' : ' to go across.'); sbSnd('tap', 'tick'); act('turn', t); }
           else { st.msg = 'No room to turn the ' + SHIPS[t].name + ' here. Move it first.'; sbSnd('nope', 'bad'); }
         } else { st.vert = !st.vert; st.msg = 'Boats will now go ' + (st.vert ? 'down.' : 'across.'); sbSnd('tap', 'tick'); }
         repaint();
@@ -537,8 +636,8 @@ TD.register({
         };
         if (st.ghost) g.appendChild(outline({ si: st.ghost.si, pl: st.ghost.pl, ok: false }, ' ghost'));
         // Drag a boat (on the sea, or from the list) to place it: a green outline shows where it fits, a red one where
-        // it doesn't. A boat dropped where it doesn't fit glides back. Taps work as before.
-        let dragging = 0;
+        // it doesn't. A boat dropped where it doesn't fit glides back. Taps work as before. A boat dragged from the list
+        // fades (sb-lifted), so the outline on the sea is what she watches.
         const dragPlace = (el, si, vert) => {
           if (!TD.fx || !TD.fx.drag) return;
           let base = null, dg = null;
@@ -558,9 +657,10 @@ TD.register({
           const ctl = TD.fx.drag(el, {
             targets: [g], snap: false, liftScale: 1.06,
             bounds: g.closest('.ff-half') || null,
-            onStart: () => { dragging++; base = seaBasis(g); st.ghost = null; if (pvEl) { pvEl.remove(); pvEl = null; } show(); },
+            onStart: () => { st.dragging++; base = seaBasis(g); st.ghost = null; if (el.classList.contains('sb-shipbtn')) el.classList.add('sb-lifted'); if (pvEl) { pvEl.remove(); pvEl = null; } show(); },
             onDrop: () => {
-              dragging = Math.max(0, dragging - 1);
+              st.dragging = Math.max(0, st.dragging - 1);
+              el.classList.remove('sb-lifted');
               const pv = where();
               if (dg) { dg.remove(); dg = null; }
               if (!pv.ok) {
@@ -573,10 +673,10 @@ TD.register({
               st.sel = nxt;
               st.msg = nxt >= 0 ? 'To turn the ' + SHIPS[si].name + ', tap it again. Or drag the ' + SHIPS[nxt].name + ' onto your sea.'
                 : 'All four boats are hidden. Tap a boat with ↻ to turn it, or press Ready.';
-              snd('place'); save(); repaint();
+              snd('place'); save(); act('place', si); repaint();
               return true;
             },
-            onCancel: () => { dragging = Math.max(0, dragging - 1); if (dg) { dg.remove(); dg = null; } repaint(); },
+            onCancel: () => { st.dragging = Math.max(0, st.dragging - 1); el.classList.remove('sb-lifted'); if (dg) { dg.remove(); dg = null; } repaint(); },
           });
           if (ctl.draggable) {
             ctl.draggable.vars.dragClickables = true; // the boat list holds buttons
@@ -587,15 +687,24 @@ TD.register({
         // Boats on the sea: drag to move; a tap still goes to the square under it (tap again to turn).
         g.querySelectorAll('.sb-ship').forEach((el) => {
           const si = +el.dataset.si;
-          let tapAt = 0;
+          let down = null, eatClick = false;
           const tapHere = (x, y) => {
-            if (Date.now() - tapAt < 350) return; tapAt = Date.now();
             const m = seaBasis(g)({ x, y }), r = Math.round(m.r), c = Math.round(m.c);
             if (r >= 0 && c >= 0 && r < N && c < N) placeAt(r, c);
           };
-          el.addEventListener('click', (e) => tapHere(e.clientX, e.clientY));
-          const ctl = dragPlace(el, si, draft[si].v);
-          if (ctl && ctl.draggable) ctl.draggable.addEventListener('click', (e) => { const pt = e && e.changedTouches ? e.changedTouches[0] : e; if (pt && pt.clientX != null) tapHere(pt.clientX, pt.clientY); });
+          el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; eatClick = false; });
+          el.addEventListener('pointerup', (e) => {
+            const d = down; down = null;
+            if (d && !st.dragging && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) { eatClick = true; tapHere(e.clientX, e.clientY); }
+          });
+          el.addEventListener('pointercancel', () => { down = null; });
+          // the click after a handled pointerup is the same tap; a click at (0, 0) carries no position
+          el.addEventListener('click', (e) => {
+            if (eatClick) { eatClick = false; return; }
+            if (e.clientX === 0 && e.clientY === 0 && !e.isTrusted) return;
+            tapHere(e.clientX, e.clientY);
+          });
+          dragPlace(el, si, draft[si].v);
         });
         placeDrag = (btn, si) => dragPlace(btn, si, draft[si] ? draft[si].v : st.vert);
         const cellAt = (e) => {
@@ -609,7 +718,7 @@ TD.register({
           try { if (e.target.hasPointerCapture && e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
           downK = cellAt(e); showPv(downK);
         });
-        g.addEventListener('pointermove', (e) => { if (dragging) return; if (e.pointerType === 'mouse' || downK != null) showPv(cellAt(e)); });
+        g.addEventListener('pointermove', (e) => { if (st.dragging) return; if (e.pointerType === 'mouse' || downK != null) showPv(cellAt(e)); });
         g.addEventListener('pointerup', (e) => {
           const k = cellAt(e), d = downK; downK = null;
           if (k != null && d != null && k !== d) { upAt = Date.now(); placeAt(Math.floor(k / N), k % N); }
@@ -619,14 +728,29 @@ TD.register({
         return g;
       }
       // The boat list: tap a boat, then a square. A boat not yet on the sea can also be dragged onto it.
+      const choose = (i) => {
+        const s = SHIPS[i];
+        st.ghost = null; st.sel = i; if (draft[i]) st.vert = draft[i].v;
+        st.msg = draft[i] ? 'Tap a new square to move the ' + s.name + ', or press Turn.' : 'Tap a square for the ' + s.name + ', or drag it onto your sea.';
+        st.picked[i] = true; snd('tap'); act('pick', i); repaint();
+      };
       const shipList = () => {
-        const list = h('div', { class: 'sb-shiplist' }, SHIPS.map((s, i) => h('button', {
-          class: 'sb-shipbtn' + (i === st.sel ? ' on' : '') + (draft[i] ? ' done' : ''),
-          style: '--sc:' + s.color, 'data-si': String(i),
-          onclick: () => { st.ghost = null; st.sel = i; if (draft[i]) st.vert = draft[i].v; st.msg = draft[i] ? 'Tap a new square to move the ' + s.name + ', or press Turn.' : 'Tap a square for the ' + s.name + ', or drag it onto your sea.'; snd('tap'); repaint(); },
-        }, h('span', { class: 'sb-ico' }, s.icon),
-          h('span', { class: 'sb-nm' }, s.label, h('span', { class: 'sb-boxes' }, '■'.repeat(s.len))),
-          draft[i] ? h('span', { class: 'sb-tick' }, '✓') : null)));
+        const list = h('div', { class: 'sb-shiplist' }, SHIPS.map((s, i) => {
+          let down = null, eatClick = false;
+          return h('button', {
+            class: 'sb-shipbtn' + (i === st.sel ? ' on' : '') + (draft[i] ? ' done' : ''),
+            style: '--sc:' + s.color, 'data-si': String(i),
+            onpointerdown: (e) => { down = { x: e.clientX, y: e.clientY }; eatClick = false; },
+            onpointerup: (e) => {
+              const d = down; down = null;
+              if (d && !st.dragging && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) { eatClick = true; choose(i); }
+            },
+            onpointercancel: () => { down = null; },
+            onclick: () => { if (eatClick) { eatClick = false; return; } choose(i); },
+          }, h('span', { class: 'sb-ico' }, s.icon),
+            h('span', { class: 'sb-nm' }, s.label, h('span', { class: 'sb-boxes' }, '■'.repeat(s.len))),
+            draft[i] ? h('span', { class: 'sb-tick' }, '✓') : null);
+        }));
         // the sea is drawn first, so placeDrag knows it; wire the buttons once they are on the page
         requestAnimationFrame(() => { if (!list.isConnected || !placeDrag) return; list.querySelectorAll('.sb-shipbtn:not(.done)').forEach((b) => placeDrag(b, +b.dataset.si)); });
         return list;
@@ -635,22 +759,36 @@ TD.register({
         h('button', { class: 'btn', onclick: () => turn() }, '↻ Turn ' + (st.vert ? '⬇️' : '➡️')),
         h('button', { class: 'btn', onclick: () => {
           const d = randomDraft(); d.forEach((x, i) => { draft[i] = x; });
-          st.ghost = null; st.sel = -1; st.last = -1; st.msg = 'Boats placed at random. Press Random again for a new mix.'; sbSnd('tap', 'tick'); save(); repaint();
+          st.ghost = null; st.sel = -1; st.last = -1; st.msg = 'Boats placed at random. Press Random again for a new mix.'; sbSnd('tap', 'tick'); save(); act('random'); repaint();
         } }, '🎲 Random'),
         h('button', { class: 'btn ghost', onclick: () => {
-          draft.length = 0; st.ghost = null; st.sel = 0; st.last = -1; st.msg = 'Sea cleared. Tap a boat, then a square.'; sbSnd('tap', 'tick'); save(); repaint();
+          draft.length = 0; st.ghost = null; st.sel = 0; st.last = -1; st.msg = 'Sea cleared. Tap a boat, then a square.'; sbSnd('tap', 'tick'); save(); act('clear'); repaint();
         } }, 'Clear'));
       const left = () => SHIPS.length - draft.filter(Boolean).length;
       return { st, sea, shipList, buttons, left };
     }
-    const placeSteps = (scope) => {
+    // The guided turn for hiding boats (pass the iPad, with TD.guide). Steps that need a result wait for it: the
+    // ferry on the sea, then the ferry turned.
+    const PLACE_TEXT = [
+      'These are your 4 boats. Tap the ferry. It is 4 squares long.',
+      'Now tap B2. The ferry drops onto your sea there.',
+      'Tap the ferry again. It turns around the square you tap. You can also drag a boat to move it.',
+      'Your go. Hide the other 3 boats, or tap 🎲 Random. Then press Ready.',
+    ];
+    const placeSteps = (scope, pl, draft) => {
       const cellBtn = (k) => () => root.querySelector(scope + ' .sb-placing .sb-cell[data-rc="' + k + '"]');
       return [
-        { target: () => root.querySelector(scope + ' .sb-shipbtn'), text: 'These are your 4 boats. Tap the ferry. It is 4 squares long.' },
-        { target: cellBtn(idx(1, 1)), text: 'Now tap B2. The ferry drops onto your sea there.' },
-        { target: () => root.querySelector(scope + ' .sb-placing .sb-ship[data-si="0"]'), text: 'Tap the ferry again. It turns around the square you tap. You can also drag a boat to move it.' },
-        { target: () => root.querySelector(scope + ' .sb-btnrow'), next: true, text: 'Your go. Hide the other 3 boats, or tap 🎲 Random. Then press Ready.' },
+        { target: () => root.querySelector(scope + ' .sb-shipbtn'), text: PLACE_TEXT[0], until: () => !!pl.st.picked[0] || !!draft[0] },
+        { target: cellBtn(idx(1, 1)), text: PLACE_TEXT[1], until: () => !!draft[0] },
+        { target: () => root.querySelector(scope + ' .sb-placing .sb-ship[data-si="0"]'), text: PLACE_TEXT[2], until: () => pl.st.turns > 0 },
+        { target: () => root.querySelector(scope + ' .sb-btnrow'), next: true, text: PLACE_TEXT[3] },
       ];
+    };
+    // The offer card sits under the turn banner, not over it (pass the iPad).
+    const offerBelow = (banner) => {
+      if (!offerCard || !banner) return;
+      const b = banner.getBoundingClientRect();
+      if (b.bottom > 0) offerCard.style.top = Math.round(b.bottom + 8) + 'px';
     };
 
     function renderPlace() {
@@ -673,13 +811,14 @@ TD.register({
           pl.shipList(),
           h('p', { class: 'sb-msg' }, pl.st.msg),
           pl.buttons(),
-          h('button', { class: 'btn primary big wide sb-ready', disabled: left > 0, onclick: done }, left ? 'Place ' + left + ' more ⛵' : 'Ready, hide my sea')));
+          h('button', { class: 'btn primary big wide sb-ready', disabled: left > 0, onclick: done }, left ? 'Place ' + left + ' more ⛵' : 'Ready')));
       }
       function done() {
         dropOffer();
         S.fleets[pi] = SHIPS.map((s, i) => cellsOf(draft[i], s.len));
         S.draft = [];
         S.placeIdx++;
+        while (S.placeIdx < S.players.length && S.fleets[S.placeIdx] && S.fleets[S.placeIdx].length) S.placeIdx++;
         sbSnd('pop', 'good');
         if (S.placeIdx < S.players.length) { save(); goPlace(); return; }
         S.phase = 'play'; S.turn = 0;
@@ -687,14 +826,16 @@ TD.register({
         goTurn();
       }
       paint();
-      if (pi === 0 && !draft.some(Boolean)) maybeGuide(G_PLACE, () => placeSteps('.sb-place'));
+      if (pi === 0 && !draft.some(Boolean)) { maybeGuide(G_PLACE, () => placeSteps('.sb-place', pl, draft)); offerBelow(banner); }
     }
 
     // ---------- face to face: two players, the iPad flat between them, no passing ----------
     // The screen splits into two halves, each turned to face its player (portrait: the far half is turned 180°;
     // landscape: left and right halves turn toward their edges). Both hide their boats at the same time on their
-    // own half. While firing, each half shows only its own shots at the other sea, its own fleet (hits in red,
-    // no positions), and its own buttons. Only the player whose turn it is can tap the sea.
+    // own half. While firing, each half shows only its own shots at the other sea, its own fleet as public
+    // information (silhouettes, sunk boats, a hit count), and its own buttons. Damage per boat shows only while
+    // Hold to peek is held, as a small map at that player's edge. Only the player whose turn it is can tap the sea.
+    // The players keep their seats: index 0 is the near half (bottom, or left in landscape), 1 the far half.
     let FF = null;
     const ffTimers = [];
     function renderFace() {
@@ -703,6 +844,8 @@ TD.register({
       window.scrollTo(0, 0);
       if (!S.drafts) S.drafts = [[], []];
       if (!S.ready) S.ready = [false, false];
+      if (!S.plan) S.plan = [-1, -1];
+      if (S.first == null) S.first = 0;
       const halves = [0, 1].map((i) => {
         const body = h('div', { class: 'ff-body' });
         const half = h('div', { class: 'ff-half p' + i, style: '--pc:' + P(i).color }, h('div', { class: 'ff-in' }, body));
@@ -710,29 +853,102 @@ TD.register({
       });
       const seam = h('div', { class: 'ff-seam', 'aria-hidden': 'true' });
       root.appendChild(h('div', { class: 'ff' }, halves[1].half, seam, halves[0].half));
-      FF = { halves, seam, busy: false, news: null,
-        ui: [0, 1].map((i) => ({ placer: S.phase === 'place' ? makePlacer(S.drafts[i], () => ffPaint(i)) : null, hide: false, aim: -1, msg: '', peek: false })) };
+      // offer: a "Show me how" button in each half while it has placed nothing yet (first game, or asked for)
+      const forced = forceGuide.has(G_PLACE); forceGuide.delete(G_PLACE);
+      const forcedFire = forceGuide.has(G_FIRE); forceGuide.delete(G_FIRE);
+      FF = { halves, seam, busy: false, flyK: -1, news: [null, null], ask: null, forceFire: forcedFire,
+        offerPlace: !TD.guideSeen(G_PLACE) || forced, offerFire: !TD.guideSeen(G_FIRE) || forcedFire,
+        ui: [0, 1].map((i) => ({ placer: S.phase === 'place' ? makePlacer(S.drafts[i], () => ffPaint(i)) : null,
+          hide: false, aim: S.phase === 'play' && S.shotCount === 0 ? (S.plan[i] >= 0 ? S.plan[i] : -1) : -1, msg: '', peek: false, tour: null })) };
+      if (S.phase === 'place' && forced) [0, 1].forEach((i) => { if (!S.ready[i] && !S.drafts[i].some(Boolean)) tourStart(i, 'place'); });
+      if (S.phase === 'play' && S.shotCount === 0 && forcedFire) tourStart(S.first, 'fire');
       ffPaint(0); ffPaint(1);
-      if (S.phase === 'place' && !S.drafts[0].some(Boolean) && !S.ready[0]) maybeGuide(G_PLACE, () => placeSteps('.ff-half.p0'));
-      else if (S.phase === 'play' && S.shotCount === 0) ffFireGuide();
     }
     function ffPaint(i) {
       if (!FF) return;
       const { half, body } = FF.halves[i];
       half.classList.remove('active', 'win', 'wait');
+      tourCheck(i);
       TD.clear(body);
       if (S.phase === 'place') ffPlace(i, half, body);
       else if (S.phase === 'play') ffFire(i, half, body);
       else ffOver(i, half, body);
+      tourDraw(i);
     }
+
+    // ---------- the guided turn inside one half ----------
+    // Face to face, each half runs its own guided turn: a tip box at the top of that half's panel (facing its player)
+    // and a glow on the thing to tap. Nothing is dimmed, so the other player can hide boats or play at the same time.
+    // A step moves on when the game shows its result (done()), or with Next.
+    function tourSteps(i, kind) {
+      const u = FF.ui[i], q = (sel) => () => FF.halves[i].half.querySelector(sel);
+      if (kind === 'place') {
+        const draft = S.drafts[i], pl = () => u.placer || { st: { picked: {}, turns: 0 } };
+        return [
+          { text: PLACE_TEXT[0], target: q('.sb-shipbtn[data-si="0"]'), done: () => !!pl().st.picked[0] || !!draft[0] },
+          { text: PLACE_TEXT[1], target: q('.sb-placing .sb-cell[data-rc="' + idx(1, 1) + '"]'), done: () => !!draft[0] },
+          { text: PLACE_TEXT[2], target: q('.sb-placing .sb-ship[data-si="0"]'), done: () => pl().st.turns > 0 },
+          { text: PLACE_TEXT[3], target: q('.sb-btnrow'), next: true },
+        ];
+      }
+      const opp = 1 - i;
+      const k0 = [idx(3, 3), idx(2, 4), idx(4, 2)].find((k) => !S.shots[opp][k]);
+      const sq = coord(Math.floor(k0 / N), k0 % N);
+      return [
+        { text: 'Say a square out loud, like "' + sq + '". Then tap it to aim.', target: q('.ff-sea .sb-cell[data-rc="' + k0 + '"]'), done: () => u.aim >= 0 || S.shotCount > 0 },
+        { text: 'The crosshair shows your aim. Tap 🔥 Fire.', target: q('.sb-fire'), done: () => S.shotCount > 0 && !FF.busy },
+        { text: 'Splash means water. Hit means a boat. Sunk means every square of that boat is hit. Now it is ' + P(opp).name + "'s go.", target: q('.ff-news'), next: true },
+      ];
+    }
+    function tourStart(i, kind) {
+      FF.ui[i].tour = { kind, id: kind === 'place' ? G_PLACE : G_FIRE, steps: tourSteps(i, kind), k: 0 };
+      if (kind === 'place') FF.offerPlace = false; else FF.offerFire = false;
+    }
+    function tourEnd(i) {
+      const t = FF.ui[i].tour;
+      if (!t) return;
+      TD.store.set('guide:' + t.id, true);
+      FF.ui[i].tour = null;
+    }
+    function tourCheck(i) {
+      const t = FF.ui[i].tour;
+      if (!t) return;
+      if ((t.kind === 'place' && S.phase !== 'place') || (t.kind === 'fire' && S.phase !== 'play')) { tourEnd(i); return; }
+      while (t.k < t.steps.length && t.steps[t.k].done && t.steps[t.k].done()) t.k++;
+      if (t.k >= t.steps.length) tourEnd(i);
+    }
+    function tourDraw(i) {
+      const u = FF.ui[i], t = u.tour, half = FF.halves[i].half;
+      half.querySelectorAll('.sb-glow').forEach((el) => el.classList.remove('sb-glow'));
+      const panel = half.querySelector('.ff-panel');
+      if (!t || !panel) return;
+      const st = t.steps[t.k];
+      const tgt = st.target();
+      if (tgt) tgt.classList.add('sb-glow');
+      const last = t.k === t.steps.length - 1;
+      panel.prepend(h('div', { class: 'sb-tip', role: 'status' },
+        h('p', null, '🧭 ' + st.text),
+        h('div', { class: 'sb-tip-foot' },
+          h('span', null, (t.k + 1) + ' of ' + t.steps.length),
+          st.next ? h('button', { class: 'btn primary sb-tip-next', onclick: () => { t.k++; if (t.k >= t.steps.length) tourEnd(i); sbSnd('tap', 'tick'); ffPaint(i); } }, last ? 'Got it' : 'Next') : null,
+          h('button', { class: 'btn ghost sb-tip-skip', onclick: () => { tourEnd(i); sbSnd('tap', 'tick'); ffPaint(i); } }, 'Skip'))));
+    }
+    const showMeBtn = (i, kind) => h('button', { class: 'btn ghost sb-showme-half', onclick: () => { tourStart(i, kind); sbSnd('tap', 'tick'); ffPaint(i); } }, '🧭 Show me how');
+
     function ffPlace(i, half, body) {
       const u = FF.ui[i], p = P(i), other = P(1 - i);
-      body.appendChild(h('div', { class: 'ff-head' }, h('b', null, p.name + ': hide your boats'), h('span', { class: 'ff-eyes' }, '👀 Eyes on your own side!')));
+      body.appendChild(h('div', { class: 'ff-head' }, h('b', null, S.ready[i] ? '✅ ' + p.name + ': ready' : p.name + ': hide your boats'), h('span', { class: 'ff-eyes' }, '👀 Eyes on your own side!')));
       if (S.ready[i]) {
-        half.classList.add('wait');
-        body.appendChild(h('div', { class: 'ff-sea-slot' }, h('div', { class: 'ff-cover' }, h('span', null, '✅'), h('span', null, 'Ready'))));
+        // Ready first: plan the first shot on the other player's (still empty) sea, eyes on your own half.
+        const plan = S.plan[i];
+        body.appendChild(h('div', { class: 'ff-sea-slot' }, h('div', { class: 'ff-seawrap' }, grid(1 - i, 'target', {
+          cls: 'ff-sea ff-plan', tapAll: true, aim: plan, aimColor: p.color,
+          onTap: (r, c) => { const k = idx(r, c); S.plan[i] = S.plan[i] === k ? -1 : k; save(); sbSnd('tap', 'tick'); ffPaint(i); },
+        }))));
         body.appendChild(h('div', { class: 'ff-panel' },
-          h('p', { class: 'ff-msg' }, 'Your boats are hidden. Waiting for ' + other.name + ' to press Ready.'),
+          h('div', { class: 'ff-stack' },
+            h('p', { class: 'ff-msg' }, 'Your boats are hidden. While ' + other.name + ' hides: plan your first shot. Tap a square on ' + other.name + "'s sea."),
+            h('p', { class: 'ff-news' }, plan >= 0 ? '🎯 First shot: ' + coord(Math.floor(plan / N), plan % N) + '. Tap it again to clear it.' : '')),
           h('button', { class: 'btn ghost', onclick: () => { S.ready[i] = false; save(); sbSnd('tap', 'tick'); ffPaint(i); } }, 'Wait, change my boats')));
         return;
       }
@@ -740,88 +956,126 @@ TD.register({
       body.appendChild(h('div', { class: 'ff-sea-slot' }, u.hide
         ? h('div', { class: 'ff-cover' }, h('span', null, '🙈'), h('span', null, 'Hidden'))
         : pl.sea('ff-sea')));
+      const offer = FF.offerPlace && !u.tour && !S.drafts[i].some(Boolean);
       body.appendChild(h('div', { class: 'ff-panel' },
-        pl.shipList(),
-        h('p', { class: 'sb-msg ff-msg' }, u.hide ? 'Your sea is hidden. Tap Show my sea to carry on.' : pl.st.msg),
-        pl.buttons(),
+        h('div', { class: 'ff-stack' },
+          offer ? h('div', { class: 'ff-offer' }, h('span', null, 'First time?'), showMeBtn(i, 'place')) : null,
+          pl.shipList(),
+          h('p', { class: 'sb-msg ff-msg' }, u.hide ? 'Your sea is hidden. Tap Show my sea to carry on.' : pl.st.msg),
+          pl.buttons()),
         h('div', { class: 'ff-row' },
           h('button', { class: 'btn ghost ff-hide' + (u.hide ? ' on' : ''), onclick: () => { u.hide = !u.hide; sbSnd('tap', 'tick'); ffPaint(i); } }, u.hide ? '👀 Show my sea' : '🙈 Hide my sea'),
           h('button', { class: 'btn primary ff-ready', disabled: left > 0, onclick: () => ffReady(i) }, left ? 'Place ' + left + ' more ⛵' : 'Ready'))));
     }
     function ffReady(i) {
       S.ready[i] = true; sbSnd('pop', 'good');
-      if (i === 0) dropOffer();
+      if (FF.ui[i].tour) tourEnd(i);
       if (S.ready[0] && S.ready[1]) {
         S.fleets = [0, 1].map((k) => SHIPS.map((s, j) => cellsOf(S.drafts[k][j], s.len)));
-        S.drafts = [[], []]; S.phase = 'play'; S.turn = 0;
+        S.drafts = [[], []]; S.phase = 'play'; S.turn = S.first || 0;
         save();
-        FF.ui.forEach((u) => { u.placer = null; u.hide = false; });
-        FF.news = { kind: 'start', text: 'Both fleets are hidden. ' + P(0).name + ' fires first.' };
+        // a first shot planned while waiting becomes the first crosshair
+        FF.ui.forEach((u, k) => { u.placer = null; u.hide = false; u.aim = S.plan[k] >= 0 ? S.plan[k] : -1; });
+        const f = P(S.turn);
+        FF.news = [0, 1].map((k) => ({ kind: 'start', text: 'Both fleets are hidden. ' + (k === S.turn ? 'You fire first, ' + f.name + '.' : f.name + ' fires first.') }));
         FF.halves.forEach((x) => { x.half.classList.remove('ff-go'); void x.half.offsetWidth; x.half.classList.add('ff-go'); });
+        if (FF.forceFire) { FF.forceFire = false; tourStart(S.turn, 'fire'); }
         ffPaint(0); ffPaint(1);
-        ffFireGuide();
         return;
       }
       save(); ffPaint(i);
     }
-    // own fleet: silhouettes in the player's colour; squares turn red when hit, the whole boat dark when sunk
-    function ownFleet(p) {
-      return h('span', { class: 'sb-fl-boats' }, S.fleets[p].map((cells, si) => h('span', {
-        class: 'sb-sil cells' + (isSunk(p, si) ? ' sunk' : ''), style: '--len:' + SHIPS[si].len, title: SHIPS[si].label, 'data-si': String(si),
-      }, cells.map(([r, c]) => h('i', { class: S.shots[p][idx(r, c)] ? 'hit' : '' })))));
-    }
-    // the other fleet: only which boats are sunk
-    const otherFleet = (p) => h('span', { class: 'sb-fl-boats', style: '--pc:' + P(p).color }, S.fleets[p].map((_, si) => h('span', {
-      class: 'sb-sil' + (isSunk(p, si) ? ' sunk' : ''), style: '--len:' + SHIPS[si].len, 'data-si': String(si), title: SHIPS[si].label + (isSunk(p, si) ? ', sunk' : ''),
-    })));
+    // own fleet: public information only (the other player sees this half too). Damage per boat is in Hold to peek.
+    const ownFleet = (p) => h('span', { class: 'sb-fl-boats' }, S.fleets[p].map((_, si) => sil(p, si)));
+    const otherFleet = (p) => h('span', { class: 'sb-fl-boats', style: '--pc:' + P(p).color }, S.fleets[p].map((_, si) => sil(p, si)));
+    const atK = (k) => coord(Math.floor(k / N), k % N);
     function ffFire(i, half, body) {
       const u = FF.ui[i], p = P(i), opp = 1 - i, mine = S.turn === i && !FF.busy;
+      if (u.peek) lookAway(opp, null);
       u.peek = false;
       half.classList.add(S.turn === i ? 'active' : 'wait');
-      const st = stats(i);
+      const st = stats(i), shooter = P(S.turn);
+      const aimOther = FF.ui[S.turn].aim;
       body.appendChild(h('div', { class: 'ff-head' },
-        h('b', null, S.turn === i ? (FF.busy ? '🔥 ' + p.name + ' fired' : '🎯 ' + p.name + ', your turn') : P(S.turn).name + ' is aiming…'),
+        h('b', { class: 'ff-who' }, S.turn === i ? (FF.busy ? '🔥 ' + p.name + ' fired' : '🎯 ' + p.name + ', your turn')
+          : FF.busy ? '🔥 ' + shooter.name + ' fired' : shooter.name + ' is aiming' + (aimOther >= 0 ? ' at ' + atK(aimOther) : '') + '…'),
         h('span', { class: 'ff-count' }, '🎯 ' + st.shots, h('small', null, ' shots'), ' · 💥 ' + st.hits, h('small', null, ' hits'))));
-      const slot = h('div', { class: 'ff-sea-slot' });
       const lastE = S.log[S.log.length - 1];
-      const drawSlot = () => {
-        TD.clear(slot);
-        slot.appendChild(u.peek
-          ? grid(i, 'own', { cls: 'ff-sea ff-own', last: lastE && lastE.t === i ? lastE.rc : null })
-          : grid(opp, 'target', {
-            cls: 'ff-sea', tapAll: true, helper: helperOn(p), onTap: mine ? (r, c) => ffCell(i, r, c) : null,
-            aim: mine ? u.aim : -1, aimColor: p.color, last: lastE && lastE.by === i ? lastE.rc : null,
-          }));
-      };
-      drawSlot();
-      body.appendChild(slot);
-      const at = u.aim >= 0 ? coord(Math.floor(u.aim / N), u.aim % N) : '';
-      const news = FF.news;
+      const aimNow = S.turn === i ? (FF.busy ? FF.flyK : u.aim) : -1;
+      const seaWrap = h('div', { class: 'ff-seawrap' }, grid(opp, 'target', {
+        cls: 'ff-sea', tapAll: true, helper: helperOn(p), onTap: mine ? (r, c) => ffCell(i, r, c) : (r, c) => ffWaitTap(i, r, c),
+        aim: aimNow, aimColor: p.color, last: lastE && lastE.by === i ? lastE.rc : null,
+      }));
+      body.appendChild(h('div', { class: 'ff-sea-slot' }, seaWrap));
+      const at = u.aim >= 0 ? atK(u.aim) : '';
+      const news = FF.news[i];
+      // Hold to peek: a small map of your own sea at your edge of the half; the other half is told to look away.
       const peekBtn = h('button', { class: 'btn ghost sb-peek' }, '🙈 Hold to peek');
       let lastPtr = 0, peekT = 0;
-      const setPeek = (v) => { clearTimeout(peekT); if (u.peek === v) return; u.peek = v; if (v) sbSnd('tap', 'tick'); peekBtn.textContent = v ? 'Let go to hide' : '🙈 Hold to peek'; peekBtn.classList.toggle('on', v); drawSlot(); };
+      const setPeek = (v) => {
+        clearTimeout(peekT); if (u.peek === v) return; u.peek = v; if (v) sbSnd('tap', 'tick');
+        peekBtn.textContent = v ? 'Let go to hide' : '🙈 Hold to peek'; peekBtn.classList.toggle('on', v);
+        const old = seaWrap.querySelector('.ff-peekmap'); if (old) old.remove();
+        const lastAtMe = [...S.log].reverse().find((e) => e.t === i);
+        if (v) seaWrap.appendChild(h('div', { class: 'ff-peekmap' }, h('div', { class: 'ff-peeklab' }, 'Your sea'), grid(i, 'own', { cls: 'ff-own', last: lastAtMe ? lastAtMe.rc : null })));
+        lookAway(1 - i, v ? p.name : null);
+      };
       peekBtn.addEventListener('pointerdown', (e) => { lastPtr = Date.now(); e.preventDefault(); try { peekBtn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } setPeek(true); });
       ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => peekBtn.addEventListener(t, () => { lastPtr = Date.now(); setPeek(false); }));
       peekBtn.addEventListener('contextmenu', (e) => e.preventDefault());
       peekBtn.addEventListener('click', () => { if (Date.now() - lastPtr < 1000) return; setPeek(true); peekT = setTimeout(() => setPeek(false), 3000); });
+      // Take back asks the other player first: the shooter has already seen the result.
       let undoBtn = null;
       if (lastE && lastE.by === i && !FF.busy) {
-        let armed = false;
-        undoBtn = h('button', { class: 'btn ghost ff-undo', onclick: () => {
-          if (!armed) { armed = true; undoBtn.textContent = 'Tap again to take back ' + lastE.at; return; }
-          ffTakeBack();
-        } }, '↶ Take back ' + lastE.at);
+        const asking = FF.ask && FF.ask.by === i;
+        undoBtn = h('button', { class: 'btn ghost ff-undo', disabled: asking, onclick: () => {
+          FF.ask = { by: i, at: lastE.at }; sbSnd('tap', 'tick');
+          FF.news[i] = { kind: 'back', text: 'Asking ' + P(opp).name + ': can you take back ' + lastE.at + '?' };
+          ffPaint(0); ffPaint(1);
+        } }, asking ? 'Asking ' + P(opp).name + '…' : '↶ Take back ' + lastE.at);
       }
+      const ask = FF.ask && FF.ask.by === opp ? h('div', { class: 'ff-ask' },
+        h('p', null, P(opp).name + ' wants to take back the shot at ' + FF.ask.at + '. OK?'),
+        h('div', { class: 'ff-row' },
+          h('button', { class: 'btn primary', onclick: () => ffTakeBack() }, '✓ OK'),
+          h('button', { class: 'btn ghost', onclick: () => {
+            const a = FF.ask; FF.ask = null; sbSnd('tap', 'tick');
+            FF.news = [0, 1].map((k) => ({ kind: 'back', text: (k === i ? 'You said no.' : P(i).name + ' said no.') + ' The shot at ' + a.at + ' stays.' }));
+            ffPaint(0); ffPaint(1);
+          } }, '✗ No'))) : null;
+      const waitMsg = S.turn === i ? '' : 'Wait for ' + shooter.name + '. Hold to peek at your boats if you like.';
+      const offer = FF.offerFire && !u.tour && S.shotCount === 0 && mine ? h('div', { class: 'ff-offer' }, h('span', null, 'First time?'), showMeBtn(i, 'fire')) : null;
       body.appendChild(h('div', { class: 'ff-panel' },
-        h('p', { class: 'ff-news' + (news ? ' n-' + news.kind : '') }, news ? news.text : ''),
-        h('p', { class: 'ff-msg' }, !mine ? (S.turn === i ? '' : 'Wait for ' + P(S.turn).name + '. Hold to peek at your boats if you like.')
-          : u.msg || (u.aim >= 0 ? 'Aiming at ' + at + '. Tap 🔥 Fire, or tap ' + at + ' again.' : 'Say a square out loud, like "C4". Tap it on ' + P(opp).name + '\'s sea to aim.')),
-        mine ? h('button', { class: 'btn big sb-fire', style: '--pc:' + p.color, disabled: u.aim < 0, onclick: () => { if (u.aim >= 0) ffShoot(i); } }, u.aim >= 0 ? '🔥 Fire at ' + at : '🔥 Fire') : null,
-        h('div', { class: 'ff-fleet' }, h('span', { class: 'ff-fl-lab' }, 'Your fleet'), ownFleet(i)),
-        h('div', { class: 'ff-fleet' }, h('span', { class: 'ff-fl-lab' }, P(opp).name + "'s fleet"), otherFleet(opp)),
-        h('div', { class: 'ff-row' }, peekBtn,
-          h('button', { class: 'btn ghost sb-helper' + (helperOn(p) ? ' on' : ''), onclick: () => { setHelper(p, !helperOn(p)); sbSnd('tap', 'tick'); ffPaint(i); } }, '🔍 Dots: ' + (helperOn(p) ? 'on' : 'off')),
-          undoBtn)));
+        h('div', { class: 'ff-stack' },
+          offer,
+          h('p', { class: 'ff-news' + (news ? ' n-' + news.kind : '') }, news ? news.text : ''),
+          ask,
+          h('p', { class: 'ff-msg' }, !mine ? waitMsg
+            : u.msg || (u.aim >= 0 ? 'Aiming at ' + at + '. Tap 🔥 Fire, or tap ' + at + ' again.' : 'Say a square out loud, like "C4". Tap it on ' + P(opp).name + '\'s sea to aim.')),
+          h('div', { class: 'ff-fleet own' }, h('span', { class: 'ff-fl-lab' }, 'Your fleet'), ownFleet(i),
+            h('span', { class: 'ff-taken' }, '💥 ' + hitsTaken(i) + (hitsTaken(i) === 1 ? ' hit' : ' hits') + ' on your sea')),
+          h('div', { class: 'ff-fleet' }, h('span', { class: 'ff-fl-lab' }, P(opp).name + "'s fleet"), otherFleet(opp)),
+          h('div', { class: 'ff-row' }, peekBtn,
+            h('button', { class: 'btn ghost sb-helper' + (helperOn(p) ? ' on' : ''), onclick: () => { setHelper(p, !helperOn(p)); sbSnd('tap', 'tick'); ffPaint(i); } }, '🔍 Helper dots: ' + (helperOn(p) ? 'on' : 'off')),
+            undoBtn)),
+        // the main button sits last, at the player's own edge
+        S.turn === i ? h('button', { class: 'btn big sb-fire', style: '--pc:' + p.color, disabled: !mine || u.aim < 0, onclick: () => { if (mine && u.aim >= 0) ffShoot(i); } }, FF.busy ? '🔥 Firing…' : u.aim >= 0 ? '🔥 Fire at ' + at : '🔥 Fire') : null));
+    }
+    // "Look away" on the other half while a player holds Peek
+    function lookAway(j, name) {
+      if (!FF) return;
+      const wrap = FF.halves[j].half.querySelector('.ff-seawrap');
+      if (!wrap) return;
+      const old = wrap.querySelector('.ff-lookaway'); if (old) old.remove();
+      if (name) wrap.appendChild(h('div', { class: 'ff-lookaway', 'aria-live': 'polite' }, h('span', null, '🙈'), h('span', null, name + ' is peeking. Look away.')));
+    }
+    // A tap on your sea while the other player aims: a gentle shake and a word, no change.
+    function ffWaitTap(i) {
+      if (!FF || S.turn === i) return;
+      const half = FF.halves[i].half, m = half.querySelector('.ff-msg');
+      if (m) m.textContent = "It's " + P(S.turn).name + "'s turn. Watch where " + P(S.turn).name + ' aims.';
+      const g = half.querySelector('.ff-sea');
+      if (g && TD.fx) TD.fx.shake(g, { px: 4, sound: 'nope' });
     }
     function ffCell(i, r, c) {
       const u = FF.ui[i], k = idx(r, c), opp = 1 - i;
@@ -836,27 +1090,43 @@ TD.register({
       u.msg = '';
       if (u.aim === k) { ffShoot(i); return; }
       u.aim = k; snd('tap'); ffPaint(i);
+      // the other half sees the aim live: the square is said out loud anyway
+      const who = FF.halves[opp].half.querySelector('.ff-who');
+      if (who) who.textContent = P(i).name + ' is aiming at ' + coord(r, c) + '…';
     }
     const still = () => !(TD.fx ? fxOn() : !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches));
-    // The shell: a token in the shooter's colour, flown by TD.fx.arc from the aimed square over the seam to the other
-    // player's fleet. It lands, then both halves show the result at the same moment.
+    // The shell: a token in the shooter's colour, flown by TD.fx.arc from the shooter's Fire button (at their edge)
+    // onto the aimed square of their own sea. It lands, then both halves show the result at the same moment.
     const shellTok = (color, size) => ({ cls: 'sb-shelltok', size: size || 28, html: '<i class="sb-shell-in" style="--pc:' + color + '"></i>' });
     function ffShoot(i) {
       const u = FF.ui[i], k = u.aim, opp = 1 - i;
       if (S.turn !== i || FF.busy || k < 0 || S.shots[opp][k]) return;
-      const from = FF.halves[i].half.querySelector('.ff-sea .sb-aim') || FF.halves[i].half;
+      const from = FF.halves[i].half.querySelector('.sb-fire') || FF.halves[i].half;
       const fromPt = TD.fx ? TD.fx.where(from) : null;
-      FF.busy = true; u.aim = -1;
+      FF.busy = true; FF.flyK = k; u.aim = -1; FF.ask = null;
+      FF.news = [0, 1].map(() => ({ kind: 'fly', text: '🔥 ' + P(i).name + ' fires at ' + atK(k) + '…' }));
       ffPaint(0); ffPaint(1);
-      const to = FF.halves[opp].half.querySelector('.ff-fleet .sb-fl-boats') || FF.halves[opp].half;
-      const fly = TD.fx && fromPt ? TD.fx.arc(shellTok(P(i).color), fromPt, to, { duration: 0.65, height: 70, scale: 1.4 }) : Promise.resolve();
+      const to = FF.halves[i].half.querySelector('.ff-sea .sb-cell[data-rc="' + k + '"]') || FF.halves[i].half;
+      const fly = TD.fx && fromPt && fxOn() ? TD.fx.arc(shellTok(P(i).color), fromPt, to, { duration: 0.6, height: 80, scale: 1.4 }) : Promise.resolve();
       fly.then(() => ffLand(i, Math.floor(k / N), k % N));
+    }
+    // The news for each half: the shooter reads "You…", the other player reads what happened on their sea.
+    function ffNews(e, out) {
+      const sh = P(e.by), tp = P(e.t), say = !!S.sayBoat;
+      const forShooter = e.res === 'miss' ? { kind: 'miss', text: '💦 You fired at ' + e.at + ': splash.' }
+        : e.res === 'hit' ? { kind: 'hit', text: say ? '💥 Hit: ' + tp.name + "'s " + e.ship + ' at ' + e.at + '!' : '💥 You fired at ' + e.at + ': hit!' }
+          : { kind: 'sunk', text: '⚓ You sank ' + tp.name + "'s " + e.ship + '!' + (out ? ' That was the last boat.' : '') };
+      const forTarget = e.res === 'miss' ? { kind: 'miss', text: '💦 ' + sh.name + ' fired at ' + e.at + ' on your sea: splash.' }
+        : e.res === 'hit' ? { kind: 'hit', text: '💥 ' + sh.name + ' hit your ' + (say ? e.ship : 'sea') + ' at ' + e.at + '.' }
+          : { kind: 'sunk', text: '⚓ Your ' + e.ship + ' sank.' + (out ? ' That was your last boat.' : '') };
+      const n = [null, null]; n[e.by] = forShooter; n[e.t] = forTarget;
+      return n;
     }
     function ffLand(i, r, c) {
       if (!alive || !FF) return;
       const opp = 1 - i, k = idx(r, c);
       const si = occ(opp)[k];
-      S.shots[opp][k] = [i, si >= 0 ? 1 : 0];
+      S.shots[opp][k] = [i, si >= 0 ? 1 : 0, stats(i).shots + 1];
       S.shotCount++;
       let res = 'miss';
       if (si >= 0) res = isSunk(opp, si) ? 'sunk' : 'hit';
@@ -865,14 +1135,13 @@ TD.register({
       if (S.log.length > 12) S.log.shift();
       const out = res === 'sunk' && isOut(opp);
       const tp = P(opp);
-      FF.news = res === 'miss' ? { kind: 'miss', text: '💦 Splash at ' + e.at + '. No boat there.' }
-        : res === 'hit' ? { kind: 'hit', text: '💥 Hit at ' + e.at + '!' }
-          : { kind: 'sunk', text: '⚓ Sunk: ' + tp.name + "'s " + e.ship + '!' + (out ? ' That was the last boat.' : '') };
+      FF.news = ffNews(e, out);
       if (out) { S.phase = 'over'; S.winner = i; } else S.turn = opp;
-      FF.busy = false;
+      FF.busy = false; FF.flyK = -1;
       if (out) {
         TD.store.del(KEY);
         ffPaint(0); ffPaint(1);
+        if (si >= 0) sinkFx(FF.halves[i].half.querySelector('.ff-sea'), opp, si);
         const fin = e;
         // both fleets are revealed on the board; a soft burst on the winner's half, then the game-over card
         const wh = FF.halves[i].half;
@@ -880,31 +1149,38 @@ TD.register({
         ffTimers.push(setTimeout(() => {
           if (!alive || !FF) return;
           TD.gameOver({ title: P(i).name + ' wins!', sub: P(i).name + ' sank ' + tp.name + "'s last boat, the " + fin.ship + ', at ' + fin.at + '. Shots fired: ' + S.players.map((p, j) => p.name + ' ' + stats(j).shots).join(', ') + '.', color: P(i).color, winner: P(i), players: S.players });
+          faceCard(i);
         }, still() ? 400 : 1100));
         return;
       }
       save();
       ffPaint(0); ffPaint(1);
-      // the result on the board: the mark lands on the shooter's sea (splash or burst); a hit square on the other
-      // player's own fleet pops red; a sunk boat darkens with a pop on both halves
+      // the result on the board: the mark lands on the shooter's sea (splash or burst). The other player's half gets
+      // a shake along "Your fleet" on a hit, and a sunk boat darkens with a pop on both halves.
       showShot(FF.halves[i].half.querySelector('.ff-sea'), e);
       if (si >= 0) {
-        const cellNo = S.fleets[opp][si].findIndex(([a, b]) => a === r && b === c);
-        const sq = FF.halves[opp].half.querySelector('.ff-fleet .sb-sil[data-si="' + si + '"] i:nth-child(' + (cellNo + 1) + ')');
-        if (res === 'hit' && sq && TD.fx) TD.fx.pop(sq, { scale: 1.5 });
-        if (res === 'sunk') { popSunk(FF.halves[0].half, si); popSunk(FF.halves[1].half, si); }
+        const row = FF.halves[opp].half.querySelector('.ff-fleet.own');
+        if (row && TD.fx) TD.fx.shake(row, { px: 6 });
+        if (res === 'sunk') { popSunk(FF.halves[0].half, si); popSunk(FF.halves[1].half, si); sinkFx(FF.halves[i].half.querySelector('.ff-sea'), opp, si); }
       }
-      // on a phone the halves don't both fit: bring the next player's half into view if it is off screen
-      const ah = FF.halves[S.turn].half.getBoundingClientRect();
-      if (ah.bottom < 80 || ah.top > innerHeight - 80) FF.halves[S.turn].half.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' });
+    }
+    // The end card faces the winner: turned 180° when the far player wins (portrait), ±90° toward the winner in
+    // landscape. (Shared fix wanted: a turned copy of the card for each half.)
+    function faceCard(w) {
+      const card = document.querySelector('.celebrate.td-over .celebrate-in');
+      if (!card || !FF) return;
+      const land = matchMedia('(min-aspect-ratio: 5/4)').matches;
+      const deg = land ? (w === 0 ? 90 : -90) : (w === 1 ? 180 : 0);
+      if (deg) card.style.rotate = deg + 'deg';
     }
     function ffTakeBack() {
       const e = S.log[S.log.length - 1];
+      FF.ask = null;
       if (!e || S.phase !== 'play' || FF.busy) return;
       if (TD.fx && TD.fx.busy()) TD.fx.skip();
       S.shots[e.t][idx(e.rc[0], e.rc[1])] = null;
       S.shotCount--; S.log.pop(); S.turn = e.by;
-      FF.news = { kind: 'back', text: P(e.by).name + ' took back the shot at ' + e.at + '.' };
+      FF.news = [0, 1].map((k) => ({ kind: 'back', text: (k === e.by ? 'You took back' : P(e.by).name + ' took back') + ' the shot at ' + e.at + '.' }));
       save(); snd('tap');
       ffPaint(0); ffPaint(1);
     }
@@ -916,22 +1192,15 @@ TD.register({
       body.appendChild(h('div', { class: 'ff-sea-slot ff-reveal' },
         h('div', null, h('div', { class: 'ff-fl-lab' }, 'Your fleet'), grid(i, 'reveal', { cls: 'ff-rev' })),
         h('div', null, h('div', { class: 'ff-fl-lab' }, P(opp).name + "'s fleet"), grid(opp, 'reveal', { cls: 'ff-rev' }))));
-      const players = S.players;
+      const players = S.players, nextFirst = 1 - (S.first || 0);
       body.appendChild(h('div', { class: 'ff-panel' },
-        h('p', { class: 'ff-news n-sunk' }, fin ? P(fin.by).name + ' sank ' + P(fin.t).name + "'s last boat, the " + fin.ship + ', at ' + fin.at + '.' : ''),
-        h('p', { class: 'ff-msg' }, 'Both fleets are shown. Dark boats were sunk.'),
+        h('div', { class: 'ff-stack' },
+          h('p', { class: 'ff-news n-sunk' }, fin ? P(fin.by).name + ' sank ' + P(fin.t).name + "'s last boat, the " + fin.ship + ', at ' + fin.at + '.' : ''),
+          boatLines(opp, i),
+          h('p', { class: 'ff-msg' }, 'Both fleets are shown. Dark boats were sunk.')),
         h('div', { class: 'ff-row' },
-          h('button', { class: 'btn primary', onclick: () => startNew(players.slice(1).concat(players[0]), true) }, 'Play again (' + players[1].name + ' first)'),
+          h('button', { class: 'btn primary', onclick: () => startNew(players, true, nextFirst) }, 'Play again (' + players[nextFirst].name + ' first)'),
           h('button', { class: 'btn ghost', onclick: () => { S = null; FF = null; setup(); } }, 'Change players'))));
-    }
-    function ffFireGuide() {
-      const k0 = [idx(3, 3), idx(2, 4), idx(4, 2)].find((k) => !S.shots[1][k]);
-      const sq = coord(Math.floor(k0 / N), k0 % N);
-      maybeGuide(G_FIRE, () => [
-        { target: () => root.querySelector('.ff-half.p0 .ff-sea .sb-cell[data-rc="' + k0 + '"]'), text: 'Say a square out loud, like "' + sq + '". Then tap it to aim.' },
-        { target: () => root.querySelector('.ff-half.p0 .sb-fire'), text: 'The crosshair shows your aim. Tap 🔥 Fire.', wait: 1000 },
-        { target: () => root.querySelector('.ff-half.p0 .ff-news'), next: true, text: 'Splash means water. Hit means a boat. Sunk means every square of that boat is hit. Now it is ' + P(1).name + '\'s go.' },
-      ]);
     }
 
     // ---------- turns ----------
@@ -945,8 +1214,9 @@ TD.register({
     function logLine(e) {
       const by = P(e.by).name, me = S.turn;
       const sea = e.t === me ? 'you' : P(e.t).name;
-      // A hit doesn't name the boat here: the screen is public, and the shooter only learns the boat when it sinks.
-      const res = e.res === 'miss' ? 'Splash' : e.res === 'hit' ? 'Hit' : 'Sunk: the ' + e.ship;
+      // A hit doesn't name the boat here: the screen is public, and the shooter only learns the boat when it sinks
+      // (unless the house rule "Say which boat is hit" is on).
+      const res = e.res === 'miss' ? 'Splash' : e.res === 'hit' ? (S.sayBoat ? 'Hit: the ' + e.ship : 'Hit') : 'Sunk: the ' + e.ship;
       return h('div', { class: 'sb-logline' + (e.t === me && e.res !== 'miss' ? ' me' : '') },
         h('span', { class: 'dot', style: 'background:' + P(e.by).color }),
         h('span', null, by + ' → ' + sea + ', ' + e.at + ': ', h('b', null, res)));
@@ -962,7 +1232,7 @@ TD.register({
       const opps = opponents(me);
       const pend = S.pending;
       let target = pend ? pend.e.t : opps.includes(S.aim[me]) ? S.aim[me] : opps.find((i) => i === nextAlive(me)) ?? opps[0];
-      let aim = -1, msg = '', flying = false, landedAt = 0;
+      let aim = -1, msg = '', flying = false, landedAt = 0, asking = false;
       const helper = () => helperOn(p);
 
       const banner = TD.turnBanner();
@@ -985,11 +1255,12 @@ TD.register({
       const peekNote = h('div', { class: 'muted small sb-peeknote' }, '');
       const peekBtn = h('button', { class: 'btn ghost sb-peek' }, '🙈 Hold to peek');
       const own = h('div', { class: 'sb-own' },
-        h('div', { class: 'sb-label' }, 'Your sea: ' + afloat(me) + ' ⛵ afloat'), seaBox, peekBtn, peekNote);
+        h('div', { class: 'sb-label' }, 'Your sea: ' + afloat(me) + ' ⛵ afloat'), peekBtn, seaBox, peekNote);
       function drawOwn() {
         TD.clear(seaBox);
-        seaBox.appendChild(peek ? grid(me, 'own', { cls: 'sb-small', last: lastAtMe ? lastAtMe.rc : null })
-          : h('div', { class: 'sb-hidden-sea' }, h('span', null, '🙈'), h('span', { class: 'small' }, 'Hidden')));
+          // the hidden box keeps its place while peeking; the map lies over it, so nothing on the page moves
+        seaBox.appendChild(h('div', { class: 'sb-hidden-sea' }, h('span', null, '🙈'), h('span', { class: 'small' }, 'Hidden')));
+        if (peek) seaBox.appendChild(grid(me, 'own', { cls: 'sb-small sb-peekmap', last: lastAtMe ? lastAtMe.rc : null }));
         own.classList.toggle('peek', peek);
         peekBtn.classList.toggle('on', peek);
         peekBtn.textContent = peek ? 'Let go to hide' : '🙈 Hold to peek';
@@ -1029,7 +1300,8 @@ TD.register({
       function resultWords(e, knockedOut) {
         const tp = P(e.t);
         if (e.res === 'miss') return { emoji: '💦', title: 'Splash at ' + e.at, sub: 'Water. No boat there.' };
-        if (e.res === 'hit') return { emoji: '💥', title: 'Hit at ' + e.at + '!', sub: 'One of ' + tp.name + "'s boats. Which way does it go?" };
+        if (e.res === 'hit') return S.sayBoat ? { emoji: '💥', title: 'Hit: ' + tp.name + "'s " + e.ship + ' at ' + e.at + '!', sub: 'Which way does it go?' }
+          : { emoji: '💥', title: 'Hit at ' + e.at + '!', sub: 'One of ' + tp.name + "'s boats. Which way does it go?" };
         return { emoji: '⚓', title: 'Sunk: ' + tp.name + "'s " + e.ship + '!',
           sub: knockedOut ? 'That was ' + tp.name + "'s last boat. " + tp.name + ' is out.' : 'Every square of the ' + e.ship + ' is hit. ' + afloat(e.t) + ' ⛵ left on ' + tp.name + "'s sea." };
       }
@@ -1047,23 +1319,30 @@ TD.register({
         let aimBox;
         if (pd) {
           const wd = resultWords(pd.e, pd.knockedOut), over = S.phase === 'over';
-          let armed = false;
-          const undoBtn = h('button', { class: 'btn ghost sb-undo', onclick: () => {
-            if (!armed) { armed = true; undoBtn.textContent = 'Tap again to take back ' + pd.e.at; return; }
+          // Take back asks the others first: the result is already on the screen.
+          const others = opps.length > 1 || over ? S.players.filter((_, j) => j !== me).map((x) => x.name) : [P(pd.e.t).name];
+          const otherNames = others.join(' and ');
+          const takeBack = () => {
             if (TD.fx && TD.fx.busy()) TD.fx.skip();
             const [r, c] = pd.e.rc;
             S.shots[pd.e.t][idx(r, c)] = null;
             S.shotCount--; S.log.pop(); S.pending = null; S.phase = 'play'; S.winner = -1; S.turn = pd.e.by;
             save(); snd('tap'); renderTurn();
-          } }, '↶ Take back this shot');
+          };
+          const undoBtn = h('button', { class: 'btn ghost sb-undo', onclick: () => { asking = true; snd('tap'); paint(); } }, '↶ Take back ' + pd.e.at);
           aimBox = h('div', { class: 'sb-aimbox', style: '--pc:' + p.color },
             h('div', { class: 'sb-resline r-' + pd.e.res, 'aria-live': 'polite' },
               h('span', { class: 'sb-res-emoji', 'aria-hidden': 'true' }, wd.emoji),
               h('span', null, h('b', null, wd.title), h('span', null, wd.sub))),
-            h('div', { class: 'sb-firerow' },
-              // a tap meant for Fire that arrives as the shell lands must not skip past the result
-              h('button', { class: 'btn big sb-next', onclick: () => { if (Date.now() - landedAt > 450) next(); } }, over ? 'See who won' : 'Done, pass on'),
-              undoBtn));
+            asking ? h('div', { class: 'sb-ask' },
+              h('p', null, 'Ask ' + otherNames + ': can ' + p.name + ' take back ' + pd.e.at + '?'),
+              h('div', { class: 'sb-firerow' },
+                h('button', { class: 'btn primary', onclick: takeBack }, '✓ ' + (others.length > 1 ? 'They say' : otherNames + ' says') + ' OK'),
+                h('button', { class: 'btn ghost', onclick: () => { asking = false; snd('tap'); paint(); } }, 'Keep the shot')))
+              : h('div', { class: 'sb-firerow' },
+                // a tap meant for Fire that arrives as the shell lands must not skip past the result
+                h('button', { class: 'btn big sb-next', onclick: () => { if (Date.now() - landedAt > 450) next(); } }, over ? 'See who won' : 'Done, pass on'),
+                undoBtn));
         } else {
           aimBox = h('div', { class: 'sb-aimbox', style: '--pc:' + p.color },
             h('p', { class: 'sb-aimmsg' }, flying ? '🔥 Firing at ' + at + '…' : msg || (aim >= 0 ? 'Aiming at ' + at + '. Tap 🔥 Fire, or tap ' + at + ' again. Or aim somewhere else.'
@@ -1098,7 +1377,7 @@ TD.register({
         if (S.pending || flying || S.shots[t][idx(r, c)]) return;
         const k = idx(r, c);
         const si = occ(t)[k];
-        S.shots[t][k] = [me, si >= 0 ? 1 : 0];
+        S.shots[t][k] = [me, si >= 0 ? 1 : 0, stats(me).shots + 1];
         S.shotCount++;
         let res = 'miss';
         if (si >= 0) res = isSunk(t, si) ? 'sunk' : 'hit';
@@ -1120,7 +1399,7 @@ TD.register({
         } else land();
         function landFx() {
           showShot(bigGrid, e);
-          if (si >= 0 && res === 'sunk') popSunk(play, si);
+          if (si >= 0 && res === 'sunk') { popSunk(play, si); sinkFx(bigGrid, t, si); }
           if (S.phase === 'over' && TD.fx) { snd('chime'); TD.fx.burst(bigGrid, p.color, { n: 14, spread: 90 }); }
         }
       }
@@ -1146,6 +1425,7 @@ TD.register({
           { target: () => root.querySelector('.sb-resline'), next: true, text: 'Splash means water. Hit means a boat. Sunk means every square of that boat is hit. The mark stays on the sea.' },
           { target: () => root.querySelector('.sb-next'), text: 'Tap Done, pass on. Then the next player fires. Your go comes round again.' },
         ]);
+        offerBelow(banner);
       }
     }
 
@@ -1169,7 +1449,8 @@ TD.register({
         return h('div', { class: 'sb-reveal-one card', style: '--pc:' + p.color },
           h('div', { class: 'sb-reveal-name' }, h('span', { class: 'dot', style: 'background:' + p.color }), ' ' + p.name, i === S.winner ? ' 🏆' : ''),
           grid(i, 'reveal', { cls: 'sb-rev' }),
-          h('div', { class: 'sb-reveal-stat' }, '⛵ ' + afloat(i) + ' of 4 afloat · 🎯 ' + st.shots + ' shots · 💥 ' + st.hits + ' hits'));
+          h('div', { class: 'sb-reveal-stat' }, '⛵ ' + afloat(i) + ' of 4 afloat · 🎯 ' + st.shots + ' shots · 💥 ' + st.hits + ' hits'),
+          boatLines(i, null));
       })));
       const players = S.players;
       const nextFirst = players[1];
@@ -1310,6 +1591,23 @@ TD.register({
 .game-seabattle .sb-fire { background: color-mix(in srgb, var(--pc) 80%, black); color: #fff; border-color: transparent; box-shadow: 0 4px 0 color-mix(in srgb, var(--pc) 50%, black); }
 .game-seabattle .sb-fire:disabled { background: #e7e2d8; color: #6b7177; box-shadow: none; }
 .game-seabattle .sb-own:not(.peek) .sb-ownsea { opacity: .6; }
+/* pass the iPad: the hidden box keeps its size; the peek map lies over it and below it, so nothing moves */
+.game-seabattle .sb-ownsea { position: relative; width: 100%; }
+.game-seabattle .sb-ownsea .sb-peekmap { position: absolute; left: 0; top: 0; z-index: 8; box-shadow: 0 5px 0 #163a47, 0 12px 28px rgba(0,0,0,.4); }
+/* public fleet strip: with the house rule, a hit count on a boat that is still afloat */
+.game-seabattle .sb-sil-n { position: absolute; inset: -3px 0 auto auto; transform: translate(40%, -45%); background: #fff; color: #b3261e; border-radius: 9px;
+  font-size: 10px; font-weight: 900; line-height: 1; padding: 2px 3px; box-shadow: 0 0 0 1.5px #b3261e; white-space: nowrap; }
+.game-seabattle .sb-sayboat.on { background: #fff4c9; border-color: #d9b14a; box-shadow: 0 3px 0 #d9b14a; }
+.game-seabattle .seg-btn.sb-off { opacity: .5; }
+.game-seabattle .seg-btn small { font-weight: 600; }
+/* a boat dragged from the list fades: the outline on the sea shows the boat */
+.game-seabattle .sb-shipbtn.sb-lifted { opacity: .25; }
+/* a sunk boat's icon tips and settles lower (td-fx animates into this) */
+.game-seabattle .sb-ship.sunk .sb-ship-ico { rotate: 20deg; translate: 0 12%; }
+.game-seabattle .sb-boatlines { margin: 0; padding-left: 0; list-style: none; font-size: .9rem; font-weight: 700; line-height: 1.35; }
+.game-seabattle .sb-boatlines li + li { margin-top: 2px; }
+.game-seabattle .sb-ask { background: #fff4c9; border: 2px solid #d9b14a; border-radius: 12px; padding: 8px 10px; }
+.game-seabattle .sb-ask p { margin: 0 0 6px; font-weight: 800; }
 .game-seabattle .sb-reveal-stat { font-weight: 700; font-size: .95rem; }
 .game-seabattle .sb-showrow { align-items: center; gap: 10px; margin: 6px 0 12px; flex-wrap: wrap; }
 .game-seabattle .sb-showme.on { background: #fff4c9; border-color: #d9b14a; box-shadow: 0 3px 0 #d9b14a; }
@@ -1396,10 +1694,34 @@ TD.register({
 .game-seabattle .ff-count small { font-weight: 600; color: var(--muted); }
 .game-seabattle .ff-sea-slot { grid-area: sea; display: flex; gap: 8px; }
 .game-seabattle .ff-sea, .game-seabattle .ff-cover { width: min(calc(100cqh - 62px), calc(100cqw - 290px)); min-width: 200px; }
+.game-seabattle .ff-peekmap .ff-own { min-width: 0; }
 .game-seabattle .ff-cover { aspect-ratio: 1; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   background: repeating-linear-gradient(135deg, #2f7c99 0 12px, #2a7390 12px 24px); color: #d8eef5; font-weight: 800; font-size: 2.4rem; }
 .game-seabattle .ff-cover span + span { font-size: 1.1rem; }
-.game-seabattle .ff-panel { grid-area: panel; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.game-seabattle .ff-panel { grid-area: panel; display: flex; flex-direction: column; justify-content: space-between; align-self: stretch; gap: 8px; min-width: 0; }
+.game-seabattle .ff-stack { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+/* the guided turn inside one half: a tip box in that half's panel and a glow on the thing to tap */
+.game-seabattle .sb-tip { background: #fff; border: 3px solid #f2b632; border-radius: 14px; padding: 8px 10px; box-shadow: 0 4px 12px rgba(0,0,0,.12); }
+.game-seabattle .sb-tip p { margin: 0 0 6px; font-weight: 800; font-size: 1rem; line-height: 1.3; }
+.game-seabattle .sb-tip-foot { display: flex; align-items: center; gap: 8px; font-size: .8rem; color: var(--muted); font-weight: 700; }
+.game-seabattle .sb-tip-foot span { flex: 1; }
+.game-seabattle .sb-tip-foot .btn { min-height: 40px; padding: 4px 12px; font-size: .9rem; }
+.game-seabattle .sb-glow { outline: 4px solid #f2b632; outline-offset: 2px; box-shadow: 0 0 0 9px rgba(242,182,50,.35) !important; z-index: 5; position: relative; }
+.game-seabattle .sb-ship.sb-glow { position: relative; }
+.game-seabattle .ff-offer { display: flex; align-items: center; gap: 8px; font-weight: 800; }
+.game-seabattle .ff-offer .btn { min-height: 40px; padding: 4px 12px; font-size: .9rem; }
+.game-seabattle .ff-seawrap { position: relative; }
+.game-seabattle .ff-peekmap { position: absolute; left: 0; bottom: 0; width: 46%; z-index: 7; background: #23303a; border-radius: 14px; padding: 4px;
+  box-shadow: 0 8px 26px rgba(0,0,0,.45); }
+.game-seabattle .ff-peekmap .sb-grid { width: 100%; box-shadow: none; }
+.game-seabattle .ff-peeklab { color: #fff; font-weight: 800; font-size: .8rem; padding: 0 4px 3px; }
+.game-seabattle .ff-lookaway { position: absolute; inset: 0; z-index: 7; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  background: repeating-linear-gradient(135deg, #2f7c99 0 12px, #2a7390 12px 24px); color: #fff; font-weight: 900; font-size: 1.3rem; text-align: center; padding: 12px; }
+.game-seabattle .ff-lookaway span:first-child { font-size: 3rem; }
+.game-seabattle .ff-ask { background: #fff4c9; border: 2px solid #d9b14a; border-radius: 12px; padding: 8px 10px; }
+.game-seabattle .ff-ask p { margin: 0 0 6px; font-weight: 800; }
+.game-seabattle .ff-taken { font-weight: 800; font-size: .85rem; color: #b3261e; }
+.game-seabattle .ff-news.n-fly { color: #23303a; }
 .game-seabattle .ff-panel .sb-shiplist { gap: 6px; }
 .game-seabattle .ff-panel .sb-shipbtn { min-height: 46px; padding: 4px 8px; gap: 6px; }
 .game-seabattle .ff-panel .sb-nm { font-size: .88rem; }
@@ -1445,10 +1767,14 @@ TD.register({
 }
 main#app:has(> .game-seabattle .ff) { max-width: none; }
 @media (min-aspect-ratio: 5/4) {
-  .game-seabattle .sb-play { grid-template-columns: auto minmax(240px, 360px); grid-template-rows: auto auto auto 1fr; grid-template-areas: "big strip" "big aim" "big info" "big own"; justify-content: center; }
+  .game-seabattle .sb-play { grid-template-columns: auto minmax(240px, 360px); grid-template-rows: auto auto auto 1fr; grid-template-areas: "big strip" "big aim" "big own" "big info"; justify-content: center; }
   .game-seabattle .sb-big { width: min(calc(100vh - 200px), calc(100vw - 420px), 660px); width: min(calc(100dvh - 200px), calc(100vw - 420px), 660px); }
   .game-seabattle .sb-small, .game-seabattle .sb-hidden-sea, .game-seabattle .sb-peek { width: min(220px, 100%); }
   .game-seabattle .sb-hidden-sea { height: 80px; }
+  /* landscape: the peek button sits under the box and the map grows upward, so it stays on screen */
+  .game-seabattle .sb-own > .sb-peek { order: 3; }
+  .game-seabattle .sb-own > .sb-peeknote { order: 4; }
+  .game-seabattle .sb-ownsea .sb-peekmap { top: auto; bottom: 0; }
   .game-seabattle .sb-banner { margin-bottom: 8px; }
   .game-seabattle .sb-place { grid-template-columns: auto minmax(260px, 380px); justify-content: center; align-items: start; }
   .game-seabattle .sb-place .sb-big { width: min(calc(100vh - 150px), calc(100vw - 440px), 640px); width: min(calc(100dvh - 150px), calc(100vw - 440px), 640px); }
@@ -1466,6 +1792,18 @@ main#app:has(> .game-seabattle .ff) { max-width: none; }
   .game-seabattle .sb-aimmsg { font-size: .92rem; }
   .game-seabattle .sb-log { font-size: .85rem; padding: 4px 8px; }
   .game-seabattle .sb-chip { font-size: .85rem; padding: 1px 4px; }
+  /* phone, pass the iPad: the sea to fire at comes right after the fleet strip, then Fire or the result, then your
+     own sea and the log */
+  .game-seabattle .sb-play { grid-template-columns: minmax(0, 1fr); grid-template-areas: "strip" "big" "aim" "own" "info"; gap: 8px; }
+  .game-seabattle .sb-play > .sb-strip { padding-top: 4px; gap: 10px 8px; }
+  .game-seabattle .sb-own { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "lab lab" "btn box" "note note"; gap: 4px 8px; align-items: center; }
+  .game-seabattle .sb-own > .sb-label { grid-area: lab; }
+  .game-seabattle .sb-own > .sb-peek { grid-area: btn; width: 100%; }
+  .game-seabattle .sb-own > .sb-ownsea { grid-area: box; }
+  .game-seabattle .sb-own > .sb-peeknote { grid-area: note; }
+  .game-seabattle .sb-hidden-sea { width: 100%; height: 48px; font-size: 1.3rem; flex-direction: row; gap: 6px; }
+  .game-seabattle .sb-ownsea .sb-peekmap { width: min(70vw, 260px); left: auto; right: 0; top: auto; bottom: calc(100% + 4px); }
+  .game-seabattle .sb-big { width: calc(100vw - 24px); }
 }`;
       document.head.appendChild(h('style', { id: 'css-seabattle' }, css));
     }

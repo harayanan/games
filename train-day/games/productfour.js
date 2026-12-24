@@ -99,10 +99,17 @@
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--pc) 55%, white), var(--pc) 55%, color-mix(in srgb, var(--pc) 70%, black)); background-color: var(--pc);
   box-shadow: 0 3px 4px rgba(0,0,0,.35); font-size: calc(var(--cs) * .3); }
 .game-productfour .pf-cell .pf-chip.wait { visibility: hidden; }
+/* The square's number stays visible under a chip that is still on its way. */
+.game-productfour .pf-cell .pf-under { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.game-productfour .pf-last { --pc:#888; text-align: center; font-weight: 900; font-size: 1.15rem; color: var(--pc); min-height: 1.5em; }
+.game-productfour .pf-facts { text-align: center; font-weight: 700; color: var(--muted); max-width: 640px; margin: 6px auto 0; }
+.game-productfour .pf-facts b { color: var(--pc); }
 .game-productfour .pf-cell.td-fx-glow { box-shadow: 0 0 0 4px var(--td-glow), 0 0 16px 3px color-mix(in srgb, var(--td-glow) 60%, transparent); z-index: 1; }
 .game-productfour .pf-cell.last::after { content: ''; position: absolute; inset: -4px; border: 3px solid #fff; border-radius: 13px; }
 .game-productfour .pf-cell.target { box-shadow: 0 0 0 4px var(--tc), 0 0 12px 2px color-mix(in srgb, var(--tc) 50%, transparent), inset 0 -3px 0 rgba(140,85,30,.3); z-index: 1; }
-.game-productfour .pf-cell.dim { opacity: .5; }
+.game-productfour .pf-cell.dim { color: rgba(90,58,24,.4); }
+/* Outside the winning line, both players' chips fade the same way, so each still reads as its owner's colour. */
+.game-productfour .pf-cell.dim .pf-chip { opacity: .45; box-shadow: none; }
 .game-productfour .pf-strip { position: relative; display: grid; gap: 6px; padding: 8px 10px; border-radius: 18px;
   background: linear-gradient(180deg, #3b4d59, #24323d); box-shadow: inset 0 2px 0 rgba(255,255,255,.12), 0 6px 14px rgba(0,0,0,.25); }
 .game-productfour .pf-slot { display: flex; flex-direction: column; align-items: stretch; width: var(--sw); }
@@ -217,8 +224,7 @@
     </ul>
     <h3>Head starts</h3>
     <ul>
-      <li>Pick <b>Player 2 needs five</b> on the setup screen.</li>
-      <li>Type the child first and the grown-up second.</li>
+      <li>Under <b>Line to win</b>, pick the grown-up's name, for example <b>Appa needs five</b>.</li>
       <li>The child needs four in a row. The grown-up needs five.</li>
       <li>Set <b>Dots</b> to the child's name. Then only the child sees the dots.</li>
     </ul>
@@ -242,8 +248,10 @@
       let hintsFor = TD.store.get('productfour:hintsFor', TD.store.get('productfour:show', true) === false ? 'none' : 'all');
       let guideNow = false;
       const dropGuide = () => { if (TD.guideCancel) { TD.guideCancel(); return; } document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove()); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
-      let hcap = TD.store.get('productfour:hcap', false);
-      let onResize = null;
+      // Head start: who needs five in a row. Stored by name, with the seat as a fallback when the names are typed
+      // again. Older versions stored true ("player 2 needs five") or false.
+      let hcap = TD.store.get('productfour:hcap2', TD.store.get('productfour:hcap', false) === true ? { name: TD.names()[1], seat: 1 } : { name: null, seat: -1 });
+      let onResize = null, playGen = 0;
       let killPlay = null; // ends the last game's slides without letting them finish its turn
       const stopAll = () => { dropGuide(); if (killPlay) { killPlay(); killPlay = null; } if (TD.fx) TD.fx.undrag(root); if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
       const seg = (options, value, onPick) => {
@@ -259,7 +267,7 @@
         if (saved && saved.players && saved.hist && LEVELS[saved.level]) {
           root.appendChild(h('div', { class: 'card pf-resume' },
             h('h2', null, 'Finish your last game?'),
-            h('p', null, saved.players[0].name + ' and ' + saved.players[1].name + ', ' + LEVELS[saved.level].label + ', ' + saved.hist.length + ' moves so far.'),
+            h('p', null, saved.players[0].name + ' and ' + saved.players[1].name + ', ' + LEVELS[saved.level].label + ', ' + saved.hist.length + (saved.hist.length === 1 ? ' move' : ' moves') + ' so far.'),
             h('div', { class: 'row' },
               h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
@@ -268,10 +276,18 @@
           h('div', null, h('h3', null, 'Level'),
             seg([['medium', 'Medium'], ['advanced', 'Advanced']], level, (v) => { level = v; TD.store.set('productfour:level', v); setup(); }),
             h('p', { class: 'muted small mt' }, LEVELS[level].desc)),
-          h('div', null, h('h3', null, 'Line to win'),
-            seg([[false, 'Four for both'], [true, 'Player 2 needs five']], hcap, (v) => { hcap = v; TD.store.set('productfour:hcap', v); setup(); }),
-            h('p', { class: 'muted small mt' }, hcap ? 'Head start: the second name needs five in a row. The first needs four.' : 'Both players need four in a row.')));
-        const wrap = TD.playerSetup(root, { id: 'productfour', min: 2, max: 2, extra }, (ps) => play({ level, players: ps, starter: 0, hist: [], need: hcap ? [4, 5] : [4, 4] }));
+          (() => {
+            const nm = TD.names();
+            const cur = hcap && hcap.name != null ? ([0, 1].find((i) => nm[i] === hcap.name) ?? ([0, 1].includes(hcap.seat) ? hcap.seat : -1)) : -1;
+            return h('div', null, h('h3', null, 'Line to win'),
+              seg([[-1, 'Four for both'], [1, nm[1] + ' needs five'], [0, nm[0] + ' needs five']], cur, (v) => { hcap = v < 0 ? { name: null, seat: -1 } : { name: nm[v], seat: v }; TD.store.set('productfour:hcap2', hcap); setup(); }),
+              h('p', { class: 'muted small mt' }, cur < 0 ? 'Both players need four in a row.' : 'Head start: ' + nm[cur] + ' needs five in a row. ' + nm[1 - cur] + ' needs four.'));
+          })());
+        const wrap = TD.playerSetup(root, { id: 'productfour', min: 2, max: 2, extra }, (ps) => {
+          const need = [4, 4];
+          if (hcap && hcap.name != null) { const i = ps.findIndex((p) => p.name === hcap.name); const k = i >= 0 ? i : hcap.seat; if (k === 0 || k === 1) need[k] = 5; }
+          play({ level, players: ps, starter: 0, hist: [], need });
+        });
         root.appendChild(h('div', { class: 'row center mt' },
           h('button', { class: 'btn ghost', onclick: () => { guideNow = true; wrap.querySelector('.btn.primary.big').click(); } }, '👀 Show me how')));
       }
@@ -285,7 +301,8 @@
         const result = (s) => G.result(s, need);
         const hist = cfg.hist.map((x) => x.slice());
         let st = G.replay(starter, hist);
-        let preview = null, confirming = false, msg = '', newCell = -1;
+        let preview = null, confirming = false, msg = '', newCell = -1, landing = -1, winAt = 0;
+        const gen = ++playGen;
         const ownerAt = (i) => (starter + i) % 2;
         const turnOf = () => ownerAt(hist.length);
         const save = () => TD.store.set(SAVE, { level: key, players, starter, hist, need });
@@ -297,7 +314,9 @@
         const controls = h('div', { class: 'pf-controls' });
         const over = h('div', { class: 'game-over hidden' });
         const lvlEl = h('span', { class: 'lvl ' + key }, h('i', null, h('b'), h('b'), h('b')), key === 'advanced' ? 'Advanced · −6 to 6' : 'Medium · 1 to 9');
-        const side = h('div', { class: 'pf-side' }, lvlEl, strip, controls);
+        // The last claim stays on show in the mover's colour, so the other player can check the times fact.
+        const lastEl = h('div', { class: 'pf-last' });
+        const side = h('div', { class: 'pf-side' }, lvlEl, lastEl, strip, controls);
         const body = h('div', { class: 'pf-body' }, board, side);
         root.appendChild(h('div', { class: 'pf-play' }, banner, body, over));
 
@@ -330,6 +349,9 @@
             const fi = t ? F.findIndex((_, k) => trackOf(m, k) === t) : -1;
             const mv = fi >= 0 ? G.moves(st).find((x) => x.m === m && x.fi === fi) : null;
             if (mv && mv.cell >= 0) { cells[mv.cell].classList.add('target'); cells[mv.cell].style.setProperty('--tc', players[turnOf()].color); }
+            // The times fact for this spot, live while the marker moves.
+            const note = controls.querySelector('.pf-note');
+            if (note) note.textContent = mv ? sentence(mv) : fi >= 0 ? 'No square from here.' : 'Drop the ' + markerName(m) + ' marker on a number.';
           },
           onDrop: (t) => {
             draggingM = -1;
@@ -347,8 +369,9 @@
         let mk = 36; // marker size in px; smaller on a phone
 
         function fit() {
-          const W = Math.min(root.clientWidth || window.innerWidth - 32, 948);
-          const wide = window.innerWidth > window.innerHeight * 1.15 && W >= 760;
+          const wide0 = window.innerWidth > window.innerHeight * 1.15;
+          const W = Math.min(root.clientWidth || window.innerWidth - 32, wide0 ? 1140 : 948);
+          const wide = wide0 && W >= 760;
           body.classList.toggle('wide', wide);
           const gap = 6;
           // One row keeps the number line in order. On a phone the 1 to 9 strip still fits in one row with
@@ -371,15 +394,16 @@
           let cs;
           if (wide) {
             const H = window.innerHeight - top - 20;
-            // The side panel needs room for the whole 1 to 9 strip in one row (slots at least 35px wide), so the
-            // board gives up a little width. The 12-number Advanced strip still splits at the sign, as on a phone.
-            const stripNeed = n <= 9 ? n * 35 + (n - 1) * 3 + 12 : 0;
+            // The side panel needs room for the whole 1 to 9 strip in one row (slots at least 46px wide, so every
+            // track is a full finger wide), so the board gives up a little width. The 12-number Advanced strip still
+            // splits at the sign, as on a phone.
+            const stripNeed = n <= 9 ? n * 46 + (n - 1) * 3 + 12 : 0;
             const byWidth = stripNeed ? (W - 20 - stripNeed - 24 - gap * 5) / 6 : 112;
             cs = Math.floor(Math.max(40, Math.min((H - 24 - gap * 5) / 6, byWidth, 112)));
             layStrip(W - (6 * cs + 5 * gap + 24) - 20);
           } else {
             layStrip(W);
-            const H = window.innerHeight - top - 20 - 8 - strip.offsetHeight - 8 - 104 - lvlEl.offsetHeight - 8;
+            const H = window.innerHeight - top - 20 - 8 - strip.offsetHeight - 8 - 104 - (need[0] !== need[1] ? 24 : 0) - lvlEl.offsetHeight - 8 - lastEl.offsetHeight - 8;
             cs = Math.floor(Math.max(40, Math.min((W - 24 - gap * 5) / 6, (H - 24 - gap * 5) / 6, 112)));
           }
           grid.style.setProperty('--cs', cs + 'px');
@@ -434,6 +458,7 @@
           paint();
         }
         const markerName = (m) => MARK[m].name;
+        const fa = (x) => (x < 0 ? '(' + fmt(x) + ')' : fmt(x));
         const sentence = (mv) => {
           const ph = G.phase(st);
           if (ph === 'placeA') return 'Put the gold marker on ' + fmt(F[mv.fi]) + '.';
@@ -453,6 +478,7 @@
             TD.clear(b);
             if (o >= 0) {
               b.style.setProperty('--pc', players[o].color);
+              if (i === newCell) b.appendChild(h('span', { class: 'pf-under' }, fmt(G.P[i])));
               b.appendChild(h('span', { class: 'pf-chip' + (i === newCell ? ' wait' : '') }, fmt(G.P[i])));
             } else b.appendChild(document.createTextNode(fmt(G.P[i])));
             if (i === st.lastCell && !res) b.classList.add('last');
@@ -470,7 +496,15 @@
             });
           });
           placeMarkers();
+          // Last claim: "Shakti: 8 × 7 = 56", until the next claim.
+          if (st.lastCell >= 0 && st.pos[0] !== null && st.pos[1] !== null) {
+            const who = players[st.owner[st.lastCell]];
+            lastEl.style.setProperty('--pc', who.color);
+            lastEl.textContent = who.name + ': ' + fa(F[st.pos[0]]) + ' × ' + fa(F[st.pos[1]]) + ' = ' + fmt(G.P[st.lastCell]);
+          } else lastEl.textContent = '';
           if (res) return;
+          // While a claimed chip is still flying, the banner stays with the player who claimed it.
+          if (landing >= 0) { banner.set(players[landing], players[landing].name + ' claims ' + fmt(G.P[st.lastCell])); drawControls(); return; }
           banner.set(players[t], players[t].name + (preview ? (preview.cell < 0 ? ': tap Place it' : ': check, then Claim')
             : ph === 'placeA' ? ': place the gold marker' : ph === 'placeB' ? ': place the blue marker' : ': move one marker'));
           drawControls();
@@ -504,7 +538,7 @@
         function choose(mv) { preview = mv; msg = ''; confirming = false; if (TD.sound) TD.sound('tap'); paint(); }
         // A move that is still sliding finishes at once when someone taps again, so no tap acts on a stale board.
         let pending = null;
-        killPlay = () => { pending = null; if (TD.fx) TD.fx.skip(); };
+        killPlay = () => { pending = null; landing = -1; if (TD.fx) TD.fx.skip(); };
         const hurry = () => { if (!pending) return; const f = pending; pending = null; if (TD.fx) TD.fx.skip(); f(); };
         // Not allowed: the strip gives a small shake beside the reason.
         const nope = (el) => { if (TD.fx) TD.fx.shake(el || strip, { px: 5, sound: 'nope' }); };
@@ -556,15 +590,20 @@
           const placing = st.pos[mv.m] === null;
           const from = TD.fx && !placing ? TD.fx.where(M) : null;
           if (dragged[mv.m]) { dragged[mv.m] = false; window.gsap.set(M, { x: 0, y: 0 }); }
+          const mover = turnOf();
           hist.push([mv.m, mv.fi]);
           st = G.replay(starter, hist);
           preview = null; msg = ''; newCell = mv.cell;
           const res = result(st);
-          if (res) TD.store.del(SAVE); else save();
+          if (res) { TD.store.del(SAVE); winAt = performance.now(); } else save();
+          if (TD.fx && mv.cell >= 0) landing = mover;
           paint();
           const done = () => {
             const chip = mv.cell >= 0 ? cells[mv.cell].querySelector('.pf-chip') : null;
             if (chip) chip.classList.remove('wait');
+            const under = mv.cell >= 0 ? cells[mv.cell].querySelector('.pf-under') : null;
+            if (under) under.remove();
+            if (landing >= 0) { landing = -1; if (!res) paint(); }
             if (res) finish(res);
           };
           if (!TD.fx) { done(); return; }
@@ -577,6 +616,8 @@
             chip.classList.remove('wait');
             return Promise.all([TD.fx.land(chip, { sound: 'place' }), TD.fx.pop(cells[mv.cell], { scale: 1.08 })]);
           }).then(() => { if (pending === done) { pending = null; done(); } });
+          // If animation frames are slow (Low Power Mode, a throttled tab), the turn goes on anyway.
+          setTimeout(() => { if (pending === done && gen === playGen) { pending = null; done(); } }, 1400);
         }
 
         function undoAsk() { hurry(); if (!hist.length || result(st)) return; confirming = true; drawControls(); }
@@ -617,12 +658,26 @@
             banner.set(null, title);
           }
           const w = res.winner >= 0 ? players[res.winner] : null;
-          const card = () => { if (root.isConnected && result(st)) TD.gameOver({ title, sub, color, winner: w, players }); };
-          // The winning line lights up on the board first, then the card comes.
+          if (need[0] !== need[1]) sub += ' Head start: ' + players[need[0] > need[1] ? 0 : 1].name + ' needed five in a row.';
+          // Every times fact each player claimed, in order.
+          const facts = [[], []];
+          { const pos = [null, null]; hist.forEach(([m, fi], i) => { const placing = pos[0] === null; pos[m] = fi; if (!placing) facts[ownerAt(i)].push(fa(F[pos[0]]) + '×' + fa(F[pos[1]])); }); }
+          // Questions that fit the game just played.
+          const own = TD.shuffle(TD.get('productfour').debrief.slice());
+          if (need[0] !== need[1]) own.splice(1, 0, 'Was five in a row a fair head start? Keep it, or change it next time?');
+          let shown = false;
+          const card = () => {
+            if (shown || gen !== playGen || !root.isConnected || !result(st)) return;
+            shown = true;
+            TD.gameOver({ title, sub, color, winner: w, players, questions: own.concat(TD.shuffle(TD.DEBRIEF)) });
+          };
+          // The winning line lights up on the board first, then the card comes: within 2.5 s of the claim, even if
+          // a tween stalls.
           if (TD.fx && w && res.line && !resumed) {
             TD.fx.glowLine(res.line.map((c) => cells[c]), '#ffd23f', { sound: 'chime' })
               .then(() => { const last = cells[st.lastCell]; if (last) TD.fx.burst(last, w.color); return TD.fx.wait(900); })
               .then(card);
+            setTimeout(card, Math.max(300, 2500 - (winAt ? performance.now() - winAt : 0)));
           } else {
             if (TD.fx && w && res.line) TD.fx.glowLine(res.line.map((c) => cells[c]), '#ffd23f');
             card();
@@ -633,6 +688,7 @@
           over.appendChild(h('div', { class: 'row center mt' },
             h('button', { class: 'btn primary big', onclick: () => play({ level: key, players, starter: 1 - starter, hist: [], need }) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change players')));
+          over.appendChild(h('div', { class: 'pf-facts' }, 'Facts used: ', players.map((p, i) => facts[i].length ? h('span', { style: '--pc:' + p.color }, i && facts[0].length ? ' · ' : '', h('b', null, p.name), ' ' + facts[i].join(', ')) : null)));
         }
 
         onResize = () => { if (root.isConnected) fit(); };
@@ -656,7 +712,8 @@
             { target: () => slots[F.indexOf(3)].a, text: a + ': tap above the 3. That puts the gold marker there.' },
             { target: btn, text: 'Tap Place it. The first turn only places gold.' },
             { target: () => slots[F.indexOf(4)].b, text: b + ': tap below the 4 for the blue marker.' },
-            { target: btn, text: 'Gold 3 × blue 4 = 12. Tap Claim 12.' },
+            // The whole side panel is lit, so the bubble does not cover the blue marker or the times fact.
+            { target: () => side, until: () => hist.length >= 2, text: 'Gold 3 × blue 4 = 12. Tap Claim 12.' },
             { target: () => cells[G.cellOf.get(12)], next: true, text: 'The 12 square is ' + b + '\'s. From now on, move one marker each turn. ' + a + ', your go.' },
           ], { id: 'productfour' });
         }

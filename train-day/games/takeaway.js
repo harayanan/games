@@ -63,7 +63,7 @@
         `<ellipse cx="${x}" cy="${y + 8}" rx="9.5" ry="12" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="2" stroke-dasharray="4 4"/></g>`;
     }
     return `<g${cls}>${ring}<rect x="${x - 3}" y="${y + 12}" width="12" height="${L - 8}" rx="5" fill="#000" fill-opacity=".22"/>` +
-      `<rect x="${x - 6}" y="${y + 6}" width="12" height="${L - 6}" rx="5" fill="url(#${id}-wood)" stroke="#a8743a" stroke-width="1"/>` +
+      `<rect x="${x - 6}" y="${y + 6}" width="12" height="${L - 6}" rx="5" fill="${opt.tint || `url(#${id}-wood)`}" stroke="${opt.tint ? '#fffdf8' : '#a8743a'}" stroke-width="${opt.tint ? 1.5 : 1}"/>` +
       `<ellipse cx="${x}" cy="${y + 8}" rx="9.5" ry="12.5" fill="url(#${id}-head)" stroke="#7d1d12" stroke-width="1"/>` +
       `<ellipse cx="${x - 3}" cy="${y + 2}" rx="3" ry="4.2" fill="#fff" fill-opacity=".45"/></g>`;
   }
@@ -286,6 +286,9 @@
 .game-takeaway .ta-mode.on { border-color: var(--rail); background: #e6f1f3; box-shadow: 0 3px 0 var(--rail); }
 .game-takeaway .ta-resume { max-width: 520px; margin: 0 auto 14px; }
 .game-takeaway .setup { margin-top: 14px; }
+.game-takeaway .ta-setup .ta-cfg { border-top: 2px dashed var(--line); padding-top: 12px; }
+.game-takeaway .ta-setup .ta-pick { font-size: 1.25rem; }
+.game-takeaway .ta-setup > .btn.primary.big { position: sticky; bottom: 12px; z-index: 3; box-shadow: 0 4px 0 var(--rail-dark), 0 6px 18px rgba(0,0,0,.25); }
 .game-takeaway .ta-play { --bh: calc(100dvh - 420px); display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .game-takeaway .ta-side { display: contents; }
 .game-takeaway .ta-side > *, .game-takeaway .ta-board { width: 100%; max-width: 760px; }
@@ -319,6 +322,7 @@
 .game-takeaway .ta-cell.can { outline: 4px solid var(--pc); outline-offset: -4px; animation: ta-glow 1.6s ease-in-out infinite; }
 @keyframes ta-glow { 50% { outline-color: color-mix(in srgb, var(--pc) 40%, white); } }
 .game-takeaway .ta-cell .tr { position: absolute; top: -16px; right: -10px; font-size: clamp(1.7rem, 3.2vw, 2.3rem); line-height: 1; filter: drop-shadow(0 2px 0 rgba(0,0,0,.25)); pointer-events: none; }
+.game-takeaway .ta-cell .ta-star { position: absolute; left: 3px; bottom: 1px; font-size: clamp(.7rem, 1.4vw, 1rem); line-height: 1; pointer-events: none; }
 .game-takeaway .ta-grid.many .ta-cell .tr { font-size: 1.15rem; top: -10px; right: -7px; }
 /* trail of numbers at the end */
 .game-takeaway .ta-trail { text-align: left; margin-top: 12px; background: #fffdf8; border: 2px solid var(--line); border-radius: 16px; padding: 10px 14px; }
@@ -374,6 +378,24 @@
 }
 `;
 
+  // ---------- talk-about-it questions: `when` keeps each one to the game and settings it fits ----------
+  const DEBRIEF = [
+    { q: 'Did you find any key numbers? Say them and explain why they work.', when: (o) => o.mode !== 'nim' },
+    { q: 'Who should go first in this game, and why?' },
+    { q: 'Was there a moment when you knew you would win or lose? What was the total then?', when: (o) => o.mode === 'race' },
+    { q: 'Was there a moment when you knew you would win or lose? How many sticks were left?', when: (o) => o.mode === 'sticks' },
+    { q: 'Was there a moment when you knew you would win or lose? What did the rows look like?', when: (o) => o.mode === 'nim' },
+    { q: 'Does the trick change if the biggest step is 5 instead of 3? How?', when: (o) => o.mode === 'race' && o.step === 3 },
+    { q: 'With bigger steps, how far apart were the key numbers? Why that gap?', when: (o) => o.mode === 'race' && o.step !== 3 },
+    { q: 'Does the trick change if you may take 1 to 4 sticks? How?', when: (o) => o.mode === 'sticks' },
+    { q: 'Look at the sticks grouped by round. What do you notice about the winner\'s rounds?', when: (o) => o.mode === 'sticks' },
+    { q: 'Did anyone leave two rows the same size? What happened next?', when: (o) => o.mode === 'nim' },
+    { q: 'Could you explain the trick to someone who has never played?' },
+    { q: 'What did the iPad do that you could copy next game?', when: (o) => o.bot },
+    { q: 'With three players, did a trick still work? Why or why not?', when: (o) => o.n === 3 },
+  ];
+  const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+
   // ---------- the game ----------
   TD.register({
     id: 'takeaway',
@@ -393,13 +415,7 @@
       'In Nim: can you make two rows the same size?',
       'What did the iPad do last time it won? Can you copy it?',
     ],
-    debrief: [
-      'Did you find any key numbers? Say them and explain why they work.',
-      'Who should go first in this game, and why?',
-      'Was there a moment when you knew you would win or lose? What was the total then?',
-      'Does the trick change if the biggest step is 5 instead of 3? How?',
-      'Could you explain the trick to someone who has never played?',
-    ],
+    debrief: DEBRIEF.map((x) => x.q),
     logic: { makeEngine },
 
     mount(root) {
@@ -447,19 +463,20 @@
         const saved = TD.store.get(SAVE, null);
         if (saved && saved.players && saved.hist) {
           wrap.appendChild(h('div', { class: 'card ta-resume stack' },
-            h('h2', null, 'Continue your game?'),
-            h('p', null, modeName(saved) + ': ' + saved.players.map((p) => p.name).join(' vs ') + ', ' + saved.hist.length + ' moves so far.'),
+            h('h2', null, 'Finish your last game?'),
+            h('p', null, modeName(saved) + ': ' + saved.players.map((p) => p.name).join(' vs ') + ', ' + plural(saved.hist.length, 'move') + ' so far.'),
             h('div', { class: 'row' },
               h('button', { class: 'btn primary', onclick: () => play(saved) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
         }
-        const box = h('div', { class: 'card ta-cfg stack setup' });
-        wrap.appendChild(box);
+        // One card, in the same order as the other games: who is playing, then the game and its settings, then Start
+        // (which stays in reach at the bottom of the screen while the settings are long).
+        const box = h('div', { class: 'ta-cfg stack' });
         const seg = (items, cur, onPick) => h('div', { class: 'seg' }, items.map(([v, label]) =>
           h('button', { class: 'seg-btn' + (v === cur ? ' on' : ''), onclick: () => onPick(v) }, label)));
         const drawCfg = () => {
           TD.clear(box);
-          box.appendChild(h('h2', null, 'Pick a game'));
+          box.appendChild(h('h3', { class: 'ta-pick' }, 'Pick a game'));
           box.appendChild(h('div', { class: 'ta-modes' }, [['race', '🏁', 'Race to ' + cfg.T], ['sticks', '🔥', 'Matchsticks'], ['nim', '🪵', 'Nim']].map(([m, e, label]) =>
             h('button', { class: 'ta-mode' + (cfg.mode === m ? ' on' : ''), onclick: () => { cfg.mode = m; saveCfg(); drawCfg(); } },
               h('span', { class: 'e' }, e), label))));
@@ -490,10 +507,13 @@
         };
         drawCfg();
         const bot = cfg.opp === 'ipad';
+        // The tricks are made for two players, so two is the first choice here (a 3 picked before is kept).
+        if (!bot && TD.store.get('count:takeaway', null) === null) TD.store.set('count:takeaway', 2);
         const ps0 = TD.playerSetup(wrap, {
           id: bot ? 'takeaway-bot' : 'takeaway', min: bot ? 1 : 2, max: bot ? 1 : 3,
-          title: bot ? 'Your name' : "Who's playing?",
+          title: bot ? 'Your name' : "Who's playing?", extra: box,
         }, (ps) => play(newGame(ps, null), true));
+        ps0.classList.add('ta-setup');
         ps0.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: () => { guideNow = true; const st = ps0.querySelector('.btn.primary.big'); if (st) st.click(); } }, '👀 Show me how')));
       }
 
@@ -557,6 +577,9 @@
           save();
           const my = ++gen;
           animating = true;
+          // If animation frames stall (Low Power Mode, a half-hidden tab), finish the move anyway, so the next turn
+          // and the end card never wait on a tween.
+          later(() => { if (my === gen && animating) settle(); }, 1300);
           let shown;
           if (G.mode === 'race') { paint(); shown = hopTrain(before, m.n); } else { paintStatus(); paintActions(); paintTools(); shown = flySticks(taken); }
           shown.then(() => { if (my === gen) moved(); });
@@ -683,6 +706,10 @@
             style: `--pc:${pc};grid-template-columns:repeat(${cols},1fr);width:min(100%, var(--bw, 720px), calc(var(--bh) * ${(cols / rows).toFixed(3)}))`,
           });
           const own = Array(T + 1).fill(-1), said = Array(T + 1).fill(false);
+          // Key numbers marked with a star, only after the family asked for it under the whole trick.
+          const kStep = G.step + 1;
+          const starOn = !!TD.store.get(`takeaway:stars:race-${T}-${G.step}`, false);
+          const isKey = (i) => starOn && i % kStep === T % kStep;
           let t = 0;
           G.hist.forEach((m, k) => { for (let i = t + 1; i <= t + m.n; i++) own[i] = turnOf(k); t += m.n; said[t] = true; });
           for (let i = 1; i <= T; i++) {
@@ -702,6 +729,7 @@
               },
             }, i === T && own[i] < 0 ? '🏁' : String(i));
             if (i === pos) cell.appendChild(h('span', { class: 'tr' }, '🚂'));
+            if (isKey(i)) cell.appendChild(h('span', { class: 'ta-star', 'aria-hidden': 'true' }, '⭐'));
             grid.appendChild(cell);
           }
           return grid;
@@ -725,8 +753,9 @@
         }
 
         function boardSticks() {
+          if (over()) return sticksByRound();
           const N = G.start, cols = N <= 13 ? N : Math.ceil(N / 2), rows = N <= 13 ? 1 : 2;
-          const SP = 40, L = 96, W = cols * SP + 44, H = rows * 128 + 32;
+          const SP = 40, L = 96, CW = 108, W = cols * SP + 44 + CW, H = rows * 128 + 32;
           const last = G.hist.length ? G.hist[G.hist.length - 1].n : 0;
           const ring = canAct() && showMoves ? P[turn()].color : null;
           const xy = (i) => [22 + SP / 2 + (i % cols) * SP, 26 + Math.floor(i / cols) * 128];
@@ -738,6 +767,11 @@
             const can = i >= pos - 3;
             inner += stickStr(x, y, L, { cls: pick ? 'ta-lift' : '', ring: pick ? '#f2b632' : can ? ring : null, attr: ` data-i="${i}"` });
           }
+          // How many are left, large at the tray's edge, so nobody has to count up to 25 sticks every turn.
+          const cx = W - 14 - CW / 2;
+          inner += `<line x1="${W - 14 - CW}" y1="26" x2="${W - 14 - CW}" y2="${H - 26}" stroke="#ffffff" stroke-opacity=".25" stroke-width="2" stroke-dasharray="6 6"/>` +
+            `<text class="ta-left-n" x="${cx}" y="${H / 2 + 14}" text-anchor="middle" font-size="64" font-weight="800" fill="#fffdf8">${pos}</text>` +
+            `<text x="${cx}" y="${H / 2 + 42}" text-anchor="middle" font-size="19" font-weight="800" fill="#e9f3f5">left</text>`;
           const svg = svgBox(W, H, inner);
           for (let i = 0; i < pos; i++) {
             const [x, y] = xy(i), n = pos - i;
@@ -748,6 +782,43 @@
             });
           }
           return svg;
+        }
+
+        // Matchsticks, at the end: every stick again, coloured by who took it, one group per round. A round ends with
+        // the winner's move (2 players), so when the winner used the trick, each full round adds up to 4.
+        function sticksByRound() {
+          const ws = winnersNow();
+          const closer = NP === 2 && ws.length === 1 ? ws[0] : -1;
+          const groups = [];
+          let cur = [];
+          G.hist.forEach((m, k) => {
+            const who = turnOf(k);
+            cur.push({ who, n: m.n });
+            const close = closer >= 0 ? who === closer : (k + 1) % NP === 0;
+            if (close) { groups.push(cur); cur = []; }
+          });
+          if (cur.length) groups.push(cur);
+          const SP = 24, L = 74, GAP = 26, LINE = 640, RH = L + 58;
+          const place = [];
+          let x = 0, line = 0;
+          groups.forEach((g) => {
+            const n = g.reduce((a, t) => a + t.n, 0);
+            const label = g.length > 1 ? g.map((t) => t.n).join(' + ') + ' = ' + n : String(n);
+            const w = Math.max(n * SP, label.length * 9 + 6);
+            if (x && x + w > LINE) { x = 0; line++; }
+            place.push({ g, x, line, w, label });
+            x += w + GAP;
+          });
+          const lines = line + 1;
+          const W = Math.max(...place.map((q) => q.x + q.w)) + 64, H = lines * RH + 70;
+          let inner = `<text x="32" y="46" font-size="16" font-weight="800" fill="#e9f3f5">Who took each stick, one round per group</text>`;
+          place.forEach((q) => {
+            let sx = 32 + q.x + (q.w - q.g.reduce((a, t) => a + t.n, 0) * SP) / 2 + SP / 2;
+            const y = 62 + q.line * RH;
+            q.g.forEach((t) => { for (let j = 0; j < t.n; j++) { inner += stickStr(sx, y, L, { tint: P[t.who].color }); sx += SP; } });
+            inner += `<text x="${32 + q.x + q.w / 2}" y="${y + L + 30}" text-anchor="middle" font-size="16" font-weight="800" fill="#fffdf8">${q.label}</text>`;
+          });
+          return svgBox(W, H, inner);
         }
 
         function boardNim() {
@@ -808,34 +879,33 @@
           }
         }
 
-        function paintTools() {
-          TD.clear(tools);
+        // The tool buttons are made once and only updated: a tap that lands while a move finishes (and the board
+        // repaints) still reaches the same button.
+        const tbBtn = h('button', { class: 'btn ghost', onclick: () => { settle(); if (over()) return; undoArm = true; paint(); } }, '↶ Take back');
+        const showBtn = h('button', { class: 'btn ghost', onclick: () => {
+          settle();
+          const opts = ['all', ...P.filter((q) => !q.bot).map((q) => q.name), 'none']; // everyone → each player → nobody
+          const k = opts.indexOf(hintsFor); hintsFor = opts[(k < 0 ? 0 : k + 1) % opts.length]; TD.store.set('takeaway:hintsFor', hintsFor); paint();
+        } });
+        const askEl = h('b', { class: 'ta-ask' }, 'Take back the last move?');
+        const yesBtn = h('button', { class: 'btn sun', onclick: () => {
+          settle();
           if (over()) return;
+          undoArm = false;
+          stopTimers(); thinking = false;
+          G.hist.pop();
+          while (botIdx >= 0 && G.hist.length && turn() === botIdx) G.hist.pop();
+          pos = G.hist.reduce((p, m) => E.apply(p, m), clone(G.start));
+          sel = null;
+          save(); paint(); maybeBot();
+        } }, 'Yes, take it back');
+        const noBtn = h('button', { class: 'btn ghost', onclick: () => { undoArm = false; paint(); } }, 'No');
+        function paintTools() {
+          const want = over() ? [] : undoArm ? [askEl, yesBtn, noBtn] : [tbBtn, showBtn];
+          if (want.length !== tools.children.length || want.some((el, i) => tools.children[i] !== el)) { TD.clear(tools); want.forEach((el) => tools.appendChild(el)); }
           const humanMoves = G.hist.some((_, k) => !P[turnOf(k)].bot);
-          if (undoArm) {
-            tools.appendChild(h('b', { class: 'ta-ask' }, 'Take back the last move?'));
-            tools.appendChild(h('button', { class: 'btn sun', onclick: () => {
-              settle();
-              if (over()) return;
-              undoArm = false;
-              stopTimers(); thinking = false;
-              G.hist.pop();
-              while (botIdx >= 0 && G.hist.length && turn() === botIdx) G.hist.pop();
-              pos = G.hist.reduce((p, m) => E.apply(p, m), clone(G.start));
-              sel = null;
-              save(); paint(); maybeBot();
-            } }, 'Yes, take it back'));
-            tools.appendChild(h('button', { class: 'btn ghost', onclick: () => { undoArm = false; paint(); } }, 'No'));
-            return;
-          }
-          tools.appendChild(h('button', {
-            class: 'btn ghost', disabled: !humanMoves || thinking, onclick: () => { settle(); if (over()) return; undoArm = true; paint(); },
-          }, '↶ Take back'));
-          // Cycles: everyone → each player → nobody.
-          const opts = ['all', ...P.filter((q) => !q.bot).map((q) => q.name), 'none'];
-          tools.appendChild(h('button', {
-            class: 'btn ghost', onclick: () => { settle(); const k = opts.indexOf(hintsFor); hintsFor = opts[(k < 0 ? 0 : k + 1) % opts.length]; TD.store.set('takeaway:hintsFor', hintsFor); paint(); },
-          }, 'Show moves for: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor)));
+          tbBtn.disabled = !humanMoves || thinking;
+          showBtn.textContent = 'Show moves for: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor);
         }
 
         function paint() {
@@ -880,7 +950,7 @@
             h('button', { class: 'btn primary big', onclick: () => play(newGame(null, G)) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change game')));
           overBox.appendChild(trailBox());
-          overBox.appendChild(clueBox(G));
+          overBox.appendChild(clueBox(G, () => { if (G.mode === 'race') { TD.clear(board); board.appendChild(boardRace()); } }));
           const col = ws.length === 1 ? P[ws[0]].color : '#b9860f';
           const title = botWon ? 'The iPad wins' : ws.map((i) => P[i].name).join(' and ') + (ws.length > 1 ? ' win' : ' wins');
           // The win shows on the board first: Race lights up the totals the winner said; the sticks games give a
@@ -895,8 +965,11 @@
             TD.sound('chime');
             fx.burst(board, col, { n: 14, spread: 70 });
           }
+          const o = { mode: G.mode, step: G.step, bot: botIdx >= 0, n: NP };
+          const own = DEBRIEF.filter((x) => !x.when || x.when(o)).map((x) => x.q);
           later(() => TD.gameOver({ title, sub: botWon ? 'Tap "Want a clue?" under the board when you are ready.' : overText(), color: col,
-            winner: ws.length === 1 ? P[ws[0]] : ws.map((i) => P[i]), players: P }), fx.still() ? 0 : 900);
+            winner: ws.length === 1 ? P[ws[0]] : ws.map((i) => P[i]), players: P,
+            questions: TD.shuffle(own).concat(TD.shuffle(TD.DEBRIEF || [])) }), fx.still() ? 0 : 900);
         }
 
         // Guided first turn: one real move, then the rule that decides the game. Starts on the first human turn.
@@ -930,7 +1003,7 @@
         if (!fresh) guideNow = false;
       }
 
-      function clueBox(G) {
+      function clueBox(G, onStars) {
         const info = cluesFor(G);
         const KEY = 'takeaway:clue:' + info.key;
         const st = TD.store.get(KEY, { n: 0, trick: false });
@@ -942,7 +1015,16 @@
           for (let i = 0; i < Math.min(st.n, info.list.length); i++) {
             box.appendChild(h('div', { class: 'ta-clue' }, h('h4', null, 'Clue ' + (i + 1) + ' of ' + info.list.length), h('div', { html: info.list[i] })));
           }
-          if (st.trick) box.appendChild(h('div', { class: 'ta-clue trick' }, h('h4', null, 'The whole trick'), h('div', { html: info.trick })));
+          if (st.trick) {
+            const tk = h('div', { class: 'ta-clue trick' }, h('h4', null, 'The whole trick'), h('div', { html: info.trick }));
+            // Race only: put a small star on the key numbers, so the next game can test the trick on the board.
+            if (G.mode === 'race') {
+              const SK = 'takeaway:stars:' + info.key, on = !!TD.store.get(SK, false);
+              tk.appendChild(h('div', { class: 'row mt' }, h('button', { class: 'btn ghost', onclick: () => { TD.store.set(SK, !on); draw(); if (onStars) onStars(); } },
+                on ? 'Take the ⭐ off the key numbers' : '⭐ Mark the key numbers on the board')));
+            }
+            box.appendChild(tk);
+          }
           const row = h('div', { class: 'row center' });
           if (st.n < info.list.length) {
             row.appendChild(h('button', { class: 'btn sun', onclick: () => { st.n++; TD.store.set(KEY, st); draw(); } }, st.n ? 'Another clue' : 'Want a clue?'));

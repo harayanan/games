@@ -11,15 +11,18 @@
   const E = {
     // Standard 10×10: first player d1, g1, a4, j4; second player d10, g10, a7, j7.
     // Quick 8×8: first player c1, f1; second player c8, f8.
-    init(n) {
+    // top: which player's amazons start on the top rows (default 1, the second player). Face to face keeps each
+    // person on their own edge after Play again by passing the far player's seat here.
+    init(n, top) {
       const b = Array(n * n).fill(0);
       const put = (r, c, p) => { b[r * n + c] = p; };
+      const lo = top === 0 ? 2 : 1, hi = top === 0 ? 1 : 2; // values for the bottom rows and the top rows
       if (n === 10) {
-        [[9, 3], [9, 6], [6, 0], [6, 9]].forEach(([r, c]) => put(r, c, 1));
-        [[0, 3], [0, 6], [3, 0], [3, 9]].forEach(([r, c]) => put(r, c, 2));
+        [[9, 3], [9, 6], [6, 0], [6, 9]].forEach(([r, c]) => put(r, c, lo));
+        [[0, 3], [0, 6], [3, 0], [3, 9]].forEach(([r, c]) => put(r, c, hi));
       } else {
-        [[7, 2], [7, 5]].forEach(([r, c]) => put(r, c, 1));
-        [[0, 2], [0, 5]].forEach(([r, c]) => put(r, c, 2));
+        [[7, 2], [7, 5]].forEach(([r, c]) => put(r, c, lo));
+        [[0, 2], [0, 5]].forEach(([r, c]) => put(r, c, hi));
       }
       return { n, b, turn: 0, mover: -1, last: null };
     },
@@ -62,10 +65,10 @@
       if (!E.hasMove(st, st.turn)) return { winner: 1 - st.turn, why: 'All of {l}’s amazons are boxed in. {l} can’t move, so {w} wins.' };
       return null;
     },
-    // Squares only one side can reach first (a rough score, used for the "room" count).
-    // With split: true, also says whether the board has split into rooms (no empty square both sides can reach).
-    space(st, split) {
-      const n = st.n, dist = [1, 2].map((p) => {
+    // King-step distance from each side's amazons to every empty square (99 = can't get there).
+    dist(st) {
+      const n = st.n;
+      return [1, 2].map((p) => {
         const d = Array(n * n).fill(99), q = [];
         st.b.forEach((v, i) => { if (v === p) { d[i] = 0; q.push(i); } });
         while (q.length) {
@@ -78,6 +81,16 @@
         }
         return d;
       });
+    },
+    // For each square: 0 or 1 = that side reaches it first, -1 = not empty, a tie, or nobody reaches it.
+    owners(st) {
+      const dist = E.dist(st);
+      return st.b.map((v, i) => (v ? -1 : dist[0][i] < dist[1][i] ? 0 : dist[1][i] < dist[0][i] ? 1 : -1));
+    },
+    // Squares only one side can reach first (a rough score, used for the "room" count).
+    // With split: true, also says whether the board has split into rooms (no empty square both sides can reach).
+    space(st, split) {
+      const dist = E.dist(st);
       const s = [0, 0];
       let shared = 0;
       st.b.forEach((v, i) => {
@@ -88,16 +101,42 @@
       if (split) return shared === 0;
       return s;
     },
+    // Closed rooms: groups of empty squares joined by king steps, with the side whose amazons can get in
+    // (0 or 1; -1 if nobody can).
+    rooms(st) {
+      const n = st.n, dist = E.dist(st), seen = Array(n * n).fill(false), out = [];
+      for (let i = 0; i < n * n; i++) {
+        if (st.b[i] || seen[i]) continue;
+        const cells = [], q = [i];
+        seen[i] = true;
+        while (q.length) {
+          const k = q.shift(); cells.push(k);
+          const r = Math.floor(k / n), c = k % n;
+          for (const [dr, dc] of DIRS) {
+            const rr = r + dr, cc = c + dc, j = rr * n + cc;
+            if (rr >= 0 && cc >= 0 && rr < n && cc < n && !st.b[j] && !seen[j]) { seen[j] = true; q.push(j); }
+          }
+        }
+        const k0 = cells[0];
+        out.push({ cells, owner: dist[0][k0] < 99 ? 0 : dist[1][k0] < 99 ? 1 : -1 });
+      }
+      return out;
+    },
   };
 
   // ---------- rules manual diagrams ----------
   const COL = ['#e4572e', '#2a9d8f'];
   const C = 40, P = 10;
   const ctr = (v) => P + v * C + C / 2;
+  // The amazon's mark is a six-pointed star seen from above: it reads the same from both sides of the table.
+  function starPath(x, y, R) {
+    const pt = (a) => (x + R * Math.cos(a * Math.PI / 180)).toFixed(1) + ' ' + (y + R * Math.sin(a * Math.PI / 180)).toFixed(1);
+    return [[-90, 30, 150], [90, 210, 330]].map((t) => 'M' + t.map(pt).join(' L') + ' Z').join(' ');
+  }
   function amazonSvg(x, y, p) {
     return `<ellipse cx="${x + 2}" cy="${y + 3}" rx="15" ry="14" fill="#000" fill-opacity=".25"/>` +
       `<circle cx="${x}" cy="${y}" r="15" fill="${COL[p]}" stroke="#00000055" stroke-width="2"/>` +
-      `<path d="M${x - 8} ${y + 5} L${x - 9} ${y - 5} L${x - 4} ${y - 1} L${x} ${y - 8} L${x + 4} ${y - 1} L${x + 9} ${y - 5} L${x + 8} ${y + 5} Z" fill="#fff" fill-opacity=".92"/>`;
+      `<path d="${starPath(x, y, 10)}" fill="#fff" fill-opacity=".92"/><circle cx="${x}" cy="${y}" r="3" fill="${COL[p]}"/>`;
   }
   function burntSvg(x, y) {
     return `<rect x="${x - C / 2 + 3}" y="${y - C / 2 + 3}" width="${C - 6}" height="${C - 6}" rx="6" fill="#3b2f2a"/>` +
@@ -141,7 +180,7 @@
     <ol>
       <li>Tap one of your amazons.</li>
       <li>Tap a square to move it there. It moves like a chess queen. It goes straight or on a slant, as far as you like. It can't jump over anything.</li>
-      <li>Now tap a square to shoot an arrow. The arrow starts where your amazon landed. It flies the same way an amazon moves.</li>
+      <li>Now tap a square to shoot an arrow. The arrow starts where your amazon landed. It flies the same way an amazon moves. Rings show where it can land.</li>
       <li>The arrow's square is now <b>burnt</b>. Nobody can stand on it or pass over it.</li>
     </ol>
     <p>Changed your mind? Tap "Move it back" before you shoot. After the arrow, tap <b>↶ Take back</b> twice.</p>
@@ -156,14 +195,14 @@
     <ul>
       <li>Keep your amazons in open space. Corners and edges are traps.</li>
       <li>Shoot arrows next to the other player's amazons. That takes their space.</li>
-      <li>Near the end, the board splits into rooms. The iPad tells you when. Nobody can get into the other side's rooms after that.</li>
+      <li>Near the end, the board splits into rooms. The iPad outlines them when it happens. Nobody can get into the other side's rooms after that.</li>
       <li>Then count the empty squares in each room. More squares usually wins.</li>
-      <li>Tap <b>📏 Who has more room?</b> to check your thinking. First say your guess out loud. Tap again to see the count. It is a guess, not the score.</li>
+      <li>Tap <b>📏 Who has more room?</b> to check your thinking. First say your guess out loud. Tap again to see the count. Each square is tinted in the colour of the side that gets there first. It is a guess, not the score.</li>
     </ul>
     <h3>Sitting and helping</h3>
     <ul>
-      <li><b>Face to face</b> (on the setup screen): lay the iPad flat between you. The second player sits at the top. Their banner is turned to face them.</li>
-      <li><b>👀 Show moves</b> can be on for everyone, for one player, or for nobody. Tap it to switch.</li>
+      <li><b>Face to face</b> (on the setup screen): lay the iPad flat between you. The second player sits at the top. Their banner and their own Take back are turned to face them. Play again keeps everyone in their seat.</li>
+      <li><b>👀 Show moves</b> can be on for everyone, for one player, or for nobody. Tap it to switch. It rings the amazons that can move, dots their squares and rings where the arrow can land.</li>
       <li>First game? Tick <b>👋 Show me how</b> on the setup screen for a guided first turn.</li>
     </ul>
     <h3>Playing an adult vs a child</h3>
@@ -266,16 +305,23 @@ ${p} .gd-cb{width:24px;height:24px;accent-color:var(--leaf);flex:none}
 /* Face to face: the far player's banner and status sit at the top edge, turned to face them; the near
    player's banner and status move below the board, next to them */
 ${p} .far{grid-area:far;width:100%;max-width:860px;transform:rotate(180deg)}
+${p} .far .turn{margin-bottom:2px}
+${p} .far .status{min-height:2.4em}
+${p} .far-ctl{margin-top:0;min-height:44px}
+${p} .far-ctl .btn{min-height:40px;padding:6px 12px}
+${p} .far-ctl.off{visibility:hidden}
 ${p} .lay.face{grid-template-areas:"far" "board" "top" "bot"}
-${p} .lay.face .bsvg{width:min(calc(100vw - 32px),calc((100dvh - ${chrome + 110}px) * ${aspect}),860px)}
+${p} .lay.face .bsvg{width:min(calc(100vw - 32px),calc((100dvh - ${chrome + 160}px) * ${aspect}),860px)}
 @media (orientation:landscape) and (min-width:900px){
- ${p} .lay{grid-template-columns:auto 300px;grid-template-rows:auto 1fr;grid-template-areas:"board top" "board bot";align-items:start;justify-items:stretch;gap:0 18px}
- ${p} .lay.face{grid-template-rows:auto auto 1fr;grid-template-areas:"board far" "board top" "board bot"}
- ${p} .lay.face .far{margin-bottom:10px}
- ${p} .lay.face .bsvg{width:min(calc(min(100vw,980px) - 352px),calc((100dvh - 104px) * ${aspect}),700px)}
- ${p} .bsvg{width:min(calc(min(100vw,980px) - 352px),calc((100vh - 104px) * ${aspect}),700px)}
- @supports (height:100dvh){${p} .bsvg{width:min(calc(min(100vw,980px) - 352px),calc((100dvh - 104px) * ${aspect}),700px)}}
+ main#app:has(> ${p}){max-width:1180px}
+ ${p} .lay{grid-template-columns:auto 300px;grid-template-rows:auto 1fr;grid-template-areas:"board top" "board bot";align-items:start;justify-items:stretch;justify-content:center;gap:0 18px}
+ ${p} .lay.face{grid-template-rows:1fr auto auto;grid-template-areas:"board far" "board top" "board bot"}
+ ${p} .lay.face .far{align-self:start}
+ ${p} .lay.face .bsvg{width:min(calc(100vw - 350px),calc((100dvh - 104px) * ${aspect}),860px)}
+ ${p} .bsvg{width:min(calc(100vw - 350px),calc((100vh - 104px) * ${aspect}),860px)}
+ @supports (height:100dvh){${p} .bsvg{width:min(calc(100vw - 350px),calc((100dvh - 104px) * ${aspect}),860px)}}
  ${p} .status{text-align:left;justify-content:flex-start;align-items:flex-start;min-height:5.4em}
+ ${p} .far .status{min-height:2.7em}
  ${p} .controls{justify-content:flex-start}
 }
 .rd-${id}{display:block;margin:10px auto;max-width:100%;height:auto}
@@ -330,19 +376,22 @@ ${more || ''}`;
       TD.clear(root);
       const saved = TD.store.get(SAVE, null);
       if (saved && saved.state && saved.players) {
+        // the resume card alone; New game opens the setup form
         root.appendChild(h('div', { class: 'setup card' },
-          h('h2', null, 'A game is waiting'),
+          h('h2', null, 'A game is still going'),
           h('p', null, saved.players.map((p) => p.name).join(' vs ') + '. ' + (G.savedLine ? G.savedLine(saved.state, saved.players) : '')),
-          h('button', { class: 'btn primary big', onclick: () => play(saved.players, saved.state, saved.hist || [], false, saved.face) }, 'Continue'),
-          h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); fresh(); } }, 'New game')));
+          h('div', { class: 'row' },
+            h('button', { class: 'btn primary big', onclick: () => play(saved.players, saved.state, saved.hist || [], false, saved.face, saved.farName) }, 'Continue'),
+            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); fresh(); } }, 'New game'))));
       } else fresh();
     }
     function fresh() {
       TD.clear(root);
       const extra = h('div', null, G.extra ? G.extra() : null, G.face ? faceBox() : null, guideBox());
       TD.playerSetup(root, { id: G.id, min: G.min, max: G.max, extra },
-        (ps) => play(ps, G.init(ps.length), [], true));
+        (ps) => play(ps, G.init(ps.length, 1), [], true));
     }
+    // Armed labels stay short, so the row of buttons doesn't wrap under the finger.
     function twoTap(label, armedLabel, fn) {
       let armed = false, t = null;
       const b = h('button', { class: 'btn ghost' }, label);
@@ -352,12 +401,16 @@ ${more || ''}`;
         armed = true; b.textContent = armedLabel; b.classList.remove('ghost'); b.classList.add('sun');
         t = setTimeout(disarm, 3500); timers.push(t);
       };
+      b.disarm = disarm;
       return b;
     }
 
-    function play(players, state0, hist0, isNew, face0) {
+    // farName0: face to face, the person at the top edge. Kept by name, so Play again keeps everyone in their seat.
+    function play(players, state0, hist0, isNew, face0, farName0) {
       TD.clear(root);
+      window.scrollTo(0, 0);
       const sitFace = !!G.face && players.length === 2 && (face0 == null ? face : !!face0);
+      const farName = sitFace ? (players.some((p) => p.name === farName0) ? farName0 : players[1].name) : null;
       const aidOpts = ['all'].concat(players.map((p) => p.name), ['none']);
       if (!aidOpts.includes(showFor)) showFor = 'all';
       const cur = { state: state0, hist: hist0 };
@@ -366,20 +419,28 @@ ${more || ''}`;
       const statusEl = h('div', { class: 'status', 'aria-live': 'polite' });
       const bar = G.score ? TD.scorebar(players) : null;
       const extraCtl = h('span', { style: 'display:contents' });
-      const undoBtn = twoTap('↶ Take back', 'Tap again to take back', undo);
+      const undoBtn = twoTap('↶ Take back', 'Tap again', undo);
       // Show moves for everyone, for one player, or for nobody
       const showBtn = h('button', { class: 'btn ghost tg', onclick: () => { showFor = aidOpts[(aidOpts.indexOf(showFor) + 1) % aidOpts.length]; TD.store.set(G.id + ':aid', showFor); paint(); } });
-      // face to face: a copy of the banner and status for the player at the top, turned to face them
-      const far = sitFace ? { banner: TD.turnBanner(), status: h('div', { class: 'status' }) } : null;
-      const newBtn = twoTap('New game', 'Tap again: new game', () => { TD.store.del(SAVE); fresh(); });
-      const overEl = h('div', { class: 'game-over hidden' },
-        h('div', { class: 'row center' },
-          h('button', { class: 'btn primary big', onclick: () => play(players.slice(1).concat(players[0]), G.init(players.length), [], true, sitFace) }, 'Play again'),
-          h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); fresh(); } }, 'Change players')),
-        h('p', { class: 'muted small mt' }, 'Play again lets the next player start.'));
+      // face to face: the far player's banner, status and their own Move it back / Take back, turned to face them
+      const far = sitFace ? {
+        banner: TD.turnBanner(), status: h('div', { class: 'status' }),
+        back: h('button', { class: 'btn sun', onclick: () => { if (board.cancel) board.cancel(); } }, '↩ Move it back'),
+        undo: twoTap('↶ Take back', 'Tap again', undo),
+      } : null;
+      if (far) far.row = h('div', { class: 'row controls far-ctl' }, far.back, far.undo);
+      const newBtn = twoTap('New game', 'Tap again', () => { TD.store.del(SAVE); fresh(); });
+      // At the end, Play again takes the place of the play buttons in the same row, so it is on screen without scrolling.
+      const nextPlayers = players.slice(1).concat(players[0]);
+      const againBtn = h('button', { class: 'btn primary hidden', onclick: () => {
+        const top = farName ? nextPlayers.findIndex((p) => p.name === farName) : 1;
+        play(nextPlayers, G.init(players.length, top < 0 ? 1 : top), [], true, sitFace, farName);
+      } }, 'Play again (' + nextPlayers[0].name + ' first)');
+      const changeBtn = h('button', { class: 'btn ghost hidden', onclick: () => { TD.store.del(SAVE); fresh(); } }, 'Change players');
 
       const ctx = {
         players,
+        farName,
         get state() { return cur.state; },
         show: () => showFor === 'all' || (!!players[cur.state.turn] && showFor === players[cur.state.turn].name),
         over: () => !!result,
@@ -426,7 +487,7 @@ ${more || ''}`;
       }
       function save() {
         if (result) TD.store.del(SAVE);
-        else TD.store.set(SAVE, { players, state: cur.state, hist: cur.hist, face: sitFace });
+        else TD.store.set(SAVE, { players, state: cur.state, hist: cur.hist, face: sitFace, farName });
       }
       function undo() {
         if (!cur.hist.length) return;
@@ -449,23 +510,32 @@ ${more || ''}`;
           statusEl.textContent = board.status() || G.status(st, players) || '';
         }
         if (bar) bar.update(G.score(st), result ? -1 : st.turn);
-        overEl.classList.toggle('hidden', !result);
         undoBtn.disabled = !cur.hist.length;
+        // aids and New game make way for Play again once the game is over
         newBtn.classList.toggle('hidden', !!result);
+        showBtn.classList.toggle('hidden', !!result);
+        againBtn.classList.toggle('hidden', !result);
+        changeBtn.classList.toggle('hidden', !result);
         showBtn.textContent = '👀 Show moves: ' + (showFor === 'all' ? 'everyone' : showFor === 'none' ? 'nobody' : showFor);
         showBtn.classList.toggle('on', showFor !== 'none');
         board.render();
         if (far) {
           far.banner.textContent = banner.textContent; far.banner.style.cssText = banner.style.cssText;
           far.status.textContent = statusEl.textContent;
+          // the far player's own buttons show on their turn only (space kept, so nothing moves)
+          const mine = !result && players[st.turn] && players[st.turn].name === farName;
+          far.row.classList.toggle('off', !mine);
+          far.back.classList.toggle('hidden', !(board.canBack && board.canBack()));
+          far.undo.disabled = !cur.hist.length;
+          if (!mine) far.undo.disarm();
         }
       }
 
       root.appendChild(h('div', { class: 'lay' + (far ? ' face' : '') },
-        far ? h('div', { class: 'far' }, far.banner, far.status) : null,
+        far ? h('div', { class: 'far' }, far.banner, far.status, far.row) : null,
         h('div', { class: 'top' }, bar, banner, statusEl),
         h('div', { class: 'bw' }, board.el),
-        h('div', { class: 'bot' }, h('div', { class: 'row controls' }, extraCtl, undoBtn, showBtn, newBtn), overEl)));
+        h('div', { class: 'bot' }, h('div', { class: 'row controls' }, againBtn, extraCtl, undoBtn, showBtn, newBtn, changeBtn))));
       result = computeResult();
       save();
       paint();
@@ -488,6 +558,8 @@ ${more || ''}`;
     ctx.extraCtl.appendChild(back);
     // "Who has more room?": a question first, the count only on a second tap. Resets after every move.
     let room = 0, roomFor = null;
+    // The moment the board splits into rooms is shown once per game (not again after a resume).
+    let splitSeen = E.space(ctx.state, true), splitFlash = false;
     const roomBtn = TD.h('button', { class: 'btn ghost', onclick: () => { room = room === 1 ? 2 : room === 2 ? 0 : 1; snd('tap'); ctx.paint(); } });
     ctx.extraCtl.appendChild(roomBtn);
 
@@ -518,7 +590,7 @@ ${more || ''}`;
           ctx.commit(E.apply(st, mv), 'good');
           return;
         }
-        msg = 'An arrow flies straight or on a slant. It can’t pass anything. Tap ' + dotted() + '.';
+        msg = 'An arrow flies straight or on a slant. It can’t pass anything. Tap ' + (ctx.show && ctx.show() ? 'a ringed square' : 'another square') + '.';
         nope(w[i] && w[i] !== me ? i : to); return;
       }
       if (b[i] === me) {
@@ -541,16 +613,17 @@ ${more || ''}`;
 
     function amazon(parent, x, y, p, color) {
       const g = drawPiece(parent, x, y, 38, p, pre, color);
-      const s = 1.15;
-      S('path', { d: `M${x - 17 * s} ${y + 11 * s} L${x - 20 * s} ${y - 10 * s} L${x - 9 * s} ${y - 1 * s} L${x} ${y - 17 * s} L${x + 9 * s} ${y - 1 * s} L${x + 20 * s} ${y - 10 * s} L${x + 17 * s} ${y + 11 * s} Z`,
-        fill: '#fffaf0', 'fill-opacity': 0.95, stroke: mix(color, '#000000', 0.4), 'stroke-width': 2.5, 'stroke-linejoin': 'round' }, g);
-      [-20, 0, 20].forEach((dx, k) => S('circle', { cx: x + dx * s, cy: y + (k === 1 ? -17 : -10) * s, r: 3.5, fill: '#f2b632' }, g));
+      // a six-pointed star seen from above: the same from both sides of the table
+      S('path', { d: starPath(x, y, 25), fill: '#fffaf0', 'fill-opacity': 0.95, stroke: mix(color, '#000000', 0.4), 'stroke-width': 2.5, 'stroke-linejoin': 'round' }, g);
+      S('circle', { cx: x, cy: y, r: 7, fill: '#f2b632', stroke: mix(color, '#000000', 0.4), 'stroke-width': 2 }, g);
       return g;
     }
-    function burnt(parent, i) {
+    // A burnt square is a plain scorched tile. Only the last arrow shot keeps its arrow, so the amazons stay easy to find.
+    function burnt(parent, i, withArrow) {
       const [x, y] = xy(i), g = S('g', { class: 'pc' }, parent);
       S('rect', { x: x - CW / 2 + 5, y: y - CW / 2 + 5, width: CW - 10, height: CW - 10, rx: 12, fill: `url(#${pre}-burn)` }, g);
-      S('path', { d: `M${x - 22} ${y + 22} L${x + 20} ${y - 20} M${x + 20} ${y - 20} l-16 2 M${x + 20} ${y - 20} l-2 16 M${x - 22} ${y + 22} l-2 -10 M${x - 22} ${y + 22} l10 2`,
+      S('rect', { x: x - CW / 2 + 12, y: y - CW / 2 + 12, width: CW - 24, height: CW - 24, rx: 9, fill: 'none', stroke: '#e8c994', 'stroke-opacity': 0.12, 'stroke-width': 3 }, g);
+      if (withArrow) S('path', { d: `M${x - 22} ${y + 22} L${x + 20} ${y - 20} M${x + 20} ${y - 20} l-16 2 M${x + 20} ${y - 20} l-2 16 M${x - 22} ${y + 22} l-2 -10 M${x - 22} ${y + 22} l10 2`,
         stroke: '#e8c994', 'stroke-width': 5, fill: 'none', 'stroke-linecap': 'round', 'stroke-opacity': 0.85 }, g);
       return g;
     }
@@ -573,6 +646,14 @@ ${more || ''}`;
 
       // the board as it looks right now (amazon moved but arrow not shot yet)
       const b = phase === 'arrow' ? E.moved(st.b, sel, to) : st.b;
+      // "Show me the count": each empty square tinted in the colour of the side that reaches it first
+      if (phase === 'pick' && room === 2 && !ctx.over()) {
+        E.owners(st).forEach((o, i) => {
+          if (o < 0) return;
+          const [x, y] = xy(i);
+          S('rect', { x: x - CW / 2 + 3, y: y - CW / 2 + 3, width: CW - 6, height: CW - 6, rx: 10, fill: players[o].color, 'fill-opacity': 0.28, class: 'amz-own' }, svg);
+        });
+      }
 
       if (st.last && phase === 'pick') {
         const col = players[st.mover].color;
@@ -587,7 +668,7 @@ ${more || ''}`;
       }
       els = {};
       for (let i = 0; i < b.length; i++) {
-        if (b[i] === ARROW) els[i] = burnt(svg, i);
+        if (b[i] === ARROW) els[i] = burnt(svg, i, !!(st.last && st.last.arrow === i));
         else if (b[i]) { const [x, y] = xy(i); els[i] = amazon(svg, x, y, b[i] - 1, players[b[i] - 1].color); }
       }
       if (st.last && phase === 'pick') {
@@ -600,15 +681,28 @@ ${more || ''}`;
         S('circle', { cx: x, cy: y, r: 47, fill: 'none', stroke: '#fff7d6', 'stroke-width': 7 }, svg);
         S('circle', { cx: x, cy: y, r: 47, fill: 'none', stroke: '#23303a', 'stroke-width': 3, 'stroke-dasharray': '8 6' }, svg);
       };
+      if (phase === 'pick' && ctx.show() && !ctx.over()) {
+        // the mover's amazons that can move get a thin dashed ring, so the first tap is not a guess
+        for (let i = 0; i < b.length; i++) if (b[i] === st.turn + 1 && E.canMove(b, n, i)) {
+          const [x, y] = xy(i);
+          S('circle', { cx: x, cy: y, r: 46, fill: 'none', stroke: col, 'stroke-width': 4, 'stroke-dasharray': '7 6', class: 'amz-can' }, svg);
+        }
+      }
       if (phase === 'dest') {
         ring(sel);
         if (ctx.show()) for (const k of E.reach(b, n, sel)) { const [x, y] = xy(k); S('circle', { cx: x, cy: y, r: 15, fill: col, 'fill-opacity': 0.85, stroke: '#fff', 'stroke-width': 4 }, svg); }
       }
       if (phase === 'arrow') {
         ring(to);
+        // where the arrow can land: hollow rings in the mover's colour with a small notch pointing the way it flies
+        const [tx0, ty0] = xy(to);
         if (ctx.show()) for (const k of E.reach(b, n, to)) {
           const [x, y] = xy(k);
-          S('path', { d: `M${x - 11} ${y - 11} L${x + 11} ${y + 11} M${x + 11} ${y - 11} L${x - 11} ${y + 11}`, stroke: '#3b2f2a', 'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-opacity': 0.75 }, svg);
+          const a = Math.atan2(y - ty0, x - tx0), ux = Math.cos(a), uy = Math.sin(a);
+          S('circle', { cx: x, cy: y, r: 17, fill: '#fff', 'fill-opacity': 0.35, stroke: col, 'stroke-width': 5, class: 'amz-shot' }, svg);
+          const hx = x + ux * 9, hy = y + uy * 9, bx = x - ux * 3, by = y - uy * 3;
+          S('path', { d: `M${(bx - uy * 7).toFixed(1)} ${(by + ux * 7).toFixed(1)} L${hx.toFixed(1)} ${hy.toFixed(1)} L${(bx + uy * 7).toFixed(1)} ${(by - ux * 7).toFixed(1)}`,
+            fill: 'none', stroke: col, 'stroke-width': 4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, svg);
         }
       }
       // one clear square per cell on top, so the guided turn has something to point at (taps still go to the svg)
@@ -633,6 +727,26 @@ ${more || ''}`;
         } else snd('place');
       }
       anim = null;
+      // The board has just split into rooms: outline each room in the colour of the side that owns it, for 1.5 s.
+      if (splitFlash) {
+        splitFlash = false;
+        const st0 = st;
+        Promise.resolve(lastFx).then(() => {
+          if (ctx.state !== st0 || !svg.isConnected) return;
+          const g = S('g', { class: 'amz-rooms', 'pointer-events': 'none' }, svg);
+          E.rooms(st0).forEach((rm) => {
+            if (rm.owner < 0) return;
+            const c = players[rm.owner].color;
+            rm.cells.forEach((i) => { const [x, y] = xy(i); S('rect', { x: x - CW / 2 + 4, y: y - CW / 2 + 4, width: CW - 8, height: CW - 8, rx: 10, fill: c, 'fill-opacity': 0.3, stroke: c, 'stroke-width': 5 }, g); });
+          });
+          snd('chime');
+          if (TD.fx) TD.fx.pop(roomBtn, { scale: 1.08 });
+          setTimeout(() => {
+            if (!g.isConnected) return;
+            if (fxOn()) { g.style.transition = 'opacity .4s'; g.style.opacity = '0'; setTimeout(() => g.remove(), 450); } else g.remove();
+          }, 1500);
+        });
+      }
       back.classList.toggle('hidden', phase !== 'arrow');
       roomBtn.classList.toggle('hidden', phase !== 'pick' || ctx.over());
       roomBtn.textContent = room === 0 ? '📏 Who has more room?' : room === 1 ? '📏 Show me the count' : '📏 Hide the count';
@@ -641,13 +755,17 @@ ${more || ''}`;
     function status() {
       if (roomFor !== ctx.state) { room = 0; roomFor = ctx.state; }
       if (msg) return msg;
+      if (phase === 'pick' && !splitSeen && !ctx.over() && E.space(ctx.state, true)) {
+        splitSeen = true; splitFlash = true;
+        return 'The board has split into rooms. Count your squares. Then tap 📏 Who has more room?';
+      }
       if (phase === 'pick' && room === 1) return 'Who has more room? Count the empty squares each side can reach first. Say your guess, then tap Show me.';
       if (phase === 'pick' && room === 2) {
         const sp = E.space(ctx.state), t = ctx.state.turn, ps = ctx.players;
-        return 'Room: ' + ps[t].name + ' ' + sp[t] + ', ' + ps[1 - t].name + ' ' + sp[1 - t] + ' squares they can reach first. A guess, not the score.';
+        return ps[t].name + ' reaches ' + sp[t] + ' squares first. ' + ps[1 - t].name + ' reaches ' + sp[1 - t] + ' first. A guess, not the score.';
       }
       if (phase === 'dest') return 'Tap ' + (ctx.show && ctx.show() ? 'a dotted square' : 'a square') + ' to move there. Or tap another amazon.';
-      if (phase === 'arrow') return 'Now tap a square to shoot your arrow there. It burns that square.';
+      if (phase === 'arrow') return 'Now tap ' + (ctx.show && ctx.show() ? 'a ringed square' : 'a square') + ' to shoot your arrow there. It burns that square.';
       return null;
     }
     // The end of the game on the board: the boxed-in amazons light up after the last arrow lands, with a soft burst
@@ -663,7 +781,8 @@ ${more || ''}`;
         if (w != null && st.last && els[st.last.arrow]) TD.fx.burst(els[st.last.arrow], ctx.players[w].color, { n: 12, spread: 60 });
       });
     }
-    return { el: svg, render, status, winFx, reset() { phase = 'pick'; sel = -1; to = -1; msg = null; anim = null; } };
+    return { el: svg, render, status, winFx, cancel, canBack: () => phase === 'arrow', at: () => ({ phase, sel, to }),
+      reset() { phase = 'pick'; sel = -1; to = -1; msg = null; anim = null; } };
   }
 
   let size = TD.store.get('amazons:size', 8);
@@ -679,34 +798,68 @@ ${more || ''}`;
       draw();
       return TD.h('div', null, TD.h('h3', null, 'Board'), seg);
     },
-    init: () => E.init(size),
+    init: (np, top) => E.init(size, top),
     key: null,
     result: E.result,
     status(st) {
       if (E.space(st, true)) return 'The board has split into rooms. Who will run out of squares first? Tap one of your amazons.';
       return 'Tap one of your amazons.';
     },
-    savedLine(st, players) { return st.n + '×' + st.n + ' board. ' + players[st.turn].name + ' is next.'; },
+    savedLine(st, players) {
+      const arrows = st.b.filter((v) => v === ARROW).length;
+      return st.n + '×' + st.n + ' board, ' + arrows + (arrows === 1 ? ' arrow' : ' arrows') + ' shot. ' + players[st.turn].name + '’s turn.';
+    },
     board: makeBoard,
     face: true,
-    // The guided turn: pick an amazon, move it like a queen, shoot an arrow, then the goal.
-    guide(ctx) {
-      const st = ctx.state, n = st.n, me = st.turn + 1, P = ctx.players;
+    // The guided turn: pick an amazon, move it like a queen, shoot an arrow, then the goal. The move and the arrow are
+    // picked so that the bubble (below its target if it fits, else above) never covers the amazon it talks about,
+    // and the arrow lands next to the other player's amazon, not next to her own.
+    guide(ctx, board) {
+      const st = ctx.state, n = st.n, me = st.turn + 1, P = ctx.players, opp = P[1 - st.turn].name;
       const cell = (i) => () => document.querySelector('.game-amazons [data-cell="' + i + '"]');
-      const mine = [];
-      for (let i = 0; i < n * n; i++) if (st.b[i] === me && E.canMove(st.b, n, i)) mine.push(i);
-      const from = mine[0];
-      // a move straight up the board (towards the middle) if there is one, else the first legal move
-      const reach = E.reach(st.b, n, from);
-      const to = reach.find((k) => k === from - 2 * n) ?? reach.find((k) => k % n === from % n) ?? reach[0];
-      const w = E.moved(st.b, from, to);
-      const shots = E.reach(w, n, to).filter((k) => k !== from);
-      const arrow = shots.find((k) => k === to - n) ?? shots[0];
+      const box = (i) => { const e = cell(i)(); return e ? e.getBoundingClientRect() : null; };
+      // where TD.guide will put its bubble for a target box (same order: below, above, beside)
+      const W = innerWidth, H = innerHeight, bw = Math.min(420, W - 32), bh = W < 520 ? 215 : 175;
+      const bubbleAt = (r) => {
+        const left = Math.max(8, Math.min((r.left + r.right) / 2 - bw / 2, W - 8 - bw));
+        if (r.bottom + 18 + bh <= H - 8) return { left, right: left + bw, top: r.bottom + 18, bottom: r.bottom + 18 + bh };
+        if (r.top - 18 - bh >= 8) return { left, right: left + bw, top: r.top - 18 - bh, bottom: r.top - 18 };
+        return null;
+      };
+      const hits = (a, r) => !!(a && r && a.left < r.right && r.left < a.right && a.top < r.bottom && r.top < a.bottom);
+      const king = (a, b) => Math.max(Math.abs(Math.floor(a / n) - Math.floor(b / n)), Math.abs(a % n - b % n));
+      const oppAt = [], mine = [];
+      for (let i = 0; i < n * n; i++) {
+        if (st.b[i] === 3 - me) oppAt.push(i);
+        if (st.b[i] === me && E.canMove(st.b, n, i)) mine.push(i);
+      }
+      const mid = (n - 1) / 2;
+      let best = null;
+      for (const from of mine) for (const to of E.reach(st.b, n, from)) {
+        const w = E.moved(st.b, from, to);
+        const rf = box(from), rt = box(to);
+        const b2 = rt && bubbleAt(rt);
+        const ok2 = !hits(b2, rf);
+        for (const arrow of E.reach(w, n, to)) {
+          if (arrow === from) continue;
+          const ra = box(arrow), b3 = ra && bubbleAt(ra);
+          const ok3 = !hits(b3, rt) && !hits(b3, rf);
+          const nearOpp = Math.min(...oppAt.map((o) => king(arrow, o)));
+          const nearOwn = w.some((v, i) => v === me && king(arrow, i) === 1);
+          const centre = Math.abs(Math.floor(to / n) - mid) + Math.abs(to % n - mid);
+          const score = (ok2 ? 1000 : 0) + (ok3 ? 1000 : 0) + (nearOpp === 1 ? 300 : 0) + (nearOwn ? 0 : 150) - centre * 10 - nearOpp;
+          if (!best || score > best.score) best = { score, from, to, arrow, nearOpp };
+        }
+      }
+      const { from, to, arrow, nearOpp } = best;
+      const at = () => (board && board.at ? board.at() : {});
       return [
-        { target: cell(from), text: P[st.turn].name + ' goes first. Tap this amazon.' },
-        { target: cell(to), text: 'Amazons move like a chess queen: straight or on a slant, as far as you like. Tap the glowing square.' },
-        { target: cell(arrow), text: 'Now shoot an arrow from there. It flies the same way and burns the square it lands on. Tap the glowing square.' },
-        { target: () => document.querySelector('.game-amazons .bsvg'), next: true, text: 'Burnt squares block everyone. The last player who can still move wins. Your go, ' + P[1 - st.turn].name + '.' },
+        { target: cell(from), until: () => at().phase === 'dest' && at().sel === from, text: P[st.turn].name + ' goes first. Tap this amazon.' },
+        { target: cell(to), until: () => at().phase === 'arrow' && at().to === to, text: 'Amazons move like a chess queen: straight or on a slant, as far as you like. Tap the glowing square.' },
+        { target: cell(arrow), until: () => ctx.state.b[arrow] === ARROW,
+          text: nearOpp === 1 ? 'Now shoot an arrow from there, next to ' + opp + '’s amazon. It burns that square and takes space from ' + opp + '. Tap the glowing square.'
+            : 'Now shoot an arrow from there. It flies the same way and burns the square it lands on. Tap the glowing square.' },
+        { target: () => document.querySelector('.game-amazons .bsvg'), next: true, text: 'Burnt squares block everyone. The last player who can still move wins. Your go, ' + opp + '.' },
       ];
     },
   };

@@ -165,22 +165,26 @@
 
   // ---------- drawing the grid ----------
   // o: { n, cells, sym, lines: {v,h}, glow: [i], rings: [i], ringCol, lock: (i)=>bool, line: bool (highlight lines), small }
+  // One square's shapes (used for the whole grid, and to repaint single squares while a finger drags).
+  function cellInner(o, i, v) {
+    const n = o.n, S = 40, P = 10, r = Math.floor(i / n), c = i % n, x = P + c * S, y = P + r * S;
+    const locked = o.lock && o.lock(i);
+    let s = '';
+    if (v) {
+      s += `<rect x="${x + 2}" y="${y + 2}" width="${S - 4}" height="${S - 4}" rx="7" fill="${PAL[v - 1]}"${locked ? ' opacity=".9"' : ''}/>`;
+      s += `<rect x="${x + 6}" y="${y + 5}" width="${S - 12}" height="${(S - 10) / 2.6}" rx="5" fill="#fff" opacity=".28"/>`;
+    } else {
+      s += `<rect x="${x + 2}" y="${y + 2}" width="${S - 4}" height="${S - 4}" rx="7" fill="${locked ? '#e4d6bb' : '#fffaf0'}"/>`;
+      if (locked && !o.small) s += `<path d="M${x + 10} ${y + S - 10} L${x + S - 10} ${y + 10}" stroke="#d3c19e" stroke-width="2"/>`;
+    }
+    return s;
+  }
   function gridSvg(o) {
     const n = o.n, S = 40, P = 10, W = n * S + 2 * P;
     let s = `<svg class="${o.small ? 'ma-thumb' : 'board-svg ma-board'}" viewBox="0 0 ${W} ${W}" role="img" aria-label="${o.label || 'Drawing grid'}">`;
     s += `<rect x="2" y="2" width="${W - 4}" height="${W - 4}" rx="14" fill="#efe3cc" stroke="#d8c7a6" stroke-width="2"/>`;
     for (let i = 0; i < n * n; i++) {
-      const r = Math.floor(i / n), c = i % n, x = P + c * S, y = P + r * S, v = o.cells[i];
-      const locked = o.lock && o.lock(i);
-      if (!o.small) s += `<g data-i="${i}">`;
-      if (v) {
-        s += `<rect x="${x + 2}" y="${y + 2}" width="${S - 4}" height="${S - 4}" rx="7" fill="${PAL[v - 1]}"${locked ? ' opacity=".9"' : ''}/>`;
-        s += `<rect x="${x + 6}" y="${y + 5}" width="${S - 12}" height="${(S - 10) / 2.6}" rx="5" fill="#fff" opacity=".28"/>`;
-      } else {
-        s += `<rect x="${x + 2}" y="${y + 2}" width="${S - 4}" height="${S - 4}" rx="7" fill="${locked ? '#e4d6bb' : '#fffaf0'}"/>`;
-        if (locked && !o.small) s += `<path d="M${x + 10} ${y + S - 10} L${x + S - 10} ${y + 10}" stroke="#d3c19e" stroke-width="2"/>`;
-      }
-      if (!o.small) s += '</g>';
+      s += o.small ? cellInner(o, i, o.cells[i]) : `<g data-i="${i}">${cellInner(o, i, o.cells[i])}</g>`;
     }
     const lines = o.lines || {};
     const mid = P + (n / 2) * S;
@@ -200,6 +204,53 @@
     return s + '</svg>';
   }
   const symLines = (sym) => ({ v: sym === 'v' || sym === 'vh' || sym === 'star', h: sym === 'h' || sym === 'vh' || sym === 'star', d: sym === 'star' });
+  const decode = (s) => [...String(s)].map(Number);
+  // The mirror setting a saved design really has: star if it also folds on the diagonals, else both lines, one, or none.
+  function symOf(cells, n) {
+    const L = linesOf(cells, n);
+    const diag = cells.every((v, i) => cells[(i % n) * n + Math.floor(i / n)] === v);
+    return L.v && L.h && diag ? 'star' : L.v && L.h ? 'vh' : L.v ? 'v' : L.h ? 'h' : 'none';
+  }
+  // The colour used most in a design (purple if it is blank).
+  function mainColour(cells) {
+    const k = [0, 0, 0, 0, 0, 0, 0];
+    cells.forEach((v) => { k[v]++; });
+    let best = 4;
+    for (let c = 1; c <= 6; c++) if (k[c] > k[best]) best = c;
+    return best;
+  }
+  // A wall of 4×4 copies of a tile, like a zellige wall. One <pattern> repeats the tile.
+  function wallSvg(g, uid) {
+    const n = g.n, S = 40, T = n * S, cells = decode(g.cells);
+    let tile = `<rect width="${T}" height="${T}" fill="#efe3cc"/>`;
+    cells.forEach((v, i) => {
+      const x = (i % n) * S, y = Math.floor(i / n) * S;
+      tile += `<rect x="${x + 1.5}" y="${y + 1.5}" width="${S - 3}" height="${S - 3}" rx="6" fill="${v ? PAL[v - 1] : '#fffaf0'}"/>`;
+      if (v) tile += `<rect x="${x + 5}" y="${y + 4}" width="${S - 10}" height="${(S - 10) / 2.6}" rx="4" fill="#fff" opacity=".25"/>`;
+    });
+    return `<svg class="ma-wall" viewBox="0 0 ${4 * T} ${4 * T}" role="img" aria-label="${TD.esc(g.name)} as a wall of 16 tiles"><defs><pattern id="${uid}" width="${T}" height="${T}" patternUnits="userSpaceOnUse">${tile}</pattern></defs><rect width="${4 * T}" height="${4 * T}" rx="${T * 0.08}" fill="url(#${uid})"/></svg>`;
+  }
+  // Name ideas for a design: three made-up pairs.
+  function nameIdeas(not) {
+    const out = [];
+    while (out.length < 3) { const nm = TD.pick(NAME_A) + ' ' + TD.pick(NAME_B); if (!out.includes(nm) && nm !== not) out.push(nm); }
+    return out;
+  }
+  // On-screen keyboard (the same one Story Chain and Creature Lab use), so naming never opens the iPad keyboard.
+  function keyboard(initial, max, onChange) {
+    const h = TD.h;
+    let val = initial || '';
+    const out = h('div', { class: 'kb-out' });
+    const paint = () => { out.textContent = val || ' '; onChange(val); };
+    const key = (label, fn, cls) => h('button', { class: cls || '', onclick: () => { fn(); TD.sound('tap'); paint(); } }, label);
+    const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((r, ri) => h('div', { class: 'kb-row' },
+      r.split('').map((ch) => key(ch, () => { if (val.length < max) { const prev = val.slice(-1); val += (!val || prev === ' ' || prev === '-') ? ch : ch.toLowerCase(); } })),
+      ri === 2 ? key('⌫', () => { val = val.slice(0, -1); }, 'm') : null));
+    rows.push(h('div', { class: 'kb-row' }, key('space', () => { if (val && val.length < max && val.slice(-1) !== ' ') val += ' '; }, 'w'), key('-', () => { if (val && val.length < max) val += '-'; }, ''), key('Clear', () => { val = ''; }, 'm')));
+    const el = h('div', { class: 'kb' }, out, rows);
+    paint();
+    return el;
+  }
 
   // Rules picture: a 6×4 grid with one mirror line, three squares and their twins counted from the line.
   const RULES_PIC = (() => {
@@ -229,6 +280,11 @@
     players: '2–3',
     time: '10–30 min',
     blurb: 'Draw pictures that match across a mirror line. Finish each other’s halves, solve tile puzzles, make your own.',
+    // Saved designs, for a shelf of everything made on the train. Reads the gallery straight from storage.
+    made: () => (TD.store.get(GKEY, []) || []).map((g) => ({
+      key: String(g.id), title: g.name, by: g.by, date: g.t || (g.id > 1.5e12 && g.id < 4e12 ? g.id : undefined),
+      svg: gridSvg({ n: g.n, cells: decode(g.cells), small: true, label: TD.esc(g.name) }).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '),
+    })),
     skills: ['observation', 'creativity', 'logic'],
     coach: [
       'Count the squares from the mirror line. Where is the twin?',
@@ -271,11 +327,12 @@
       <li><b>🙈 Finish my half.</b> One player draws half a picture while the others look away. The next player says what it is, then draws the mirror half by hand. The iPad counts the differences and asks you to find them first.</li>
       <li><b>🔁 Take turns.</b> Add one square. The next player must tap its twin. A wrong tap gives the player who added it a point. Then they add a square of their own.</li>
       <li><b>🧩 Pattern puzzles.</b> Copy the target picture in as few taps as you can. A mirror tool colours 2 or 4 squares with one tap.</li>
-      <li><b>🎨 Make your own.</b> Design a tile pattern and save it to the gallery. Turn it into a puzzle for the others.</li>
+      <li><b>🎨 Make your own.</b> Design a tile pattern and save it to the gallery. Tap it in the gallery to see it big, or as a wall of tiles. Turn it into a puzzle for the others.</li>
     </ul>
     <h3>Tips</h3>
     <ul>
       <li>Count from the line, not from the edge. Say the numbers out loud.</li>
+      <li>When you draw freely, drag your finger to colour a row of squares.</li>
       <li>In puzzles, look for the mirror lines in the target first.</li>
       <li>Painting over a square is allowed. Sometimes one big tap and one fix is quicker.</li>
     </ul>
@@ -358,19 +415,69 @@
 
       // ---------- shared widgets ----------
       // A board element that reports taps on squares.
-      function board(o, onTap) {
+      // stroke (optional): drag a finger to paint. { col(), can(i), images(i), commit(cells) }. A tap stays a tap
+      // (with its landing motion). The first square of a drag decides: paint, or clear if it already has the colour.
+      function board(o, onTap, stroke) {
         const wrap = h('div', { class: 'board-wrap td-board', html: gridSvg(o) });
         const svg = wrap.firstChild;
         const job = FXN; FXN = null;
         if (job) queueMicrotask(() => { if (svg.isConnected) showPaint(svg, job, o.cells); });
-        svg.addEventListener('click', (e) => {
+        const cellAt = (e) => {
           const r = svg.getBoundingClientRect();
           const W = o.n * 40 + 20;
           const x = ((e.clientX - r.left) / r.width) * W - 10, y = ((e.clientY - r.top) / r.height) * W - 10;
           const c = Math.floor(x / 40), rr = Math.floor(y / 40);
-          if (c < 0 || rr < 0 || c >= o.n || rr >= o.n) return;
-          onTap(rr * o.n + c);
+          return c < 0 || rr < 0 || c >= o.n || rr >= o.n ? -1 : rr * o.n + c;
+        };
+        let lastStroke = 0;
+        svg.addEventListener('click', (e) => {
+          if (Date.now() - lastStroke < 600) return; // the click that ends a drag
+          const i = cellAt(e);
+          if (i >= 0) onTap(i);
         });
+        if (stroke) {
+          svg.classList.add('ma-drawable');
+          let st = null;
+          const paintCell = (i) => {
+            if (!stroke.can(i)) return;
+            stroke.images(i).forEach((j) => {
+              if (st.work[j] === st.val) return;
+              st.work[j] = st.val;
+              const g = svg.querySelector('g[data-i="' + j + '"]');
+              if (g) g.innerHTML = cellInner(o, j, st.val);
+            });
+          };
+          svg.addEventListener('pointerdown', (e) => {
+            if (e.button > 0 || ending) return;
+            const i = cellAt(e);
+            st = i >= 0 ? { id: e.pointerId, start: i, last: i, moved: false } : null;
+          });
+          svg.addEventListener('pointermove', (e) => {
+            if (!st || e.pointerId !== st.id) return;
+            const i = cellAt(e);
+            if (i < 0 || i === st.last) return;
+            if (!st.moved) {
+              st.moved = true;
+              settle();
+              try { svg.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ }
+              st.work = o.cells.slice();
+              const col = stroke.col();
+              st.val = col !== 0 && st.work[st.start] === col ? 0 : col;
+              paintCell(st.start);
+            }
+            st.last = i;
+            paintCell(i);
+          });
+          const end = (e) => {
+            if (!st || e.pointerId !== st.id) return;
+            const s0 = st; st = null;
+            if (!s0.moved) return;
+            lastStroke = Date.now();
+            if (s0.work.some((v, i) => v !== o.cells[i])) { TD.sound(s0.val ? 'place' : 'tap'); stroke.commit(s0.work); }
+          };
+          svg.addEventListener('pointerup', end);
+          svg.addEventListener('pointercancel', end);
+        }
         return wrap;
       }
       function palette(sel, onPick, withEraser) {
@@ -427,7 +534,7 @@
           h('div', { class: 'ma-hero-pic', html: gridSvg({ n: 12, cells: seedDesign('star', 12), lines: { v: 1, h: 1 }, small: true, label: 'A star tile with two mirror lines' }) }),
           h('h2', null, 'Mirror Art'),
           h('p', { class: 'ma-goal' }, 'Make pictures that match on both sides of a mirror line.'),
-          h('button', { class: 'btn primary big', onclick: quick }, '▶ Try a quick one'),
+          h('button', { class: 'btn primary big', 'data-quick': '', onclick: quick }, '▶ Try a quick one'),
           h('p', { class: 'muted small' }, 'One minute. The iPad shows you how mirrors work.'));
         if (note) hero.appendChild(h('p', { class: 'ma-note' }, note));
         root.appendChild(hero);
@@ -443,7 +550,7 @@
         const step = (n, icon, title, sub, fn) => h('button', { class: 'ma-step', onclick: fn },
           h('span', { class: 'ma-step-n' }, String(n)), h('span', { class: 'ma-step-i' }, icon),
           h('span', { class: 'ma-step-t' }, h('b', null, title), h('small', null, sub)));
-        root.appendChild(h('div', { class: 'card' },
+        root.appendChild(h('div', { class: 'card', 'data-menu': '' },
           h('h3', null, 'Ways to play, easiest first'),
           h('div', { class: 'ma-steps' },
             step(1, '🖊️', 'Mirror pen', 'Warm-up. The iPad mirrors what you draw.', () => setupPen()),
@@ -597,10 +704,15 @@
         TD.clear(root);
         const n = S.n, cells = dec(S.cells);
         const make = S.mode === 'make';
-        const allowed = make ? ['v', 'h', 'vh', 'star'] : ['v', 'h', 'vh'];
+        // An opened design with no mirror line keeps "No mirror", so the next tap does not copy it 8 ways.
+        const allowed = make ? (S.sym === 'none' ? ['none', 'v', 'h', 'vh', 'star'] : ['v', 'h', 'vh', 'star']) : ['v', 'h', 'vh'];
         const side = h('div', { class: 'td-side' });
         if (make) {
-          side.appendChild(banner(null, '🎨 Make your own tile'));
+          // Whose tile it is, in her colour. Tap to pass the credit to the next person.
+          const mk = makerOf();
+          side.appendChild(h('button', { class: 'turn ma-maker', style: '--pc:' + mk.color, 'aria-label': mk.name + '’s tile. Tap to change who is making it.',
+            onclick: () => { const ns = TD.names(); S.maker = ns[(ns.indexOf(mk.name) + 1) % ns.length]; save(); TD.sound('tap'); drawView(msg); } },
+          '🎨 ' + mk.name + '’s tile', h('span', { class: 'ma-maker-sw', 'aria-hidden': 'true' }, '⇄')));
           side.appendChild(status(msg || 'Tap a colour, then tap squares. Tap a square again to clear it. Save it when you like it.'));
         } else {
           side.appendChild(banner(null, '🖊️ Mirror pen'));
@@ -618,14 +730,15 @@
           FXN = { before: cells.slice(), src: i };
           paintAt(cells, i, S.sym, n, S.col);
           S.cells = enc(cells); save(); drawView();
-        });
+        }, { col: () => S.col, can: () => true, images: (i) => images(i, S.sym, n),
+          commit: (work) => { S.hist.push(S.cells); if (S.hist.length > 60) S.hist.shift(); S.cells = enc(work); save(); drawView(); } });
         const tools = h('div', { class: 'td-bot ma-tools' },
           palette(S.col, (c) => { S.col = c; save(); drawView(); }),
           symSeg(S.sym, allowed, (s) => { S.sym = s; save(); drawView(); }),
           h('div', { class: 'row ma-btns' },
             h('button', { class: 'btn ghost', disabled: !S.hist.length, onclick: () => { S.cells = S.hist.pop(); save(); drawView(); } }, '↶ Take back'),
             confirmBtn('Clear', 'Tap again to clear', () => { S.hist.push(S.cells); S.cells = enc(new Array(n * n).fill(0)); save(); drawView(); }),
-            h('button', { class: 'btn ghost', disabled: !cells.some(Boolean), onclick: () => saveDesign(cells, n, () => { S.savedAs = S.cells; save(); drawView('Saved to the gallery.'); }) }, '💾 Save'),
+            h('button', { class: 'btn ghost', disabled: !cells.some(Boolean), onclick: () => saveDesign(cells, n, (g) => { S.savedAs = S.cells; S.from = { id: g.id, name: g.name }; save(); drawView('Saved to the gallery as “' + g.name + '”.'); }) }, '💾 Save'),
             (make && cells.some(Boolean) && S.savedAs !== S.cells ? (fn) => confirmBtn('We’re done', 'Not saved. Tap again', fn, 'primary')
               : (fn) => h('button', { class: 'btn primary', onclick: fn }, 'We’re done'))(() => {
               TD.store.del(KEY);
@@ -638,48 +751,106 @@
         root.appendChild(h('div', { class: 'td-lay ma-lay' }, side, b, tools));
       }
 
-      // Save a design: pick a name from three, and who made it.
+      // Whose tile is being made: S.maker (a name), else the first name.
+      function makerOf() {
+        const ns = TD.names();
+        const k = Math.max(0, ns.indexOf(S && S.maker));
+        return { name: ns[k] || 'Me', color: TD.COLORS[k % TD.COLORS.length] };
+      }
+      // Save a design: who made it, then a name (three ideas or spelled on the keyboard), then Save.
       function saveDesign(cells, n, after) {
         const names = TD.names();
-        const opts3 = [];
-        while (opts3.length < 3) { const nm = TD.pick(NAME_A) + ' ' + TD.pick(NAME_B); if (!opts3.includes(nm)) opts3.push(nm); }
-        let by = names[0];
-        const ov = h('div', { class: 'celebrate ma-save', style: '--pc:#2f6fb3' });
-        const drawOv = () => {
-          TD.clear(ov);
-          ov.appendChild(h('div', { class: 'celebrate-in' },
-            h('h2', null, 'Save to the gallery'),
-            h('div', { class: 'ma-save-pic', html: gridSvg({ n, cells, small: true }) }),
-            h('p', null, 'Made by'),
-            h('div', { class: 'row center' }, names.map((nm) => h('button', { class: 'btn' + (nm === by ? '' : ' ghost'), onclick: () => { by = nm; drawOv(); } }, nm))),
-            h('p', null, 'Pick a name'),
-            h('div', { class: 'row center' }, opts3.map((nm) => h('button', { class: 'btn', onclick: () => {
-              gallery.unshift({ id: Date.now(), name: nm, by, n, cells: enc(cells) });
-              if (gallery.length > 40) gallery.length = 40;
-              saveGallery(); ov.remove(); TD.sound('chime'); after();
-            } }, nm))),
-            h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Cancel')));
+        const making = S && S.mode === 'make';
+        let by = making ? makerOf().name : names[0];
+        const own = making && S.from && S.from.name;
+        const ideas = own ? [own].concat(nameIdeas(own).slice(0, 2)) : nameIdeas();
+        let pick = ideas[0], typed = '';
+        document.querySelectorAll('.ma-save, .ma-big').forEach((x) => x.remove());
+        const ov = h('div', { class: 'celebrate ma-save', style: '--pc:#2f6fb3', role: 'dialog', 'aria-label': 'Save to the gallery' });
+        const whoRow = h('div', { class: 'ma-chips' }), nameRow = h('div', { class: 'ma-chips' });
+        const saveBtn = h('button', { class: 'btn big ma-save-go' }, '💾 Save');
+        const kbw = h('div', { class: 'ma-kbw hidden' }, keyboard('', 24, (v) => {
+          typed = v.trim();
+          if (typed) pick = typed; else if (!ideas.includes(pick)) pick = ideas[0];
+          if (nameRow.childNodes.length) drawRows();
+        }));
+        function drawRows() {
+          TD.clear(whoRow); TD.clear(nameRow);
+          names.forEach((nm, k) => whoRow.appendChild(h('button', { class: 'ma-chip who' + (nm === by ? ' on' : ''), style: '--cc:' + TD.COLORS[k % TD.COLORS.length], 'aria-pressed': nm === by ? 'true' : 'false',
+            onclick: () => { by = nm; if (making) { S.maker = nm; save(); } TD.sound('tap'); drawRows(); } }, nm)));
+          ideas.forEach((nm) => nameRow.appendChild(h('button', { class: 'ma-chip' + (pick === nm ? ' on' : ''), 'aria-pressed': pick === nm ? 'true' : 'false',
+            onclick: () => { pick = nm; TD.sound('tap'); drawRows(); } }, nm)));
+          nameRow.appendChild(h('button', { class: 'ma-chip' + (typed && pick === typed ? ' on' : ''), onclick: () => {
+            kbw.classList.remove('hidden'); ov.classList.add('typing'); if (typed) pick = typed; drawRows();
+          } }, '✏️ ' + (typed || 'Spell our own name')));
+          saveBtn.textContent = '💾 Save “' + pick + '”';
+        }
+        saveBtn.onclick = () => {
+          if (!pick) return;
+          const g = { id: Date.now(), t: Date.now(), name: pick, by, n, cells: enc(cells) };
+          gallery.unshift(g);
+          if (gallery.length > 40) gallery.length = 40;
+          saveGallery(); ov.remove(); TD.sound('chime'); after(g);
         };
-        drawOv();
+        drawRows();
+        ov.appendChild(h('div', { class: 'celebrate-in' },
+          h('h2', null, 'Save to the gallery'),
+          h('div', { class: 'ma-save-pic', html: gridSvg({ n, cells, small: true }) }),
+          h('p', { class: 'ma-lab' }, 'Made by'), whoRow,
+          h('p', { class: 'ma-lab' }, 'Its name'), nameRow, kbw,
+          h('div', { class: 'row center' }, saveBtn, h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Cancel'))));
+        document.body.appendChild(ov);
+      }
+
+      // Open a saved design to change it: with its own mirror setting and its main colour.
+      function openDesign(g) {
+        const cells = dec(g.cells);
+        S = { v: 1, mode: 'make', n: g.n, sym: symOf(cells, g.n), col: mainColour(cells), cells: g.cells, hist: [], maker: g.by, from: { id: g.id, name: g.name } };
+        save(); drawView('Opened “' + g.name + '”. Mirror: ' + SYM_LABEL[S.sym] + '.');
+      }
+      // The big view: one tile large, or 16 tiles as a wall.
+      let wallN = 0;
+      function bigView(g) {
+        document.querySelectorAll('.ma-save, .ma-big').forEach((x) => x.remove());
+        const cells = dec(g.cells);
+        const ov = h('div', { class: 'celebrate ma-big', style: '--pc:#2f6fb3', role: 'dialog', 'aria-label': g.name });
+        const pic = h('div', { class: 'ma-big-pic' });
+        let wall = false;
+        const wallBtn = h('button', { class: 'btn' });
+        const paint = () => {
+          pic.innerHTML = wall ? wallSvg(g, 'ma-wall-' + (++wallN)) : gridSvg({ n: g.n, cells, small: true, label: TD.esc(g.name) });
+          wallBtn.textContent = wall ? '🖼️ See one tile' : '🧱 See it as a wall';
+        };
+        wallBtn.onclick = () => { wall = !wall; TD.sound('tap'); paint(); };
+        paint();
+        const when = g.t || (g.id > 1.5e12 && g.id < 4e12 ? g.id : 0);
+        ov.appendChild(h('div', { class: 'celebrate-in ma-big-in' },
+          h('h2', null, g.name),
+          h('p', { class: 'ma-big-by' }, 'by ' + g.by + (when ? ' · ' + new Date(when).toLocaleDateString() : '')),
+          pic,
+          h('div', { class: 'row center' }, wallBtn,
+            h('button', { class: 'btn', onclick: () => { ov.remove(); openDesign(g); } }, '✏️ Open'),
+            h('button', { class: 'btn', onclick: () => ov.remove() }, 'Close'))));
         document.body.appendChild(ov);
       }
 
       function galleryView() {
         TD.clear(root); top();
-        root.appendChild(h('div', { class: 'row between mb' }, h('h2', null, '🖼️ Gallery'), h('button', { class: 'btn ghost', onclick: () => home() }, '‹ Back')));
+        root.appendChild(h('div', { class: 'row between mb', 'data-menu': '' }, h('h2', null, '🖼️ Gallery'), h('button', { class: 'btn ghost', onclick: () => home() }, '‹ Back')));
         if (!gallery.length) {
           root.appendChild(h('div', { class: 'card center' }, h('p', null, 'No designs yet. Make one in Mirror pen or Make your own, then tap Save.')));
           return;
         }
+        root.appendChild(h('p', { class: 'muted small ma-gal-tip' }, 'Tap a picture to see it big, or as a wall of tiles.'));
         const grid = h('div', { class: 'ma-gal' });
         gallery.forEach((g, k) => {
           const cells = dec(g.cells);
           const lines = linesOf(cells, g.n);
           grid.appendChild(h('div', { class: 'card ma-gal-item' },
-            h('div', { html: gridSvg({ n: g.n, cells, small: true }) }),
+            h('button', { class: 'ma-gal-pic', 'aria-label': 'Show ' + g.name + ' big', onclick: () => bigView(g), html: gridSvg({ n: g.n, cells, small: true }) }),
             h('b', null, g.name), h('span', { class: 'small muted' }, 'by ' + g.by),
             h('div', { class: 'row center' },
-              h('button', { class: 'btn ghost', onclick: () => { S = { v: 1, mode: 'make', n: g.n, sym: 'star', col: 4, cells: g.cells, hist: [] }; save(); drawView(); } }, 'Open'),
+              h('button', { class: 'btn ghost', onclick: () => openDesign(g) }, 'Open'),
               h('button', { class: 'btn ghost', disabled: !(lines.v || lines.h), title: 'Needs at least one mirror line',
                 onclick: () => setupGame('puzzle', g) }, '🧩 Puzzle'),
               confirmBtn('🗑', 'Delete?', () => { gallery.splice(k, 1); saveGallery(); galleryView(); }))));
@@ -804,7 +975,8 @@
           FXN = { before: cells.slice(), src: i };
           paintAt(cells, i, 'none', n, S.col);
           S.cells = enc(cells); S.shown = false; save(); halfView();
-        });
+        }, S.phase === 'checked' && !S.first ? null : { col: () => S.col, can: mine, images: (i) => [i],
+          commit: (work) => { S.hist.push(S.cells); if (S.hist.length > 60) S.hist.shift(); S.cells = enc(work); S.shown = false; save(); halfView(); } });
         const btns = h('div', { class: 'row ma-btns' });
         if (S.phase !== 'checked' || S.first) btns.appendChild(h('button', { class: 'btn ghost', disabled: !S.hist.length, onclick: () => { S.cells = S.hist.pop(); save(); halfView(); } }, '↶ Take back'));
         if (isDraw) {
@@ -1064,9 +1236,13 @@
         });
       }
 
-      home();
+      // A shelf of everything made on the train can open one design here.
+      const showKey = TD.store.get('mirrorart:showMade', null);
+      const shown = showKey != null && gallery.find((g) => String(g.id) === String(showKey));
+      if (showKey != null) TD.store.del('mirrorart:showMade');
+      if (shown) { offered = true; galleryView(); bigView(shown); } else home();
       return () => {
-        alive = false; settle(); timers.forEach(clearTimeout); document.querySelectorAll('.ma-save').forEach((x) => x.remove());
+        alive = false; settle(); timers.forEach(clearTimeout); document.querySelectorAll('.ma-save, .ma-big').forEach((x) => x.remove());
         dropOffer(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
       };
     },
@@ -1123,15 +1299,48 @@
 .game-mirrorart .ma-seed { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; border: 2px solid var(--line); border-radius: 14px; background: #fff; min-height: 64px; justify-content: center; color: var(--ink); }
 .game-mirrorart .ma-seed .ma-thumb { width: 70px; }
 .game-mirrorart .ma-seed.on { border-color: var(--rail); background: #e6f0f3; }
-.game-mirrorart .ma-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.game-mirrorart .ma-gal { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 600px) { .game-mirrorart .ma-gal { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } }
 .game-mirrorart .ma-gal-item { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0 !important; text-align: center; }
-.game-mirrorart .ma-gal-item .btn { min-height: 44px; padding: 6px 12px; }
+.game-mirrorart .ma-gal-item .btn { min-height: 44px; padding: 6px 10px; }
+.game-mirrorart .ma-gal-item .row { gap: 6px; }
 .game-mirrorart .ma-custom { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
 .game-mirrorart .ma-custom .ma-thumb { width: 90px; }
 .game-mirrorart .ma-final .ma-thumb { max-width: 220px; margin: 10px auto; }
 .game-mirrorart .ma-scorenote { margin: -2px 0 6px; }
 .ma-save .ma-save-pic .ma-thumb { width: 140px; height: auto; display: block; }
 .ma-save .row { justify-content: center; }
+.ma-save, .ma-big { padding: 14px; }
+.ma-save .celebrate-in, .ma-big .celebrate-in { max-width: 660px; width: 100%; gap: 10px; }
+.ma-save h2, .ma-big h2 { margin: 0; font-size: 1.7rem; }
+.ma-save .ma-lab, .ma-big .ma-big-by { margin: 0; font-weight: 800; }
+.ma-save .ma-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.ma-save .ma-chip { min-height: 48px; padding: 6px 16px; border-radius: 999px; border: 3px solid #fff; background: rgba(255,255,255,.14); color: #fff; font: inherit; font-weight: 800; font-size: 1.05rem; }
+.ma-save .ma-chip.on { background: #fff; color: #1d4f80; box-shadow: 0 0 0 3px var(--pc), 0 0 0 6px #fff; }
+.ma-save .ma-chip.who.on { background: var(--cc); color: #fff; }
+.ma-save .hidden { display: none; }
+.ma-save .ma-kbw { width: 100%; }
+.ma-save .kb { max-width: 620px; margin: 0 auto; }
+.ma-save .kb-out { min-height: 50px; border: 3px solid #fff; border-radius: 14px; background: #fffdf8; color: var(--ink); font-size: 1.35rem; font-weight: 800; padding: 6px 14px; margin-bottom: 6px; text-align: center; }
+.ma-save .kb-row { display: flex; gap: 5px; justify-content: center; margin-top: 5px; }
+.ma-save .kb-row button { flex: 1 1 0; max-width: 54px; min-height: 48px; border-radius: 10px; border: 2px solid #fff; background: #fff; color: var(--ink); font: inherit; font-weight: 800; font-size: 1.1rem; box-shadow: 0 2px 0 rgba(0,0,0,.25); padding: 0; }
+.ma-save .kb-row button.w { max-width: 200px; flex-grow: 4; font-size: .95rem; }
+.ma-save .kb-row button.m { max-width: 90px; flex-grow: 1.6; font-size: .95rem; }
+.ma-big .ma-big-pic svg { width: min(88vw, calc(100vh - 250px), 660px); max-width: none; height: auto; display: block; margin: 0 auto; border-radius: 16px; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+@media (max-width: 520px), (max-height: 760px) {
+  .ma-save h2, .ma-big h2 { font-size: 1.35rem; }
+  .ma-save .celebrate-in { gap: 8px; }
+  .ma-save.typing .ma-save-pic { display: none; }
+  .ma-save .ma-chip { min-height: 44px; padding: 4px 12px; font-size: .98rem; }
+  .ma-save .kb-row { gap: 3px; }
+  .ma-save .kb-row button { min-height: 44px; font-size: 1rem; }
+}
+.game-mirrorart .ma-maker { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; border: 0; font: inherit; font-weight: 800; font-size: 1.2rem; color: #fff; cursor: pointer; box-shadow: 0 3px 0 rgba(0,0,0,.2); }
+.game-mirrorart .ma-maker-sw { background: rgba(255,255,255,.25); border-radius: 8px; padding: 0 8px; font-size: 1rem; }
+.game-mirrorart .ma-drawable { touch-action: none; }
+.game-mirrorart .ma-gal-tip { margin: -4px 0 8px; }
+.game-mirrorart .ma-gal-pic { padding: 0; border: 0; background: none; width: 100%; display: block; border-radius: 12px; }
+.game-mirrorart .ma-gal-pic .ma-thumb { max-width: 100%; width: 100%; }
 .ma-ending .ma-lay { pointer-events: none; }
 .game-mirrorart .ma-glow { animation: ma-pulse 1.1s ease-in-out infinite; }
 .game-mirrorart .ma-linepulse { animation: ma-pulse 0.9s ease-in-out infinite; }

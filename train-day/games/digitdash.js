@@ -17,6 +17,7 @@
   // "bad" is an exact fraction: lower is better. den 0 means "no answer" (worst).
   const GOALS = {
     big4: {
+      pv: true, // R6: Th H T O labels above the boxes
       short: 'Biggest 4-digit number.',
       level: 'medium', icon: '⬆️', title: 'Biggest number', n: 4, tpl: [[0, 1, 2, 3]],
       text: 'Make the biggest 4-digit number you can.',
@@ -24,6 +25,7 @@
       ev: (d) => { const v = numOf(d, 0, 4); return { bad: [-v, 1], line: strOf(d, 0, 4) + (d[0] === 0 ? ' (that is ' + v + ')' : '') }; },
     },
     small4: {
+      pv: true, // R6: Th H T O labels above the boxes
       short: 'Smallest number. A 0 first is allowed.',
       level: 'medium', icon: '⬇️', title: 'Smallest number', n: 4, tpl: [[0, 1, 2, 3]],
       text: 'Make the smallest number you can with 4 boxes. A 0 in the first box is allowed.',
@@ -31,6 +33,7 @@
       ev: (d) => { const v = numOf(d, 0, 4); return { bad: [v, 1], line: strOf(d, 0, 4) + (d[0] === 0 ? ' (that is ' + v + ')' : '') }; },
     },
     sum3: {
+      pv: true, // R6: Th H T O labels above the boxes
       short: 'Two 3-digit numbers. Biggest total.',
       level: 'medium', icon: '➕', title: 'Biggest sum', n: 6, tpl: [[0, 1, 2], '+', [3, 4, 5]],
       text: 'Make two 3-digit numbers. Their total should be as big as you can make it.',
@@ -38,6 +41,7 @@
       ev: (d) => { const a = numOf(d, 0, 3), b = numOf(d, 3, 6), v = a + b; return { bad: [-v, 1], line: strOf(d, 0, 3) + ' + ' + strOf(d, 3, 6) + ' = ' + v }; },
     },
     close500: {
+      pv: true, // R6: Th H T O labels above the boxes
       short: 'A 3-digit number closest to 500.',
       level: 'medium', icon: '🎯', title: 'Close to 500', n: 3, tpl: [[0, 1, 2], '≈ 500'],
       text: 'Make a 3-digit number as close to 500 as you can. Just above or just below both count.',
@@ -45,6 +49,7 @@
       ev: (d) => { const v = numOf(d, 0, 3), off = Math.abs(v - 500); return { bad: [off, 1], line: strOf(d, 0, 3) + ' is ' + away(off, 500) }; },
     },
     prod2: {
+      pv: true, // R6: Th H T O labels above the boxes
       short: '2-digit × 2-digit. Biggest answer.',
       level: 'advanced', icon: '✖️', title: 'Biggest product', n: 4, tpl: [[0, 1], '×', [2, 3]],
       text: 'Make two 2-digit numbers. Multiply them. The answer should be as big as you can make it.',
@@ -72,6 +77,7 @@
       ev: (d) => { const v = numOf(d, 0, 3); return { bad: [-v, 1], line: '0.' + strOf(d, 0, 3) }; },
     },
     diff1000: {
+      pv: true, // R6: Th H T O labels above the boxes
       short: '4-digit minus 3-digit. Closest to 1000.',
       level: 'advanced', icon: '➖', title: 'Difference of 1000', n: 7, tpl: [[0, 1, 2, 3], MINUS, [4, 5, 6], '≈ 1000'],
       text: 'Make a 4-box number and take away a 3-box number. Get the answer as close to 1000 as you can. A 0 in a first box is allowed.',
@@ -90,6 +96,17 @@
     return Math.sign(a[0] * b[1] - b[0] * a[1]);
   }
   const evaluate = (id, slots) => GOALS[id].ev(slots.slice(0, GOALS[id].n));
+  // R6: how far an answer is from the best one, in the goal's own words (", 225 less than the best"). '' when equal.
+  function gapText(id, bad, best) {
+    if (!bad || !best || bad[1] !== 1 || best[1] !== 1) return '';
+    const d = bad[0] - best[0];
+    if (d <= 0) return '';
+    if (id === 'small4') return ', ' + d + ' more than the best';
+    if (id === 'close500') return ', ' + d + ' further from 500 than the best';
+    if (id === 'diff1000') return ', ' + d + ' further from 1000 than the best';
+    if (id === 'dec3') return ', ' + ('0.' + String(d).padStart(3, '0')).replace(/0+$/, '') + ' less than the best';
+    return ', ' + d + ' less than the best';
+  }
 
   // ---------- solvers ----------
   // Smart solver: exact. Closed-form placements where a rule is known, otherwise a search over the
@@ -163,9 +180,9 @@
       <li>A placed digit never moves. <b>↶ Take back</b> works until the next spin.</li>
       <li>Spin again until every box is full. Then compare.</li>
     </ol>
-    <p>While you place, other rows show dots, so nobody can copy.</p>
+    <p>While you place, the other rows are covered, so nobody can copy.</p>
     <h3>How to win</h3>
-    <p class="win">Best answer each round: <b>2</b> points. Matching the iPad's best: <b>1</b> more. Most points after 4 rounds wins.</p>
+    <p class="win">Best answer each round: <b>2</b> points. With 3 players, second best: <b>1</b>. Matching the iPad's best: <b>1</b> more. Most points after 4 rounds wins.</p>
     <h3>Example</h3>
     ${rulesSvg()}
     <ol>
@@ -184,8 +201,8 @@
       <li>In Advanced, ask: which box changes the answer the most?</li>
     </ul>
     <h3>Head starts</h3>
-    <p>Pick <b>Head start for player 1: 3 points</b>. Type the child's name first.</p>
-    <p>She starts with 3 points. Everyone sees it on the scoreboard.</p>
+    <p>Under <b>Head start: 3 points</b>, tap the child's name.</p>
+    <p>She starts with 3 points. Everyone sees it on the scoreboard. Play again keeps the head start with her name.</p>
     <p>The <b>Reject box 🗑</b> gives one extra spin. You may throw one digit away. It is on at first in Advanced.</p>
     <h3>The maths inside</h3>
     <p><b>Place value</b> (where a digit sits sets its worth). In 952 the 9 is worth 900. In 295 it is worth 90.</p>
@@ -223,14 +240,18 @@
       'Is it ever smart to put a 5 in the first box? When?',
       'Which goal was hardest? What made it hard?',
     ],
-    _test: { GOALS, ORDER, cmp, evaluate, solveSmart, solveBrute },
+    _test: { GOALS, ORDER, cmp, evaluate, solveSmart, solveBrute, gapText },
 
     mount(root) {
       const { h } = TD;
       const SAVE = 'digitdash:game';
       let level = TD.store.get('digitdash:level', 'medium');
       let mode = TD.store.get('digitdash:mode', 'screen');
-      let head = TD.store.get('digitdash:head', 0);
+      // Head start (3 points) for one named player: the seat picked on setup, kept in the game as a name.
+      // Older versions stored 'digitdash:head' = 3 for the first player.
+      let headSlot = TD.store.get('digitdash:headSlot', null);
+      if (headSlot === null) headSlot = TD.store.get('digitdash:head', 0) ? 0 : -1;
+      const HEAD = 3;
       const rejectFor = (lv) => TD.store.get('digitdash:reject:' + lv, lv === 'advanced');
       const timers = [];
       const later = (fn, ms) => { timers.push(setTimeout(fn, ms)); };
@@ -294,6 +315,23 @@
           rejWrap.appendChild(h('p', { class: 'muted small mt' }, 'One extra spin and a bin box. Throw away one digit you don\'t want.'));
         };
         drawLevelBits();
+        // "Head start: Nobody / name / name": the buttons read the names as they are typed.
+        const headSeg = h('div', { class: 'seg' }), headNote = h('p', { class: 'muted small mt' });
+        const liveNames = () => {
+          const ins = sw ? Array.from(sw.querySelectorAll('.name-input')) : [];
+          const sv = TD.names();
+          return ins.length ? ins.map((x, i) => x.value.trim() || sv[i] || 'Player ' + (i + 1)) : sv.slice(0, 2);
+        };
+        function drawHead() {
+          const names = liveNames();
+          if (headSlot >= names.length) headSlot = -1;
+          TD.clear(headSeg);
+          [[-1, 'Nobody']].concat(names.map((nm, i) => [i, nm])).forEach(([v, label]) => headSeg.appendChild(h('button', {
+            class: 'seg-btn' + (headSlot === v ? ' on' : ''), onclick: () => { headSlot = v; TD.store.set('digitdash:headSlot', v); drawHead(); },
+          }, v >= 0 ? h('span', { class: 'dot', style: 'width:12px;height:12px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[v] }) : null, label)));
+          headNote.textContent = headSlot < 0 ? 'Tap a name to give that player 3 points before the first spin. A good head start for a child.'
+            : names[headSlot] + ' starts with 3 points. Everyone sees it on the scoreboard.';
+        }
         const extra = h('div', { class: 'stack' },
           h('div', null, h('h3', null, 'Level'),
             seg([['medium', 'Medium'], ['advanced', 'Advanced']], level, (v) => { level = v; TD.store.set('digitdash:level', v); drawLevelBits(); }), goalsNote),
@@ -301,13 +339,17 @@
           h('div', null, h('h3', null, 'Where do you write?'),
             seg([['screen', 'On the iPad'], ['paper', 'On paper']], mode, (v) => { mode = v; TD.store.set('digitdash:mode', v); }),
             h('p', { class: 'muted small mt' }, 'On the iPad: tap boxes, the iPad keeps score. On paper: copy the boxes, the iPad only spins.')),
-          h('div', null, h('h3', null, 'Head start for player 1'),
-            seg([[0, 'None'], [3, '3 points']], head, (v) => { head = v; TD.store.set('digitdash:head', v); }),
-            h('p', { class: 'muted small mt' }, 'Type the child\'s name first. She starts with 3 points.')),
-          h('div', { class: 'row' },
-            h('button', { class: 'btn ghost', onclick: () => { guideNow = true; const b = sw.querySelector('.btn.primary.big'); if (b) b.click(); } }, '👀 Show me how'),
-            h('span', { class: 'muted small' }, 'Starts the game with a guided first spin.')));
-        const sw = TD.playerSetup(root, { id: 'digitdash', min: 2, max: 3, extra }, (ps) => play(ps, null));
+          h('div', null, h('h3', null, 'Head start: 3 points'), headSeg, headNote));
+        const sw = TD.playerSetup(root, { id: 'digitdash', min: 2, max: 3, extra }, (ps) => {
+          const headFor = headSlot >= 0 && ps[headSlot] ? ps[headSlot].name : null;
+          play(ps, null, headFor);
+        });
+        // Typing a name or changing the number of players redraws the head-start buttons.
+        sw.addEventListener('input', drawHead);
+        sw.addEventListener('click', () => setTimeout(drawHead, 0));
+        drawHead();
+        root.appendChild(h('div', { class: 'row center mt' },
+          h('button', { class: 'btn ghost', onclick: () => { guideNow = true; const b = sw.querySelector('.btn.primary.big'); if (b) b.click(); } }, '👀 Show me how')));
       }
 
       function startRound(D) {
@@ -318,7 +360,7 @@
         D.pi = 0; D.placed = []; D.phase = 'intro'; D.N = N;
       }
 
-      function play(players, saved) {
+      function play(players, saved, headFor) {
         token.dead = true; token = { dead: false };
         const my = token;
         if (TD.fx) TD.fx.skip();
@@ -326,13 +368,18 @@
         TD.clear(root);
         let D = saved;
         if (!D) {
-          D = { players, level, mode, reject: rejectFor(level), goals: ORDER[level].slice(), round: 0, starter: 0, head,
-            // The head start follows the person typed first (p.index 0), even after Play again rotates the seats.
-            scores: players.map((p, i) => ((p.index != null ? p.index : i) === 0 ? head : 0)), results: [], over: false };
+          // The head start follows the named person, even after Play again rotates the seats.
+          D = { players, level, mode, reject: rejectFor(level), goals: ORDER[level].slice(), round: 0, starter: 0,
+            head: headFor ? HEAD : 0, headFor: headFor || null,
+            scores: players.map((p) => (headFor && p.name === headFor ? HEAD : 0)), results: [], over: false };
           startRound(D);
         }
         D.players = players;
         const paper = D.mode === 'paper';
+        // Who has the head start: a name (R6), or in older saves the person typed first.
+        const headName = () => D.headFor || (D.head ? (players.find((p, i) => (p.index != null ? p.index : i) === 0) || {}).name || null : null);
+        const joinNames = (ps) => { const nm = ps.map((p) => p.name); return nm.length < 2 ? nm.join('') : nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1]; };
+        let endShown = false; // the end card shows once per game
         let busy = false, hintOpen = false, popNext = false, confirming = false;
         if (hintsFor !== 'all' && hintsFor !== 'none' && !players.some((q) => q.name === hintsFor)) hintsFor = 'all';
         // The player the hint is for: the one placing now, or the first to place this digit.
@@ -426,11 +473,10 @@
           }, reduce ? 80 : 1350);
         }
 
-        // R5 helpers: find a box on screen; a digit tile that flies between two places.
-        const slotAt = (box, pIdx, s) => box.querySelector('.dd-prow[data-pi="' + pIdx + '"] .dd-slot[data-s="' + s + '"]');
-        const digitFly = (v, from, to, hideTo) => {
+        // R5 helper: a digit tile that flies between two places.
+        const digitFly = (v, from, to, hideTo, size) => {
           if (!from || !to || TD.fx.still()) return Promise.resolve();
-          const sz = Math.round(to.getBoundingClientRect ? to.getBoundingClientRect().width : 48) || 48;
+          const sz = size || Math.round(to.getBoundingClientRect ? to.getBoundingClientRect().width : 48) || 48;
           if (hideTo) to.style.visibility = 'hidden';
           return TD.fx.sequence([
             () => TD.fx.arc({ html: '<span class="dd-tok" style="font-size:' + Math.round(sz * 0.6) + 'px">' + v + '</span>', size: sz, cls: 'dd-tokw' }, from, to, { duration: 0.42, height: 50, sound: 'place' }),
@@ -459,8 +505,11 @@
           save();
           paint();
           if (D.phase !== 'done') {
-            // R5: the spun digit travels from its tile into the chosen box.
-            digitFly(v, from, slotAt(rowsBox, pIdx, slot), true);
+            // R6: the spun digit flies to the placer's name, not into the box: the next player must not see where
+            // it went. Their row is covered from now on, and the name chip pops when the digit lands.
+            const nameEl = rowsBox.querySelector('.dd-prow[data-pi="' + pIdx + '"] .dd-pname');
+            if (TD.fx.still() || !nameEl) return;
+            digitFly(v, from, nameEl.querySelector('.dot') || nameEl, false, 44).then(() => { if (!my.dead && nameEl.isConnected) TD.fx.pop(nameEl, { scale: 1.08 }); });
             return;
           }
           // R5: the round is over. Result rows come in one by one, then each player's points fly into their score.
@@ -474,6 +523,8 @@
               award(bar, i, TD.fx.where(resultBox.querySelector('.dd-prow[data-pi="' + i + '"] .dd-pts')), before[i], D.scores[i], players[i].color)));
           }
           TD.fx.sequence(steps).then(() => { if (D.over && !my.dead) endGame(); });
+          // R6: if a tween stalls (Low Power Mode, a throttled tab), the end card still comes within about 2.5 s.
+          if (D.over) later(() => { if (!my.dead) endGame(); }, 1500);
         }
 
         function undo() {
@@ -482,7 +533,8 @@
           if (!(D.phase === 'place' || D.phase === 'ready')) return;
           const [p, s] = D.placed.pop();
           const v = D.boards[p][s];
-          const old = slotAt(rowsBox, p, s);
+          // From the name, as the row was covered: the box it came from stays secret until the row opens.
+          const old = rowsBox.querySelector('.dd-prow[data-pi="' + p + '"] .dd-pname');
           const from = old ? TD.fx.where(old) : null;
           D.boards[p][s] = null;
           D.pi--;
@@ -512,6 +564,8 @@
         }
 
         function endGame() {
+          if (endShown || my.dead) return;
+          endShown = true;
           if (paper) {
             later(() => { if (!my.dead) TD.gameOver({ title: 'All ' + D.goals.length + ' rounds done', sub: 'Compare your papers with the best answers.', color: '#1f4e5f' }); }, 400);
             return;
@@ -524,8 +578,8 @@
           if (wEls[0] && win.length === 1) TD.fx.burst(wEls[0], win[0].color);
           later(() => {
             if (my.dead) return;
-            TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' wins!',
-              sub: whyLine() + ' 🏆 best answer in a round: 2 points. ⭐ matched the best: 1 more.', color: win[0].color,
+            TD.gameOver({ title: win.length > 1 ? 'A tie: ' + joinNames(win) : win[0].name + ' wins!',
+              sub: whyLine() + ' 🏆 best answer in a round: 2 points.' + (players.length >= 3 ? ' 🥈 second best: 1 point.' : '') + ' ⭐ matched the best: 1 more.', color: win[0].color,
               winner: win.length > 1 ? win : win[0], players });
           }, TD.fx.still() ? 0 : 900);
         }
@@ -538,11 +592,14 @@
             const ev = D.boards.map((b) => evaluate(id, b));
             let top = null;
             ev.forEach((e) => { if (!top || cmp(e.bad, top) < 0) top = e.bad; });
+            // R6: with 3 players the second-best answer scores 1, so a close second still counts. Ties share a place.
+            const better = (e) => ev.filter((o, k) => cmp(o.bad, e.bad) < 0 && ev.findIndex((q) => cmp(q.bad, o.bad) === 0) === k).length;
             ev.forEach((e, i) => {
               const win = cmp(e.bad, top) === 0, perfect = cmp(e.bad, best.bad) === 0;
-              const pts = (win ? 2 : 0) + (perfect ? 1 : 0);
+              const second = !win && ev.length >= 3 && better(e) === 1;
+              const pts = (win ? 2 : second ? 1 : 0) + (perfect ? 1 : 0);
               D.scores[i] += pts;
-              res.players.push({ line: e.line, pts, win, perfect, board: D.boards[i].slice() });
+              res.players.push({ line: e.line, pts, win, second, perfect, board: D.boards[i].slice() });
             });
           }
           D.results.push(res);
@@ -556,8 +613,8 @@
           return ranked.map((i) => {
             const wins = D.results.filter((r) => r.players[i] && r.players[i].win).length;
             const perf = D.results.filter((r) => r.players[i] && r.players[i].perfect).length;
-            const pi = players[i].index != null ? players[i].index : i;
-            const bits = [wins + ' 🏆'].concat(perf ? [perf + ' ⭐'] : [], D.head && pi === 0 ? ['+' + D.head + ' head start'] : []);
+            const secs = D.results.filter((r) => r.players[i] && r.players[i].second).length;
+            const bits = [wins + ' 🏆'].concat(secs ? [secs + ' 🥈'] : [], perf ? [perf + ' ⭐'] : [], D.head && headName() === players[i].name ? ['+' + D.head + ' head start'] : []);
             return players[i].name + ' ' + D.scores[i] + ' (' + bits.join(', ') + ')';
           }).join(', ') + '.';
         }
@@ -575,20 +632,23 @@
         // --- template rendering ---
         function tpl(id, board, opts) {
           const G = GOALS[id];
-          const wrap = h('div', { class: 'dd-tpl' + (opts.gold ? ' gold' : '') });
-          const slotEl = (s) => {
-            const v = board[s];
+          const wrap = h('div', { class: 'dd-tpl' + (opts.gold ? ' gold' : '') + (G.pv ? ' pv' : '') + (opts.hide ? ' masked' : '') });
+          // opts.hide (R6): another player's row while someone places. Every box looks the same, filled or not,
+          // so nobody can tell which box the last digit went into.
+          const slotEl = (s, pv) => {
+            const v = opts.hide ? null : board[s];
             const last = opts.lastSlot != null && opts.lastSlot === s;
             const b = h('button', {
-              class: 'dd-slot' + (v != null ? ' full' : '') + (opts.active && v == null ? ' open' : '') + (last ? ' pop' : '') + (s === G.n ? ' rej' : ''),
+              class: 'dd-slot' + (v != null ? ' full' : '') + (opts.active && v == null ? ' open' : '') + (last ? ' pop' : '') + (s === G.n ? ' rej' : '') + (opts.hide ? ' masked' : ''),
               disabled: !opts.active || v != null,
-              'aria-label': (s === G.n ? 'Reject box' : 'Box ' + (s + 1)) + (v != null ? (opts.hide ? ': filled' : ': ' + v) : ''),
-              'data-s': s,
+              'aria-label': (s === G.n ? 'Reject box' : 'Box ' + (s + 1)) + (opts.hide ? ': hidden' : v != null ? ': ' + v : ''),
+              'data-s': s, 'data-pv': pv || null,
               onclick: () => opts.onTap && opts.onTap(s),
-            }, v != null ? (opts.hide ? '•' : String(v)) : '');
+            }, v != null ? String(v) : '');
             return b;
           };
-          const grp = (arr) => h('div', { class: 'dd-grp' }, arr.map(slotEl));
+          const PV = ['O', 'T', 'H', 'Th'];
+          const grp = (arr) => h('div', { class: 'dd-grp' }, arr.map((s, j) => slotEl(s, G.pv ? PV[arr.length - 1 - j] : null)));
           G.tpl.forEach((t) => {
             if (Array.isArray(t)) wrap.appendChild(grp(t));
             else if (typeof t === 'string') wrap.appendChild(h('span', { class: 'dd-op' + (t.startsWith('≈') ? ' tgt' : '') + (t === '0.' ? ' dot' : '') }, t));
@@ -637,7 +697,7 @@
           if (D.phase === 'done') {
             if (D.over && !paper) {
               const best = Math.max(...D.scores), win = players.filter((_, i) => D.scores[i] === best);
-              banner.set(win.length > 1 ? null : win[0], win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') + '!' : win[0].name + ' wins with ' + best + ' points!');
+              banner.set(win.length > 1 ? null : win[0], win.length > 1 ? 'A tie: ' + joinNames(win) + '!' : win[0].name + ' wins with ' + best + ' points!');
             } else banner.set(null, paper ? 'Compare your papers' : 'Round ' + (D.round + 1) + ' results');
           } else if (paper) {
             banner.set(null, D.phase === 'intro' ? 'Copy the boxes onto your paper, then spin' : 'Write ' + lastD + ' in one of your boxes, then spin again');
@@ -652,6 +712,11 @@
           // rows
           TD.clear(rowsBox);
           if (paper) {
+            // R6: on paper the iPad's job is to show the digit to the whole table: big, and a copy turned for the far side.
+            const dTxt = busy ? '…' : D.rolls.length && D.phase !== 'intro' ? String(lastD) : '?';
+            const big = (far) => h('div', { class: 'dd-bigd' + (far ? ' far' : '') + (dTxt === '6' || dTxt === '9' ? ' u' : '') },
+              h('span', { class: 'dd-bigd-l' }, 'Spun digit'), h('b', null, dTxt));
+            rowsBox.appendChild(h('div', { class: 'dd-paperdigits' }, big(true), big(false)));
             rowsBox.appendChild(h('div', { class: 'dd-prow paper' }, h('div', { class: 'dd-pname' }, '✏️ Copy these boxes'), tpl(id, Array(D.N).fill(null), {})));
           } else if (D.phase !== 'done') {
             D.order.forEach((pi) => {
@@ -661,9 +726,10 @@
               const rowEl = h('div', { class: 'dd-prow live' + (active ? ' active' : ''), style: '--pc:' + p.color, 'data-pi': pi,
                 onclick: (e) => { if (!e.target.closest('.dd-slot.open')) notAllowed(pi, rowEl, e); } },
                 h('div', { class: 'dd-pname' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name,
-                  doneThis ? h('span', { class: 'small muted' }, ' ✓ placed') : null),
+                  doneThis ? h('span', { class: 'small muted' }, ' ✓ placed') : null,
+                  !active && D.order.length > 1 ? h('span', { class: 'small muted dd-hid' }, '🙈 boxes hidden') : null),
                 // Only the player placing now sees their digits, so nobody can copy. All rows show at the end of the round.
-                tpl(id, D.boards[pi], { active, hide: !active && D.order.length > 1, onTap: (s) => place(pi, s), lastSlot: popNext && D.lastSlot && D.lastSlot[0] === pi ? D.lastSlot[1] : null }));
+                tpl(id, D.boards[pi], { active, hide: !active && D.order.length > 1, onTap: (s) => place(pi, s), lastSlot: popNext && active && D.lastSlot && D.lastSlot[0] === pi ? D.lastSlot[1] : null }));
               rowsBox.appendChild(rowEl);
             });
           }
@@ -684,9 +750,10 @@
                 h('div', { class: 'dd-pname' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name,
                   h('span', { class: 'dd-pts' }, '+' + r.pts),
                   r.win ? h('span', { class: 'dd-badge' }, '🏆 Best answer') : null,
+                  r.second ? h('span', { class: 'dd-badge' }, '🥈 Second best') : null,
                   r.perfect ? h('span', { class: 'dd-badge gold' }, '⭐ Matched the best') : null),
                 tpl(id, r.board, {}),
-                h('div', { class: 'dd-line' }, r.line)));
+                h('div', { class: 'dd-line' }, r.line, h('span', { class: 'dd-gap' }, gapText(id, evaluate(id, r.board).bad, evaluate(id, res.best).bad)))));
             });
           }
           resultBox.appendChild(h('div', { class: 'dd-prow best' },
@@ -696,7 +763,7 @@
             h('p', { class: 'small muted' }, 'This answer is worked out knowing every digit in advance. Nobody knows that while playing. Could you have guessed it?')));
           if (D.over) {
             resultBox.appendChild(h('div', { class: 'game-over mt' }, paper ? null : h('p', { style: 'font-weight:800' }, whyLine()), h('div', { class: 'row center' },
-              h('button', { class: 'btn primary big', onclick: () => { TD.store.del(SAVE); play(players.slice(1).concat(players[0]), null); } }, 'Play again'),
+              h('button', { class: 'btn primary big', onclick: () => { TD.store.del(SAVE); play(players.slice(1).concat(players[0]), null, headName()); } }, 'Play again'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players'))));
           } else {
             resultBox.appendChild(h('button', { class: 'btn primary big wide mt', onclick: nextRound }, 'Next round: ' + GOALS[D.goals[D.round + 1]].title));
@@ -805,6 +872,23 @@
 .game-digitdash .dd-result { display: flex; flex-direction: column; gap: 8px; }
 .game-digitdash .dd-res-seq { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; font-weight: 800; }
 .game-digitdash .dd-prow.paper .dd-slot { --sz: 52px; }
+/* R6: place-value labels; covered rows; the gap to the best; the big digits on paper */
+.game-digitdash .dd-tpl.pv { padding-top: 15px; }
+.game-digitdash .dd-tpl.pv .dd-slot { position: relative; overflow: visible; }
+.game-digitdash .dd-tpl.pv .dd-slot[data-pv]::before { content: attr(data-pv); position: absolute; left: 0; right: 0; top: -16px; font-size: 11px; line-height: 14px;
+  font-weight: 800; color: var(--muted); text-align: center; pointer-events: none; }
+.game-digitdash .dd-tpl.pv .dd-slot.full[data-pv]::before { top: -14px; }
+.game-digitdash .dd-slot.masked { background: repeating-linear-gradient(135deg, #e6dcc8 0 6px, #efe7d6 6px 12px); box-shadow: inset 0 2px 4px rgba(90,60,20,.18); }
+.game-digitdash .dd-hid { font-weight: 700; }
+.game-digitdash .dd-gap { color: var(--muted); font-weight: 700; }
+.game-digitdash .dd-paperdigits { display: flex; gap: 16px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.game-digitdash .dd-bigd { width: 200px; height: 236px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: linear-gradient(#fffdf6, #f1e5cc); border: 3px solid #cdb88f; box-shadow: 0 6px 0 #b59c6c, 0 10px 18px rgba(0,0,0,.15); }
+.game-digitdash .dd-bigd b { font-size: 10rem; line-height: 1; font-weight: 800; color: var(--ink); }
+.game-digitdash .dd-bigd.u b { text-decoration: underline; text-decoration-thickness: 8px; text-underline-offset: 10px; }
+.game-digitdash .dd-bigd-l { font-size: .8rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.game-digitdash .dd-bigd.far { transform: rotate(180deg); }
+.game-digitdash .dd-play.paper .dd-digit { display: none; }
 @media (min-width: 900px) and (orientation: landscape) {
   .game-digitdash .dd-play { max-width: 1140px; display: grid; grid-template-columns: 310px minmax(0, 1fr); column-gap: 16px; row-gap: 10px; align-items: start;
     grid-template-areas: "top top" "goal banner" "goal main" "spin main" "rest main"; grid-template-rows: auto auto auto auto 1fr; }
@@ -856,6 +940,10 @@
   .game-digitdash .dd-tpl { gap: 6px 6px; }
   .game-digitdash .dd-op { font-size: 1.4rem; }
   .game-digitdash .dd-prow { padding: 6px 8px; }
+  .game-digitdash .dd-bigd { width: 130px; height: 150px; border-radius: 18px; }
+  .game-digitdash .dd-bigd b { font-size: 6.2rem; }
+  .game-digitdash .dd-tpl.pv { padding-top: 13px; }
+  .game-digitdash .dd-tpl.pv .dd-slot[data-pv]::before { font-size: 10px; top: -14px; }
 }
 @media (prefers-reduced-motion: reduce) { .game-digitdash .dd-wheel { transition: none; } }
 /* iPad portrait: the wheel, the spun digit and the slots grow to fill the screen */

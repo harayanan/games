@@ -308,6 +308,7 @@
   const ORDER = ['house', 'tree', 'park', 'school', 'shop', 'road', 'well'];
   const LABEL = { house: 'House', tree: 'Tree', park: 'Park', school: 'School', shop: 'Shop', road: 'Road', well: 'Well' };
   const QUICK = '3|h1 t1 s1|r4|T.h.t T.s.r';
+  const QUICK_CARD = { t: 'apart', a: 'house', b: 'house' }; // the card the quick one makes for the next puzzle
 
   // ---------- piece pictures (100×100 cell units) ----------
   function piece(k, roadNb) {
@@ -347,6 +348,36 @@
     return '';
   }
   const pieceSvg = (k, size) => `<svg viewBox="0 0 100 100" width="${size || 40}" height="${size || 40}" aria-hidden="true">${piece(k)}</svg>`;
+  // A small picture of a town: grid = kinds or null per square; pins = squares with a 📌 piece. No ids inside.
+  function townSvg(g, n, width, o) {
+    o = o || {};
+    const pins = new Set(o.pins || []);
+    let s = `<svg viewBox="0 0 ${n * 50 + 4} ${n * 50 + 4}" width="${width}" height="${width}" role="img" aria-label="${TD.esc(o.label || 'A tiny town')}"><rect width="${n * 50 + 4}" height="${n * 50 + 4}" rx="10" fill="#bfdca8"/>`;
+    g.forEach((k, i) => {
+      const r = Math.floor(i / n), c = i % n;
+      s += `<rect x="${c * 50 + 3}" y="${r * 50 + 3}" width="48" height="48" rx="7" fill="${(r + c) % 2 ? '#d5ecc0' : '#cde7b6'}"/>`;
+      if (k) s += `<g transform="translate(${c * 50 + 2} ${r * 50 + 2}) scale(.5)">${piece(k, k === 'road' ? { u: r > 0 && g[i - n] === 'road', d: r < n - 1 && g[i + n] === 'road', l: c > 0 && g[i - 1] === 'road', r: c < n - 1 && g[i + 1] === 'road' } : null)}</g>`;
+      if (k && pins.has(i) && o.showPins) s += `<text x="${c * 50 + 44}" y="${r * 50 + 16}" font-size="11" text-anchor="middle">📌</text>`;
+    });
+    return s + '</svg>';
+  }
+  // The empty map of a puzzle: only its pinned pieces.
+  function pinsGrid(pz) { const g = new Array(pz.n * pz.n).fill(null); Object.keys(pz.fixed).forEach((i) => { g[i] = pz.fixed[i]; }); return g; }
+  const stampOf = (id) => { const t = parseInt(String(id).slice(1), 36); return t > 1.5e12 && t < 4e12 ? t : undefined; };
+  // Everything the family made here, newest first, read straight from storage (for a shelf outside the game).
+  function madeItems() {
+    const S = TD.store.get(ID + ':state', null) || {};
+    const names = (S.players || []).map((p) => p.name);
+    const out = [];
+    (S.mine || []).forEach((m) => {
+      let pz; try { pz = TTE.parse(m.s); } catch (e) { return; }
+      const solved = m.solved && m.solved.length === pz.n * pz.n;
+      out.push({ key: 'puzzle:' + m.id, title: m.title, by: m.byName || names[m.by] || TD.names()[m.by] || '', date: m.date || stampOf(m.id),
+        svg: townSvg(solved ? m.solved : pinsGrid(pz), pz.n, 160, { pins: Object.keys(pz.fixed).map(Number), label: m.title }) });
+    });
+    (S.album || []).forEach((a) => out.push({ key: 'album:' + a.id, title: a.title, by: a.by, date: a.date, svg: townSvg(a.grid, a.n, 160, { label: a.title }) }));
+    return out.sort((a, b) => (b.date || 0) - (a.date || 0));
+  }
 
   // A rule card's little picture: the two pieces with a sign between them.
   function ruleIcon(rule) {
@@ -383,6 +414,7 @@
     time: '10–30 min',
     blurb: 'Plan a tiny town together. Place houses, trees, shops and roads so every rule card is true.',
     skills: ['logic', 'teamwork', 'creativity'],
+    made: madeItems,
     coach: [
       'Which rule card is the hardest? Place those pieces first.',
       'Where can the school NOT go? Cross those squares out in your head.',
@@ -431,8 +463,10 @@
       <li><b>Starter</b>: a 3×3 map and 2 rule cards.</li>
       <li><b>Bigger</b>: a 4×4 map and 3 rule cards.</li>
       <li><b>Big</b>: a 5×5 map, 4 rule cards, and a tray with only just enough pieces.</li>
-      <li><b>Make your own</b>: pick the map, the cards and the tray. The iPad checks there is a way. Then the others solve it.</li>
+      <li><b>Make your own</b>: five short steps: map, cards, pieces, pins, check. The iPad checks there is a way. Then the others solve it.</li>
     </ul>
+    <p>A card about pieces the town does not have is true already, so it is no puzzle. The iPad tells you.</p>
+    <p>Finished a town you like? Tap <b>📸 Keep this town</b> and give it a name. It goes in the town album.</p>
     <h3>Tips</h3>
     <ul>
       <li>Start with the piece that has the fewest places it can go.</li>
@@ -489,7 +523,7 @@
         root.appendChild(h('div', { class: 'card center tt-home' },
           h('div', { class: 'tt-hero', html: heroSvg() }),
           h('p', { class: 'tt-goal' }, 'Build a tiny town where every rule card is true.'),
-          h('button', { class: 'btn primary big tt-quick', onclick: quickOne }, '▶ Try a quick one'),
+          h('button', { class: 'btn primary big tt-quick', 'data-quick': '', onclick: quickOne }, '▶ Try a quick one'),
           h('p', { class: 'muted small mt' }, 'One minute. The iPad shows you each tap.')));
         if (S.cur) {
           root.appendChild(h('div', { class: 'card tt-resume row between' },
@@ -511,6 +545,14 @@
           h('span', { class: 'tt-lv-tx' }, h('b', null, 'Make your own'), h('span', null, 'Pick the map, the rule cards and the pieces. The others solve it.')),
           h('span', { class: 'tt-lv-done' }, (S.mine || []).length + ' made')));
         root.appendChild(lv);
+        const nm = (S.mine || []).length, na = (S.album || []).length;
+        if (nm || na) {
+          const items = madeItems().slice(0, 4);
+          root.appendChild(h('button', { class: 'card tt-shelf', onclick: () => galleryView() },
+            h('span', { class: 'tt-shelf-t' }, h('b', null, '🗂️ Our puzzles and towns'),
+              h('span', { class: 'small muted' }, [nm ? nm + ' puzzle' + (nm === 1 ? '' : 's') + ' made' : '', na ? na + ' town' + (na === 1 ? '' : 's') + ' in the album' : ''].filter(Boolean).join(' · '))),
+            h('span', { class: 'tt-shelf-pics', html: items.map((x) => x.svg.replace('width="160" height="160"', 'width="64" height="64"')).join('') })));
+        }
         root.appendChild(h('div', { class: 'card tt-players' },
           h('div', { class: 'row between' },
             h('div', null, h('b', null, 'Players: '), ps.map((p) => h('span', { class: 'tt-pchip', style: '--pc:' + p.color }, p.name))),
@@ -546,16 +588,19 @@
       function levelView(L) {
         G = null; dropOffer();
         TD.clear(root); top();
-        root.appendChild(h('div', { class: 'row between mb' },
+        root.appendChild(h('div', { class: 'row between mb', 'data-menu': '' },
           h('button', { class: 'btn ghost', onclick: home }, '‹ Levels'),
           h('h2', { class: 'tt-h' }, L.icon + ' ' + L.title + ' · ' + L.size)));
         root.appendChild(h('p', { class: 'tt-goal' }, L.what));
         const grid = h('div', { class: 'tt-pgrid' });
         SETS[L.lv].forEach((s, j) => {
           const id = L.id + (j + 1), pz = TTE.parse(s);
-          grid.appendChild(h('button', { class: 'tt-pz' + (S.solved[id] ? ' done' : ''), onclick: () => openPuzzle(id, L.title + ' ' + (j + 1), s) },
-            h('b', null, (S.solved[id] ? '✓ ' : '') + (j + 1)),
-            h('span', { class: 'tt-pz-tray', html: ORDER.filter((k) => pz.tray[k]).map((k) => pieceSvg(k, 22) + '<i>' + pz.tray[k] + '</i>').join('') })));
+          // Solved ones show the town that solved them (older saves only kept "true": they show the tray).
+          const sv = S.solved[id], town = sv && sv.grid && sv.grid.length === pz.n * pz.n ? sv.grid : null;
+          grid.appendChild(h('button', { class: 'tt-pz' + (sv ? ' done' : ''), 'aria-label': 'Puzzle ' + (j + 1) + (sv ? ', solved' : ''), onclick: () => openPuzzle(id, L.title + ' ' + (j + 1), s) },
+            h('b', null, (sv ? '✓ ' : '') + (j + 1)),
+            town ? h('span', { class: 'tt-pz-town', html: townSvg(town, pz.n, 60, { label: 'Your solved town' }) })
+              : h('span', { class: 'tt-pz-tray', html: ORDER.filter((k) => pz.tray[k]).map((k) => pieceSvg(k, 22) + '<i>' + pz.tray[k] + '</i>').join('') })));
         });
         root.appendChild(grid);
         root.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big', onclick: (e) => newPuzzle(L, e.currentTarget) }, '🎲 A new puzzle')));
@@ -584,6 +629,8 @@
           { text: 'Put it next to the house.', target: cell(1) },
           { text: 'Rule 1 has a tick. Now the school must touch the road. Tap the school.', target: tray('school') },
           { text: 'Put it next to the road.', target: cell(5) },
+          // The making half: one rule card for someone else's puzzle.
+          { text: 'Your town is done. Now make a card for ' + otherName() + '. Tap “No two houses side by side”.', target: () => root.querySelector('.tt-guide .tt-qcard'), card: true },
         ] };
         openPuzzle('quick', 'Your first town', QUICK, null, true);
         guideNext();
@@ -599,12 +646,26 @@
           bar.appendChild(h('span', { class: 'tt-guide-n' }, (G.i + 1) + ' of ' + G.steps.length));
           bar.appendChild(h('span', { class: 'tt-guide-t' }, G.step.text));
           bar.appendChild(h('button', { class: 'btn ghost', onclick: () => { G = null; home(); } }, 'Skip'));
+          if (G.step.card) {
+            const r = QUICK_CARD;
+            bar.appendChild(h('div', { class: 'tt-qmake' },
+              h('button', { class: 'tt-card wait tt-qcard', onclick: () => { addDraftCard(r); TD.sound('place'); guideNext(); } },
+                h('span', { class: 'tt-card-ic', html: ruleIcon(r) }), h('span', { class: 'tt-card-t' }, TTE.text(r, false)), h('span', { class: 'tt-badge' }, '+'))));
+          }
           const t = G.step.target && G.step.target();
           if (t) { t.classList.add('tt-glow'); if (t.scrollIntoView) t.scrollIntoView({ block: 'nearest' }); }
         } else {
-          bar.appendChild(h('span', { class: 'tt-guide-t' }, '✓ 2 rule cards, 2 ticks: your first tiny town. Your go.'));
-          bar.appendChild(h('button', { class: 'btn primary', onclick: () => { G = null; levelView(LEVELS[0]); } }, 'Starter puzzles ›'));
+          bar.appendChild(h('span', { class: 'tt-guide-t' }, '✓ Your card waits in 📐 Make your own. Add pieces there, and the iPad checks it. Your go.'));
+          bar.appendChild(h('div', { class: 'tt-guide-end' },
+            h('button', { class: 'btn primary', onclick: () => { G = null; levelView(LEVELS[0]); } }, '▶ Starter puzzles'),
+            h('button', { class: 'btn sun', onclick: () => { G = null; makeView(); } }, '📐 Make your own')));
         }
+      }
+      // Appa if he is playing, else the second player.
+      function otherName() {
+        const ps = players();
+        const a = ps.find((p) => p.name === 'Appa') || ps[1];
+        return a ? a.name : 'the others';
       }
 
       // ---------- playing a puzzle ----------
@@ -648,7 +709,7 @@
         TD.clear(root);
         const pz = P.pz, ps = players();
         const head = h('div', { class: 'tt-head' },
-          h('button', { class: 'btn ghost', onclick: () => (P.id === 'mine' || P.id.startsWith('m') ? makeView() : home()) }, '‹'),
+          h('button', { class: 'btn ghost', 'aria-label': 'Back', onclick: () => (P.id.startsWith('m') ? galleryView() : home()) }, '‹'),
           h('div', { class: 'tt-head-t' }, h('b', null, P.title), h('span', { class: 'small muted' }, pz.n + '×' + pz.n + ' map · ' + pz.rules.length + ' rule cards')),
           turnsOn() && !P.done ? h('span', { class: 'tt-turnchip', style: '--pc:' + turnPlayer().color }, turnPlayer().name + '’s turn') : null);
         root.appendChild(head);
@@ -728,8 +789,10 @@
         const row = h('div', { class: 'row tt-ctrl' });
         if (P.done) {
           const nxt = nextOf(P.id);
+          if (P.id !== 'quick') row.appendChild(P.kept ? h('button', { class: 'btn ghost', onclick: () => showItem('album:' + P.kept) }, '✓ In the town album')
+            : h('button', { class: 'btn sun big', onclick: keepTown }, '📸 Keep this town'));
           if (nxt) row.appendChild(h('button', { class: 'btn primary big', onclick: () => openPuzzle(nxt.id, nxt.title, nxt.s) }, 'Next puzzle ›'));
-          row.appendChild(h('button', { class: 'btn ghost', onclick: () => (P.id.startsWith('m') ? makeView() : home()) }, P.id.startsWith('m') ? 'Back to Make your own' : 'Back to the levels'));
+          row.appendChild(h('button', { class: 'btn ghost', onclick: () => (P.id.startsWith('m') ? galleryView() : home()) }, P.id.startsWith('m') ? 'Back to our puzzles' : 'Back to the levels'));
           return row;
         }
         row.appendChild(h('button', { class: 'btn ghost', disabled: !P.hist.length, onclick: undo }, '↶ Take back'));
@@ -794,7 +857,10 @@
         let finished = false;
         if (trayEmpty() && states.every((s) => s.state === 'ok')) {
           P.done = true; P.last = null; finished = true;
-          if (P.id !== 'quick') S.solved[P.id] = true;
+          // Keep the solving town: the level list and Our puzzles show it as a picture.
+          if (P.id !== 'quick') S.solved[P.id] = { grid: P.grid.slice() };
+          const mine = (S.mine || []).find((m) => m.id === P.id);
+          if (mine) mine.solved = P.grid.slice();
         }
         persist();
         draw();
@@ -841,103 +907,148 @@
       }
       function setStatus(t) { const el = root.querySelector('.tt-status'); if (el) { el.textContent = t; el.className = 'tt-status ask'; } }
 
-      // ---------- make your own ----------
-      let M = null; // { n, rules: [], tray: {}, fixed: {}, pinKind, result }
+      // ---------- make your own: five short steps, one screen each ----------
+      let M = null; // { n, rules: [], tray: {}, fixed: {}, pinKind, step, result }
+      const MSTEPS = ['Map', 'Cards', 'Pieces', 'Pins', 'Check'];
+      function loadMake() {
+        if (!M) M = TD.store.get(ID + ':make', null) || { n: 4, rules: [], tray: { house: 2, tree: 1 }, fixed: {}, pinKind: 'road' };
+        if (!M.step || M.step < 1 || M.step > 5) M.step = 1;
+        return M;
+      }
+      // The quick one leaves its card here, so Make your own starts with it.
+      function addDraftCard(r) {
+        loadMake();
+        if (!M.rules.some((x) => JSON.stringify(x) === JSON.stringify(r))) { if (M.rules.length >= 4) M.rules.shift(); M.rules.push(r); }
+        M.step = 2; M.result = null; saveMake();
+      }
       function makeView() {
         G = null; P = null; dropOffer();
-        if (!M) M = TD.store.get(ID + ':make', null) || { n: 4, rules: [], tray: { house: 2, tree: 1 }, fixed: {}, pinKind: 'road' };
+        loadMake();
         M.result = null;
         drawMake();
       }
-      const saveMake = () => TD.store.set(ID + ':make', { n: M.n, rules: M.rules, tray: M.tray, fixed: M.fixed, pinKind: M.pinKind });
+      const saveMake = () => TD.store.set(ID + ':make', { n: M.n, rules: M.rules, tray: M.tray, fixed: M.fixed, pinKind: M.pinKind, step: M.step });
+      const redo = () => { M.result = null; saveMake(); drawMake(); };
+      const goStep = (k) => { M.step = k; saveMake(); drawMake(); };
+      const pieceCount = () => Object.values(M.tray).reduce((a, b) => a + b, 0);
+      const draftGrid = () => { const g = new Array(M.n * M.n).fill(null); Object.keys(M.fixed).forEach((i) => { if (+i < g.length) g[i] = M.fixed[i]; }); return g; };
       function drawMake() {
         TD.clear(root); top();
-        root.appendChild(h('div', { class: 'row between mb' },
+        const any = (S.mine || []).length || (S.album || []).length;
+        root.appendChild(h('div', { class: 'row between tt-mk-head', 'data-menu': '' },
           h('button', { class: 'btn ghost', onclick: home }, '‹ Levels'),
-          h('h2', { class: 'tt-h' }, '📐 Make your own')));
-        root.appendChild(h('p', { class: 'tt-goal' }, 'Make a town puzzle. The iPad checks there is a way. Then the others solve it.'));
-        // 1 map size
-        const c1 = h('div', { class: 'card' }, h('h3', null, '1. Pick the map'),
-          h('div', { class: 'seg' }, [3, 4, 5].map((n) => h('button', { class: 'seg-btn' + (M.n === n ? ' on' : ''), onclick: () => { M.n = n; M.fixed = {}; M.result = null; saveMake(); drawMake(); } }, n + '×' + n))));
-        root.appendChild(c1);
-        // 2 rule cards
-        const c2 = h('div', { class: 'card' }, h('h3', null, '2. Pick 1 to 4 rule cards'));
+          h('h2', { class: 'tt-h' }, '📐 Make your own'),
+          any ? h('button', { class: 'btn ghost', onclick: () => galleryView() }, '🗂️ Our puzzles') : h('span')));
+        root.appendChild(h('p', { class: 'tt-goal tt-mk-goal' }, 'Make a town puzzle. The iPad checks there is a way. Then the others solve it.'));
+        root.appendChild(h('div', { class: 'tt-steps' }, MSTEPS.map((l, i) => h('button', {
+          class: 'tt-stp' + (M.step === i + 1 ? ' on' : '') + ((i === 1 && M.rules.length) || (i === 2 && pieceCount()) ? ' ok' : ''),
+          'aria-current': M.step === i + 1 ? 'step' : null, onclick: () => goStep(i + 1) }, h('b', null, String(i + 1)), ' ' + l))));
+        const body = h('div', { class: 'card tt-mk-body' });
+        [null, stepMap, stepCards, stepTray, stepPins, stepCheck][M.step](body);
+        root.appendChild(body);
+        root.appendChild(h('div', { class: 'row between tt-mk-nav' },
+          M.step > 1 ? h('button', { class: 'btn ghost', onclick: () => goStep(M.step - 1) }, '‹ Back') : h('span'),
+          h('span', { class: 'small muted' }, 'Step ' + M.step + ' of 5'),
+          M.step < 5 ? h('button', { class: 'btn primary', onclick: () => goStep(M.step + 1) }, 'Next: ' + MSTEPS[M.step] + ' ›') : h('span')));
+      }
+      function stepMap(c) {
+        c.appendChild(h('h3', null, '1. Pick the map'));
+        c.appendChild(h('p', { class: 'small muted' }, 'A small map is quick. A big map gives the others more to think about.'));
+        c.appendChild(h('div', { class: 'seg' }, [3, 4, 5].map((n) => h('button', { class: 'seg-btn' + (M.n === n ? ' on' : ''), onclick: () => { M.n = n; M.fixed = {}; redo(); } }, n + '×' + n))));
+        c.appendChild(h('div', { class: 'tt-mk-prev', html: townSvg(draftGrid(), M.n, 220, { label: 'Your empty map' }) }));
+      }
+      function stepCards(c) {
+        c.appendChild(h('h3', null, '2. Pick 1 to 4 rule cards'));
+        const why = trivialCards(makePz());
         const chosen = h('div', { class: 'tt-mk-rules' });
-        M.rules.forEach((r, i) => chosen.appendChild(h('div', { class: 'tt-card ok' },
-          h('span', { class: 'tt-card-ic', html: ruleIcon(r) }), h('span', { class: 'tt-card-t' }, TTE.text(r, false)),
-          h('button', { class: 'btn ghost tt-x', 'aria-label': 'Remove this card', onclick: () => { M.rules.splice(i, 1); M.result = null; saveMake(); drawMake(); } }, '✕'))));
+        M.rules.forEach((r, i) => chosen.appendChild(h('div', { class: 'tt-mk-chosen' },
+          h('div', { class: 'tt-card ' + (why[i] ? 'wait' : 'ok') },
+            h('span', { class: 'tt-card-ic', html: ruleIcon(r) }), h('span', { class: 'tt-card-t' }, (i + 1) + '. ' + TTE.text(r, false)),
+            h('button', { class: 'btn ghost tt-x', 'aria-label': 'Remove this card', onclick: () => { M.rules.splice(i, 1); redo(); } }, '✕')),
+          why[i] ? h('p', { class: 'tt-mk-warn' }, 'True already: ' + why[i] + '. Add them in step 3.') : null)));
         if (!M.rules.length) chosen.appendChild(h('p', { class: 'muted' }, 'No cards yet.'));
-        c2.appendChild(chosen);
+        c.appendChild(chosen);
         if (M.rules.length < 4) {
           const ideas = TD.shuffle(TTE.POOL.filter((r) => !M.rules.some((x) => JSON.stringify(x) === JSON.stringify(r)))).slice(0, 3);
-          c2.appendChild(h('p', { class: 'small muted mt' }, 'Tap one of these three:'));
-          c2.appendChild(h('div', { class: 'tt-mk-ideas' }, ideas.map((r) => h('button', { class: 'tt-card wait', onclick: () => { M.rules.push(r); M.result = null; saveMake(); drawMake(); } },
+          c.appendChild(h('p', { class: 'small muted mt' }, 'Tap one of these three:'));
+          c.appendChild(h('div', { class: 'tt-mk-ideas' }, ideas.map((r) => h('button', { class: 'tt-card wait', onclick: () => { M.rules.push(r); redo(); } },
             h('span', { class: 'tt-card-ic', html: ruleIcon(r) }), h('span', { class: 'tt-card-t' }, TTE.text(r, false)), h('span', { class: 'tt-badge' }, '+')))));
-          c2.appendChild(builder());
+          c.appendChild(builder());
         }
-        root.appendChild(c2);
-        // 3 tray
-        const c3 = h('div', { class: 'card' }, h('h3', null, '3. Fill the tray'), h('p', { class: 'small muted' }, 'The others must place all of these.'));
+      }
+      function stepTray(c) {
+        c.appendChild(h('h3', null, '3. Fill the tray'));
+        c.appendChild(h('p', { class: 'small muted' }, 'The others must place all of these.'));
         const tr = h('div', { class: 'tt-mk-tray' });
         ORDER.forEach((k) => tr.appendChild(h('div', { class: 'tt-mk-t' },
           h('span', { html: pieceSvg(k, 34) }), h('span', null, LABEL[k]),
-          h('button', { class: 'btn ghost', disabled: !M.tray[k], 'aria-label': 'One fewer ' + k, onclick: () => { M.tray[k] = (M.tray[k] || 0) - 1; if (!M.tray[k]) delete M.tray[k]; M.result = null; saveMake(); drawMake(); } }, '−'),
+          h('button', { class: 'btn ghost', disabled: !M.tray[k], 'aria-label': 'One fewer ' + k, onclick: () => { M.tray[k] = (M.tray[k] || 0) - 1; if (!M.tray[k]) delete M.tray[k]; redo(); } }, '−'),
           h('b', null, String(M.tray[k] || 0)),
-          h('button', { class: 'btn ghost', disabled: (M.tray[k] || 0) >= 6, 'aria-label': 'One more ' + k, onclick: () => { M.tray[k] = (M.tray[k] || 0) + 1; M.result = null; saveMake(); drawMake(); } }, '+'))));
-        c3.appendChild(tr);
-        root.appendChild(c3);
-        // 4 pins
-        const c4 = h('div', { class: 'card' }, h('h3', null, '4. Pin pieces on the map (if you like)'),
-          h('p', { class: 'small muted' }, 'Pinned pieces stay put. A road down the middle makes a good start.'),
-          h('div', { class: 'seg' }, ORDER.map((k) => h('button', { class: 'seg-btn' + (M.pinKind === k ? ' on' : ''), onclick: () => { M.pinKind = k; saveMake(); drawMake(); } }, LABEL[k]))));
-        const n = M.n, mini = h('div', { class: 'tt-mk-map', style: 'grid-template-columns:repeat(' + n + ',1fr)' });
-        for (let i = 0; i < n * n; i++) mini.appendChild(h('button', { class: 'tt-mk-cell', 'aria-label': 'Square ' + (i + 1), html: M.fixed[i] ? pieceSvg(M.fixed[i], 44) : '', onclick: () => {
-          if (M.fixed[i] === M.pinKind) delete M.fixed[i]; else M.fixed[i] = M.pinKind;
-          M.result = null; saveMake(); drawMake();
-        } }));
-        c4.appendChild(mini);
-        root.appendChild(c4);
-        // 5 check
-        const c5 = h('div', { class: 'card center' }, h('h3', null, '5. Check it'));
-        const pcs = Object.values(M.tray).reduce((a, b) => a + b, 0);
-        const btn = h('button', { class: 'btn primary big', disabled: !M.rules.length || !pcs, onclick: () => runCheck(btn) }, '🔍 Does it have a way?');
-        c5.appendChild(btn);
-        if (M.result) c5.appendChild(resultEl());
-        root.appendChild(c5);
-        if ((S.mine || []).length) {
-          const c6 = h('div', { class: 'card' }, h('h3', null, '🗂️ Our puzzles'));
-          S.mine.slice().reverse().forEach((m) => c6.appendChild(h('div', { class: 'row between tt-mine' },
-            h('span', null, h('b', null, m.title), h('span', { class: 'small muted' }, ' · ' + m.hint + (S.solved[m.id] ? ' · ✓ solved' : ''))),
-            h('div', { class: 'row' },
-              h('button', { class: 'btn primary', onclick: () => openPuzzle(m.id, m.title, m.s) }, 'Play'),
-              h('button', { class: 'btn ghost', 'aria-label': 'Delete ' + m.title, onclick: (e) => {
-                const b = e.currentTarget;
-                if (b.dataset.sure) { S.mine = S.mine.filter((x) => x.id !== m.id); save(); drawMake(); } else { b.dataset.sure = '1'; b.textContent = 'Sure?'; }
-              } }, '🗑')))));
-          root.appendChild(c6);
-        }
+          h('button', { class: 'btn ghost', disabled: (M.tray[k] || 0) >= 6, 'aria-label': 'One more ' + k, onclick: () => { M.tray[k] = (M.tray[k] || 0) + 1; redo(); } }, '+'))));
+        c.appendChild(tr);
+        const why = trivialCards(makePz());
+        why.forEach((w, i) => { if (w) c.appendChild(h('p', { class: 'tt-mk-warn' }, 'Card ' + (i + 1) + ' is true already: ' + w + '.')); });
       }
-      // Fill-in-the-blank rule maker: "Every ___ [touches] a ___".
+      function stepPins(c) {
+        c.appendChild(h('h3', null, '4. Pin pieces on the map (if you like)'));
+        c.appendChild(h('p', { class: 'small muted' }, 'Pinned pieces stay put. A road down the middle makes a good start. Pick a piece, then tap squares.'));
+        c.appendChild(h('div', { class: 'tt-chips' }, ORDER.map((k) => h('button', { class: 'tt-chip' + (M.pinKind === k ? ' on' : ''), 'aria-pressed': String(M.pinKind === k), onclick: () => { M.pinKind = k; saveMake(); drawMake(); } },
+          h('span', { html: pieceSvg(k, 22) }), LABEL[k]))));
+        const n = M.n, mini = h('div', { class: 'tt-mk-map', style: 'grid-template-columns:repeat(' + n + ',1fr)' });
+        for (let i = 0; i < n * n; i++) mini.appendChild(h('button', { class: 'tt-mk-cell', 'aria-label': 'Square ' + (i + 1) + (M.fixed[i] ? ': ' + M.fixed[i] : ''), html: M.fixed[i] ? pieceSvg(M.fixed[i], 44) : '', onclick: () => {
+          if (M.fixed[i] === M.pinKind) delete M.fixed[i]; else M.fixed[i] = M.pinKind;
+          redo();
+        } }));
+        c.appendChild(mini);
+      }
+      function stepCheck(c) {
+        c.appendChild(h('h3', null, '5. Check it'));
+        const pz = makePz(), pcs = pieceCount();
+        c.appendChild(h('div', { class: 'tt-mk-sum' },
+          h('span', { html: townSvg(draftGrid(), M.n, 130, { label: 'Your map with its pins' }) }),
+          h('div', { class: 'tt-mk-sumt' },
+            M.rules.length ? h('ol', null, M.rules.map((r) => h('li', null, TTE.text(r, false)))) : h('p', { class: 'muted' }, 'No rule cards yet (step 2).'),
+            pcs ? h('span', { class: 'tt-pz-tray', html: ORDER.filter((k) => pz.tray[k]).map((k) => pieceSvg(k, 24) + '<i>' + pz.tray[k] + '</i>').join('') }) : h('p', { class: 'muted' }, 'The tray is empty (step 3).'))));
+        const btn = h('button', { class: 'btn primary big', disabled: !M.rules.length || !pcs, onclick: () => runCheck(btn) }, '🔍 Does it have a way?');
+        c.appendChild(h('div', { class: 'row center' }, btn));
+        if (M.result) c.appendChild(resultEl());
+      }
+      // A card that cannot be broken is no puzzle: it talks about pieces the town does not have.
+      function trivialCards(pz) {
+        const cnt = (k) => TTE.countOf(pz, k);
+        const none = (ks) => 'there are no ' + ks.map((k) => TTE.NAME[k][1]).join(' or ');
+        return pz.rules.map((r) => {
+          if (r.t === 'join') return cnt('road') >= 2 ? null : cnt('road') ? 'there is only one road' : none(['road']);
+          if (r.t === 'apart' && r.a === r.b) return cnt(r.a) >= 2 ? null : cnt(r.a) ? 'there is only one ' + TTE.NAME[r.a][0] : none([r.a]);
+          if (r.t === 'apart') { const miss = [r.a, r.b].filter((k) => !cnt(k)); return miss.length ? none(miss) : null; }
+          return cnt(r.a) ? null : none([r.a]);
+        });
+      }
+      // Fill-in-the-blank rule maker: "Every [house] [touches] a [park]", all with big chips.
       function builder() {
         const st = M.b || (M.b = { t: 'touch', a: 'house', b: 'park' });
-        const kinds = (cur, set) => h('select', { class: 'field tt-sel', onchange: (e) => { set(e.target.value); } }, ORDER.map((k) => h('option', { value: k, selected: k === cur }, LABEL[k].toLowerCase())));
-        const types = [['touch', 'touches a'], ['apart', 'does not touch a'], ['near', 'is at most 2 steps from a'], ['edgeOn', 'is on the edge'], ['edgeOff', 'is not on the edge']];
+        const types = [['touch', 'touches'], ['apart', 'does not touch'], ['near', 'is at most 2 steps from'], ['edgeOn', 'is on the edge'], ['edgeOff', 'is not on the edge']];
         const cur = st.t === 'edge' ? (st.on ? 'edgeOn' : 'edgeOff') : st.t;
-        const row = h('div', { class: 'tt-build' },
-          h('span', null, 'Or write one: Every'),
-          kinds(st.a, (v) => { st.a = v; }),
-          h('select', { class: 'field tt-sel', onchange: (e) => { const v = e.target.value; if (v.startsWith('edge')) { st.t = 'edge'; st.on = v === 'edgeOn'; } else { st.t = v; } drawMake(); } },
-            types.map(([v, l]) => h('option', { value: v, selected: v === cur }, l))),
-          st.t !== 'edge' ? kinds(st.b, (v) => { st.b = v; }) : null,
-          h('button', { class: 'btn', onclick: () => {
-            const r = st.t === 'edge' ? { t: 'edge', a: st.a, on: !!st.on } : st.t === 'near' ? { t: 'near', a: st.a, b: st.b, d: 2 } : { t: st.t, a: st.a, b: st.b };
-            if (!M.rules.some((x) => JSON.stringify(x) === JSON.stringify(r))) M.rules.push(r);
-            M.result = null; saveMake(); drawMake();
-          } }, 'Add card'));
-        return row;
+        const kindRow = (val, set) => h('div', { class: 'tt-chips' }, ORDER.map((k) => h('button', { class: 'tt-chip' + (val === k ? ' on' : ''), 'aria-pressed': String(val === k), onclick: () => { set(k); drawMake(); } },
+          h('span', { html: pieceSvg(k, 22) }), LABEL[k].toLowerCase())));
+        const rule = st.t === 'edge' ? { t: 'edge', a: st.a, on: !!st.on } : st.t === 'near' ? { t: 'near', a: st.a, b: st.b, d: 2 } : { t: st.t, a: st.a, b: st.b };
+        return h('div', { class: 'tt-build' },
+          h('p', { class: 'small muted' }, 'Or write your own card. Every…'),
+          kindRow(st.a, (v) => { st.a = v; }),
+          h('div', { class: 'tt-chips' }, types.map(([v, l]) => h('button', { class: 'tt-chip' + (cur === v ? ' on' : ''), 'aria-pressed': String(cur === v), onclick: () => { if (v.startsWith('edge')) { st.t = 'edge'; st.on = v === 'edgeOn'; } else st.t = v; drawMake(); } }, l))),
+          st.t !== 'edge' ? kindRow(st.b, (v) => { st.b = v; }) : null,
+          h('div', { class: 'row tt-bprev' },
+            h('span', { class: 'tt-card wait' }, h('span', { class: 'tt-card-ic', html: ruleIcon(rule) }), h('span', { class: 'tt-card-t' }, TTE.text(rule, false))),
+            h('button', { class: 'btn primary', onclick: () => {
+              if (!M.rules.some((x) => JSON.stringify(x) === JSON.stringify(rule))) M.rules.push(rule);
+              redo();
+            } }, '+ Add card')));
       }
       function makePz() { return { n: M.n, tray: Object.assign({}, M.tray), fixed: Object.assign({}, M.fixed), rules: M.rules.slice() }; }
       function runCheck(btn) {
+        const pz0 = makePz();
+        const tv = trivialCards(pz0);
+        if (tv.some(Boolean)) { M.result = { trivial: tv }; drawMake(); return; }
         btn.disabled = true; btn.textContent = 'Searching…';
         setTimeout(() => {
           const pz = makePz();
@@ -949,11 +1060,18 @@
           M.result = res;
           drawMake();
           const el = root.querySelector('.tt-mk-result');
-          if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          if (el) el.scrollIntoView({ block: 'nearest' });
         }, 40);
       }
       function resultEl() {
         const r = M.result;
+        if (r.trivial) {
+          return h('div', { class: 'tt-mk-result bad' },
+            r.trivial.map((why, i) => (why ? h('p', null, h('b', null, 'Card ' + (i + 1) + ' is true already: '), why + '. ' + (/only one/.test(why) ? 'Add another to the tray' : 'Add one to the tray') + ', or pick another card.') : null)),
+            h('div', { class: 'row center mt' },
+              h('button', { class: 'btn', onclick: () => goStep(3) }, '3. Pieces ›'),
+              h('button', { class: 'btn ghost', onclick: () => goStep(2) }, '2. Cards ›')));
+        }
         if (r.count > 0) {
           const hint = r.count >= 40 ? 'Lots of ways: easy' : r.count > 8 ? 'Some ways: medium' : r.count > 1 ? 'Only ' + r.count + ' ways: hard' : 'Only one way: very hard';
           const box = h('div', { class: 'tt-mk-result good' },
@@ -968,29 +1086,172 @@
         return h('div', { class: 'tt-mk-result bad' }, h('p', null, h('b', null, '✗ There is no way. '),
           r.tooMany ? 'There are more pieces than squares.' : 'Change one thing: fewer pieces, one card fewer, a bigger map, or move a pin.'));
       }
-      function miniTown(g, n) {
-        let s = `<svg viewBox="0 0 ${n * 50} ${n * 50}" width="${n * 40}" aria-label="One answer">`;
-        g.forEach((k, i) => {
-          const r = Math.floor(i / n), c = i % n;
-          s += `<rect x="${c * 50 + 1}" y="${r * 50 + 1}" width="48" height="48" rx="6" fill="#cfe8b6"/>`;
-          if (k) s += `<g transform="translate(${c * 50} ${r * 50}) scale(.5)">${piece(k, k === 'road' ? { u: r > 0 && g[i - n] === 'road', d: r < n - 1 && g[i + n] === 'road', l: c > 0 && g[i - 1] === 'road', r: c < n - 1 && g[i + 1] === 'road' } : null)}</g>`;
-        });
-        return s + '</svg>';
-      }
+      const miniTown = (g, n) => townSvg(g, n, n * 40, { label: 'One answer' });
       function handOver(hint) {
         const ps = players();
         const mi = Math.min(S.maker || 0, ps.length - 1);
         const id = 'm' + Date.now().toString(36);
         const title = ps[mi].name + '’s town';
         const s = TTE.stringify(makePz());
-        S.mine = (S.mine || []).concat([{ id, title, s, hint, by: mi }]).slice(-20);
+        S.mine = (S.mine || []).concat([{ id, title, s, hint, by: mi, byName: ps[mi].name, date: Date.now() }]).slice(-20);
         save();
         openPuzzle(id, title, s);
         P.turn = mi + 1; // the maker sits out first
         persist(); draw();
       }
 
-      home();
+      // ---------- our puzzles and the town album ----------
+      const joinNames = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+      const makerName = (m) => m.byName || (players()[m.by] || {}).name || '';
+      const dayOf = (t) => (t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '');
+      function galleryView() {
+        G = null; P = null; dropOffer();
+        TD.clear(root); top();
+        root.appendChild(h('div', { class: 'row between mb', 'data-menu': '' },
+          h('button', { class: 'btn ghost', onclick: home }, '‹ Levels'),
+          h('h2', { class: 'tt-h' }, '🗂️ Our puzzles and towns'),
+          h('button', { class: 'btn ghost', onclick: makeView }, '📐 Make one')));
+        const mine = (S.mine || []).slice().reverse();
+        root.appendChild(h('h3', null, 'Puzzles we made'));
+        if (!mine.length) root.appendChild(h('p', { class: 'muted' }, 'None yet. Make one in 📐 Make your own.'));
+        const g1 = h('div', { class: 'tt-gal' });
+        mine.forEach((m) => {
+          let pz; try { pz = TTE.parse(m.s); } catch (e) { return; }
+          const solved = m.solved && m.solved.length === pz.n * pz.n;
+          g1.appendChild(h('div', { class: 'tt-gcard' },
+            h('button', { class: 'tt-gpic', 'aria-label': 'Show ' + m.title + ' large', onclick: () => showItem('puzzle:' + m.id), html: townSvg(solved ? m.solved : pinsGrid(pz), pz.n, 150, { label: m.title }) }),
+            h('b', null, m.title),
+            h('span', { class: 'small muted' }, (solved ? '✓ Solved · ' : '') + m.hint),
+            h('span', { class: 'tt-gcards', html: pz.rules.map((r) => '<span>' + ruleIcon(r) + '</span>').join('') }),
+            h('div', { class: 'row' },
+              h('button', { class: 'btn primary', onclick: () => openPuzzle(m.id, m.title, m.s) }, 'Play'),
+              h('button', { class: 'btn ghost', 'aria-label': 'Delete ' + m.title, onclick: (e) => {
+                const b = e.currentTarget;
+                if (b.dataset.sure) { S.mine = S.mine.filter((x) => x.id !== m.id); save(); galleryView(); } else { b.dataset.sure = '1'; b.textContent = 'Sure?'; }
+              } }, '🗑'))));
+        });
+        root.appendChild(g1);
+        const al = (S.album || []).slice().reverse();
+        root.appendChild(h('h3', { class: 'mt' }, '📸 Town album'));
+        if (!al.length) root.appendChild(h('p', { class: 'muted' }, 'Finish a town, then tap 📸 Keep this town.'));
+        const g2 = h('div', { class: 'tt-gal' });
+        al.forEach((a) => g2.appendChild(h('div', { class: 'tt-gcard' },
+          h('button', { class: 'tt-gpic', 'aria-label': 'Show ' + a.title + ' large', onclick: () => showItem('album:' + a.id), html: townSvg(a.grid, a.n, 150, { label: a.title }) }),
+          h('b', null, a.title),
+          h('span', { class: 'small muted' }, 'Built by ' + a.by + (a.date ? ' · ' + dayOf(a.date) : '')))));
+        root.appendChild(g2);
+      }
+      // A full-screen look at one puzzle or town, to show someone.
+      function showItem(key) {
+        key = String(key);
+        const kind = key.split(':')[0], id = key.slice(kind.length + 1);
+        let title, by, g, n, sub, playIt = null, date, del = null, cards = [];
+        if (kind === 'puzzle') {
+          const m = (S.mine || []).find((x) => x.id === id); if (!m) return;
+          const pz = TTE.parse(m.s); n = pz.n;
+          const solved = m.solved && m.solved.length === n * n;
+          g = solved ? m.solved : pinsGrid(pz); title = m.title; by = 'Made by ' + makerName(m); date = m.date || stampOf(m.id);
+          sub = (solved ? 'Solved. ' : 'Not solved yet. ') + m.hint + '.';
+          playIt = () => openPuzzle(m.id, m.title, m.s);
+          cards = pz.rules.map((r) => TTE.text(r, false));
+        } else {
+          const a = (S.album || []).find((x) => x.id === id); if (!a) return;
+          g = a.grid; n = a.n; title = a.title; by = 'Built by ' + a.by; date = a.date; cards = a.cards || [];
+          sub = a.from ? 'From ' + a.from + '.' : '';
+          del = () => { S.album = S.album.filter((x) => x.id !== id); save(); };
+        }
+        overlay((inner, close) => {
+          inner.appendChild(h('h2', null, title));
+          inner.appendChild(h('p', { class: 'muted' }, by + (date ? ' · ' + dayOf(date) : '')));
+          inner.appendChild(h('div', { class: 'tt-big', html: townSvg(g, n, 560, { label: title }) }));
+          if (cards && cards.length) inner.appendChild(h('ul', { class: 'tt-bigcards' }, cards.map((t) => h('li', null, '✓ ' + t))));
+          if (sub) inner.appendChild(h('p', { class: 'small muted' }, sub));
+          inner.appendChild(h('div', { class: 'row center' },
+            playIt ? h('button', { class: 'btn primary big', onclick: () => { close(); playIt(); } }, 'Play it') : null,
+            del ? h('button', { class: 'btn ghost', onclick: (e) => { const b = e.currentTarget; if (b.dataset.sure) { del(); close(); galleryView(); } else { b.dataset.sure = '1'; b.textContent = 'Sure? Take it out'; } } }, '🗑') : null,
+            h('button', { class: 'btn ghost big', onclick: close }, 'Close')));
+        });
+      }
+      function overlay(build) {
+        root.querySelectorAll('.tt-ov').forEach((x) => x.remove());
+        const inner = h('div', { class: 'tt-ov-in' });
+        const ov = h('div', { class: 'tt-ov', role: 'dialog', 'aria-modal': 'true' }, inner);
+        const close = () => ov.remove();
+        ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+        build(inner, close);
+        root.appendChild(ov);
+        return close;
+      }
+      // Three name ideas from the pieces in the town, one with the builder's name.
+      function townNames(grid, first) {
+        const W1 = { house: 'Cosy', tree: 'Leafy', park: 'Park', school: 'School', shop: 'Market', road: 'Crossroad', well: 'Well' };
+        const W2 = TD.shuffle(['Corner', 'Square', 'Lane', 'Village', 'Green', 'Street', 'Hill']);
+        const ks = TD.shuffle(ORDER.filter((k) => grid.includes(k)));
+        const out = [W1[ks[0]] + ' ' + W2[0], (W1[ks[1]] || 'Sunny') + ' ' + W2[1], first + '’s ' + W2[2]];
+        return out.filter((x, i) => out.indexOf(x) === i);
+      }
+      function keepTown() {
+        if (!P || !P.done) return;
+        const mine = P, ps = players();
+        let names = [];
+        mine.by.forEach((t) => { const p = t != null ? ps[t % ps.length] : null; if (p && !names.includes(p.name)) names.push(p.name); });
+        names = ps.map((p) => p.name).filter((nm) => !names.length || names.includes(nm)); // in seat order
+        const by = joinNames(names);
+        const ideas = townNames(mine.grid, names[0]);
+        let name = ideas[0];
+        const n = mine.pz.n;
+        overlay((inner, close) => {
+          const saveBtn = h('button', { class: 'btn primary big', onclick: () => {
+            if (!name) return;
+            const id = 't' + Date.now().toString(36);
+            S.album = (S.album || []).concat([{ id, title: name, n, grid: mine.grid.slice(), by, date: Date.now(), cards: mine.pz.rules.map((r) => TTE.text(r, TTE.countOf(mine.pz, r.a) === 1)), from: mine.title }]).slice(-30);
+            save(); mine.kept = id; close(); TD.sound('chime');
+            if (P === mine) draw();
+          } }, '💾 Keep it');
+          inner.appendChild(h('h2', null, '📸 Keep this town'));
+          inner.appendChild(h('div', { class: 'tt-big tt-big-s', html: townSvg(mine.grid, n, 300, { label: 'Your finished town' }) }));
+          inner.appendChild(h('p', null, h('b', null, 'Give it a name. '), 'Tap one, or spell your own.'));
+          inner.appendChild(namePicker(ideas, name, (v) => { name = v; saveBtn.disabled = !name; }));
+          inner.appendChild(h('p', { class: 'small muted' }, 'Built by ' + by + '. It goes in the 📸 Town album.'));
+          inner.appendChild(h('div', { class: 'row center' }, saveBtn, h('button', { class: 'btn ghost', onclick: close }, 'Not now')));
+        });
+      }
+      // Name ideas plus "✏️ Spell our own name" on the on-screen keyboard (as in Story Chain and Creature Lab).
+      function namePicker(ideas, initial, onChange) {
+        let picked = initial, typed = '';
+        const list = h('div', { class: 'tt-names' });
+        const kbw = h('div', { class: 'hidden' });
+        const drawList = () => {
+          TD.clear(list);
+          ideas.forEach((t) => list.appendChild(h('button', { class: 'tt-name' + (picked === t ? ' on' : ''), onclick: () => { picked = t; onChange(t); TD.sound('tap'); drawList(); } }, t)));
+          list.appendChild(h('button', { class: 'tt-name' + (typed && picked === typed ? ' on' : ''), onclick: () => { kbw.classList.remove('hidden'); if (typed) { picked = typed; onChange(typed); drawList(); } } }, '✏️ ' + (typed || 'Spell our own name')));
+        };
+        kbw.appendChild(keyboard('', 24, (v) => {
+          typed = v.trim();
+          if (typed) { picked = typed; onChange(typed); } else if (!ideas.includes(picked)) { picked = ideas[0]; onChange(picked); }
+          if (list.childNodes.length) drawList();
+        }));
+        drawList();
+        return h('div', null, list, kbw);
+      }
+      // On-screen keyboard (no system keyboard covering half the screen).
+      function keyboard(initial, max, onChange) {
+        let val = initial || '';
+        const out = h('div', { class: 'kb-out' });
+        const paint = () => { out.textContent = val || ' '; onChange(val); };
+        const key = (label, fn, cls) => h('button', { class: cls || '', onclick: () => { fn(); TD.sound('tap'); paint(); } }, label);
+        const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((r, ri) => h('div', { class: 'kb-row' },
+          r.split('').map((ch) => key(ch, () => { if (val.length < max) { const prev = val.slice(-1); val += (!val || prev === ' ') ? ch : ch.toLowerCase(); } })),
+          ri === 2 ? key('⌫', () => { val = val.slice(0, -1); }, 'm') : null));
+        rows.push(h('div', { class: 'kb-row' }, key('space', () => { if (val && val.length < max && val.slice(-1) !== ' ') val += ' '; }, 'w'), key("'", () => { if (val.length < max) val += "'"; }, ''), key('Clear', () => { val = ''; }, 'm')));
+        const el = h('div', { class: 'kb' }, out, rows);
+        paint();
+        return el;
+      }
+
+      // Opened from a shelf outside the game: show that puzzle or town large.
+      const showKey = TD.store.get(ID + ':showMade', null);
+      if (showKey) { TD.store.del(ID + ':showMade'); galleryView(); showItem(showKey); } else home();
       return () => {
         G = null; dropOffer(); TD.fx.undrag(root); settle();
         const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
@@ -1072,8 +1333,8 @@
 .game-tinytown .tt-ctrl .btn { min-height: 48px; }
 .game-tinytown .tt-mk-rules, .game-tinytown .tt-mk-ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
 .game-tinytown .tt-x { min-height: 40px; padding: 4px 10px; }
-.game-tinytown .tt-build { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; font-weight: 800; }
-.game-tinytown .tt-sel { width: auto; flex: 0 1 auto; min-height: 46px; padding: 4px 8px; }
+.game-tinytown .tt-build { margin-top: 12px; padding-top: 8px; border-top: 2px dashed var(--line); }
+.game-tinytown .tt-build > p { margin: 0; }
 .game-tinytown .tt-mk-tray { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 14px; }
 .game-tinytown .tt-mk-t { display: flex; align-items: center; gap: 8px; font-weight: 800; }
 .game-tinytown .tt-mk-t > span:nth-child(2) { flex: 1; }
@@ -1087,6 +1348,76 @@
 .game-tinytown .tt-mk-result.bad { background: #fdeae3; }
 .game-tinytown .tt-peek { display: flex; justify-content: center; margin-top: 8px; }
 .game-tinytown .tt-mine + .tt-mine { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+.game-tinytown .tt-guide { flex-wrap: wrap; }
+.game-tinytown .tt-qmake { flex-basis: 100%; display: flex; gap: 8px; }
+.game-tinytown .tt-qmake .tt-card { flex: 1; max-width: 420px; }
+.game-tinytown .tt-guide-end { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (orientation: landscape) and (min-width: 900px) {
+  .game-tinytown .tt-guide { flex-wrap: nowrap; }
+  .game-tinytown .tt-qmake { flex: 0 1 380px; order: 2; }
+  .game-tinytown .tt-guide > .btn.ghost { order: 3; }
+}
+.game-tinytown .tt-guide-end .btn { min-height: 48px; }
+.game-tinytown .tt-shelf { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; max-width: 640px; margin: 14px auto 0; text-align: left; color: var(--ink); cursor: pointer; }
+.game-tinytown .tt-shelf-t { display: flex; flex-direction: column; }
+.game-tinytown .tt-shelf-pics { display: flex; gap: 4px; flex: none; }
+.game-tinytown .tt-pz-town svg { display: block; }
+.game-tinytown .tt-mk-head { margin-bottom: 4px; }
+.game-tinytown .tt-mk-goal { font-size: 1.05rem; margin: 0 0 8px; }
+.game-tinytown .tt-steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 10px; }
+.game-tinytown .tt-stp { min-height: 48px; border-radius: 12px; border: 2px solid var(--line); background: #fff; color: var(--ink); font-weight: 800; padding: 4px; }
+.game-tinytown .tt-stp b { display: inline-flex; width: 24px; height: 24px; border-radius: 50%; background: #ece4d5; align-items: center; justify-content: center; font-size: .85rem; }
+.game-tinytown .tt-stp.ok b { background: var(--leaf); color: #fff; }
+.game-tinytown .tt-stp.on { border-color: var(--rail); background: #e6f0f3; box-shadow: 0 3px 0 var(--rail); }
+.game-tinytown .tt-mk-body h3 { margin-top: 0; }
+.game-tinytown .tt-mk-nav { margin-top: 10px; align-items: center; }
+.game-tinytown .tt-mk-nav .btn { min-height: 48px; }
+.game-tinytown .tt-mk-prev { display: flex; justify-content: center; margin-top: 12px; }
+.game-tinytown .tt-mk-chosen { display: flex; flex-direction: column; gap: 4px; }
+.game-tinytown .tt-mk-warn { margin: 0; padding: 6px 10px; border-radius: 10px; background: #fff1ea; color: #8a2d0e; font-weight: 800; font-size: .95rem; }
+.game-tinytown .tt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.game-tinytown .tt-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 3px 10px 3px 6px; border-radius: 12px; border: 2px solid var(--line); background: #fff; color: var(--ink); font-weight: 800; font-size: .92rem; }
+.game-tinytown .tt-chip.on { border-color: var(--rail); background: #e6f0f3; box-shadow: inset 0 0 0 2px var(--rail); }
+.game-tinytown .tt-chip span { display: inline-flex; }
+.game-tinytown .tt-bprev { margin-top: 8px; align-items: center; }
+.game-tinytown .tt-bprev .tt-card { flex: 1; box-shadow: none; }
+.game-tinytown .tt-mk-sum { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
+.game-tinytown .tt-mk-sumt { flex: 1; min-width: 0; font-weight: 700; }
+.game-tinytown .tt-mk-sumt ol { margin: 0 0 6px; padding-left: 22px; }
+.game-tinytown .tt-mk-sumt .tt-pz-tray { justify-content: flex-start; }
+.game-tinytown .tt-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.game-tinytown .tt-gcard { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; background: #fff; border: 2px solid var(--line); border-radius: 16px; padding: 10px; }
+.game-tinytown .tt-gpic { padding: 0; border: 0; background: none; cursor: zoom-in; }
+.game-tinytown .tt-gpic svg { display: block; }
+.game-tinytown .tt-gcards { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.game-tinytown .tt-gcards > span { display: inline-flex; align-items: center; background: #fffdf6; border: 1px solid var(--line); border-radius: 8px; padding: 1px 3px; }
+.game-tinytown .tt-gcards svg { width: 18px; height: 18px; }
+.game-tinytown .tt-gcards b { font-size: .7rem; color: var(--muted); }
+.game-tinytown .tt-ov { position: fixed; inset: 0; z-index: 70; background: rgba(20, 32, 40, .6); display: flex; align-items: center; justify-content: center; padding: 14px; }
+.game-tinytown .tt-ov-in { background: #fffdf6; border-radius: 20px; width: 100%; max-width: 720px; max-height: 100%; overflow-y: auto; padding: 16px 18px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+.game-tinytown .tt-ov-in h2 { margin: 0 0 2px; }
+.game-tinytown .tt-big { display: flex; justify-content: center; margin: 10px 0; }
+.game-tinytown .tt-big svg { width: min(100%, 62vh, 560px); height: auto; }
+.game-tinytown .tt-big-s svg { width: min(100%, 30vh, 300px); }
+.game-tinytown .tt-bigcards { list-style: none; padding: 0; margin: 0 0 6px; font-weight: 800; }
+.game-tinytown .tt-names { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 6px 0; }
+.game-tinytown .tt-name { min-height: 48px; padding: 6px 14px; border-radius: 14px; border: 2px solid var(--line); background: #fff; font-weight: 800; color: var(--ink); font-size: 1.05rem; }
+.game-tinytown .tt-name.on { border-color: var(--leaf); background: #e3f4ef; box-shadow: inset 0 0 0 2px var(--leaf); }
+.game-tinytown .kb { max-width: 620px; margin: 8px auto 0; }
+.game-tinytown .kb-out { min-height: 50px; border: 3px solid var(--line); border-radius: 14px; background: #fff; font-size: 1.3rem; font-weight: 800; padding: 6px 14px; margin-bottom: 6px; text-align: center; }
+.game-tinytown .kb-row { display: flex; gap: 5px; justify-content: center; margin-top: 5px; }
+.game-tinytown .kb-row button { flex: 1 1 0; max-width: 54px; min-height: 48px; border-radius: 10px; border: 2px solid var(--line); background: #fff; font-weight: 800; font-size: 1.1rem; box-shadow: 0 2px 0 var(--line); padding: 0; color: var(--ink); }
+.game-tinytown .kb-row button.w { max-width: 200px; flex-grow: 4; font-size: .95rem; }
+.game-tinytown .kb-row button.m { max-width: 90px; flex-grow: 1.6; font-size: .95rem; }
+@media (max-width: 520px) {
+  .game-tinytown .tt-steps { gap: 3px; }
+  .game-tinytown .tt-stp { font-size: .78rem; padding: 2px; }
+  .game-tinytown .tt-gal { grid-template-columns: 1fr 1fr; }
+  .game-tinytown .tt-gpic svg { width: 130px; height: 130px; }
+  .game-tinytown .kb-row { gap: 3px; }
+  .game-tinytown .kb-row button { min-height: 44px; font-size: 1rem; }
+  .game-tinytown .tt-shelf-pics svg:nth-child(n+3) { display: none; }
+}
 @media (max-width: 520px) {
   .game-tinytown .tt-svg { width: min(88vw, 34vh); }
   .game-tinytown .tt-tp { width: 60px; min-height: 68px; }

@@ -92,7 +92,7 @@
     fuLast: ['Fortunately, in the end…', 'Luckily, at last…', 'And so, happily…'],
   };
   const SIX = [
-    { k: 'Beginning', kind: 'who', s: ['Once upon a time there was…', 'This is the story of…', 'Long ago, in a faraway place, lived…'], help: 'Who is the story about? Where do they live?' },
+    { k: 'Beginning', kind: 'who', s: ['Once upon a time there was…', 'This is the story of…', 'Long ago, in a faraway place, lived…'], help: 'Who is the story about?' },
     { k: 'Problem', kind: 'event', s: ['One day, a problem came:', 'Everything was fine until…', 'But then something went wrong:'], help: 'What goes wrong? What do they want?' },
     { k: 'Try 1', kind: 'thing', s: ['First, they tried…', 'So they decided to…', 'Their first idea was…'], help: 'How do they try to fix it? It does not work.' },
     { k: 'Try 2', kind: 'where', s: ['That did not work, so…', 'Next, they went to…', 'Then they had a new idea:'], help: 'A second try. Make things a bit worse.' },
@@ -113,10 +113,19 @@
   const GUIDE_CARDS = [CARDS.findIndex((c) => c.t === 'a clever fox'), CARDS.findIndex((c) => c.t === 'the Sahara desert'), CARDS.findIndex((c) => c.t === 'a key')];
 
   const noun = (t) => t.replace(/^(a|an|the|some)\s+/i, '');
-  const SMALL = ['of', 'a', 'an', 'the', 'that', 'and', 'in', 'on', 'to', 'with'];
+  const SMALL = ['of', 'a', 'an', 'the', 'that', 'and', 'in', 'on', 'to', 'with', 'at', 'by', 'for', 'from', 'up'];
   const cap = (s) => s.split(' ').map((w, i) => (i && SMALL.includes(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
   const plainCap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
+  // Shelf entries: credit line, a date in ms (old entries: from the id 's' + base-36 time) and a small picture.
+  const credit = (s) => (s.maker ? 'Made by ' + s.maker + ' · told by ' + (s.told || s.by) : 'Told by ' + s.by);
+  const dateOf = (s) => s.t || (/^s[0-9a-z]+$/.test(s.id || '') ? parseInt(s.id.slice(1), 36) : undefined);
+  const thumbSvg = (s) => {
+    const cs = (s.cards || []).filter((x) => CARDS[x.c]).slice(0, 3);
+    const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 136" role="img" aria-label="' + esc(s.title || 'A story') + '"><rect width="260" height="136" rx="14" fill="#fffdf8"/>' +
+      cs.map((x, i) => { const c = CARDS[x.c]; return cardSvg(12 + i * 82, 12, c.e, esc(c.t.length > 16 ? noun(c.t).slice(0, 16) : c.t), c.k, x.col || '#23303a'); }).join('') + '</svg>';
+  };
   const cardSvg = (x, y, e, label, kind, col) => {
     const K = KINDS[kind];
     return `<g transform="translate(${x} ${y})"><rect width="74" height="96" rx="9" fill="#fff" stroke="#23303a" stroke-width="2"/>` +
@@ -149,6 +158,8 @@
     time: '10–20 min',
     blurb: 'Picture cards, one story. Each player adds a sentence or two using their card.',
     skills: ['creativity', 'words', 'teamwork'],
+    // Finished stories for the cross-game "Made on the train" shelf. Reads the saved shelf; no mount needed.
+    made: () => (TD.store.get('storychain:shelf', []) || []).filter((s) => s && s.id && s.cards).map((s) => ({ key: s.id, title: s.title, by: s.maker || s.by, date: dateOf(s), svg: thumbSvg(s) })),
     coach: [
       'How can your card connect to the part just before?',
       'What does the main character want right now?',
@@ -230,6 +241,7 @@
   .game-storychain .sc-back { transform: rotateY(180deg); background: repeating-linear-gradient(45deg, #1f4e5f 0 12px, #2c6276 12px 24px); justify-content: center; color: #fff; }
   .game-storychain .sc-back span { font-size: 3.4rem; filter: drop-shadow(0 2px 2px rgba(0,0,0,.3)); }
   .game-storychain .sc-back b { letter-spacing: .12em; font-size: .85rem; margin-top: 8px; }
+  .game-storychain .sc-card.down .sc-front { visibility: hidden; }
   .game-storychain .sc-twist .sc-face { --kc: #1f4e5f; background: #f1f6f8; }
   .game-storychain .sc-twist .txt { font-size: .95rem; line-height: 1.2; }
   .game-storychain .sc-twist .pic { width: 44%; margin: 12px 0 8px; font-size: 2.8rem; }
@@ -291,6 +303,40 @@
   .game-storychain .kb-row button { flex: 1 1 0; max-width: 54px; min-height: 50px; border-radius: 10px; border: 2px solid var(--line); background: #fff; font-weight: 800; font-size: 1.1rem; box-shadow: 0 2px 0 var(--line); padding: 0; }
   .game-storychain .kb-row button.w { max-width: 200px; flex-grow: 4; font-size: .95rem; }
   .game-storychain .kb-row button.m { max-width: 90px; flex-grow: 1.6; font-size: .95rem; }
+  .game-storychain .sc-book { background: #fffdf6; border: 3px solid var(--ink); border-radius: 20px; box-shadow: 0 6px 0 var(--ink); padding: 14px 18px 16px; max-width: 760px; margin: 0 auto; text-align: left; }
+  .game-storychain .sc-book .sc-booktitle { margin: 2px 0 0; }
+  .game-storychain .sc-book .by { text-align: center; color: var(--muted); font-weight: 700; margin-bottom: 6px; }
+  .game-storychain .sc-row { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-top: 2px dashed #e4dccd; }
+  .game-storychain .sc-row .sc-mini { width: 66px; }
+  .game-storychain .sc-row .ln { flex: 1; min-width: 0; font-size: 1.1rem; font-weight: 700; line-height: 1.35; }
+  .game-storychain .sc-row .ln .s { font-weight: 800; color: var(--pc); }
+  .game-storychain .sc-row .ln .q { display: block; font-weight: 700; color: var(--ink); font-size: 1.15rem; }
+  .game-storychain .sc-row .ln .tw { display: block; font-size: .95rem; color: #1f4e5f; font-weight: 800; }
+  .game-storychain .sc-row .ln .tb { display: block; font-size: .8rem; color: var(--muted); font-weight: 800; }
+  .game-storychain .sc-book .fv { list-style: none; padding: 8px 0 0; margin: 0; border-top: 2px dashed #e4dccd; font-weight: 700; }
+  .game-storychain .sc-book .fv li { padding: 2px 0; }
+  .game-storychain .sc-line { max-width: 620px; margin: 6px auto 0; text-align: center; }
+  .game-storychain .sc-line .q { font-size: 1.2rem; font-weight: 800; margin: 4px 0; }
+  @media (min-width: 700px) {
+    .game-storychain .sc-card { width: 240px; height: 314px; }
+    .game-storychain .sc-card .sc-face .pic { font-size: 5.2rem; }
+    .game-storychain .sc-card .sc-face .txt { font-size: 1.45rem; }
+    .game-storychain .sc-twist .sc-face .txt { font-size: 1.15rem; }
+    .game-storychain .sc-twist .sc-face .pic { font-size: 3.4rem; }
+    .game-storychain .sc-card.sm { width: 120px; height: 156px; }
+    .game-storychain .sc-card.sm .sc-face .pic { font-size: 2.6rem; }
+    .game-storychain .sc-card.sm .sc-face .txt { font-size: .8rem; }
+    .game-storychain .sc-mini { width: 76px; }
+    .game-storychain .sc-mini .e { font-size: 2.1rem; }
+    .game-storychain .sc-mini .t { font-size: .7rem; }
+    .game-storychain .sc-mini.big { width: 100px; }
+    .game-storychain .sc-mini.big .e { font-size: 2.6rem; }
+    .game-storychain .sc-mini.big .t { font-size: .78rem; }
+  }
+  @media (min-width: 700px) and (max-height: 900px) {
+    .game-storychain .sc-card { width: 200px; height: 262px; }
+    .game-storychain .sc-card .sc-face .pic { font-size: 4.6rem; margin: 12px 0 8px; }
+  }
   @media (max-width: 520px) {
     .game-storychain .sc-card { width: 150px; height: 200px; }
     .game-storychain .sc-face .pic { font-size: 3.2rem; margin: 12px 0 8px; }
@@ -366,9 +412,11 @@
         opts = opts || {};
         const c = CARDS[ci], K = KINDS[c.k];
         return h(opts.button ? 'button' : 'div', { class: 'sc-card' + (opts.sm ? ' sm' : '') + (opts.down ? ' down' : '') + (opts.glow ? ' glow' : '') + (opts.on ? ' on' : ''), style: '--kc:' + K.color + ';--kt:' + K.tint, onclick: opts.onclick, 'aria-label': opts.down ? 'Face-down card' : c.t },
+          // The back comes first and the face last: where backface-visibility is ignored (Playwright's WebKit), the
+          // later face paints on top, and a face-down card hides its face with visibility (CSS below).
           h('div', { class: 'sc-in' },
-            h('div', { class: 'sc-face' }, h('div', { class: 'band' }, K.label), h('div', { class: 'pic' }, c.e), h('div', { class: 'txt' }, c.t)),
-            h('div', { class: 'sc-face sc-back' }, h('span', null, '📖'), h('b', null, 'STORY CHAIN'))));
+            h('div', { class: 'sc-face sc-back' }, h('span', null, '📖'), h('b', null, 'STORY CHAIN')),
+            h('div', { class: 'sc-face sc-front' }, h('div', { class: 'band' }, K.label), h('div', { class: 'pic' }, c.e), h('div', { class: 'txt' }, c.t))));
       }
       function twistEl(ti) {
         return h('div', { class: 'sc-card sc-twist' }, h('div', { class: 'sc-in' },
@@ -397,15 +445,20 @@
       }
 
       // ---------- on-screen keyboard (no system keyboard) ----------
-      function keyboard(initial, max, onChange) {
+      // Titles: Every Word Starts Big. Sentences (sentence = true): only the first word and the word after . ? !
+      function keyboard(initial, max, onChange, sentence) {
         let val = initial || '';
         const out = h('div', { class: 'kb-out' });
         const paint = () => { out.textContent = val || ' '; onChange(val); };
         const key = (label, fn, cls) => h('button', { class: cls || '', onclick: () => { fn(); TD.sound('tap'); paint(); } }, label);
+        const big = () => (sentence ? !val.trim() || /[.?!]\s$/.test(val) : !val || val.slice(-1) === ' ');
+        const add = (ch) => { if (val.length < max) val += ch; };
         const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((r, ri) => h('div', { class: 'kb-row' },
-          r.split('').map((ch) => key(ch, () => { if (val.length < max) { const prev = val.slice(-1); val += (!val || prev === ' ') ? ch : ch.toLowerCase(); } })),
+          r.split('').map((ch) => key(ch, () => add(big() ? ch : ch.toLowerCase()))),
           ri === 2 ? key('⌫', () => { val = val.slice(0, -1); }, 'm') : null));
-        rows.push(h('div', { class: 'kb-row' }, key('space', () => { if (val && val.length < max && val.slice(-1) !== ' ') val += ' '; }, 'w'), key("'", () => { if (val.length < max) val += "'"; }, ''), key('Clear', () => { val = ''; }, 'm')));
+        rows.push(h('div', { class: 'kb-row' }, key('space', () => { if (val && val.length < max && val.slice(-1) !== ' ') val += ' '; }, 'w'), key("'", () => add("'"), ''),
+          sentence ? key(',', () => add(','), '') : null, sentence ? key('.', () => add('.'), '') : null, sentence ? key('?', () => add('?'), '') : null,
+          key('Clear', () => { val = ''; }, 'm')));
         const el = h('div', { class: 'kb' }, out, rows);
         paint();
         return el;
@@ -422,10 +475,10 @@
           h('p', { class: 'sc-goal' }, 'Take turns adding to one story, using picture cards.'));
         if (st) {
           card.appendChild(h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: resume }, 'Continue the story (card ' + Math.min(st.cards.length + 1, st.len) + ')'),
+            h('button', { class: 'btn primary big', onclick: resume }, resumeLabel()),
             h('button', { class: 'btn ghost', onclick: () => { st = null; TD.store.del('storychain:game'); home(); } }, 'Start a new one')));
         } else {
-          card.appendChild(h('div', { class: 'row center' }, h('button', { class: 'btn primary big', onclick: guideStart }, '▶ Try a quick one')));
+          card.appendChild(h('div', { class: 'row center' }, h('button', { class: 'btn primary big', 'data-quick': true, onclick: guideStart }, '▶ Try a quick one')));
           card.appendChild(h('p', { class: 'small muted mt' }, 'Three cards, about two minutes. It shows you how.'));
         }
         root.appendChild(card);
@@ -442,24 +495,46 @@
         root.appendChild(shelfCard());
       }
 
+      // What the home's Continue button says depends on what happens next, not on the card count alone.
+      function resumeLabel() {
+        if (st.phase === 'build') return 'Continue: ' + st.players[st.own.maker].name + ' picks the cards';
+        if (st.phase === 'retell') return 'Continue: retell it';
+        if (st.phase === 'name') return 'Continue: name the story';
+        if (st.phase === 'fav') return 'Continue: favourite moments';
+        return 'Continue the story (card ' + Math.min(st.cards.length + 1, st.len) + ')';
+      }
+      // A finished story as a page of a picture book: one line per card in the teller's colour, the twist inline,
+      // then the favourites. Old shelf entries (no starters saved) show their cards only.
+      function bookPage(s, label) {
+        const favCols = (k) => (s.favK || []).map((f, j) => (f === k ? (s.favCol || [])[j] : null)).filter(Boolean);
+        const rows = s.cards.some((x) => x.s) ? s.cards.map((x, k) => {
+          const c = CARDS[x.c];
+          if (!c) return null;
+          return h('div', { class: 'sc-row', style: '--pc:' + (x.col || 'var(--ink)') }, mini({ c: x.c, col: x.col }, { favs: favCols(k) }),
+            h('div', { class: 'ln' }, h('span', { class: 's' }, x.s || ''), ' ' + c.t,
+              x.tw != null && TWISTS[x.tw] ? h('span', { class: 'tw' }, '🌀 Twist: ' + TWISTS[x.tw]) : null,
+              x.line ? h('span', { class: 'q' }, '“' + x.line + '”') : null,
+              x.who ? h('span', { class: 'tb' }, 'told by ' + x.who) : null));
+        }) : [h('div', { class: 'sc-strip wrap' }, s.cards.map((x) => mini({ c: x.c, col: x.col }, { big: true })))];
+        return h('div', { class: 'sc-book' }, h('div', { class: 'small muted center' }, label || 'From the story shelf'),
+          h('div', { class: 'sc-booktitle' }, s.title), h('div', { class: 'by' }, credit(s) + (s.date ? ' · ' + s.date : '')), rows,
+          s.favs && s.favs.length ? h('ul', { class: 'fv' }, s.favs.map((f) => h('li', null, '⭐ ' + f))) : null);
+      }
       function shelfCard() {
         const c = h('div', { class: 'card' }, h('h2', null, '📚 Story shelf'));
         if (!shelf.length) { c.appendChild(h('p', { class: 'muted' }, 'Stories you finish and name are kept here, on this device.')); return c; }
         shelf.slice().reverse().forEach((s) => c.appendChild(h('button', { class: 'sc-shelf-item', onclick: () => shelfView(s.id) },
           h('span', { class: 'em' }, s.cards.map((x) => CARDS[x.c] ? CARDS[x.c].e : '').join('')),
-          h('span', { style: 'flex:1;min-width:0' }, h('b', null, s.title), h('span', { class: 'small muted' }, s.by + ' · ' + s.date)), h('span', { class: 'muted' }, '›'))));
+          h('span', { style: 'flex:1;min-width:0' }, h('b', null, s.title), h('span', { class: 'small muted' }, credit(s) + ' · ' + s.date)), h('span', { class: 'muted' }, '›'))));
         return c;
       }
       function shelfView(id) {
         const s = shelf.find((x) => x.id === id);
         if (!s) return home();
         TD.clear(root); top();
-        const strip = h('div', { class: 'sc-strip wrap' }, s.cards.map((x) => mini({ c: x.c, col: x.col }, { big: true })));
         const msg = h('div');
-        root.appendChild(h('div', { class: 'card center' }, h('div', { class: 'small muted' }, 'From the story shelf'),
-          h('div', { class: 'sc-booktitle' }, s.title), h('p', { class: 'muted' }, 'Told by ' + s.by + ' · ' + s.date), strip,
-          s.favs && s.favs.length ? h('p', { class: 'small mt' }, 'Favourite moments: ' + s.favs.join(' · ')) : null,
-          h('p', { class: 'mt' }, 'Can you retell it from the cards?'),
+        root.appendChild(h('div', { 'data-menu': true }, bookPage(s),
+          h('p', { class: 'mt center' }, s.cards.some((x) => x.s) ? 'Read it out loud, or retell it in your own words.' : 'Can you retell it from the cards?'),
           h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: home }, '‹ Back'),
             h('button', { class: 'btn ghost', onclick: () => {
               TD.clear(msg);
@@ -623,7 +698,7 @@
         const btns = h('div', { class: 'row center mt' });
         if (n > 0) btns.appendChild(h('button', { class: 'btn ghost', onclick: undo }, '↶ Take back'));
         if (!st.own && showing) btns.appendChild(h('button', { class: 'btn ghost', disabled: st.swaps[pi] >= maxSwaps, onclick: () => {
-          st.swaps[pi]++; const k = CARDS[st.cur.c].k; st.cur.c = draw(k, usedCards()); st.cur.mid = null; save(); turnView(); flipIn(bigCard(), true);
+          st.swaps[pi]++; const k = CARDS[st.cur.c].k; st.cur.c = draw(k, usedCards()); st.cur.mid = null; st.cur.line = null; save(); turnView(); flipIn(bigCard(), true);
         } }, st.swaps[pi] >= maxSwaps ? 'Swap used' : '🔄 Swap card (1 left)'));
         if (st.own && showing && st.own.twist != null && st.own.twistAt == null && n > 0) {
           const mk = st.players[st.own.maker];
@@ -637,7 +712,7 @@
       function doneTurn() {
         const n = st.cards.length, pi = turnPlayer(n);
         const tw = st.cur.tw != null ? st.cur.tw : (st.own && st.own.twistAt === n ? st.own.twist : null);
-        st.cards.push({ c: st.cur.c, p: pi, s: st.starter, tw });
+        st.cards.push({ c: st.cur.c, p: pi, s: st.starter, tw, line: st.cur.line || null });
         const from = TD.fx.where(bigCard());
         if (st.cards.length >= st.len) { st.cur = null; st.phase = 'retell'; st.retell = { by: null, pos: 0 }; save(); endView(); toStrip(from, n); return; }
         deal(); save(); turnView();
@@ -650,7 +725,7 @@
         if (!last) return;
         if (st.own && st.own.twistAt === st.cards.length) { /* keep the twist on this card */ }
         else if (st.own && st.own.twistAt != null && st.own.twistAt > st.cards.length) st.own.twistAt = null;
-        st.cur = { c: last.c, tw: st.own ? null : last.tw, shown: true };
+        st.cur = { c: last.c, tw: st.own ? null : last.tw, shown: true, line: last.line || null }; // a written line comes back with its card
         st.starter = last.s;
         st.phase = 'turn';
         save(); TD.sound('tap'); turnView();
@@ -742,10 +817,25 @@
           const table = h('div', { class: 'sc-table' }, cardEl(x.c), x.tw != null ? twistEl(x.tw) : null);
           root.appendChild(table);
           root.appendChild(h('p', { class: 'center muted' }, 'Part ' + (r.pos + 1) + ' of ' + st.cards.length + ' · first told by ' + st.players[x.p].name + ' (“' + x.s + '”)'));
+          // Optional: one written line per card goes into the story book. The game stays a spoken one.
+          const lineBox = h('div', { class: 'sc-line' });
+          const drawLine = (open) => {
+            TD.clear(lineBox);
+            if (open) {
+              lineBox.appendChild(h('div', { class: 'small muted' }, 'One line for this card, up to 60 letters. It goes in the story book.'));
+              lineBox.appendChild(keyboard(x.line || '', 60, (v) => { x.line = v.trim() || null; save(); }, true));
+              lineBox.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn', onclick: () => drawLine(false) }, '✓ Done writing')));
+              return;
+            }
+            if (x.line) lineBox.appendChild(h('div', { class: 'q', style: 'color:' + st.players[x.p].color }, '“' + x.line + '”'));
+            lineBox.appendChild(h('button', { class: 'btn ghost', onclick: () => drawLine(true) }, x.line ? '✏️ Change the line' : '✏️ Write one line for this card'));
+          };
+          drawLine(false);
           root.appendChild(stripEl({ wrap: true, cur: r.pos, onclick: (i) => { r.pos = i; save(); endView(); fromStrip(); } }));
           root.appendChild(h('div', { class: 'row center mt' },
             r.pos > 0 ? h('button', { class: 'btn ghost', onclick: () => { r.pos--; save(); endView(); fromStrip(); } }, '‹ Back') : null,
             h('button', { class: 'btn primary big glow', onclick: () => { if (r.pos < st.cards.length - 1) { r.pos++; save(); endView(); fromStrip(); return; } st.phase = 'name'; save(); TD.sound('page'); endView(); } }, r.pos < st.cards.length - 1 ? 'Next card ›' : 'The end ›')));
+          root.appendChild(lineBox);
           return;
         }
         if (st.phase === 'name') {
@@ -784,28 +874,32 @@
         }
         finish();
       }
+      const andList = (a) => (a.length < 3 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
       function finish() {
         const by = st.players.map((p) => p.name);
-        const andList = (a) => (a.length < 3 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
-        const entry = { id: st.id, title: st.title, by: andList(by), date: new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
-          cards: st.cards.map((x) => ({ c: x.c, col: st.players[x.p].color })), favs: st.favs.map((k, j) => st.players[j].name + ': ' + CARDS[st.cards[k].c].t) };
+        const entry = { id: st.id, title: st.title, by: andList(by), t: Date.now(), date: new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
+          cards: st.cards.map((x) => ({ c: x.c, col: st.players[x.p].color, s: x.s, tw: x.tw != null ? x.tw : null, line: x.line || null, who: st.players[x.p].name })),
+          favs: st.favs.map((k, j) => st.players[j].name + ': ' + CARDS[st.cards[k].c].t), favK: st.favs.slice(), favCol: st.favs.map((_, j) => st.players[j].color) };
+        // Story maker: the maker planned it in secret, so the credit says so.
+        if (st.own) { entry.maker = st.players[st.own.maker].name; entry.told = andList(tellers().map((i) => st.players[i].name)); }
         shelf = shelf.filter((x) => x.id !== entry.id).concat([entry]).slice(-30);
         TD.store.set('storychain:shelf', shelf);
         const done = st;
         again++;
         st = null; TD.store.del('storychain:game');
         TD.clear(root); top();
-        root.appendChild(h('div', { class: 'card center' }, h('div', { class: 'small muted' }, 'Saved to the story shelf'),
-          h('div', { class: 'sc-booktitle' }, entry.title), h('p', { class: 'muted' }, 'A story by ' + entry.by),
-          h('div', { class: 'sc-strip wrap' }, done.cards.map((x, k) => mini({ c: x.c, col: done.players[x.p].color }, { big: true, favs: done.favs.map((f, j) => (f === k ? done.players[j].color : null)).filter(Boolean) }))),
-          h('ul', { class: 'small', style: 'list-style:none;margin-top:10px' }, entry.favs.map((f) => h('li', null, '⭐ ' + f))),
+        // The page is the whole screen behind the Talk card, so "Look at the board first" shows the book page.
+        root.appendChild(h('div', null, bookPage(entry, 'Saved to the story shelf'),
           h('div', { class: 'row center mt' },
             h('button', { class: 'btn primary big', onclick: () => setup(done.mode) }, 'Tell another story'),
             h('button', { class: 'btn ghost', onclick: home }, 'All ways to play'))));
-        TD.gameOver({ title: 'The end: ' + entry.title, sub: done.cards.length + ' 📖 cards, told by ' + entry.by + '. It has an ending and a name, so everyone wins.', color: '#1f4e5f' });
+        TD.gameOver({ title: 'The end: ' + entry.title, sub: done.cards.length + ' 📖 cards. ' + credit(entry) + '. It has an ending and a name, so everyone wins.', color: '#1f4e5f' });
       }
 
-      home();
+      // Opened from the "Made on the train" shelf: show that story's page.
+      const want = TD.store.get('storychain:showMade', null);
+      if (want) TD.store.del('storychain:showMade');
+      if (want && shelf.some((x) => x.id === want)) shelfView(want); else home();
       return () => {
         alive = false; settle(); document.querySelectorAll('.pass-cover').forEach((c) => c.remove());
         dropOffer(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();

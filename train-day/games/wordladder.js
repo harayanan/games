@@ -77,6 +77,17 @@
     if (cur !== b) path.push(b);
     return path;
   }
+  // One shortest ladder from a to b that uses none of the words in `avoid` (BFS), or null.
+  function pathAvoid(g, a, b, avoid) {
+    const prev = new Map([[a, null]]);
+    const q = [a];
+    for (let qi = 0; qi < q.length; qi++) {
+      const w = q[qi];
+      if (oneApart(w, b)) { const path = [b]; for (let x = w; x != null; x = prev.get(x)) path.unshift(x); return path; }
+      for (const n of g.nb(w)) if (!prev.has(n) && !avoid.has(n) && n !== b) { prev.set(n, w); q.push(n); }
+    }
+    return null;
+  }
   const RANGE = { 3: [3, 4], 4: [4, 5], 5: [4, 6] };
   function makePuzzle(len, avoid) {
     const g = wlGraph(len);
@@ -166,8 +177,8 @@
     <hr>
     <h3>Other ways to play</h3>
     <ul>
-      <li><b>Race</b>: everyone gets the same puzzle and their own ladder. Take turns adding one rung. Fewest steps wins.</li>
-      <li><b>Make your own</b>: one player types a start and a goal. The iPad checks it can be done. The others solve it.</li>
+      <li><b>Race</b>: everyone gets the same puzzle and their own ladder. Take turns adding one rung. The other ladders stay hidden (• • •) until the end. Fewest steps wins.</li>
+      <li><b>Make your own</b>: one player types a start and a goal. The iPad checks it can be done. The maker guesses how many steps the others will need. The others solve it.</li>
     </ul>
     <h3>Tips</h3>
     <ul>
@@ -198,7 +209,7 @@
       let hintStep = 0, undoArmed = false, giveArmed = false, msg = '';
       let overShown = false;
       // `make` phase scratch (not saved until checked)
-      let mk = { a: '', b: '', sel: 'a', result: null };
+      let mk = { a: '', b: '', sel: 'a', result: null, predict: null };
       let gen = 0; // which puzzle a delayed end card belongs to
       injectCss();
 
@@ -325,14 +336,14 @@
         S = { v: 1, players, mode: opts.mode, len: opts.len, start: '', goal: '', target: 0, ladders: [], turn: 0,
           turnsTaken: [], reached: [], finishTurn: null, maker: makerIdx || 0, phase: 'play', hist: [], gaveUp: false, recent: (S && S.recent) || [] };
         overShown = false;
-        if (S.mode === 'make') { S.phase = 'make'; mk = { a: '', b: '', sel: 'a', result: null }; save(); renderMake(); return; }
+        if (S.mode === 'make') { S.phase = 'make'; mk = { a: '', b: '', sel: 'a', result: null, predict: null }; save(); renderMake(); return; }
         const pz = makePuzzle(S.len, S.recent);
         if (!pz) { TD.clear(root); root.appendChild(h('div', { class: 'card' }, h('p', null, 'The word list is not ready yet. Try again in a moment.'), h('button', { class: 'btn', onclick: setup }, 'Back'))); return; }
         beginPuzzle(pz);
       }
 
       function beginPuzzle(pz) {
-        Object.assign(S, { start: pz.start, goal: pz.goal, target: pz.target, phase: 'play', hist: [], gaveUp: false, finishTurn: null });
+        Object.assign(S, { start: pz.start, goal: pz.goal, target: pz.target, phase: 'play', hist: [], gaveUp: false, finishTurn: null, predict: pz.predict || null });
         S.recent = (S.recent || []).concat([pz.start, pz.goal]).slice(-30);
         const n = S.players.length;
         S.ladders = S.mode === 'race' ? S.players.map(() => [pz.start]) : [[pz.start]];
@@ -347,7 +358,7 @@
 
       function resume() {
         overShown = true; // a finished game reloads to its end screen without a second celebration
-        if (S.phase === 'make') { mk = { a: '', b: '', sel: 'a', result: null }; renderMake(); }
+        if (S.phase === 'make') { mk = { a: '', b: '', sel: 'a', result: null, predict: null }; renderMake(); }
         else if (S.phase === 'over') renderOver();
         else { overShown = false; resetEdit(); renderPlay(); }
       }
@@ -363,6 +374,8 @@
           ri === 2 ? extraKeys[1] : null)));
       }
 
+      // The key just tapped gives a small press, since every tap repaints the keyboard (iPad Safari shows no :active).
+      const pressed = (ch) => { const k = root.querySelector('.wl-kb [data-k="' + ch + '"]'); if (k) TD.fx.pop(k, { scale: 0.9 }); };
       // ---------- tiles ----------
       const tiles = (w, o = {}) => h('div', { class: 'wl-word' + (o.cls ? ' ' + o.cls : '') }, [...w].map((c, i) => h(o.tap ? 'button' : 'span', {
         class: 'wl-t' + (o.changed === i ? ' changed' : '') + (o.match && S.goal[i] === c ? ' match' : '') + (o.sel === i ? ' sel' : ''),
@@ -370,9 +383,10 @@
       }, c === '?' ? '' : U(c))));
       const changedAt = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return i; return -1; };
 
+      // o.hide: someone else's Race ladder during play. Its middle rungs show as dots, so nobody copies the leader.
       function ladderEl(lad, o = {}) {
         const who = o.who || [];
-        const box = h('div', { class: 'wl-ladder' + (o.small ? ' small' : '') + (o.color ? ' own' : ''), style: o.color ? '--pc:' + o.color : null });
+        const box = h('div', { class: 'wl-ladder' + (o.small ? ' small' : '') + (o.color ? ' own' : '') + (o.hide ? ' hid' : ''), style: (o.color ? '--pc:' + o.color + ';' : '') + '--len:' + S.len });
         if (o.label) box.appendChild(h('div', { class: 'wl-lab' }, o.label));
         const list = h('div', { class: 'wl-rungs' });
         lad.forEach((w, i) => {
@@ -380,7 +394,7 @@
           list.appendChild(h('div', { class: 'wl-rung' + (i === 0 ? ' start' : '') + (isGoal ? ' goal' : '') + (i === lad.length - 1 && i > 0 && !isGoal ? ' newest' : '') },
             h('span', { class: 'wl-num' + (who[i] >= 0 && S.players[who[i]] ? ' by' : ''), style: who[i] >= 0 && S.players[who[i]] ? '--pc:' + S.players[who[i]].color : null,
               title: who[i] >= 0 && S.players[who[i]] ? S.players[who[i]].name : null }, i === 0 ? '' : String(i)),
-            tiles(w, { changed: i ? changedAt(lad[i - 1], w) : -1, match: i > 0 && !isGoal }),
+            o.hide && i > 0 && !isGoal ? tiles('•'.repeat(w.length), { cls: 'hid' }) : tiles(w, { changed: i ? changedAt(lad[i - 1], w) : -1, match: i > 0 && !isGoal }),
             h('span', { class: 'wl-num' }, '')));
         });
         const done = lad[lad.length - 1] === S.goal && lad.length > 1;
@@ -416,7 +430,8 @@
       function addRung() {
         settle();
         const c = candidate();
-        if (!c || !checkCand(c).ok) return;
+        if (!c) return;
+        if (!checkCand(c).ok) { TD.fx.shake(root.querySelector('.wl-edit .wl-word'), { px: 9, sound: 'nope' }); return; }
         snapshot();
         const k = S.mode === 'race' ? S.turn : 0;
         ladderOf(S.turn).push(c);
@@ -529,12 +544,12 @@
           tiles(c || t, { tap: (i) => {
             settle(); edit = { pos: i, ch: null }; msg = ''; TD.sound('tap'); renderPlay();
             TD.fx.pop(root.querySelectorAll('.wl-edit .wl-t')[i], { scale: 1.12 });
-          }, sel: edit.pos, cls: 'big' + (edit.pos < 0 ? ' pulse' : '') }));
+          }, sel: edit.pos, match: true, cls: 'big' + (edit.pos < 0 ? ' pulse' : '') }));
         const kb = keyboard((k) => {
           settle();
           if (edit.pos < 0) { msg = 'First tap a letter in the word.'; renderPlay(); TD.fx.shake(root.querySelector('.wl-edit .wl-word'), { sound: 'nope' }); return; }
           const key = root.querySelector('.wl-kb .wl-key[data-k="' + k + '"]'), at = key ? TD.fx.where(key) : null;
-          edit.ch = k; renderPlay();
+          edit.ch = k; renderPlay(); pressed(k);
           // The new letter flies up from its key into the word; a word that isn't allowed then shakes.
           const tile = root.querySelectorAll('.wl-edit .wl-t')[edit.pos];
           const ok = checkCand(candidate()).ok;
@@ -551,11 +566,11 @@
         let ladders;
         if (S.mode === 'race') {
           ladders = h('div', { class: 'wl-ladders n' + S.players.length }, S.players.map((pl, i) => ladderEl(S.ladders[i], {
-            small: true, color: pl.color, label: pl.name + (S.reached[i] != null ? ' 🏁 ' + S.reached[i] : ' · ' + (S.ladders[i].length - 1) + ' 🪜'),
+            small: true, color: pl.color, hide: i !== S.turn, label: pl.name + (S.reached[i] != null ? ' 🏁 ' + S.reached[i] : ' · ' + (S.ladders[i].length - 1) + ' 🪜'),
           })));
         } else ladders = ladderEl(S.ladders[0], { who: whoOf(0) });
 
-        const play = h('div', { class: 'wl-play' },
+        const play = h('div', { class: 'wl-play' + (S.mode === 'race' ? ' race' : '') },
           h('div', { class: 'wl-head' }, banner, goalbar),
           h('div', { class: 'wl-left' }, ladders),
           h('div', { class: 'wl-right' }, statusEl, editRow, kb, tools), hintBox());
@@ -565,7 +580,7 @@
         rungs.forEach((r) => { const nw = r.querySelector('.newest, .goal:not(.far)'); if (nw && r.scrollHeight > r.clientHeight) r.scrollTop = Math.max(0, nw.offsetTop - r.clientHeight / 2); });
       }
       function addBtnKey(chk) {
-        return h('button', { class: 'wl-key wide go wl-add', disabled: !(chk && chk.ok), 'aria-label': 'Add rung', onclick: addRung }, 'Add');
+        return h('button', { class: 'wl-key wide go wl-add' + (chk && chk.ok ? ' ready' : ''), disabled: !chk, 'aria-label': 'Add rung', onclick: addRung }, 'Add');
       }
 
       // ---------- finish ----------
@@ -590,9 +605,9 @@
             winner: win.length > 1 ? win.map(P) : P(win[0]), players: S.players });
         } else {
           const n = S.ladders[0].length - 1;
-          const sub = n < S.target ? 'Shorter than the iPad\'s ladder of ' + S.target + '. How did you find it?'
+          const sub = (n < S.target ? 'Shorter than the iPad\'s ladder of ' + S.target + '. How did you find it?'
             : n === S.target ? 'Right on the target of ' + S.target + '.'
-              : 'The target was ' + S.target + '. Which step could you skip?';
+              : 'The target was ' + S.target + '. Which step could you skip?') + (S.mode === 'make' && S.predict ? ' ' + predictLine(n) : '');
           card = () => TD.gameOver({ title: 'You reached ' + U(S.goal) + ' in ' + n + ' steps', sub, color: '#2a9d8f' });
         }
         if (fresh == null || S.gaveUp) { card(); return; }
@@ -609,6 +624,11 @@
         }).then(() => { if (alive && g0 === gen) card(); });
       }
 
+      // Make your own: the maker's guess against the result.
+      function predictLine(n) {
+        const m = P(S.maker).name;
+        return m + ' guessed ' + S.predict + ' steps. ' + (n === S.predict ? 'Exactly right!' : 'It took ' + n + '. ' + (Math.abs(n - S.predict) === 1 ? 'Very close.' : 'What made it ' + (n > S.predict ? 'harder' : 'easier') + '?'));
+      }
       function renderOver() {
         if (!alive) return;
         TD.clear(root);
@@ -619,19 +639,35 @@
           const best = Math.min(...done.map((i) => S.reached[i]));
           const win = done.filter((i) => S.reached[i] === best);
           winner = win.length === 1 ? P(win[0]) : null;
-          banner.set(winner, winner ? winner.name + ' wins in ' + best + ' steps' : 'A tie in ' + best + ' steps');
-        } else banner.set(null, S.gaveUp ? 'Ladder unfinished' : 'You reached ' + U(S.goal));
+          banner.set(winner || { color: '#1f4e5f' }, winner ? winner.name + ' wins in ' + best + ' steps' : 'A tie in ' + best + ' steps');
+        } else banner.set({ color: S.gaveUp ? '#1f4e5f' : '#2a9d8f' }, S.gaveUp ? 'Ladder unfinished' : 'You reached ' + U(S.goal));
         const g = wlGraph(S.len);
         const best = shortestPath(g, S.start, S.goal);
+        // When a finished ladder is already as short as mine, show a different shortest ladder instead of repeating it.
+        const done = S.mode === 'race' ? S.players.map((_, i) => i).filter((i) => S.reached[i] != null) : S.gaveUp ? [] : [0];
+        const bestN = best ? best.length - 1 : Infinity;
+        const top = done.filter((i) => S.ladders[i].length - 1 <= bestN);
+        let head = 'A shortest ladder', show = best, foot = best ? bestN + ' steps. Other ladders of the same length may exist. Can you find one?' : '';
+        if (best && top.length) {
+          const names = top.map((i) => P(i).name), list = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
+          const shorter = top.some((i) => S.ladders[i].length - 1 < bestN);
+          const alt = pathAvoid(g, S.start, S.goal, new Set(top.flatMap((i) => S.ladders[i].slice(1, -1))));
+          head = S.mode !== 'race' ? (shorter ? 'Your ladder is shorter than mine!' : 'Your ladder is one of the shortest')
+            : top.length > 1 ? list + (shorter ? ' beat my ladder' : ' all found a shortest ladder') : list + (shorter ? '\'s ladder is shorter than mine!' : '\'s ladder is one of the shortest');
+          if (shorter) foot = 'My shortest used ' + bestN + ' steps with everyday words.';
+          else if (alt && alt.length === best.length) { show = alt; foot = 'Another ladder of ' + bestN + ' steps, with different words.'; }
+          else { show = null; foot = 'I can\'t find another ladder this short with different words.'; }
+        }
         const ladders = S.mode === 'race'
           ? h('div', { class: 'wl-ladders n' + S.players.length }, S.players.map((pl, i) => ladderEl(S.ladders[i], { small: true, color: pl.color, label: pl.name })))
           : ladderEl(S.ladders[0], { who: whoOf(0) });
         const wrap = h('div', { class: 'wl-over' },
           h('div', null, ladders),
           h('div', { class: 'card wl-best' },
-            h('h3', null, 'A shortest ladder'),
-            best ? h('div', { class: 'wl-bestlist' }, best.map((w, i) => [i ? h('span', { class: 'wl-arrow' }, '→') : null, tiles(w, { cls: 'mini' })])) : h('p', null, 'I could not find one with everyday words.'),
-            h('p', { class: 'muted small mt' }, best ? best.length - 1 + ' steps. Other ladders of the same length may exist. Can you find one?' : '')));
+            h('h3', null, head),
+            show ? h('div', { class: 'wl-bestlist' }, show.map((w, i) => [i ? h('span', { class: 'wl-arrow' }, '→') : null, tiles(w, { cls: 'mini' })])) : best ? null : h('p', null, 'I could not find one with everyday words.'),
+            h('p', { class: 'muted small mt' }, foot),
+            S.mode === 'make' && S.predict && !S.gaveUp ? h('p', { class: 'wl-predict' }, '🔮 ' + predictLine(S.ladders[0].length - 1)) : null));
         const btns = h('div', { class: 'row center' },
           S.mode === 'make'
             ? h('button', { class: 'btn primary big', onclick: () => { settle(); gen++; const ps = S.players; const nm = (S.maker + 1) % ps.length; startNew(ps, nm); } }, 'Next: ' + P((S.maker + 1) % S.players.length).name + ' makes one')
@@ -647,37 +683,47 @@
         const p = P(S.maker);
         const banner = TD.turnBanner();
         banner.set(p, p.name + ': make a ladder puzzle');
+        const aOk = mk.a.length >= 3 && TD.WORDS.isWord(mk.a), ready = mk.a.length >= 3 && mk.b.length === mk.a.length;
+        // After a real start word, the Goal row pulses once to show where to tap next.
+        const nudge = mk.sel === 'a' && aOk && !mk.b;
         const slotRow = (key, label) => {
           const w = mk[key];
           const cells = [];
           for (let i = 0; i < 5; i++) cells.push(h('span', { class: 'wl-t' + (i < w.length ? '' : ' empty') + (mk.sel === key && i === w.length ? ' cursor' : '') }, w[i] ? U(w[i]) : ''));
-          return h('button', { class: 'wl-mkrow' + (mk.sel === key ? ' on' : ''), onclick: () => { mk.sel = key; mk.result = null; renderMake(); } },
+          return h('button', { class: 'wl-mkrow' + (mk.sel === key ? ' on' : '') + (key === 'b' && nudge ? ' nudge' : ''), onclick: () => { mk.sel = key; mk.result = null; renderMake(); } },
             h('span', { class: 'wl-mklab' }, label), h('span', { class: 'wl-word big' }, cells));
         };
         let status, cls = '';
-        if (mk.result && mk.result.ok) { status = '✅ It can be done in ' + mk.result.target + ' steps. Challenge the others.'; cls = ' ok'; }
+        if (mk.result && mk.result.ok) { status = '✅ It can be done in ' + mk.result.target + ' steps. How many steps will the others need?'; cls = ' ok'; }
         else if (mk.result) { status = mk.result.why; cls = ' bad'; }
-        else status = mk.sel === 'a' ? p.name + ': type a start word of 3, 4 or 5 letters.' : p.name + ': type a goal word with the same number of letters.';
+        else if (mk.sel === 'a') {
+          status = mk.a.length < 3 ? p.name + ': type a start word of 3, 4 or 5 letters.'
+            : aOk ? U(mk.a) + '. Tap Goal and type the goal word.' : U(mk.a) + ' is not a word yet. Keep typing, or tap ⌫.';
+        } else status = mk.a.length < 3 ? 'Tap Start and type the start word first.' : ready ? U(mk.a) + ' to ' + U(mk.b) + '. Tap Check.' : p.name + ': type a goal word of ' + mk.a.length + ' letters.';
         const kb = keyboard((k) => {
           mk.result = null;
-          if (mk[mk.sel].length < 5) mk[mk.sel] += k;
+          const cap = mk.sel === 'b' && mk.a.length >= 3 ? mk.a.length : 5;
+          if (mk[mk.sel].length < cap) mk[mk.sel] += k;
           if (mk.sel === 'a' && mk.a.length >= 5) mk.sel = 'b';
-          TD.sound('tap'); renderMake();
+          TD.sound('tap'); renderMake(); pressed(k);
         }, [h('button', { class: 'wl-key wide back', 'aria-label': 'Delete', onclick: () => { mk.result = null; mk[mk.sel] = mk[mk.sel].slice(0, -1); renderMake(); } }, '⌫'),
-          h('button', { class: 'wl-key wide go', 'aria-label': 'Check', onclick: checkMake }, 'Check')]);
+          h('button', { class: 'wl-key wide go', 'aria-label': 'Check', disabled: !ready, onclick: checkMake }, 'Check')]);
         const solversNames = solvers().map((i) => P(i).name).join(' and ');
+        const ok = mk.result && mk.result.ok;
+        // The maker's prediction gives them a job while the others climb; it is shown against the result at the end.
+        const predict = ok ? h('div', { class: 'wl-guess' }, h('span', null, '🔮 Your guess:'),
+          [0, 1, 2, 3, 4].map((d) => mk.result.target + d).map((n) => h('button', { class: 'seg-btn' + (mk.predict === n ? ' on' : ''), onclick: () => { mk.predict = n; renderMake(); } }, String(n)))) : null;
         root.appendChild(h('div', { class: 'wl-make' },
           banner,
           h('p', { class: 'wl-status' + cls }, status),
           slotRow('a', 'Start'), slotRow('b', 'Goal'),
-          kb,
+          ok ? predict : kb,
           h('div', { class: 'wl-tools' },
-            mk.result && mk.result.ok
-              ? h('button', { class: 'btn primary big', onclick: () => { beginPuzzle({ start: mk.a, goal: mk.b, target: mk.result.target }); } }, 'Challenge ' + solversNames)
-              : h('button', { class: 'btn primary', onclick: checkMake }, '🔎 Check it'),
+            ok ? h('button', { class: 'btn primary big', onclick: () => { beginPuzzle({ start: mk.a, goal: mk.b, target: mk.result.target, predict: mk.predict }); } }, 'Challenge ' + solversNames) : null,
+            ok ? h('button', { class: 'btn ghost', onclick: () => { mk.result = null; renderMake(); } }, '✏️ Change it') : null,
             h('button', { class: 'btn ghost', onclick: () => {
               const pz = makePuzzle(TD.pick([3, 4]), S.recent);
-              if (pz) { mk.a = pz.start; mk.b = pz.goal; mk.result = null; renderMake(); }
+              if (pz) { mk.a = pz.start; mk.b = pz.goal; mk.sel = 'b'; mk.result = null; renderMake(); }
             } }, '🎲 Give me an idea')),
           h('p', { class: 'muted small center' }, 'Tip: short words with common letters make the best ladders. Try CAT to DOG.')));
       }
@@ -768,7 +814,7 @@
 .game-wordladder .wl-key:active { transform: translateY(2px); box-shadow: 0 1px 0 #cfc4b0; }
 .game-wordladder .wl-key.back { background: linear-gradient(180deg, #f6efe2, #e6dccb); }
 .game-wordladder .wl-key.go { background: linear-gradient(180deg, #3bb3a4, #2a9d8f); color: #fff; box-shadow: 0 3px 0 #1d6f65; }
-.game-wordladder .wl-key.go:not(:disabled) { animation: wl-pulse 1.4s ease-in-out 3; }
+.game-wordladder .wl-key.go.ready { animation: wl-pulse 1.4s ease-in-out 3; }
 .game-wordladder .wl-key:disabled { opacity: .4; }
 .game-wordladder .wl-kb.pulse .wl-key:not(.back):not(.go) { animation: wl-pulse 1.4s ease-in-out 3; }
 @media (prefers-reduced-motion: reduce) { .game-wordladder .wl-key, .game-wordladder .wl-word.pulse .wl-t, .game-wordladder .wl-rung.newest .wl-word { animation: none !important; } }
@@ -822,6 +868,15 @@ body.wl-gwait .td-guide-bubble .btn.primary { display: none; }
   .game-wordladder .wl-head { flex-direction: row; align-items: center; }
   .game-wordladder .wl-head .turn { flex: 0 1 auto; padding-left: 18px; padding-right: 18px; }
   .game-wordladder .wl-goalbar { flex: 1; }
+  /* Race: bigger tiles in the small ladders, rails clear of the labels, and the ladders use the height */
+  .game-wordladder .wl-ladder.small { container-type: inline-size; padding: 6px 12px; background:
+    linear-gradient(90deg, transparent 3px, #b07a45 3px, #9a6636 9px, transparent 9px, transparent calc(100% - 9px), #9a6636 calc(100% - 9px), #b07a45 calc(100% - 3px), transparent calc(100% - 3px)), #fffdf8; }
+  .game-wordladder .wl-ladder.small .wl-rung { gap: 4px; }
+  .game-wordladder .wl-ladder.small .wl-rung::before { left: -6px; right: -6px; }
+  .game-wordladder .wl-play.race { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .game-wordladder .wl-ladder.small .wl-t { width: max(22px, min(34px, calc((100cqw - 4px) / var(--len, 4) - 3px))); height: 38px; font-size: 1.2rem; }
+  .game-wordladder .wl-ladder.small .wl-num { display: none; }
+  .game-wordladder .wl-ladder.small .wl-rungs { min-height: calc(100dvh - 330px); max-height: calc(100dvh - 330px); }
 }
 @media (min-width: 900px) and (max-height: 900px) { .game-wordladder .wl-key { min-height: 60px; font-size: 1.4rem; max-width: 64px; } }
 .game-wordladder .wl-make { max-width: 600px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
@@ -831,6 +886,14 @@ body.wl-gwait .td-guide-bubble .btn.primary { display: none; }
 .game-wordladder .wl-mklab { width: 3.2em; font-weight: 800; text-align: right; }
 .game-wordladder .wl-t.empty { background: #f6f1e7; border-style: dashed; box-shadow: none; }
 .game-wordladder .wl-t.cursor { border-color: var(--rail); border-style: solid; }
+.game-wordladder .wl-mkrow.nudge { animation: wl-nudge 1.2s ease-in-out 1; }
+@keyframes wl-nudge { 0%,100% { box-shadow: none; } 50% { box-shadow: 0 0 0 6px rgba(242,182,50,.6); } }
+@media (prefers-reduced-motion: reduce) { .game-wordladder .wl-mkrow.nudge { animation: none; border-color: #f2b632; } }
+.game-wordladder .wl-guess { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; font-weight: 800; }
+.game-wordladder .wl-guess .seg-btn { min-width: 52px; min-height: 52px; font-size: 1.2rem; border-radius: 12px; border: 2px solid var(--line); background: #fff; }
+.game-wordladder .wl-guess .seg-btn.on { background: var(--rail); border-color: var(--rail); color: #fff; }
+.game-wordladder .wl-predict { font-weight: 800; color: #6b4a00; background: #fff4c9; border-radius: 12px; padding: 6px 12px; margin-top: 8px; }
+.game-wordladder .wl-word.hid .wl-t { background: #ece6dc; color: #9a948b; border-style: dashed; box-shadow: none; }
 .game-wordladder .wl-overwrap { display: flex; flex-direction: column; gap: 10px; }
 .game-wordladder .wl-overwrap .turn { margin: 0; }
 .game-wordladder .wl-over { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
