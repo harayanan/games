@@ -172,6 +172,7 @@
     for (let i = 0; i < n * n; i++) {
       const r = Math.floor(i / n), c = i % n, x = P + c * S, y = P + r * S, v = o.cells[i];
       const locked = o.lock && o.lock(i);
+      if (!o.small) s += `<g data-i="${i}">`;
       if (v) {
         s += `<rect x="${x + 2}" y="${y + 2}" width="${S - 4}" height="${S - 4}" rx="7" fill="${PAL[v - 1]}"${locked ? ' opacity=".9"' : ''}/>`;
         s += `<rect x="${x + 6}" y="${y + 5}" width="${S - 12}" height="${(S - 10) / 2.6}" rx="5" fill="#fff" opacity=".28"/>`;
@@ -179,6 +180,7 @@
         s += `<rect x="${x + 2}" y="${y + 2}" width="${S - 4}" height="${S - 4}" rx="7" fill="${locked ? '#e4d6bb' : '#fffaf0'}"/>`;
         if (locked && !o.small) s += `<path d="M${x + 10} ${y + S - 10} L${x + S - 10} ${y + 10}" stroke="#d3c19e" stroke-width="2"/>`;
       }
+      if (!o.small) s += '</g>';
     }
     const lines = o.lines || {};
     const mid = P + (n / 2) * S;
@@ -308,11 +310,59 @@
       const saveGallery = () => TD.store.set(GKEY, gallery);
       const top = () => window.scrollTo(0, 0);
 
+      // ---------- motion ----------
+      // Every tap repaints the board from S. A tap handler sets FXN = { before, src, origin, miss } just before the
+      // repaint; the new board then shows the change in place: the tapped square lands and its mirror twins glide
+      // out of it to their own places. State is saved first, so a skip or a reload is always right.
+      const LIVE = new Set();
+      const play = (build) => new Promise((res) => {
+        const g = window.gsap;
+        if (!g) { res(); return; }
+        const t = g.timeline({ onComplete: () => { LIVE.delete(t); res(); } });
+        build(t);
+        LIVE.add(t);
+        if (TD.fx.still() || !t.duration()) t.progress(1);
+      });
+      const settle = () => { TD.fx.skip(); for (const t of Array.from(LIVE)) t.progress(1); };
+      // A pause that settle() ends early. (TD.fx.wait resolves at once while GSAP is loaded: its delayedCall has no duration.)
+      const pause = (ms) => play((tl) => tl.to({}, { duration: ms / 1000 }));
+      // A tap anywhere in the game finishes what is still moving, then counts.
+      root.addEventListener('click', settle, true);
+      let FXN = null;
+      function showPaint(svg, job, after) {
+        const g = (i) => svg.querySelector('g[data-i="' + i + '"]');
+        const before = job.before || after;
+        const changed = job.before ? after.map((v, i) => (v !== before[i] ? i : -1)).filter((i) => i >= 0) : job.src != null ? [job.src] : [];
+        const src = job.src != null && changed.includes(job.src) ? job.src : null;
+        const origin = job.origin != null ? job.origin : src;
+        const from = origin != null && g(origin) ? TD.fx.where(g(origin)) : null;
+        const steps = [];
+        if (src != null) steps.push(TD.fx.land(g(src), { sound: job.sound === undefined ? (after[src] ? 'place' : 'tap') : job.sound }));
+        changed.forEach((i, k) => {
+          if (i === src || !g(i)) return;
+          if (from && after[i]) steps.push(TD.fx.move(g(i), null, { from, duration: 0.36, sound: src == null && k === 0 ? 'slide' : null }));
+          else steps.push(TD.fx.land(g(i)));
+        });
+        if (job.miss != null && g(job.miss)) steps.push(TD.fx.shake(g(job.miss), { sound: 'nope' }));
+        return Promise.all(steps).then(() => { if (job.burst && svg.isConnected) { TD.sound('chime'); return TD.fx.burst(svg, job.burst, { n: 12, spread: 60 }); } });
+      }
+      // The end of a scored game: the board stays in view with a few dots in the winner's colour, then the card.
+      let ending = false;
+      function finale(color, fn) {
+        const s0 = S, svg = root.querySelector('.ma-board');
+        if (!svg || ending) { if (!ending) fn(); return; }
+        ending = true; root.classList.add('ma-ending');
+        TD.fx.burst(svg, color, { n: 14, spread: 70 });
+        pause(900).then(() => { ending = false; root.classList.remove('ma-ending'); if (alive && S === s0) fn(); });
+      }
+
       // ---------- shared widgets ----------
       // A board element that reports taps on squares.
       function board(o, onTap) {
         const wrap = h('div', { class: 'board-wrap td-board', html: gridSvg(o) });
         const svg = wrap.firstChild;
+        const job = FXN; FXN = null;
+        if (job) queueMicrotask(() => { if (svg.isConnected) showPaint(svg, job, o.cells); });
         svg.addEventListener('click', (e) => {
           const r = svg.getBoundingClientRect();
           const W = o.n * 40 + 20;
@@ -449,15 +499,16 @@
           const st = STEPS[step];
           if (busy || step === 4) return;
           if (step === 0 || step === 2) {
-            if (!st.glow.includes(i)) { msg = 'Tap the square with the yellow glow.'; paint(); return; }
+            if (!st.glow.includes(i)) { msg = 'Tap the square with the yellow glow.'; FXN = { miss: i }; paint(); return; }
+            FXN = { before: cells.slice(), src: i };
             images(i, st.sym, n).forEach((j) => { cells[j] = step === 0 ? 4 : 2; });
-            TD.beep('good'); made++;
+            made++;
             msg = step === 0 ? 'Its twin appeared on the other side. Both are 3 squares from the line.' : 'One tap made 4 squares. Mirrors save work.';
             paint();
             busy = true;
             after(() => {
               busy = false; step++; msg = '';
-              if (step === 1) { cells[5 * n + 2] = 3; }
+              if (step === 1) { FXN = { before: cells.slice(), src: 5 * n + 2 }; cells[5 * n + 2] = 3; }
               paint();
             }, 2200);
             return;
@@ -465,25 +516,27 @@
           if (step === 1) {
             const want = 5 * n + 5;
             if (i === want) {
-              cells[want] = 3; TD.beep('good'); made++;
+              FXN = { before: cells.slice(), src: want, sound: 'chime' };
+              cells[want] = 3; made++;
               msg = 'Right. Same row, and 2 squares from the line on both sides.';
               paint();
               busy = true;
               after(() => { busy = false; step = 2; msg = ''; paint(); }, 2400);
             } else if (i !== 5 * n + 2) {
-              TD.beep('bad');
+              FXN = { miss: i };
               msg = 'Count from the line: the green square is 2 squares away. Find the square 2 away on the other side, in the same row.';
               paint();
             }
             return;
           }
           if (step === 3) {
-            if (cells[i]) { msg = 'That square is coloured. Tap a plain one.'; paint(); return; }
+            if (cells[i]) { msg = 'That square is coloured. Tap a plain one.'; FXN = { miss: i }; paint(); return; }
+            FXN = { before: cells.slice(), src: i };
             images(i, 'vh', n).forEach((j) => { cells[j] = [1, 5, 4][taps % 3]; });
-            taps++; made++; TD.beep('tick');
+            taps++; made++;
             msg = taps < 3 ? (3 - taps) + ' more.' : 'Done. Every square has three twins.';
             paint();
-            if (taps >= 3) { busy = true; after(() => { busy = false; step = 4; TD.beep('good'); paint(); }, 1600); }
+            if (taps >= 3) { busy = true; after(() => { busy = false; step = 4; TD.sound('chime'); paint(); }, 1600); }
           }
         }
         paint();
@@ -562,8 +615,9 @@
         }
         const b = board({ n, cells, lines: symLines(S.sym), label: 'Drawing grid' }, (i) => {
           S.hist.push(S.cells); if (S.hist.length > 60) S.hist.shift();
+          FXN = { before: cells.slice(), src: i };
           paintAt(cells, i, S.sym, n, S.col);
-          S.cells = enc(cells); save(); TD.beep('tick'); drawView();
+          S.cells = enc(cells); save(); drawView();
         });
         const tools = h('div', { class: 'td-bot ma-tools' },
           palette(S.col, (c) => { S.col = c; save(); drawView(); }),
@@ -602,7 +656,7 @@
             h('div', { class: 'row center' }, opts3.map((nm) => h('button', { class: 'btn', onclick: () => {
               gallery.unshift({ id: Date.now(), name: nm, by, n, cells: enc(cells) });
               if (gallery.length > 40) gallery.length = 40;
-              saveGallery(); ov.remove(); TD.beep('good'); after();
+              saveGallery(); ov.remove(); TD.sound('chime'); after();
             } }, nm))),
             h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Cancel')));
         };
@@ -745,10 +799,11 @@
         }
         const b = board({ n, cells, lines: symLines(sym), lock: (i) => !mine(i), rings: S.shown ? diffs : [], label: 'Drawing grid' }, (i) => {
           if (S.phase === 'checked' && !S.first) return;
-          if (!mine(i)) { TD.beep('bad'); halfView(isDraw ? 'Draw in the ' + regionWord + '. The other side is for ' + fin.name + '.' : 'That side is ' + artist.name + '’s. Draw on the plain squares.'); return; }
+          if (!mine(i)) { FXN = { miss: i }; halfView(isDraw ? 'Draw in the ' + regionWord + '. The other side is for ' + fin.name + '.' : 'That side is ' + artist.name + '’s. Draw on the plain squares.'); return; }
           S.hist.push(S.cells); if (S.hist.length > 60) S.hist.shift();
+          FXN = { before: cells.slice(), src: i };
           paintAt(cells, i, 'none', n, S.col);
-          S.cells = enc(cells); S.shown = false; save(); TD.beep('tick'); halfView();
+          S.cells = enc(cells); S.shown = false; save(); halfView();
         });
         const btns = h('div', { class: 'row ma-btns' });
         if (S.phase !== 'checked' || S.first) btns.appendChild(h('button', { class: 'btn ghost', disabled: !S.hist.length, onclick: () => { S.cells = S.hist.pop(); save(); halfView(); } }, '↶ Take back'));
@@ -760,7 +815,9 @@
           btns.appendChild(h('button', { class: 'btn primary', onclick: () => {
             const k = diffsOf(cells, n, sym).length;
             S.first = k; S.scores[finisherOf()] += k; S.phase = 'checked'; S.shown = false; save();
-            TD.beep(k === 0 ? 'good' : 'tick'); halfView();
+            TD.sound(k === 0 ? 'chime' : 'tap'); halfView();
+            const sb = root.querySelectorAll('.scorebar > *')[finisherOf()];
+            if (k === 0) { const b = root.querySelector('.ma-board'); if (b) TD.fx.burst(b, fin.color, { n: 12, spread: 60 }); } else if (sb) TD.fx.count(sb.querySelector('b'), S.scores[finisherOf()] - k, S.scores[finisherOf()]);
           } }, '✓ Check'));
         } else {
           if (diffs.length && !S.shown) btns.appendChild(h('button', { class: 'btn ghost', onclick: () => { S.shown = true; save(); halfView(); } }, '👀 Show me'));
@@ -781,8 +838,10 @@
         const w = winnersOf(sc, true);
         const title = w.length > 1 ? 'A tie: ' + w.map((i) => P[i].name).join(' and ') : P[w[0]].name + ' made the best mirror';
         const why = 'Fewest wrong squares wins. ' + P.map((p, i) => p.name + ' ' + sc[i] + ' ✗').join(', ') + '.';
-        TD.gameOver({ title, sub: why, color: P[w[0]].color });
-        overScreen(title, P, () => startHalf(P.slice(1).concat(P[0])), sc, ' ✗');
+        finale(P[w[0]].color, () => {
+          TD.gameOver({ title, sub: why, color: P[w[0]].color, winner: w.length > 1 ? w.map((i) => P[i]) : P[w[0]], players: P });
+          overScreen(title, P, () => startHalf(P.slice(1).concat(P[0])), sc, ' ✗');
+        });
       }
       function overScreen(title, P, again, scores, unit) {
         TD.clear(root);
@@ -847,25 +906,30 @@
 
         function tap(i) {
           if (S.phase === 'place') {
-            if (!canPlace(cells, i)) { TD.beep('bad'); S.msg = 'Pick an empty square whose twin' + (twins > 1 ? 's are' : ' is') + ' empty too.'; turnsView(); return; }
+            if (!canPlace(cells, i)) { FXN = { miss: i }; S.msg = 'Pick an empty square whose twin' + (twins > 1 ? 's are' : ' is') + ' empty too.'; turnsView(); return; }
             if (S.preview === i) { addIt(); return; }
-            S.preview = i; TD.beep('tick');
+            S.preview = i; FXN = { src: i, sound: 'tap' };
             save(); turnsView();
           } else if (S.phase === 'mirror') {
             const pd = S.pending;
             if (i === pd.idx || pd.got.includes(i)) return;
             if (pd.need.includes(i)) {
               pd.got.push(i); cells[i] = pd.col; S.cells = enc(cells); S.undo = null;
-              if (pd.got.length === pd.need.length) { TD.beep('good'); S.msg = 'Right. Now add a square of your own.'; S.phase = 'place'; S.pending = null; S.preview = -1; if (S.placed >= total) return turnsOver(); }
-              else TD.beep('tick');
+              const all = pd.got.length === pd.need.length;
+              FXN = { src: i, sound: all ? 'chime' : 'place' };
+              if (all) { S.msg = 'Right. Now add a square of your own.'; S.phase = 'place'; S.pending = null; S.preview = -1; }
               save(); turnsView();
+              if (all && S.placed >= total) turnsOver();
             } else {
-              TD.beep('bad'); S.undo = null;
+              S.undo = null;
               S.scores[pd.by]++;
+              FXN = { before: cells.slice(), origin: pd.idx, miss: i };
               pd.need.forEach((j) => { cells[j] = pd.col; }); S.cells = enc(cells);
               S.phase = 'result';
               S.msg = 'Not there. The circle' + (twins > 1 ? 's show' : ' shows') + ' where it goes. ' + P[pd.by].name + ' gets a point.';
               save(); turnsView();
+              const sc = root.querySelectorAll('.scorebar .pscore b')[pd.by];
+              if (sc) TD.fx.count(sc, S.scores[pd.by] - 1, S.scores[pd.by]);
             }
           }
         }
@@ -876,7 +940,8 @@
           S.pending = { by: S.t, idx: S.preview, col: S.col, need: images(S.preview, S.sym, n).filter((j) => j !== S.preview), got: [] };
           S.cells = enc(cells); S.placed++; S.preview = -1;
           S.t = (S.t + 1) % P.length; S.phase = 'mirror'; S.undo = snap; snap.undo = null; S.col = pcol(P[S.t]);
-          TD.beep('tick'); save(); turnsView();
+          FXN = { src: snap.preview, sound: 'place' };
+          save(); turnsView();
         }
       }
       function afterMirror() {
@@ -886,11 +951,15 @@
         save(); turnsView();
       }
       function turnsOver(why) {
+        if (S.over) return;
+        S.over = true;
         const P = S.players, sc = S.scores.slice(), n = S.n, cells = dec(S.cells);
         TD.store.del(KEY);
         const w = winnersOf(sc, false);
         const title = w.length > 1 ? 'A tie: ' + w.map((i) => P[i].name).join(' and ') : P[w[0]].name + ' wins';
-        TD.gameOver({ title, sub: (typeof why === 'string' ? why + ' ' : '') + 'Most points wins: you score when someone misses your twin. ' + P.map((p, i) => p.name + ' ' + sc[i] + ' ⭐').join(', ') + '.', color: P[w[0]].color });
+        finale(P[w[0]].color, () => {
+        TD.gameOver({ title, sub: (typeof why === 'string' ? why + ' ' : '') + 'Most points wins: you score when someone misses your twin. ' + P.map((p, i) => p.name + ' ' + sc[i] + ' ⭐').join(', ') + '.', color: P[w[0]].color,
+          winner: w.length > 1 ? w.map((i) => P[i]) : P[w[0]], players: P });
         TD.clear(root);
         root.appendChild(h('div', { class: 'card game-over' },
           h('h2', null, title),
@@ -901,6 +970,7 @@
             h('button', { class: 'btn ghost', onclick: () => saveDesign(cells, n, () => {}) }, '💾 Save the picture'),
             h('button', { class: 'btn ghost', onclick: () => home() }, 'Other ways to play')),
           h('p', { class: 'muted small mt' }, 'Play again lets the next player start.')));
+        });
       }
 
       // ---------- Pattern puzzles ----------
@@ -947,9 +1017,10 @@
         const b = board({ n, cells, lines: symLines(S.tool === 'none' ? 'x' : S.tool), label: 'Your copy' }, (i) => {
           if (S.solved) return;
           S.hist.push(S.cells);
+          FXN = { before: cells.slice(), src: i };
           paintAt(cells, i, S.tool, n, S.col);
           S.cells = enc(cells); S.taps++;
-          if (S.cells === S.target) { S.solved = true; TD.beep('good'); } else TD.beep('tick');
+          if (S.cells === S.target) { S.solved = true; FXN.burst = me.color; }
           save(); puzzleView();
         });
         const btns = h('div', { class: 'row ma-btns' });
@@ -960,7 +1031,8 @@
         } else if (!S.reveal) {
           btns.appendChild(h('button', { class: 'btn primary', onclick: () => {
             S.reveal = true; S.extra[who] += Math.max(0, S.taps - S.par); save();
-            TD.beep(S.taps <= S.par ? 'good' : 'tick'); puzzleView();
+            TD.sound(S.taps <= S.par ? 'chime' : 'tap'); puzzleView();
+            TD.fx.pop(root.querySelector('.ma-status'), { scale: 1.04 });
           } }, 'Show the fewest'));
         } else {
           const last = S.k + 1 >= total;
@@ -978,21 +1050,23 @@
       function puzzlesOver() {
         const P = S.players, ex = S.extra.slice(), custom = S.custom;
         TD.store.del(KEY);
-        let ttl = 'Puzzles done';
         if (P.length === 1) {
           TD.gameOver({ title: 'Puzzle done', sub: ex[0] === 0 ? 'You found the fewest taps.' : ex[0] + ' taps more than the fewest. Can you see where?', color: P[0].color });
-        } else {
-          const w = winnersOf(ex, true);
-          const title = w.length > 1 ? 'A tie: ' + w.map((i) => P[i].name).join(' and ') : P[w[0]].name + ' wins';
-          ttl = title;
-          TD.gameOver({ title, sub: 'Fewest extra taps wins. ' + P.map((p, i) => p.name + ' 👆 ' + ex[i]).join(', ') + '.', color: P[w[0]].color });
+          overScreen('Puzzles done', P, () => startPuzzles(P.slice(1).concat(P[0]), custom), null, ' extra 👆');
+          return;
         }
-        overScreen(ttl, P, () => startPuzzles(P.slice(1).concat(P[0]), custom), P.length > 1 ? ex : null, ' extra 👆');
+        const w = winnersOf(ex, true);
+        const title = w.length > 1 ? 'A tie: ' + w.map((i) => P[i].name).join(' and ') : P[w[0]].name + ' wins';
+        finale(P[w[0]].color, () => {
+          TD.gameOver({ title, sub: 'Fewest extra taps wins. ' + P.map((p, i) => p.name + ' 👆 ' + ex[i]).join(', ') + '.', color: P[w[0]].color,
+            winner: w.length > 1 ? w.map((i) => P[i]) : P[w[0]], players: P });
+          overScreen(title, P, () => startPuzzles(P.slice(1).concat(P[0]), custom), ex, ' extra 👆');
+        });
       }
 
       home();
       return () => {
-        alive = false; timers.forEach(clearTimeout); document.querySelectorAll('.ma-save').forEach((x) => x.remove());
+        alive = false; settle(); timers.forEach(clearTimeout); document.querySelectorAll('.ma-save').forEach((x) => x.remove());
         dropOffer(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
       };
     },
@@ -1058,6 +1132,7 @@
 .game-mirrorart .ma-scorenote { margin: -2px 0 6px; }
 .ma-save .ma-save-pic .ma-thumb { width: 140px; height: auto; display: block; }
 .ma-save .row { justify-content: center; }
+.ma-ending .ma-lay { pointer-events: none; }
 .game-mirrorart .ma-glow { animation: ma-pulse 1.1s ease-in-out infinite; }
 .game-mirrorart .ma-linepulse { animation: ma-pulse 0.9s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .game-mirrorart .ma-glow, .game-mirrorart .ma-linepulse { animation: none; } }

@@ -58,8 +58,15 @@
     if (opts.grid !== false) for (let i = 1; i < n; i++) g += `<path d="M${r1(i * cs)} 8 V392 M8 ${r1(i * cs)} H392" stroke="${opts.grid === 'faint' ? '#e6dfd0' : '#b8ad99'}" stroke-width="3" stroke-linecap="round"${opts.grid === 'faint' ? ' stroke-dasharray="6 8"' : ''}/>`;
     let cells = '';
     if (opts.cells) for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) cells += `<rect data-cell="${r},${c}" x="${r1(c * cs)}" y="${r1(r * cs)}" width="${r1(cs)}" height="${r1(cs)}" fill="transparent"/>`;
-    const shapes = pic.map((s, i) => shapeSvg(s, n, { num: opts.nums ? i + 1 : null, hl: opts.hl === i })).join('');
-    return `<svg class="dd-pic" viewBox="0 0 400 400" role="img" aria-label="${opts.label || 'The picture'}"><rect x="2" y="2" width="396" height="396" rx="18" fill="#fffdf8" stroke="#e4dccd" stroke-width="3"/>${g}<g style="pointer-events:none">${shapes}</g>${cells}</svg>`;
+    const shapes = pic.map((s, i) => `<g data-i="${i}">${shapeSvg(s, n, { num: opts.nums ? i + 1 : null, hl: opts.hl === i })}</g>`).join('');
+    // opts.ring: a still ring around one shape (the one being checked); it slides when the focus moves.
+    const ring = opts.ring != null && pic[opts.ring] ? ringAttrs(pic[opts.ring], n) : null;
+    const ringSvg = ring ? `<circle class="dd-focus-ring" cx="${ring.cx}" cy="${ring.cy}" r="${ring.r}" fill="none" stroke="#f2b632" stroke-width="7" opacity=".95" style="pointer-events:none"/>` : '';
+    return `<svg class="dd-pic" viewBox="0 0 400 400" role="img" aria-label="${opts.label || 'The picture'}"><rect x="2" y="2" width="396" height="396" rx="18" fill="#fffdf8" stroke="#e4dccd" stroke-width="3"/>${g}${ringSvg}<g style="pointer-events:none">${shapes}</g>${cells}</svg>`;
+  }
+  function ringAttrs(s, n) {
+    const cs = 400 / n;
+    return { cx: r1((s.c + 0.5) * cs), cy: r1((s.r + 0.5) * cs), r: r1(0.47 * cs * (s.big ? 1 : 0.62)) };
   }
   const iconSvg = (s, col, d) => `<svg viewBox="0 0 100 100" width="34" height="34" aria-hidden="true">${shapeSvg({ s, r: 0, c: 0, big: true, col: col || 'blue', d: d || 0 }, 4)}</svg>`;
 
@@ -216,18 +223,26 @@
   @media (prefers-reduced-motion: reduce) { .game-describedraw .glow, .game-describedraw .dd-ring { animation: none; } .game-describedraw .glow { box-shadow: 0 0 0 5px rgba(242,182,50,.7); } }
   .game-describedraw .dd-starters { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 6px 0; }
   .game-describedraw .dd-starters span { background: #f2ead9; border-radius: 999px; padding: 4px 12px; font-weight: 700; font-size: .92rem; }
-  .game-describedraw .dd-rows { display: grid; gap: 8px; }
-  .game-describedraw .dd-row { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 8px 10px; }
-  .game-describedraw .dd-row .num { width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; }
-  .game-describedraw .dd-row .what { font-weight: 800; }
-  .game-describedraw .dd-row .what small { display: block; color: var(--muted); font-weight: 700; }
-  .game-describedraw .dd-ticks { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: 6px; }
-  .game-describedraw .dd-tick { min-height: 46px; border-radius: 10px; border: 2px solid var(--line); background: #fff; font-weight: 800; font-size: .9rem; color: var(--muted); padding: 2px 4px; }
+  .game-describedraw .dd-reveal { display: grid; grid-template-columns: 1fr; gap: 10px; align-items: start; }
+  .game-describedraw .dd-reveal .dd-pic { width: min(100%, 44vh, 460px); }
+  @media (orientation: landscape) and (min-width: 900px) { .game-describedraw .dd-reveal { grid-template-columns: minmax(280px, 420px) minmax(0, 520px); justify-content: center; } .game-describedraw .dd-reveal .dd-pic { width: 100%; } }
+  .game-describedraw .dd-side { display: grid; gap: 8px; max-width: 560px; width: 100%; margin: 0 auto; }
+  .game-describedraw .dd-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  .game-describedraw .dd-chip { min-width: 54px; min-height: 46px; border-radius: 12px; border: 2px solid var(--line); background: #fff; display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; font-weight: 800; color: var(--ink); }
+  .game-describedraw .dd-chip svg { display: block; }
+  .game-describedraw .dd-chip small { font-size: .78rem; color: var(--muted); font-weight: 800; }
+  .game-describedraw .dd-chip.full { background: color-mix(in srgb, var(--pc) 16%, white); border-color: var(--pc); }
+  .game-describedraw .dd-chip.full small { color: var(--ink); }
+  .game-describedraw .dd-chip.on { box-shadow: 0 0 0 3px #f2b632; border-color: #b9860f; }
+  .game-describedraw .dd-what { display: flex; align-items: center; gap: 10px; min-height: 52px; background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 6px 10px; }
+  .game-describedraw .dd-what .num { width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none; }
+  .game-describedraw .dd-what b { display: block; line-height: 1.2; }
+  .game-describedraw .dd-what small { display: block; color: var(--muted); font-weight: 700; }
+  .game-describedraw .dd-ticks { display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: 6px; }
+  .game-describedraw .dd-tick { min-height: 50px; border-radius: 10px; border: 2px solid var(--line); background: #fff; font-weight: 800; font-size: .92rem; color: var(--muted); padding: 2px 4px; }
   .game-describedraw .dd-tick.on { background: color-mix(in srgb, var(--pc) 16%, white); border-color: var(--pc); color: var(--ink); }
   .game-describedraw .dd-tick.all { padding: 2px 10px; }
-  .game-describedraw .dd-reveal { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: start; }
-  @media (orientation: landscape) and (min-width: 900px) { .game-describedraw .dd-reveal { grid-template-columns: minmax(280px, 400px) 1fr; } .game-describedraw .dd-reveal .dd-pic { width: 100%; } }
-  .game-describedraw .dd-total { font-size: 1.3rem; font-weight: 800; text-align: center; margin-top: 8px; }
+  .game-describedraw .dd-total { font-size: 1.3rem; font-weight: 800; text-align: center; }
   .game-describedraw .dd-tabs { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-bottom: 8px; }
   .game-describedraw .dd-tabs button { min-height: 44px; border-radius: 12px; border: 3px solid var(--pc); background: #fff; font-weight: 800; padding: 4px 14px; color: var(--ink); }
   .game-describedraw .dd-tabs button.on { background: var(--pc); color: #fff; }
@@ -242,8 +257,14 @@
   .game-describedraw .dd-log li { padding: 6px 0; border-top: 1px solid var(--line); font-weight: 700; display: flex; justify-content: space-between; gap: 8px; }
   .game-describedraw .dd-msg { min-height: 1.5em; text-align: center; font-weight: 800; color: var(--coral); }
   @media (max-width: 520px) {
-    .game-describedraw .dd-ticks { grid-template-columns: repeat(4, 1fr); }
-    .game-describedraw .dd-tick.all { grid-column: 1 / -1; }
+    .game-describedraw .dd-tick { font-size: .8rem; min-height: 48px; padding: 2px; }
+    .game-describedraw .dd-tick.all { padding: 2px 6px; }
+    .game-describedraw .dd-chips { gap: 4px; }
+    .game-describedraw .dd-chip { min-width: 44px; min-height: 44px; padding: 2px 5px; justify-content: center; }
+    .game-describedraw .dd-chip span { display: none; }
+    .game-describedraw .dd-reveal .dd-pic { width: min(100%, 36vh); }
+    .game-describedraw .dd-total { font-size: 1.1rem; }
+    .game-describedraw .dd-status { min-height: 2.4em; font-size: 1.02rem; margin: 2px 0; }
     .game-describedraw .dd-hero .dd-pic { width: 120px; }
     .game-describedraw .dd-pal button { min-width: 46px; min-height: 46px; }
   }
@@ -251,6 +272,19 @@
       }
 
       const top = () => window.scrollTo(0, 0);
+      // Local GSAP timelines for effects TD.fx has no verb for. Tracked so a tap or leaving can finish them.
+      const LIVE = new Set();
+      const play = (build) => new Promise((res) => {
+        const g = window.gsap;
+        if (!g) { res(); return; }
+        const t = g.timeline({ onComplete: () => { LIVE.delete(t); res(); } });
+        build(t);
+        LIVE.add(t);
+        if (TD.fx.still() || !t.duration()) t.progress(1);
+      });
+      const settle = () => { TD.fx.skip(); for (const t of Array.from(LIVE)) t.progress(1); };
+      // A pause that settle() ends early. (TD.fx.wait resolves at once while GSAP is loaded: its delayedCall has no duration.)
+      const pause = (ms) => play((tl) => tl.to({}, { duration: ms / 1000 }));
       let st = TD.store.get('describedraw:game', null);
       if (st && st.v !== 1) st = null;
       const save = () => { if (st) TD.store.set('describedraw:game', st); };
@@ -307,14 +341,14 @@
         window.scrollTo(0, keep === true ? y : 0);
         const status = h('div', { class: 'dd-status' });
         box.appendChild(status);
-        const next = (label) => h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big glow', onclick: () => { G.step++; TD.beep('good'); guideView(); } }, label));
+        const next = (label) => h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big glow', onclick: () => { G.step++; TD.sound('chime'); guideView(); } }, label));
         if (n === 0) {
           status.textContent = dr.name + ': draw a 3×3 grid on paper, like noughts and crosses.'; status.style.color = dr.color;
           box.appendChild(h('div', { html: GRID_EX }));
           box.appendChild(next('Grid drawn ›'));
         } else if (n === 1) {
           status.textContent = me.name + ': hold the iPad so only you can see it. Tap the glowing eye.'; status.style.color = me.color;
-          box.appendChild(h('div', { class: 'row center' }, h('button', { class: 'btn primary big glow', onclick: () => { G.step = 2; TD.beep('tick'); guideView(); } }, '👁️ Show me the picture')));
+          box.appendChild(h('div', { class: 'row center' }, h('button', { class: 'btn primary big glow', onclick: () => { G.step = 2; TD.sound('tap'); guideView(); } }, '👁️ Show me the picture')));
         } else if (n === 2 || n === 3) {
           const k = n - 2;
           status.textContent = me.name + ': describe shape ' + (k + 1) + '. Say where, what, how big, what colour.'; status.style.color = me.color;
@@ -322,9 +356,8 @@
           box.appendChild(h('div', { class: 'dd-ex' }, '💡 Say: ' + GUIDE_EX[k]));
           box.appendChild(next(k === 0 ? 'I said it. Next shape ›' : 'I said it ›'));
         } else if (n === 4) {
-          status.textContent = 'Turn the iPad round. Compare with ' + dr.name + '’s drawing. Tap each thing that is right.';
-          box.appendChild(h('div', { class: 'dd-reveal' }, svgEl(picSvg(GUIDE_PIC, 3, { nums: true })),
-            checklist(GUIDE_PIC, 3, G.ticks, dr.color, () => guideView(true), true)));
+          status.textContent = 'Turn the iPad round. Tick what ' + dr.name + ' got right, shape by shape.';
+          box.appendChild(checkPanel(GUIDE_PIC, 3, G.ticks, dr.color, { focus: G.focus || 0, onFocus: (i) => { G.focus = i; }, onChange: () => {}, name: dr.name, glow: true }));
           box.appendChild(next('We checked ›'));
         } else {
           const got = G.ticks.flat().filter(Boolean).length;
@@ -336,18 +369,95 @@
         }
       }
 
-      // Checklist for one drawer. ticks[shape][check] booleans; onChange repaints.
-      function checklist(pic, n, ticks, color, onChange, glowFirst) {
-        const rows = h('div', { class: 'dd-rows', style: '--pc:' + color });
-        pic.forEach((s, i) => {
-          const t = ticks[i];
-          const all = t.every(Boolean);
-          rows.appendChild(h('div', { class: 'dd-row' }, h('span', { class: 'num' }, String(i + 1)),
-            h('span', { class: 'what' }, shapeWords(s), h('small', null, placeWords(s, n) + (pic.some((q, j) => j !== i && q.r === s.r && q.c === s.c) ? (s.big ? ', underneath' : ', on top') : ''))),
-            h('div', { class: 'dd-ticks' }, CHECKS.map((c, k) => h('button', { class: 'dd-tick' + (t[k] ? ' on' : ''), 'aria-pressed': t[k] ? 'true' : 'false', onclick: () => { t[k] = !t[k]; TD.beep('tick'); onChange(); } }, (t[k] ? '✓ ' : '') + c)),
-              h('button', { class: 'dd-tick all' + (all ? ' on' : '') + (glowFirst && i === 0 && !all ? ' glow' : ''), onclick: () => { const v = !all; for (let k = 0; k < 4; k++) t[k] = v; TD.beep('tick'); onChange(); } }, all ? 'Clear' : '✓ All 4'))));
+      // Checklist for one drawer: one shape at a time, so it fits a phone with 7 shapes. The chips show every shape's
+      // ticks; the ring in the picture marks the shape being checked and slides to the next one.
+      // o: { focus, onFocus(i), onChange(), name, glow }. ticks[shape][check] booleans, changed in place.
+      function checkPanel(pic, n, ticks, color, o) {
+        let f = Math.max(0, Math.min(pic.length - 1, o.focus || 0));
+        const max = pic.length * 4;
+        const count = () => ticks.flat().filter(Boolean).length;
+        const wrap = svgEl(picSvg(pic, n, { nums: true, grid: 'faint', ring: f, label: 'The picture. Tap a shape to check it.' }));
+        const svg = wrap.querySelector('svg');
+        const chips = h('div', { class: 'dd-chips', role: 'group', 'aria-label': 'Shapes' });
+        const what = h('div', { class: 'dd-what' });
+        const tickRow = h('div', { class: 'dd-ticks' });
+        const total = h('div', { class: 'dd-total', style: 'color:' + color }, (o.name ? o.name + ': ' : ''), '✓ ', h('span', { class: 'dd-got' }, String(count())), ' of ' + max + ' ticks');
+        const gotEl = total.querySelector('.dd-got');
+        let wait = 0;
+        const chipEls = pic.map((s, i) => {
+          const b = h('button', { class: 'dd-chip', onclick: () => focus(i) }, h('b', null, String(i + 1)), h('span', { html: iconSvg(s.s, s.col, s.d).replace('width="34" height="34"', 'width="22" height="22"') }), h('small', null, ''));
+          chips.appendChild(b);
+          return b;
         });
-        return rows;
+        const paintChip = (i) => {
+          const k = ticks[i].filter(Boolean).length;
+          chipEls[i].querySelector('small').textContent = '✓' + k;
+          chipEls[i].classList.toggle('full', k === 4);
+          chipEls[i].classList.toggle('on', i === f);
+          chipEls[i].setAttribute('aria-label', 'Shape ' + (i + 1) + ', ' + k + ' of 4 ticks');
+        };
+        const tickEls = CHECKS.map((c, k) => h('button', { class: 'dd-tick', onclick: () => {
+          const t = ticks[f]; t[k] = !t[k];
+          changed([tickEls[k]], t[k]);
+        } }, c));
+        const allEl = h('button', { class: 'dd-tick all', onclick: () => {
+          const t = ticks[f], v = !t.every(Boolean);
+          const flipped = tickEls.filter((_, k) => t[k] !== v);
+          for (let k = 0; k < 4; k++) t[k] = v;
+          changed(flipped.length ? flipped : [allEl], v);
+          // A full shape moves the ring on to the next shape that still needs checking.
+          if (v) {
+            const next = pic.map((_, j) => (f + 1 + j) % pic.length).find((j) => !ticks[j].every(Boolean));
+            if (next != null) { const my = ++wait; pause(420).then(() => { if (my === wait && wrap.isConnected) focus(next); }); }
+          }
+        } }, '');
+        tickEls.forEach((b) => tickRow.appendChild(b));
+        tickRow.appendChild(allEl);
+        function paintTicks() {
+          const t = ticks[f], s = pic[f], all = t.every(Boolean);
+          tickEls.forEach((b, k) => { b.classList.toggle('on', t[k]); b.setAttribute('aria-pressed', t[k] ? 'true' : 'false'); b.textContent = (t[k] ? '✓ ' : '') + CHECKS[k]; });
+          allEl.classList.toggle('on', all);
+          allEl.classList.toggle('glow', !!o.glow && f === 0 && !all);
+          allEl.textContent = all ? 'Clear' : '✓ All 4';
+          TD.clear(what);
+          what.appendChild(h('span', { class: 'num' }, String(f + 1)));
+          what.appendChild(h('span', null, h('b', null, shapeWords(s)), h('small', null, placeWords(s, n) + (pic.some((q, j) => j !== f && q.r === s.r && q.c === s.c) ? (s.big ? ', underneath' : ', on top') : ''))));
+        }
+        function changed(els, on) {
+          wait++;
+          const before = +gotEl.textContent;
+          paintTicks(); paintChip(f);
+          TD.sound(on ? 'pop' : 'tap');
+          els.forEach((e) => TD.fx.pop(e, { scale: 1.1 }));
+          TD.fx.count(gotEl, before, count(), { duration: 0.35 });
+          o.onChange();
+        }
+        function focus(i) {
+          if (i === f) return;
+          wait++;
+          const old = f; f = i;
+          pic.forEach((_, j) => paintChip(j));
+          paintTicks();
+          o.onFocus(i);
+          const ring = svg.querySelector('.dd-focus-ring');
+          if (ring) {
+            const a = ringAttrs(pic[old], n), z = ringAttrs(pic[i], n);
+            ring.setAttribute('cx', z.cx); ring.setAttribute('cy', z.cy); ring.setAttribute('r', z.r);
+            play((tl) => tl.fromTo(ring, { attr: a }, { attr: z, duration: 0.3, ease: 'power2.inOut' }));
+          }
+          TD.sound('slide');
+        }
+        // Tapping a shape in the picture checks that shape (the top one first when two share a square).
+        svg.addEventListener('click', (e) => {
+          const r = svg.getBoundingClientRect();
+          const c = Math.floor(((e.clientX - r.left) / r.width) * n), rr = Math.floor(((e.clientY - r.top) / r.height) * n);
+          const here = pic.map((s, j) => (s.r === rr && s.c === c ? j : -1)).filter((j) => j >= 0);
+          if (!here.length) return;
+          focus(here.length > 1 && here[here.length - 1] === f ? here[0] : here[here.length - 1]);
+        });
+        pic.forEach((_, j) => paintChip(j));
+        paintTicks();
+        return h('div', { class: 'dd-reveal', style: '--pc:' + color }, wrap, h('div', { class: 'dd-side' }, chips, what, tickRow, total));
       }
 
       // ---------- setup ----------
@@ -418,7 +528,7 @@
         root.appendChild(h('div', { class: 'row center mt' },
           st.level === 'own' ? h('button', { class: 'btn ghost', onclick: () => { st.phase = 'build'; save(); go(); } }, '‹ Change my picture') : null,
           h('button', { class: 'btn primary big', onclick: () => {
-            st.phase = 'reveal'; st.tab = 0; st.ticks = {};
+            st.phase = 'reveal'; st.tab = 0; st.focus = 0; st.ticks = {};
             drawers().forEach((i) => { st.ticks[i] = st.pic.map(() => [false, false, false, false]); });
             save(); go();
           } }, 'Everyone is done. Reveal ›')));
@@ -427,18 +537,13 @@
       function revealView() {
         TD.clear(root); top();
         const ds = drawers(), di = ds[Math.min(st.tab, ds.length - 1)], dp = st.players[di];
-        root.appendChild(h('div', { class: 'dd-status' }, 'Turn the iPad round. Compare each drawing. Tick what ' + dp.name + ' got right.'));
-        if (ds.length > 1) root.appendChild(h('div', { class: 'dd-tabs' }, ds.map((i, k) => h('button', { class: k === st.tab ? 'on' : '', style: '--pc:' + st.players[i].color, onclick: () => { st.tab = k; save(); revealView(); } }, st.players[i].name))));
-        const got = st.ticks[di].flat().filter(Boolean).length, max = st.pic.length * 4;
-        const lay = h('div', { class: 'dd-reveal' },
-          svgEl(picSvg(st.pic, st.n, { nums: true, grid: 'faint' })),
-          h('div', null, checklist(st.pic, st.n, st.ticks[di], dp.color, () => { save(); const y = window.scrollY; revealView(); window.scrollTo(0, y); }),
-            h('div', { class: 'dd-total', style: 'color:' + dp.color }, dp.name + ': ✓ ' + got + ' of ' + max + ' ticks')));
-        root.appendChild(lay);
+        root.appendChild(h('div', { class: 'dd-status' }, 'Turn the iPad round. Tick what ' + dp.name + ' got right, shape by shape.'));
+        if (ds.length > 1) root.appendChild(h('div', { class: 'dd-tabs' }, ds.map((i, k) => h('button', { class: k === st.tab ? 'on' : '', style: '--pc:' + st.players[i].color, onclick: () => { st.tab = k; st.focus = 0; save(); revealView(); } }, st.players[i].name))));
+        root.appendChild(checkPanel(st.pic, st.n, st.ticks[di], dp.color, { focus: st.focus || 0, onFocus: (i) => { st.focus = i; save(); }, onChange: save, name: dp.name }));
         const last = st.tab >= ds.length - 1;
         root.appendChild(h('div', { class: 'row center mt' },
           h('button', { class: 'btn ghost', onclick: () => { st.phase = 'describe'; save(); const d = st.players[describer()]; TD.clear(root); TD.passTo(d, 'Back to ' + d.name + '. Everyone else, look away.').then(() => { if (alive) go(); }); } }, '‹ Not done yet'),
-          h('button', { class: 'btn primary big', onclick: () => { if (!last) { st.tab++; save(); revealView(); top(); return; } finishRound(); } }, last ? 'We agree. Done ›' : 'Next: ' + st.players[ds[st.tab + 1]].name + ' ›')));
+          h('button', { class: 'btn primary big', onclick: () => { if (!last) { st.tab++; st.focus = 0; save(); revealView(); top(); return; } finishRound(); } }, last ? 'We agree. Done ›' : 'Next: ' + st.players[ds[st.tab + 1]].name + ' ›')));
       }
       function finishRound() {
         const ds = drawers();
@@ -446,7 +551,7 @@
         const max = ds.length * st.pic.length * 4;
         st.log = st.log.filter((x) => x.round !== st.round).concat([{ round: st.round, by: describer(), got, max, level: st.level, pic: st.pic, n: st.n }]);
         st.phase = 'summary';
-        save(); TD.beep('good'); go();
+        save(); TD.sound('chime'); go();
       }
       function logCard() {
         return h('div', { class: 'card mt' }, h('h3', null, 'Pictures so far'), h('ul', { class: 'dd-log' }, st.log.map((x) => h('li', null,
@@ -457,10 +562,11 @@
         const x = st.log[st.log.length - 1];
         const d = st.players[x.by];
         root.appendChild(h('div', { class: 'card center' },
-          h('h2', null, '✓ ' + x.got + ' of ' + x.max + ' ticks'),
+          h('h2', null, '✓ ', h('span', { class: 'dd-sum' }, '0'), ' of ' + x.max + ' ticks'),
           h('p', null, 'from ', h('b', { style: 'color:' + d.color }, d.name + '’s'), ' description.'),
           h('div', { class: 'dd-ex' }, '💬 Talk first: which word helped the most? Where did a word mean two things?')));
         root.appendChild(logCard());
+        TD.fx.count(root.querySelector('.dd-sum'), 0, x.got, { duration: 0.6 });
         const more = st.round + 1 < st.total;
         root.appendChild(h('div', { class: 'row center mt' },
           h('button', { class: 'btn ghost', onclick: () => { st.phase = 'reveal'; st.log.pop(); save(); go(); } }, '‹ Change ticks'),
@@ -481,7 +587,7 @@
           h('ul', { class: 'dd-log', style: 'max-width:420px;margin:0 auto;text-align:left' }, done.log.map((x) => h('li', null, h('span', { style: 'color:' + done.players[x.by].color }, done.players[x.by].name + ' described'), h('span', null, x.got + ' of ' + x.max)))),
           h('p', { class: 'small muted mt' }, 'Next time, try to beat ' + got + ', or move up a level.'),
           h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big', onclick: () => setup(done.level) }, 'Play again'), h('button', { class: 'btn ghost', onclick: home }, 'Levels'))));
-        TD.gameOver({ title: '✓ ' + got + ' of ' + max + ' ticks together', sub: done.log.length + ' 🖼️ pictures, ' + LEVELS.find((l) => l.id === done.level).name + ' level.' + bestLine + ' Beat ' + got + ' next time to win together.', color: '#1f4e5f' });
+        TD.gameOver({ title: '✓ ' + got + ' of ' + max + ' ticks together', sub: done.log.length + ' 🖼️ picture' + (done.log.length === 1 ? '' : 's') + ', ' + LEVELS.find((l) => l.id === done.level).name + ' level.' + bestLine + ' Beat ' + got + ' next time to win together.', color: '#1f4e5f' });
       }
 
       // ---------- Make your own: build the picture ----------
@@ -496,7 +602,7 @@
         const msg = h('div', { class: 'dd-msg' });
         root.appendChild(h('div', { class: 'dd-status', style: 'color:' + d.color }, d.name + ': ' + (count < 3 ? 'pick a shape, colour and size. Then tap a square.' : 'add more shapes, or tap Done.') + ' 🔷 ' + count + ' shapes (3 to 7).'));
         const pal = h('div');
-        const seg = (items, cur, set) => h('div', { class: 'dd-pal' }, items.map(([v, label]) => h('button', { class: v === cur ? 'on' : '', onclick: () => { set(v); save(); TD.beep('tick'); buildView(true); }, 'aria-label': typeof label === 'string' ? label : String(v) }, typeof label === 'string' ? label : label)));
+        const seg = (items, cur, set) => h('div', { class: 'dd-pal' }, items.map(([v, label]) => h('button', { class: v === cur ? 'on' : '', onclick: () => { set(v); save(); TD.sound('tap'); buildView(true); }, 'aria-label': typeof label === 'string' ? label : String(v) }, typeof label === 'string' ? label : label)));
         pal.appendChild(seg([[3, '3×3 grid'], [4, '4×4 grid']], b.n, (v) => { if (v !== b.n) { b.n = v; st.n = v; st.pic = []; } }));
         pal.appendChild(seg([['add', '➕ Place'], ['remove', '🧽 Remove']], b.mode, (v) => { b.mode = v; }));
         pal.appendChild(h('div', { class: 'dd-pal' }, SHAPES.map((s) => h('button', { class: s === b.shape ? 'on' : '', 'aria-label': s, onclick: () => { b.shape = s; b.d = 0; b.mode = 'add'; save(); buildView(true); }, html: iconSvg(s, b.col, 0) }))));
@@ -506,24 +612,38 @@
         st.n = b.n;
         const board = svgEl(picSvg(st.pic, b.n, { cells: true, label: 'Your picture. Tap a square.' }));
         board.addEventListener('click', (e) => {
+          settle();
           const cell = e.target.closest && e.target.closest('[data-cell]');
           if (!cell) return;
           const [r, c] = cell.getAttribute('data-cell').split(',').map(Number);
           const here = st.pic.filter((s) => s.r === r && s.c === c);
+          // Not allowed: the shape already there gives a small shake, and the line says why.
+          const no = (text) => {
+            msg.textContent = text; TD.sound('nope');
+            const el = here.length ? board.querySelector('[data-i="' + st.pic.indexOf(here[here.length - 1]) + '"]') : null;
+            if (el) TD.fx.shake(el);
+          };
           if (b.mode === 'remove') {
             if (!here.length) { msg.textContent = 'Nothing to remove there.'; return; }
-            st.pic.splice(st.pic.lastIndexOf(here[here.length - 1]), 1);
-          } else {
-            if (st.pic.length >= 7) { msg.textContent = '7 shapes is the most.'; TD.beep('bad'); return; }
-            if (here.length >= 2) { msg.textContent = 'Two shapes per square at most.'; TD.beep('bad'); return; }
-            if (here.length === 1 && (b.big || !here[0].big)) { msg.textContent = 'To overlap, put a small shape on a big one.'; TD.beep('bad'); return; }
-            st.pic.push({ s: b.shape, r, c, big: b.big, col: b.col, d: DIRS[b.shape] ? b.d : 0 });
+            const k = st.pic.lastIndexOf(here[here.length - 1]);
+            const gone = board.querySelector('[data-i="' + k + '"]');
+            st.pic.splice(k, 1);
+            save();
+            // The shape fades off the grid, then the picture repaints.
+            TD.fx.capture(gone, null, { sound: 'tap' }).then(() => { if (st && st.phase === 'build' && board.isConnected) buildView(true); });
+            return;
           }
-          save(); TD.beep('tick'); buildView(true);
+          if (st.pic.length >= 7) return no('7 shapes is the most.');
+          if (here.length >= 2) return no('Two shapes per square at most.');
+          if (here.length === 1 && (b.big || !here[0].big)) return no('To overlap, put a small shape on a big one.');
+          st.pic.push({ s: b.shape, r, c, big: b.big, col: b.col, d: DIRS[b.shape] ? b.d : 0 });
+          save(); buildView(true);
+          const el = root.querySelector('.dd-builder [data-i="' + (st.pic.length - 1) + '"]');
+          if (el) TD.fx.land(el, { sound: 'place' });
         });
         root.appendChild(h('div', { class: 'dd-builder' }, board, h('div', null, pal, msg)));
         root.appendChild(h('div', { class: 'row center mt' },
-          h('button', { class: 'btn ghost', disabled: !count, onclick: () => { st.pic.pop(); save(); TD.beep('tick'); buildView(true); } }, '↶ Take back'),
+          h('button', { class: 'btn ghost', disabled: !count, onclick: () => { st.pic.pop(); save(); TD.sound('tap'); buildView(true); } }, '↶ Take back'),
           h('button', { class: 'btn primary big', disabled: count < 3, onclick: () => { st.phase = 'describe'; save(); go(); } }, 'Done: describe it ›')));
         if (count) root.appendChild(h('p', { class: 'small muted center' }, 'Tell the drawers: draw a ' + b.n + '×' + b.n + ' grid.'));
         window.scrollTo(0, keep === true ? y : 0);
@@ -531,7 +651,7 @@
 
       home();
       return () => {
-        alive = false; stop(); document.querySelectorAll('.pass-cover').forEach((c) => c.remove());
+        alive = false; stop(); settle(); document.querySelectorAll('.pass-cover').forEach((c) => c.remove());
         dropOffer(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
       };
     },

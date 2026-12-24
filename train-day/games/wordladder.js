@@ -199,7 +199,37 @@
       let overShown = false;
       // `make` phase scratch (not saved until checked)
       let mk = { a: '', b: '', sel: 'a', result: null };
+      let gen = 0; // which puzzle a delayed end card belongs to
       injectCss();
+
+      // ---------- motion (R5) ----------
+      // The page is always painted in its end state first; these timelines only animate from the older look, so a tap,
+      // Take back, reduced motion or no GSAP all leave it right.
+      const LIVE = new Set();
+      const play = (build) => new Promise((res) => {
+        const g = window.gsap;
+        if (!g) { res(); return; }
+        const t = g.timeline({ onComplete: () => { LIVE.delete(t); res(); } });
+        build(t);
+        LIVE.add(t);
+        if (TD.fx.still() || !t.duration()) t.progress(1);
+      });
+      const settle = () => { for (const t of Array.from(LIVE)) t.progress(1); TD.fx.skip(); };
+      // TD.fx.wait resolves at once while GSAP is loaded (td-fx bug, reported), so pauses use a tracked empty tween.
+      const pause = (ms) => play((tl) => tl.to({}, { duration: ms / 1000 }));
+      // The newest rung of ladder k slides in from the side, then its changed letter swells and settles.
+      function slideRung(k) {
+        const lads = root.querySelectorAll('.wl-ladder');
+        const lad = lads[k] || lads[0];
+        if (!lad) return Promise.resolve();
+        const rung = lad.querySelector('.wl-rung.newest') || lad.querySelector('.wl-rung.goal:not(.far)');
+        if (!rung) return Promise.resolve();
+        const ch = rung.querySelector('.wl-t.changed');
+        return play((tl) => {
+          tl.fromTo(rung, { x: 48, opacity: 0 }, { x: 0, opacity: 1, duration: 0.34, ease: 'power2.out' }, 0);
+          if (ch) tl.fromTo(ch, { scale: 1.45 }, { scale: 1, duration: 0.32, ease: 'back.out(2.2)', immediateRender: false }, 0.24);
+        });
+      }
 
       const save = () => { if (S) TD.store.set(KEY, S); };
       const P = (i) => S.players[i];
@@ -384,18 +414,25 @@
       }
 
       function addRung() {
+        settle();
         const c = candidate();
         if (!c || !checkCand(c).ok) return;
         snapshot();
+        const k = S.mode === 'race' ? S.turn : 0;
         ladderOf(S.turn).push(c);
         whoOf(S.turn)[ladderOf(S.turn).length - 1] = S.turn;
         guideEvent('rung');
-        TD.beep(c === S.goal ? 'win' : 'good');
+        TD.sound(c === S.goal ? 'chime' : 'slide');
+        added = k;
         afterTurn(c === S.goal);
+        if (added != null && S.phase !== 'over') slideRung(added);
+        added = null;
       }
+      let added = null; // the ladder that just got a rung, so finish() can show it arriving
       function passTurn() {
+        settle();
         snapshot();
-        TD.beep('tick');
+        TD.sound('tap');
         msg = P(S.turn).name + ' passed.';
         afterTurn(false, true);
       }
@@ -430,6 +467,7 @@
       }
 
       function undo() {
+        settle();
         if (!S.hist.length) return;
         const st = JSON.parse(S.hist.pop());
         Object.assign(S, st);
@@ -488,17 +526,27 @@
 
         const editRow = h('div', { class: 'wl-edit' },
           h('div', { class: 'wl-edit-lab' }, 'Next rung'),
-          tiles(c || t, { tap: (i) => { edit = { pos: i, ch: null }; msg = ''; TD.beep('tick'); renderPlay(); }, sel: edit.pos, cls: 'big' + (edit.pos < 0 ? ' pulse' : '') }));
+          tiles(c || t, { tap: (i) => {
+            settle(); edit = { pos: i, ch: null }; msg = ''; TD.sound('tap'); renderPlay();
+            TD.fx.pop(root.querySelectorAll('.wl-edit .wl-t')[i], { scale: 1.12 });
+          }, sel: edit.pos, cls: 'big' + (edit.pos < 0 ? ' pulse' : '') }));
         const kb = keyboard((k) => {
-          if (edit.pos < 0) { msg = 'First tap a letter in the word.'; renderPlay(); return; }
-          edit.ch = k; TD.beep('tick'); renderPlay();
-        }, [h('button', { class: 'wl-key wide back', 'aria-label': 'Clear', onclick: () => { resetEdit(); renderPlay(); } }, '⌫'), addBtnKey(chk)], edit.pos >= 0 && !edit.ch);
+          settle();
+          if (edit.pos < 0) { msg = 'First tap a letter in the word.'; renderPlay(); TD.fx.shake(root.querySelector('.wl-edit .wl-word'), { sound: 'nope' }); return; }
+          const key = root.querySelector('.wl-kb .wl-key[data-k="' + k + '"]'), at = key ? TD.fx.where(key) : null;
+          edit.ch = k; renderPlay();
+          // The new letter flies up from its key into the word; a word that isn't allowed then shakes.
+          const tile = root.querySelectorAll('.wl-edit .wl-t')[edit.pos];
+          const ok = checkCand(candidate()).ok;
+          TD.fx.move(tile, null, { from: at, duration: 0.3, lift: 1.12, sound: ok ? 'tap' : null })
+            .then(() => { if (!ok && tile.isConnected) TD.fx.shake(root.querySelector('.wl-edit .wl-word'), { sound: 'nope' }); });
+        }, [h('button', { class: 'wl-key wide back', 'aria-label': 'Clear', onclick: () => { settle(); resetEdit(); renderPlay(); } }, '⌫'), addBtnKey(chk)], edit.pos >= 0 && !edit.ch);
 
         const tools = h('div', { class: 'wl-tools' },
-          h('button', { class: 'btn ghost', onclick: () => { hintStep = 1; renderPlay(); } }, '💡 Hint'),
-          S.hist.length ? h('button', { class: 'btn ghost', onclick: () => { if (!undoArmed) { undoArmed = true; renderPlay(); return; } undo(); } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null,
+          h('button', { class: 'btn ghost', onclick: () => { settle(); hintStep = 1; renderPlay(); } }, '💡 Hint'),
+          S.hist.length ? h('button', { class: 'btn ghost', onclick: () => { settle(); if (!undoArmed) { undoArmed = true; renderPlay(); return; } undo(); } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null,
           S.mode === 'race' ? h('button', { class: 'btn ghost', onclick: passTurn }, '⏭ Pass') : null,
-          h('button', { class: 'btn ghost', onclick: () => { if (!giveArmed) { giveArmed = true; renderPlay(); return; } S.gaveUp = true; finish(); } }, giveArmed ? 'Tap again to stop' : '🏳️ Give up'));
+          h('button', { class: 'btn ghost', onclick: () => { settle(); if (!giveArmed) { giveArmed = true; renderPlay(); return; } S.gaveUp = true; finish(); } }, giveArmed ? 'Tap again to stop' : '🏳️ Give up'));
 
         let ladders;
         if (S.mode === 'race') {
@@ -524,27 +572,41 @@
       function finish() {
         S.phase = 'over';
         save();
+        const g0 = ++gen, fresh = added;
         renderOver();
         if (overShown) return;
         overShown = true;
+        let card;
         if (S.gaveUp) {
-          TD.gameOver({ title: 'The ladder is unfinished', sub: 'Look at the shortest ladder on the screen. Which step would you have found?', color: '#1f4e5f' });
-          return;
-        }
-        if (S.mode === 'race') {
+          card = () => TD.gameOver(Object.assign({ title: 'The ladder is unfinished', sub: 'Look at the shortest ladder on the screen. Which step would you have found?', color: '#1f4e5f' },
+            S.mode === 'race' ? { winner: null, players: S.players } : {}));
+        } else if (S.mode === 'race') {
           const done = S.players.map((_, i) => i).filter((i) => S.reached[i] != null);
           const best = Math.min(...done.map((i) => S.reached[i]));
           const win = done.filter((i) => S.reached[i] === best);
           const title = win.length > 1 ? 'A tie: ' + win.map((i) => P(i).name).join(' and ') : P(win[0]).name + ' wins!';
           const each = S.players.map((pl, i) => pl.name + (S.reached[i] != null ? ' ' + S.reached[i] + ' 🪜' : ' did not reach it')).join(' · ');
-          TD.gameOver({ title, sub: 'Fewest steps from ' + U(S.start) + ' to ' + U(S.goal) + ': ' + each + '. The target was ' + S.target + '.', color: win.length > 1 ? '#1f4e5f' : P(win[0]).color });
-          return;
+          card = () => TD.gameOver({ title, sub: 'Fewest steps from ' + U(S.start) + ' to ' + U(S.goal) + ': ' + each + '. The target was ' + S.target + '.', color: win.length > 1 ? '#1f4e5f' : P(win[0]).color,
+            winner: win.length > 1 ? win.map(P) : P(win[0]), players: S.players });
+        } else {
+          const n = S.ladders[0].length - 1;
+          const sub = n < S.target ? 'Shorter than the iPad\'s ladder of ' + S.target + '. How did you find it?'
+            : n === S.target ? 'Right on the target of ' + S.target + '.'
+              : 'The target was ' + S.target + '. Which step could you skip?';
+          card = () => TD.gameOver({ title: 'You reached ' + U(S.goal) + ' in ' + n + ' steps', sub, color: '#2a9d8f' });
         }
-        const n = S.ladders[0].length - 1;
-        const sub = n < S.target ? 'Shorter than the iPad\'s ladder of ' + S.target + '. How did you find it?'
-          : n === S.target ? 'Right on the target of ' + S.target + '.'
-            : 'The target was ' + S.target + '. Which step could you skip?';
-        TD.gameOver({ title: 'You reached ' + U(S.goal) + ' in ' + n + ' steps', sub, color: '#2a9d8f' });
+        if (fresh == null || S.gaveUp) { card(); return; }
+        // On the board first: the last rung slides in, then every finished ladder's goal rung lights up.
+        slideRung(fresh).then(() => {
+          const lads = root.querySelectorAll('.wl-ladder');
+          const lit = S.mode === 'race' ? S.players.map((pl, i) => [lads[i], pl.color]).filter(([l], i) => l && S.reached[i] != null) : [[lads[0], '#2a9d8f']];
+          return Promise.all(lit.map(([l, col]) => {
+            const g = l && l.querySelector('.wl-rung.goal:not(.far)');
+            if (!g) return null;
+            TD.fx.burst(g, col, { n: 12, spread: 70 });
+            return TD.fx.glowLine(g.querySelectorAll('.wl-t'), col, { gap: 0.06 });
+          })).then(() => pause(500));
+        }).then(() => { if (alive && g0 === gen) card(); });
       }
 
       function renderOver() {
@@ -572,9 +634,9 @@
             h('p', { class: 'muted small mt' }, best ? best.length - 1 + ' steps. Other ladders of the same length may exist. Can you find one?' : '')));
         const btns = h('div', { class: 'row center' },
           S.mode === 'make'
-            ? h('button', { class: 'btn primary big', onclick: () => { const ps = S.players; const nm = (S.maker + 1) % ps.length; startNew(ps, nm); } }, 'Next: ' + P((S.maker + 1) % S.players.length).name + ' makes one')
-            : h('button', { class: 'btn primary big', onclick: () => { const ps = S.players; startNew(ps.slice(1).concat(ps[0])); } }, 'Play again'),
-          h('button', { class: 'btn ghost', onclick: () => { TD.store.del(KEY); S = null; setup(); } }, 'Change players'));
+            ? h('button', { class: 'btn primary big', onclick: () => { settle(); gen++; const ps = S.players; const nm = (S.maker + 1) % ps.length; startNew(ps, nm); } }, 'Next: ' + P((S.maker + 1) % S.players.length).name + ' makes one')
+            : h('button', { class: 'btn primary big', onclick: () => { settle(); gen++; const ps = S.players; startNew(ps.slice(1).concat(ps[0])); } }, 'Play again'),
+          h('button', { class: 'btn ghost', onclick: () => { settle(); gen++; TD.store.del(KEY); S = null; setup(); } }, 'Change players'));
         root.appendChild(h('div', { class: 'wl-overwrap' }, banner, wrap, h('div', { class: 'game-over mt' }, btns)));
       }
 
@@ -600,7 +662,7 @@
           mk.result = null;
           if (mk[mk.sel].length < 5) mk[mk.sel] += k;
           if (mk.sel === 'a' && mk.a.length >= 5) mk.sel = 'b';
-          TD.beep('tick'); renderMake();
+          TD.sound('tap'); renderMake();
         }, [h('button', { class: 'wl-key wide back', 'aria-label': 'Delete', onclick: () => { mk.result = null; mk[mk.sel] = mk[mk.sel].slice(0, -1); renderMake(); } }, '⌫'),
           h('button', { class: 'wl-key wide go', 'aria-label': 'Check', onclick: checkMake }, 'Check')]);
         const solversNames = solvers().map((i) => P(i).name).join(' and ');
@@ -621,7 +683,7 @@
       }
       function checkMake() {
         const a = mk.a, b = mk.b;
-        const bad = (why) => { mk.result = { ok: false, why }; TD.beep('bad'); renderMake(); };
+        const bad = (why) => { mk.result = { ok: false, why }; renderMake(); TD.fx.shake(root.querySelector('.wl-make .wl-status'), { sound: 'nope' }); };
         if (a.length < 3) return bad('The start word needs 3, 4 or 5 letters.');
         if (b.length !== a.length) return bad('The goal needs ' + a.length + ' letters, like ' + U(a) + '.');
         if (!TD.WORDS.isWord(a)) return bad('❌ ' + U(a) + ' is not in the word list.');
@@ -631,7 +693,7 @@
         const path = shortestPath(wlGraph(a.length), a, b);
         if (!path) return bad('I can\'t find a ladder from ' + U(a) + ' to ' + U(b) + ' with everyday words. Try another goal.');
         mk.result = { ok: true, target: path.length - 1 };
-        TD.beep('good');
+        TD.sound('chime');
         S.len = a.length;
         renderMake();
       }
@@ -656,7 +718,7 @@
 .game-wordladder .wl-word.big .wl-t { width: 62px; height: 70px; font-size: 2.3rem; border-radius: 14px; }
 .game-wordladder button.wl-t { cursor: pointer; }
 .game-wordladder .wl-t.sel { border-color: #e4572e; border-width: 4px; background: #fff4c9; transform: translateY(-4px); }
-.game-wordladder .wl-word.pulse .wl-t { animation: wl-pulse 1.4s ease-in-out infinite; }
+.game-wordladder .wl-word.pulse .wl-t { animation: wl-pulse 1.4s ease-in-out 3; }
 @keyframes wl-pulse { 0%,100% { box-shadow: 0 2px 0 #cfc4b0; } 50% { box-shadow: 0 0 0 5px rgba(242,182,50,.55); } }
 
 .game-wordladder .wl-head { display: flex; flex-direction: column; gap: 8px; }
@@ -680,8 +742,6 @@
 .game-wordladder .wl-rung::before { content: ''; position: absolute; left: 22px; right: 22px; top: 50%; height: 8px; margin-top: -4px; border-radius: 4px; background: linear-gradient(180deg, #e0ac74, #c48a52); z-index: 0; }
 .game-wordladder .wl-rung > * { position: relative; z-index: 1; }
 .game-wordladder .wl-rung.blank .wl-t { background: #f6f1e7; border-style: dashed; box-shadow: none; }
-.game-wordladder .wl-rung.newest .wl-word { animation: wl-in .3s ease-out; }
-@keyframes wl-in { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
 .game-wordladder .wl-num { width: 22px; font-size: .8rem; font-weight: 800; color: #6b4a00; text-align: center; }
 .game-wordladder .wl-ladder.small .wl-t { width: 26px; height: 30px; font-size: 1rem; border-radius: 6px; border-width: 2px; }
 .game-wordladder .wl-ladder.small .wl-num { width: 14px; font-size: .7rem; }
@@ -708,9 +768,9 @@
 .game-wordladder .wl-key:active { transform: translateY(2px); box-shadow: 0 1px 0 #cfc4b0; }
 .game-wordladder .wl-key.back { background: linear-gradient(180deg, #f6efe2, #e6dccb); }
 .game-wordladder .wl-key.go { background: linear-gradient(180deg, #3bb3a4, #2a9d8f); color: #fff; box-shadow: 0 3px 0 #1d6f65; }
-.game-wordladder .wl-key.go:not(:disabled) { animation: wl-pulse 1.4s ease-in-out infinite; }
+.game-wordladder .wl-key.go:not(:disabled) { animation: wl-pulse 1.4s ease-in-out 3; }
 .game-wordladder .wl-key:disabled { opacity: .4; }
-.game-wordladder .wl-kb.pulse .wl-key:not(.back):not(.go) { animation: wl-pulse 1.4s ease-in-out infinite; }
+.game-wordladder .wl-kb.pulse .wl-key:not(.back):not(.go) { animation: wl-pulse 1.4s ease-in-out 3; }
 @media (prefers-reduced-motion: reduce) { .game-wordladder .wl-key, .game-wordladder .wl-word.pulse .wl-t, .game-wordladder .wl-rung.newest .wl-word { animation: none !important; } }
 .game-wordladder .wl-num.by { color: var(--pc); }
 .game-wordladder .wl-num.by::before { content: ''; display: block; width: 10px; height: 10px; margin: 0 auto 1px; border-radius: 50%; background: var(--pc); }
@@ -782,7 +842,7 @@ body.wl-gwait .td-guide-bubble .btn.primary { display: none; }
 
       setup();
       return () => {
-        alive = false; setWait(null);
+        alive = false; gen++; settle(); setWait(null);
         if (TD.guideCancel) TD.guideCancel(); // a guide or a "Show me how" card never follows the family out of the game
         else document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
       };

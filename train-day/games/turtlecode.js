@@ -236,7 +236,7 @@
     <p>Sit side by side so everyone sees the iPad. One player codes. The others guess.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Tap tiles to add them to the program strip.</li>
+      <li>Tap tiles, or drag them, into the program strip.</li>
       <li>Say out loud what the turtle will do.</li>
       <li>The others tap the board where they think it stops.</li>
       <li>Tap <b>Run</b>. Watch the turtle walk and draw.</li>
@@ -261,6 +261,8 @@
     <ul>
       <li>Tap a tile in the strip. You can take it out, swap it, or add tiles after it.</li>
       <li><b>↶ Take back</b> undoes your last change. <b>Clear</b> empties the strip.</li>
+      <li>Drop a dragged tile on a tile in the strip to put it just after that one.</li>
+      <li>While the turtle walks, <b>⏩ Skip to the end</b> shows the finished drawing at once.</li>
     </ul>
     <h3>The levels</h3>
     <ul>
@@ -459,10 +461,17 @@
         S.work[W.p.id] = TCS.fmt(W.prog); save();
         clearDrawing(); drawBench();
       }
-      function addTile(t) {
+      // at: where the tile goes ({ path, pos }; default the caret). from: the palette tile it flies in from.
+      function addTile(t, at, quiet) {
+        if (play) return;
+        TD.fx.skip();
         if (TCS.count(W.prog) >= 40) { setStatus('That is 40 tiles, the most a program can have.'); return; }
-        TD.beep('tick');
+        if (!quiet) TD.sound('tap');
+        const src = root.querySelector('.tc-pal [data-t="' + t + '"]');
+        const from = src ? TD.fx.where(src) : null;
+        let placed = null;
         edit(() => {
+          if (at) W.cursor = { path: at.path.slice(), pos: at.pos };
           const list = listAt(W.cursor.path);
           let item;
           if (t === 'REP') item = { k: 'REP', n: 2, body: [] };
@@ -470,8 +479,56 @@
           else if (t === 'C') item = { k: 'C', c: nextColour() };
           else item = { k: t };
           list.splice(W.cursor.pos, 0, item);
+          placed = { path: W.cursor.path.join('.'), idx: W.cursor.pos };
           if (t === 'REP') W.cursor = { path: W.cursor.path.concat(W.cursor.pos), pos: 0 };
           else W.cursor = { path: W.cursor.path, pos: W.cursor.pos + 1 };
+        });
+        // The new tile travels from the palette into its place in the strip. A copy flies over the page, because
+        // the strip scrolls and would clip the real tile on its way in.
+        const el = placed && root.querySelector('.tc-strip [data-path="' + placed.path + '"][data-idx="' + placed.idx + '"]');
+        if (el && from && !TD.fx.still()) {
+          el.style.visibility = 'hidden';
+          TD.fx.arc({ html: el.outerHTML.replace('<button', '<button style="width:' + el.offsetWidth + 'px;min-height:' + el.offsetHeight + 'px"'), size: el.offsetWidth, cls: 'tc-tok' }, from, el, { height: 24, duration: 0.3, scale: 1.08 })
+            .then(() => { el.style.visibility = ''; });
+        }
+      }
+      // Drag a palette tile into the program: drop it on a tile (it goes after that one), on a + slot, or on the
+      // caret. Tapping still adds it at the caret.
+      function dropSpot(t) {
+        if (t.classList.contains('tc-caret')) return { path: W.cursor.path, pos: W.cursor.pos };
+        if (t.classList.contains('tc-strip')) return { path: [], pos: W.prog.length };
+        const path = t.dataset.path ? t.dataset.path.split('.').map(Number) : [];
+        const idx = +t.dataset.idx;
+        if (t.classList.contains('tc-slot')) return { path, pos: idx };
+        if (t.classList.contains('t-rep') && t.dataset.f != null) { const it = listAt(path)[idx]; return { path: path.concat(idx), pos: it.body.length }; }
+        return { path, pos: idx + 1 };
+      }
+      function enableDrag() {
+        TD.fx.undrag();
+        if (G || play) return; // the guided round teaches taps
+        root.querySelectorAll('.tc-pal .tc-tile:not(:disabled)').forEach((tile) => {
+          TD.fx.drag(tile, {
+            targets: () => {
+              const strip = root.querySelector('.tc-strip');
+              if (!strip) return [];
+              const list = Array.from(strip.querySelectorAll('.tc-tile, .tc-slot, .tc-caret'));
+              if (!TCS.count(W.prog)) list.push(strip);
+              return list;
+            },
+            legal: (t) => {
+              if (tile.dataset.t !== 'REP') return true;
+              const spot = dropSpot(t); // a Repeat can sit at most 2 deep
+              return spot.path.length < 2;
+            },
+            dropSound: null,
+            onDrop: (t) => {
+              if (play) return false;
+              if (TCS.count(W.prog) >= 40) { setStatus('That is 40 tiles, the most a program can have.', 'bad'); return false; }
+              TD.sound('place');
+              addTile(tile.dataset.t, dropSpot(t), true);
+              return true;
+            },
+          });
         });
       }
       function nextColour() {
@@ -509,6 +566,7 @@
         setStatus(statusText());
         if (W.result) paintResult();
         paintGuide();
+        enableDrag();
       }
 
       function statusText() {
@@ -562,25 +620,61 @@
         svg.querySelector('.tc-hit').addEventListener('click', boardTap);
         return wrap;
       }
-      function placeTurtle(x, y, ms, pen, col) {
-        if (RM()) ms = 0;
-        turtleG.style.transition = ms ? 'transform ' + ms + 'ms ease-in-out' : 'none';
-        turtleG.style.transform = `translate(${x}px, ${y}px) rotate(${turnDeg}deg) scale(1.3)`;
+      // The turtle's place is set straight on its transform; runs move it with GSAP (glide/turn below).
+      function setT(x, y, deg) {
+        turtleG.style.transition = 'none';
+        turtleG.style.transform = `translate(${x}px, ${y}px) rotate(${deg}deg) scale(1.3)`;
+      }
+      function penDot(pen, col) {
         const dot = turtleG.querySelector('.tc-pen');
         dot.setAttribute('fill', pen ? PENS[col] : '#fff');
         dot.setAttribute('stroke', pen ? '#fff' : PENS[col]);
         dot.setAttribute('stroke-width', '.035');
+      }
+      function placeTurtle(x, y, ms, pen, col) {
+        setT(x, y, turnDeg);
+        penDot(pen, col);
         turtleG.dataset.x = x; turtleG.dataset.y = y;
       }
+      // One tween at a time during a run, kept in play.tw so Stop and Skip can finish it at once.
+      function tweenTo(obj, vars, end, update) {
+        return new Promise((res) => {
+          const g = window.gsap, me = play;
+          const fin = () => { if (me) me.tw = null; res(); };
+          if (!g || RM() || TD.fx.still() || !vars.duration || (me && me.fast)) {
+            // No motion: jump, then pause as long as the move would take, so each step can still be followed.
+            Object.assign(obj, end); update();
+            if (me && !me.fast && vars.duration) wait(vars.duration * 1000).then(fin); else fin();
+            return;
+          }
+          const t = g.to(obj, Object.assign({}, vars, { onUpdate: update, onComplete: () => { Object.assign(obj, end); update(); fin(); } }));
+          if (me) me.tw = t;
+        });
+      }
+      // Forward: the turtle glides along its squares (MotionPathPlugin) and the pen line grows behind it.
+      function glide(pts, ms, ln) {
+        const p = { x: pts[0][0], y: pts[0][1] };
+        const last = pts[pts.length - 1];
+        const path = pts.map(([x, y]) => ({ x, y }));
+        const vars = window.MotionPathPlugin ? { motionPath: { path, curviness: 0 }, duration: ms / 1000, ease: 'power1.inOut' }
+          : { x: last[0], y: last[1], duration: ms / 1000, ease: 'power1.inOut' };
+        return tweenTo(p, vars, { x: last[0], y: last[1] }, () => {
+          setT(p.x, p.y, turnDeg);
+          if (ln) { ln.setAttribute('x2', p.x); ln.setAttribute('y2', p.y); }
+        });
+      }
+      function turn(from, to, ms, x, y) {
+        const r = { d: from };
+        return tweenTo(r, { d: to, duration: ms / 1000, ease: 'power2.inOut' }, { d: to }, () => setT(x, y, r.d));
+      }
       function clearDrawing() { if (drawLayer) TD.clear(drawLayer); if (markLayer) TD.clear(markLayer); }
-      function addLine(m, ms) {
+      function addLine(m) {
         const NS = 'http://www.w3.org/2000/svg';
         const ln = document.createElementNS(NS, 'line');
         ln.setAttribute('x1', m[0]); ln.setAttribute('y1', m[1]); ln.setAttribute('x2', m[2]); ln.setAttribute('y2', m[3]);
         ln.setAttribute('stroke', PENS[m[5]]); ln.setAttribute('stroke-width', '.22'); ln.setAttribute('stroke-linecap', 'round');
-        ln.setAttribute('pathLength', '1');
-        if (ms && !RM()) { ln.style.strokeDasharray = '1'; ln.style.strokeDashoffset = '1'; ln.style.animation = `tc-draw ${ms}ms linear forwards`; }
         drawLayer.appendChild(ln);
+        return ln;
       }
       function paintGuesses() {
         const g = svg && svg.querySelector('.tc-guess');
@@ -599,8 +693,10 @@
         const x = Math.max(0, Math.min(TCS.SIZE, Math.round(m.x))), y = Math.max(0, Math.min(TCS.SIZE, Math.round(m.y)));
         const who = W.guessers[W.guesses.length];
         W.guesses.push({ name: who.name, color: who.color, x, y });
-        TD.beep('tick');
+        TD.sound('tap');
         paintGuesses();
+        const dots = svg.querySelectorAll('.tc-guess > g');
+        if (dots.length) TD.fx.land(dots[dots.length - 1]);
         if (W.guesses.length >= W.guessers.length) { W.phase = 'edit'; startRun('run'); }
         else askGuess();
       }
@@ -629,18 +725,18 @@
             const isSel = W.sel && W.sel.path.join() === path.join() && W.sel.idx === idx;
             if (it.k === 'REP') {
               const box = h('div', { class: 'tc-rep' + (isSel ? ' sel' : '') + (W.cursor.path.join() === path.concat(idx).join() ? ' open' : '') });
-              const lab = h('button', { class: 'tc-tile t-rep', 'data-f': me, onclick: () => select(path, idx) },
+              const lab = h('button', { class: 'tc-tile t-rep', 'data-f': me, 'data-path': path.join('.'), 'data-idx': idx, onclick: () => select(path, idx) },
                 h('span', { class: 'ic', html: tileIcon('REP') }), h('span', { class: 'num' }, it.n + '×'), h('span', { class: 'w' }, 'Repeat'));
               flatEls[me] = lab;
               box.appendChild(lab);
               const inner = h('div', { class: 'tc-rep-in' });
               render(it.body, path.concat(idx), inner);
               if (W.cursor.path.join() === path.concat(idx).join() && W.cursor.pos === it.body.length) inner.appendChild(caret());
-              else inner.appendChild(h('button', { class: 'tc-slot', 'aria-label': 'Add tiles inside this Repeat', onclick: () => { W.cursor = { path: path.concat(idx), pos: it.body.length }; W.sel = null; drawBench(); } }, '+'));
+              else inner.appendChild(h('button', { class: 'tc-slot', 'data-path': path.concat(idx).join('.'), 'data-idx': it.body.length, 'aria-label': 'Add tiles inside this Repeat', onclick: () => { W.cursor = { path: path.concat(idx), pos: it.body.length }; W.sel = null; drawBench(); } }, '+'));
               box.appendChild(inner);
               into.appendChild(box);
             } else {
-              const el = h('button', { class: 'tc-tile t-' + tileClass(it.k) + (isSel ? ' sel' : ''), 'data-f': me, onclick: () => select(path, idx) },
+              const el = h('button', { class: 'tc-tile t-' + tileClass(it.k) + (isSel ? ' sel' : ''), 'data-f': me, 'data-path': path.join('.'), 'data-idx': idx, onclick: () => select(path, idx) },
                 h('span', { class: 'ic', html: tileIcon(it.k, PENS[it.c]) }),
                 it.k === 'F' ? h('span', { class: 'num' }, String(it.n)) : null,
                 h('span', { class: 'w' }, it.k === 'C' ? PEN_NAMES[it.c] : WORD[it.k]));
@@ -651,7 +747,7 @@
         };
         render(W.prog, [], strip);
         if (!W.cursor.path.length && W.cursor.pos === W.prog.length) strip.appendChild(caret());
-        else strip.appendChild(h('button', { class: 'tc-slot end', 'aria-label': 'Add tiles at the end', onclick: () => { W.cursor = { path: [], pos: W.prog.length }; W.sel = null; drawBench(); } }, '+'));
+        else strip.appendChild(h('button', { class: 'tc-slot end', 'data-path': '', 'data-idx': W.prog.length, 'aria-label': 'Add tiles at the end', onclick: () => { W.cursor = { path: [], pos: W.prog.length }; W.sel = null; drawBench(); } }, '+'));
         if (!TCS.count(W.prog)) strip.appendChild(h('span', { class: 'tc-empty' }, 'Your program goes here'));
         return strip;
       }
@@ -726,8 +822,15 @@
         startRun(how);
       }
       function resetTurtle() { heading = W.p.start[2]; turnDeg = heading * 45; placeTurtle(W.p.start[0], W.p.start[1], 0, true, 0); }
-      function stopPlay() { if (play) { play.cancel = true; clearTimeout(play.t); play = null; } }
-      const wait = (ms) => new Promise((r) => { play.t = setTimeout(r, ms); });
+      function stopPlay() {
+        if (!play) return;
+        const me = play;
+        me.cancel = true; me.fast = true; play = null;
+        clearTimeout(me.t);
+        if (me.tw) me.tw.progress(1);
+        if (me.wake) me.wake();
+      }
+      const wait = (ms) => { const me = play; return new Promise((r) => { if (!me || me.fast) { r(); return; } me.wake = () => { me.wake = null; r(); }; me.t = setTimeout(me.wake, ms); }); };
       async function startRun(how) {
         const res = TCS.run(W.prog, W.p.start);
         clearDrawing(); resetTurtle();
@@ -739,7 +842,9 @@
         const stepBtn = h('button', { class: 'btn big primary tc-next' }, '👣 Next step');
         const goBtn = h('button', { class: 'btn big' }, '▶ Run the rest');
         const stopBtn = h('button', { class: 'btn ghost', onclick: () => { stopPlay(); drawBench(); } }, '⏹ Stop');
-        if (how === 'step') rb.append(stepBtn, goBtn, stopBtn); else rb.append(stopBtn);
+        // Skip: the turtle jumps to the end and the finished picture shows at once (same verdict as a full run).
+        const skipBtn = h('button', { class: 'btn ghost tc-skip', onclick: () => { if (play !== me) return; stopPlay(); endRun(me); } }, '⏩ Skip to the end');
+        if (how === 'step') rb.append(stepBtn, goBtn, stopBtn); else rb.append(skipBtn, stopBtn);
         const T = runSpeed(res);
         let stepGo = null;
         stepBtn.onclick = () => { if (stepGo) { const g = stepGo; stepGo = null; g(); } };
@@ -761,7 +866,12 @@
         }
         if (me.cancel || !alive) return;
         play = null;
-        W.result = { res, cmp: W.p.target ? TCS.compare(res.segs, W.p.target) : null };
+        endRun(me);
+      }
+      function endRun(me) {
+        if (!alive || !W) return;
+        clearDrawing(); // the finished picture is drawn again, square by square, by paintResult()
+        W.result = { res: me.res, cmp: W.p.target ? TCS.compare(me.res.segs, W.p.target) : null };
         root.querySelector('.tc-lay').classList.remove('busy');
         Object.values(flatEls).forEach((el) => el.classList.remove('running'));
         finishRun();
@@ -792,19 +902,26 @@
       }
       async function playEvent(ev, T) {
         if (ev.k === 'F') {
-          for (const m of ev.moves) {
-            if (m[4]) addLine(m, T.mv);
-            placeTurtle(m[2], m[3], T.mv, m[4], m[5]);
-            await wait(T.mv);
+          if (ev.moves.length) {
+            const m0 = ev.moves[0];
+            const pts = [[m0[0], m0[1]]].concat(ev.moves.map((m) => [m[2], m[3]]));
+            penDot(m0[4], m0[5]);
+            // One growing line for the whole Forward; the finished picture is redrawn square by square later.
+            const ln = m0[4] ? addLine([m0[0], m0[1], m0[0], m0[1], true, m0[5]]) : null;
+            await glide(pts, T.mv * ev.moves.length, ln);
+            const end = pts[pts.length - 1];
+            turtleG.dataset.x = end[0]; turtleG.dataset.y = end[1];
             if (play && play.cancel) return;
           }
-          if (ev.bump) { turtleG.classList.add('bump'); setTimeout(() => turtleG && turtleG.classList.remove('bump'), 500); TD.beep('bad'); await wait(400); }
+          if (ev.bump) { turtleG.classList.add('bump'); setTimeout(() => turtleG && turtleG.classList.remove('bump'), 500); TD.sound('nope'); await wait(400); }
         } else if (ev.k === 'L' || ev.k === 'R' || ev.k === 'l' || ev.k === 'r') {
+          const from = turnDeg;
           turnDeg += { L: -90, R: 90, l: -45, r: 45 }[ev.k];
-          placeTurtle(ev.x, ev.y, T.turn, ev.pen, ev.col);
-          await wait(T.turn);
+          await turn(from, turnDeg, T.turn, ev.x, ev.y);
+          placeTurtle(ev.x, ev.y, 0, ev.pen, ev.col);
         } else {
           placeTurtle(ev.x, ev.y, 0, ev.pen, ev.col);
+          if (ev.k === 'U' || ev.k === 'D' || ev.k === 'C') TD.fx.pop(turtleG.querySelector('.tc-pen'), { scale: 1.6 });
           await wait(T.other);
         }
       }
@@ -827,7 +944,7 @@
         else if (r.res.stop === 'long') v = { text: 'That program runs a very long time. Try smaller Repeat numbers.', kind: 'bad' };
         else if (W.mode === 'make') v = { text: 'Done: ' + n + ' tiles.' + gtext + ' Change it, or tap Save to keep it.', kind: 'good' };
         else if (r.cmp.match) {
-          TD.beep('good');
+          TD.sound('chime');
           const prev = S.solved[W.p.id];
           const firstTime = !prev;
           if (W.p.level !== 'quick') S.solved[W.p.id] = Math.min(prev || 99, n);
@@ -845,6 +962,11 @@
         }
         W.verdict = v;
         drawBench(); // back to the normal buttons; the finished picture is drawn again at once
+        // A match shows on the board: the lines swell once and a few green dots drift from the turtle.
+        if (r.cmp && r.cmp.match && drawLayer) {
+          TD.fx.pop(drawLayer, { scale: 1.03 });
+          if (turtleG) TD.fx.burst(turtleG, '#2a9d8f');
+        }
       }
       function paintResult() {
         const r = W.result, v = W.verdict;
@@ -967,7 +1089,7 @@
             h('button', { class: 'btn primary', onclick: () => {
               const name = inp.value.trim() || pick;
               gallery.push({ id: Date.now().toString(36), name, by: coder().name, start: W.p.start.slice(), prog: TCS.fmt(W.prog), tiles: TCS.count(W.prog), date: new Date().toLocaleDateString() });
-              saveGallery(); TD.beep('good');
+              saveGallery(); TD.sound('chime');
               S.work.free = ''; S.idea = ''; save();
               makeHome();
             } }, '💾 Save to the gallery'),
@@ -977,7 +1099,7 @@
 
       home();
       return () => {
-        alive = false; stopPlay(); dropOffer();
+        alive = false; stopPlay(); dropOffer(); TD.fx.undrag(root); TD.fx.skip();
         const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
       };
     },
@@ -987,6 +1109,14 @@
     if (document.getElementById('css-' + ID)) return;
     const css = `
 .game-turtlecode .tc-home { max-width: 640px; margin: 0 auto 14px; }
+.td-fx-token.tc-tok { border-radius: 0; box-shadow: none; background: none; display: flex; align-items: center; justify-content: center; overflow: visible; }
+.td-fx-token.tc-tok .tc-tile { flex: none; position: relative; width: 58px; min-height: 62px; border-radius: 12px; border: 2px solid rgba(35,48,58,.55); box-shadow: 0 6px 8px rgba(35,48,58,.3); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3px 2px; color: #23303a; background: #fff; font: 800 1rem var(--td-font, inherit); }
+.td-fx-token.tc-tok .tc-tile .ic { width: 24px; height: 24px; display: block; }
+.td-fx-token.tc-tok .tc-tile .ic svg { width: 100%; height: 100%; display: block; }
+.td-fx-token.tc-tok .tc-tile .num { position: absolute; top: 2px; right: 5px; font-weight: 900; font-size: .95rem; }
+.td-fx-token.tc-tok .tc-tile .w { font-size: .72rem; font-weight: 800; line-height: 1.1; margin-top: 3px; }
+.td-fx-token.tc-tok .t-go { background: #d8ecf2; } .td-fx-token.tc-tok .t-turn { background: #fbe9b9; } .td-fx-token.tc-tok .t-pen { background: #ece3f6; }
+.td-fx-token.tc-tok .t-col { background: #fde3d8; } .td-fx-token.tc-tok .t-rep { background: #cfeedd; }
 .game-turtlecode .tc-hero svg { width: 150px; height: 150px; display: block; margin: 0 auto 6px; }
 .game-turtlecode .tc-goal { font-size: 1.2rem; font-weight: 800; margin: 4px 0 12px; }
 .game-turtlecode .tc-levels { display: grid; gap: 10px; max-width: 640px; margin: 0 auto; }

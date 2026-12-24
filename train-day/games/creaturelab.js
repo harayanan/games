@@ -202,15 +202,14 @@
   .game-creaturelab .cl-reels { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
   .game-creaturelab .cl-reel { background: #fff; border-radius: 14px; border: 3px solid #163a47; overflow: hidden; display: flex; flex-direction: column; align-items: center; text-align: center; min-height: 150px; position: relative; }
   .game-creaturelab .cl-reel .lab { width: 100%; color: #fff; font-weight: 800; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; padding: 5px 2px; }
-  .game-creaturelab .cl-reel .e { font-size: 3rem; line-height: 1; margin: 12px 0 6px; transition: transform .2s; }
+  .game-creaturelab .cl-reel .e { font-size: 3rem; line-height: 1; margin: 12px 0 6px; }
   .game-creaturelab .cl-reel .t { font-weight: 800; font-size: 1rem; line-height: 1.15; padding: 0 6px 10px; }
   .game-creaturelab .cl-reel .t small { display: block; font-weight: 700; color: var(--muted); font-size: .78rem; }
-  .game-creaturelab .cl-reel.spin .e { animation: cl-bob .12s linear infinite; filter: blur(1px); }
-  .game-creaturelab .cl-reel.land .e { animation: cl-land .35s ease-out; }
-  @keyframes cl-bob { 0% { transform: translateY(-8px); } 100% { transform: translateY(8px); } }
-  @keyframes cl-land { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
   .game-creaturelab .cl-reel .re { border: 0; background: #f2ead9; border-radius: 10px; font-weight: 800; font-size: .8rem; min-height: 40px; margin: 0 6px 8px; padding: 4px 8px; color: var(--ink); }
-  .game-creaturelab .cl-lever { display: block; margin: 14px auto 2px; min-height: 64px; font-size: 1.25rem; }
+  .game-creaturelab .cl-lever { display: block; margin: 0; min-height: 64px; font-size: 1.25rem; }
+  .game-creaturelab .cl-made-row { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 12px; }
+  .game-creaturelab .cl-made { width: 78px; height: 96px; }
+  .td-fx-token.cl-tok { background: none; box-shadow: none; border-radius: 0; display: flex; align-items: center; justify-content: center; font-size: 34px; line-height: 1; }
   .game-creaturelab .glow { animation: cl-glow 1.4s ease-in-out infinite; }
   @keyframes cl-glow { 0%, 100% { box-shadow: 0 3px 0 var(--rail), 0 0 0 0 rgba(242,182,50,0); } 50% { box-shadow: 0 3px 0 var(--rail), 0 0 0 10px rgba(242,182,50,.6); } }
   .game-creaturelab .cl-status { font-size: 1.15rem; font-weight: 800; text-align: center; min-height: 3.2em; display: flex; align-items: center; justify-content: center; margin: 8px 0; }
@@ -307,7 +306,20 @@
       const rotate = (ps) => { const k = again % ps.length; return ps.slice(k).concat(ps.slice(0, k)); };
       const timers = [];
       const later = (fn, ms) => { const t = setTimeout(() => { if (alive) fn(); }, ms); timers.push(t); };
-      const stopAll = () => { timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); timers.length = 0; if (timerEl) timerEl.stop(); };
+      // Local GSAP timelines (the reels) that TD.fx has no verb for. Tracked so a tap or leaving can finish them.
+      const LIVE = new Set();
+      const play = (build) => new Promise((res) => {
+        const g = window.gsap;
+        if (!g) { res(); return; }
+        const t = g.timeline({ onComplete: () => { LIVE.delete(t); res(); } });
+        build(t);
+        LIVE.add(t);
+        if (TD.fx.still() || !t.duration()) t.progress(1);
+      });
+      // Reels first (their last step starts a hop), then TD.fx.skip() finishes the hops at once.
+      const settle = () => { for (const t of Array.from(LIVE)) t.progress(1); TD.fx.skip(); };
+      root.addEventListener('click', settle, true);
+      const stopAll = () => { settle(); timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); timers.length = 0; if (timerEl) timerEl.stop(); };
       // First visit: offer the quick one. Any tap in the game drops the offer card (without marking it seen).
       let offered = false;
       const dropOffer = () => document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
@@ -317,7 +329,7 @@
         let val = initial || '';
         const out = h('div', { class: 'kb-out' });
         const paint = () => { out.textContent = val || ' '; onChange(val); };
-        const key = (label, fn, cls) => h('button', { class: cls || '', onclick: () => { fn(); TD.beep('tick'); paint(); } }, label);
+        const key = (label, fn, cls) => h('button', { class: cls || '', onclick: () => { fn(); TD.sound('tap'); paint(); } }, label);
         const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((r, ri) => h('div', { class: 'kb-row' },
           r.split('').map((ch) => key(ch, () => { if (val.length < max) { const prev = val.slice(-1); val += (!val || prev === ' ' || prev === '-') ? ch : ch.toLowerCase(); } })),
           ri === 2 ? key('⌫', () => { val = val.slice(0, -1); }, 'm') : null));
@@ -445,25 +457,26 @@
           const reels = h('div', { class: 'cl-reels', style: '--n:2' }, reelEl('head', null), reelEl('body', null));
           const lever = h('button', { class: 'btn sun big cl-lever glow', onclick: () => {
             lever.disabled = true; lever.classList.remove('glow');
-            spinAnim(reels, { head: GUIDE_PARTS.head, body: GUIDE_PARTS.body }, () => { G.step = 1; later(guideView, 700); });
+            spinAnim(reels, { head: GUIDE_PARTS.head, body: GUIDE_PARTS.body }, spec).then(() => { if (G && G.step === 0) { G.step = 1; later(guideView, 700); } });
           } }, '🎰 Spin');
-          box.appendChild(h('div', { class: 'cl-machine' }, reels, lever));
+          const spec = specSlots(null, ['head', 'body']);
+          box.appendChild(h('div', { class: 'cl-machine' }, reels, h('div', { class: 'cl-made-row' }, spec, lever)));
         } else if (n === 1) {
           status.textContent = 'Everyone: draw it on paper. Just 30 seconds. A quick sketch is fine.';
           box.appendChild(recipe({ head: GUIDE_PARTS.head, body: GUIDE_PARTS.body }));
           box.appendChild(h('div', { class: 'cl-ex' }, h('div', null, '💡 For example, a quick one:'), h('div', { html: OWLFISH })));
           timerEl = TD.timer({ seconds: 30, label: 'Optional timer', small: true });
           box.appendChild(timerEl);
-          box.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big glow', onclick: () => { G.step = 2; TD.beep('good'); guideView(); } }, 'Done drawing ›')));
+          box.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big glow', onclick: () => { G.step = 2; TD.sound('chime'); guideView(); } }, 'Done drawing ›')));
         } else if (n === 2) {
           const qi = 0;
           status.textContent = G.up ? me.name + ': answer out loud. Use the starter.' : me.name + ': hold up your drawing. Tap the glowing card for a question.';
           status.style.color = me.color;
-          const qc = qCard(qi, G.up, G.up ? null : () => { G.up = true; TD.beep('tick'); qc.classList.add('up'); qc.classList.remove('glowq'); later(guideView, 550); }, !G.up);
+          const qc = qCard(qi, G.up, G.up ? null : () => { G.up = true; TD.sound('tap'); qc.classList.add('up'); qc.classList.remove('glowq'); later(guideView, 550); }, !G.up);
           box.appendChild(qc);
           if (G.up) {
             box.appendChild(h('div', { class: 'cl-ex' }, '💡 For example: “My Owlfish eats moths at night, because its big owl eyes see in the dark.”'));
-            box.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big glow', onclick: () => { G.step = 3; TD.beep('good'); guideView(); } }, 'I answered ›')));
+            box.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big glow', onclick: () => { G.step = 3; TD.sound('chime'); guideView(); } }, 'I answered ›')));
           }
         } else if (n === 3) {
           status.textContent = 'Pick a name for it. Tap one.';
@@ -473,7 +486,7 @@
             G.name = nm;
             // A second quick one doesn't fill the book with the same practice creature.
             if (!book.some((b) => b.guide && b.name === nm)) { book.push({ id: 'c' + Date.now().toString(36), name: nm, by: me.name, date: today(), parts, guide: true }); saveBook(); }
-            TD.beep('good'); G.step = 4; guideView();
+            TD.sound('chime'); G.step = 4; guideView();
           } }, specimen(parts), nm))));
         } else {
           status.textContent = 'You made 1 creature and answered 1 question. ' + G.name + ' is in the 📗 Creature Book. Your go.';
@@ -485,26 +498,45 @@
       }
       const today = () => new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
-      // Spin animation: each reel flickers, then lands one after another.
-      function spinAnim(reels, result, done) {
-        const keys = Object.keys(result);
-        keys.forEach((k, i) => {
-          const r = reels.querySelector('[data-k="' + k + '"]');
-          if (!r) return;
-          r.classList.add('spin');
+      // Spin animation. The reels are painted with their result first (so a skip or a reload is always right), then
+      // each one rolls through a few parts and settles on its own, one after another. When a reel lands, its part
+      // hops into the creature (spec) if there is one. A tap anywhere finishes it.
+      function spinAnim(reels, result, spec) {
+        const keys = Object.keys(result), hops = [];
+        return Promise.all(keys.map((k, i) => {
+          const old = reels.querySelector('[data-k="' + k + '"]');
+          if (!old) return null;
+          const r = reelEl(k, result[k]);
+          old.replaceWith(r);
           const e = r.querySelector('.e'), t = r.querySelector('.t');
-          // Reduced motion: no flicker, the reels just land.
-          const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-          const iv = calm ? 0 : setInterval(() => { const j = TD.rand(poolSize(k)); e.textContent = partEmoji(k, j); }, 90);
-          timers.push(iv);
-          later(() => {
-            clearInterval(iv);
-            r.replaceWith(reelEl(k, result[k], { cls: 'land' }));
-            TD.beep('tick');
-            if (i === keys.length - 1) done();
-          }, 700 + i * 450);
-          void t;
-        });
+          const fin = partEmoji(k, result[k]);
+          const slot = spec ? spec.querySelector('[data-part="' + k + '"]') : null;
+          if (slot && !TD.fx.still()) slot.style.visibility = 'hidden';
+          const steps = 4 + i;
+          return play((tl) => {
+            tl.set(t, { opacity: 0 });
+            for (let j = 0; j < steps; j++) {
+              tl.call(() => { e.textContent = partEmoji(k, TD.rand(poolSize(k))); });
+              tl.fromTo(e, { y: -22, opacity: 0.45 }, { y: 16, opacity: 0.85, duration: 0.07 + j * 0.008, ease: 'none' });
+            }
+            tl.call(() => { e.textContent = fin; TD.sound('tap'); });
+            tl.fromTo(e, { y: -24, scale: 1.25, opacity: 1 }, { y: 0, scale: 1, opacity: 1, duration: 0.32, ease: 'back.out(2.2)' });
+            tl.to(t, { opacity: 1, duration: 0.2 }, '<0.08');
+            tl.call(() => { if (slot) hops.push(flyPart(e, slot, fin)); });
+          });
+        })).then(() => Promise.all(hops));
+      }
+      // A part hops from its reel onto the creature, then settles there.
+      function flyPart(fromEl, slot, emoji) {
+        const show = () => { slot.textContent = emoji; slot.style.visibility = ''; slot.style.opacity = ''; };
+        if (!slot.isConnected || !fromEl.isConnected) { show(); return null; }
+        return TD.fx.arc({ html: '<span>' + emoji + '</span>', size: 44, cls: 'cl-tok' }, fromEl, slot, { sound: 'place', height: 50 })
+          .then(() => { show(); return TD.fx.land(slot); });
+      }
+      // The creature being made: a head, a body and (on the Bigger level) legs, stacked like the book's specimens.
+      function specSlots(parts, keys) {
+        const slot = (k, cls) => (keys.includes(k) ? h('div', { class: cls, 'data-part': k, style: parts && parts[k] != null ? null : 'opacity:.3' }, parts && parts[k] != null ? partEmoji(k, parts[k]) : '❔') : null);
+        return h('div', { class: 'cl-spec cl-made', 'aria-label': 'Your creature' }, slot('head', 'h'), slot('body', 'b'), slot('legs', 'l'));
       }
 
       // ---------- setup ----------
@@ -556,7 +588,7 @@
               st.parts[k] = v; save();
               const obj = {}; obj[k] = v;
               reels.querySelectorAll('.re').forEach((b) => b.remove());
-              spinAnim(reels, obj, () => { later(spinView, 400); });
+              spinAnim(reels, obj, spec).then(() => { if (st && st.phase === 'spin' && reels.isConnected) spinView(); });
             } }, '🔄 Re-spin') : null,
           })));
         };
@@ -570,9 +602,10 @@
           while (p.body === p.head) p.body = TD.rand(ANIMALS.length);
           st.parts = p; save();
           status.textContent = 'Spinning…';
-          spinAnim(reels, p, () => later(spinView, 450));
+          spinAnim(reels, p, spec).then(() => { if (st && st.phase === 'spin' && reels.isConnected) spinView(); });
         };
-        root.appendChild(h('div', { class: 'cl-machine' }, reels, st.parts ? null : lever));
+        const spec = specSlots(st.parts, L.parts);
+        root.appendChild(h('div', { class: 'cl-machine' }, reels, h('div', { class: 'cl-made-row' }, spec, st.parts ? null : lever)));
         if (!st.parts) status.textContent = 'Tap Spin to make a new creature.';
         else {
           status.textContent = st.respun ? 'This is your creature. Get your pencils ready.' : 'Like it? You may re-spin one part, once.';
@@ -622,7 +655,7 @@
         } else status.textContent = st.qUp ? p.name + ': answer like a scientist. ' + others + ': listen.' : others + ': tap the card for question ' + (asked + 1) + '.';
         let qi = st.qUp ? st.qs[st.qs.length - 1] : null;
         const qc = st.qUp ? qCard(qi, true) : qCard(0, false, () => {
-          const q = nextQ(); st.qs.push(q); st.qUp = true; save(); TD.beep('tick');
+          const q = nextQ(); st.qs.push(q); st.qUp = true; save(); TD.sound('tap');
           const fresh = qCard(q, false); qc.replaceWith(fresh); void fresh.offsetWidth; fresh.classList.add('up'); later(presentView, 600);
         }, true);
         root.appendChild(qc);
@@ -633,7 +666,7 @@
           btns.appendChild(h('button', { class: 'btn primary big', onclick: () => {
             st.qUp = false;
             if (!more) { st.phase = 'name'; }
-            save(); TD.beep('good'); go();
+            save(); TD.sound('chime'); go();
           } }, more ? 'Answered. Next: ❓ ' + (st.qs.length + 1) + ' of ' + st.qn + ' ›' : 'Answered. Name it ›'));
         }
         root.appendChild(btns);
@@ -660,7 +693,7 @@
         const saveBtn = h('button', { class: 'btn primary big' }, '📗 Save in the Creature Book');
         const drawList = () => {
           TD.clear(list);
-          ideas.forEach((nm) => list.appendChild(h('button', { class: 'cl-opt' + (picked === nm ? ' on' : ''), onclick: () => { picked = nm; st.pickName = nm; save(); TD.beep('tick'); drawList(); } }, specimen(parts), nm)));
+          ideas.forEach((nm) => list.appendChild(h('button', { class: 'cl-opt' + (picked === nm ? ' on' : ''), onclick: () => { picked = nm; st.pickName = nm; save(); TD.sound('tap'); drawList(); } }, specimen(parts), nm)));
           list.appendChild(h('button', { class: 'cl-opt' + (typed && picked === typed ? ' on' : ''), onclick: () => { kbw.classList.remove('hidden'); if (typed) { picked = typed; drawList(); } } }, '✏️ ' + (typed || 'Spell our own name')));
           saveBtn.disabled = !picked;
         };
@@ -674,7 +707,7 @@
           book.push(entry); book = book.slice(-80); saveBook();
           st.made.push({ name: picked, color: p.color });
           st.pickName = null; st.adapt = [];
-          TD.beep('good');
+          TD.sound('chime');
           st.pres++; st.qs = []; st.qUp = false; st.swapQ = false;
           if (st.pres >= st.players.length) {
             st.round++;
@@ -682,6 +715,9 @@
             else { st.parts = null; st.respun = false; st.home = null; st.homeOpts = null; st.phase = st.level === 'own' ? 'home' : 'spin'; }
           } else st.phase = st.level === 'own' ? 'explain' : 'present';
           save(); go();
+          // The new name lands in the row of creatures made today.
+          const chip = root.querySelector('.cl-saved .cl-chip:last-child');
+          if (chip) TD.fx.land(chip);
         };
         root.appendChild(h('div', { class: 'row center mt' }, saveBtn));
         root.appendChild(savedRow());
@@ -706,7 +742,7 @@
         root.appendChild(h('div', { class: 'cl-status', style: 'color:' + p.color }, p.name + ': pick the home everyone designs for. Each has three challenges.'));
         root.appendChild(h('div', { class: 'cl-homes' }, st.homeOpts.map((hi) => {
           const hm = HOMES[hi];
-          return h('button', { class: 'cl-opt', style: 'align-items:flex-start', onclick: () => { st.home = hi; st.phase = 'draw'; save(); TD.beep('good'); go(); } },
+          return h('button', { class: 'cl-opt', style: 'align-items:flex-start', onclick: () => { st.home = hi; st.phase = 'draw'; save(); TD.sound('chime'); go(); } },
             h('span', { style: 'font-size:2.2rem;line-height:1' }, hm[0]), h('span', null, cap(hm[1]), h('small', null, hm[3].join(' · '))));
         })));
         root.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: () => { st.homeOpts = null; save(); homePick(); } }, '🔄 Three other homes')));
@@ -724,11 +760,11 @@
           root.appendChild(h('div', { class: 'cl-status', style: 'color:' + p.color }, p.name + ': challenge ' + (k + 1) + ' of 3. Which part of your creature solves it? Tap it, then explain.'));
           root.appendChild(h('div', { class: 'cl-home-card', style: 'margin-bottom:10px' }, h('div', { class: 'e' }, hm[0]), h('div', null, h('div', { class: 'small muted' }, cap(hm[1])), h('div', { class: 'cl-ch' }, '⚠️ ' + ch))));
           const sel = st.adaptSel;
-          root.appendChild(h('div', { class: 'cl-parts', style: '--pc:' + p.color }, ADAPT_PARTS.map(([e, t], i) => h('button', { class: 'cl-part' + (sel === i ? ' on' : ''), onclick: () => { st.adaptSel = i; save(); TD.beep('tick'); explainView(); } }, e + ' ' + t))));
+          root.appendChild(h('div', { class: 'cl-parts', style: '--pc:' + p.color }, ADAPT_PARTS.map(([e, t], i) => h('button', { class: 'cl-part' + (sel === i ? ' on' : ''), onclick: () => { st.adaptSel = i; save(); TD.sound('tap'); explainView(); } }, e + ' ' + t))));
           root.appendChild(h('div', { class: 'cl-ex center' }, sel != null ? 'Say: “My creature has ' + ADAPT_PARTS[sel][1] + ' that … so that it can …”' : 'Say: “My creature has … so that it can …”'));
           root.appendChild(h('div', { class: 'row center mt' },
             k > 0 ? h('button', { class: 'btn ghost', onclick: () => { const last = st.adapt.pop(); st.adaptSel = last ? last.p : null; save(); explainView(); } }, '↶ Take back') : null,
-            h('button', { class: 'btn primary big', disabled: sel == null, onclick: () => { st.adapt.push({ ch, p: sel }); st.adaptSel = null; save(); TD.beep('good'); explainView(); } }, 'Explained ›')));
+            h('button', { class: 'btn primary big', disabled: sel == null, onclick: () => { st.adapt.push({ ch, p: sel }); st.adaptSel = null; save(); TD.sound('chime'); explainView(); } }, 'Explained ›')));
         } else {
           root.appendChild(h('div', { class: 'cl-status', style: 'color:' + p.color }, 'Now the others ask a scientist question.'));
           root.appendChild(h('div', { class: 'cl-page' }, h('ul', null, st.adapt.map((a) => h('li', null, '✅ ' + a.ch + ': ' + ADAPT_PARTS[a.p][0] + ' ' + ADAPT_PARTS[a.p][1])))));

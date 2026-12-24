@@ -85,9 +85,25 @@ TD.register({
     const { h } = TD;
     const KEY = 'jotto:game', OKEY = 'jotto:opts';
     const W = TD.WORDS;
-    let S = null, alive = true, peekTimer = null;
+    let S = null, alive = true, peekTimer = null, gen = 0; // gen: which game a delayed end card belongs to
     const opts = Object.assign({ head: '' }, TD.store.get(OKEY, {}));
     injectCss();
+
+    // ---------- motion (R5) ----------
+    // The page is always painted in its end state first; these timelines only animate from the older look, so a tap,
+    // Take back, reduced motion or no GSAP all leave it right.
+    const LIVE = new Set();
+    const play = (build) => new Promise((res) => {
+      const g = window.gsap;
+      if (!g) { res(); return; }
+      const t = g.timeline({ onComplete: () => { LIVE.delete(t); res(); } });
+      build(t);
+      LIVE.add(t);
+      if (TD.fx.still() || !t.duration()) t.progress(1);
+    });
+    const settle = () => { for (const t of Array.from(LIVE)) t.progress(1); TD.fx.skip(); };
+    // TD.fx.wait resolves at once while GSAP is loaded (td-fx bug, reported), so pauses use a tracked empty tween.
+    const pause = (ms) => play((tl) => tl.to({}, { duration: ms / 1000 }));
     const save = () => { if (S) TD.store.set(KEY, S); };
     const P = (i) => S.players[i];
     const up = (w) => w.toUpperCase();
@@ -204,12 +220,12 @@ TD.register({
         const bad = checkSecret(entry);
         root.appendChild(h('div', { class: 'jt-enter' }, banner, tiles(entry, 'big'),
           h('p', { class: 'jt-status' }, bad || 'Good. Write it on your paper and hide it. Tap Lock.'),
-          keyboard({}, (ch) => { if (entry.length < 5) { entry += ch; TD.beep('tick'); paint(); } }, () => { entry = entry.slice(0, -1); paint(); }, lock, '🔒 Lock', !bad),
+          keyboard({}, (ch) => { if (entry.length < 5) { entry += ch; TD.sound('tap'); paint(); } }, () => { entry = entry.slice(0, -1); paint(); }, lock, '🔒 Lock', !bad),
           h('div', { class: 'row center' }, h('button', { class: 'btn ghost', onclick: () => { entry = TD.pick(pool()); paint(); } }, '🎲 Pick one for me'))));
       };
       async function lock() {
         S.secrets[S.setIdx] = entry; S.setIdx++;
-        TD.beep('good');
+        TD.sound('place');
         if (S.setIdx < S.players.length) { save(); TD.clear(root); goEnter(); return; }
         S.phase = 'play';
         if (S.head >= 0) {
@@ -232,22 +248,27 @@ TD.register({
     // ---------- play ----------
     function renderPlay() {
       let entry = '', msg = '', fitStep = 0, undoArmed = false;
+      let shown = null; // the guess just made: it stays in the tiles with its count until someone types
       if (S.players.length === 2) S.target = others(S.turn)[0];
       else if (!others(S.turn).includes(S.target)) S.target = -1;
 
       function guess() {
+        settle();
         const p = S.turn, t = S.target, w = entry;
-        if (S.guesses.some((g) => g.p === p && g.t === t && g.w === w)) { msg = 'You already tried ' + up(w) + '. Pick a new word.'; TD.beep('bad'); paint(); return; }
+        if (S.guesses.some((g) => g.p === p && g.t === t && g.w === w)) {
+          msg = 'You already tried ' + up(w) + '. Pick a new word.'; paint();
+          TD.fx.shake(root.querySelector('.jt-left .jt-tiles'), { px: 9, sound: 'nope' }); return;
+        }
         const c = shared(w, S.secrets[t]), hit = w === S.secrets[t];
         S.guesses.push({ p, t, w, c, hit });
         entry = ''; fitStep = 0; undoArmed = false;
+        shown = { p, t, w, c, hit };
         const tn = P(t).name;
         if (hit) {
           if (!S.found.includes(p)) S.found.push(p);
-          S.lastRound = true; TD.beep('win');
+          S.lastRound = true;
           msg = 'Jotto! ' + up(w) + ' is ' + tn + "'s word.";
         } else {
-          TD.beep(c ? 'good' : 'tick');
           msg = up(w) + ' shares ' + c + ' letter' + (c === 1 ? '' : 's') + ' with ' + tn + "'s word." +
             (c === 0 ? ' What does 0 tell you?' : c === 5 ? ' Same letters, new order!' : '');
         }
@@ -255,12 +276,26 @@ TD.register({
       }
       function nextTurn() {
         let n = (S.turn + 1) % S.players.length;
-        if (S.lastRound && n === S.first) { S.phase = 'over'; save(); finish(); return; }
+        if (S.lastRound && n === S.first) { S.phase = 'over'; save(); finish(shown); return; }
         S.turn = n;
         S.target = S.players.length === 2 ? others(n)[0] : -1;
+        // A find ends the game after this round: the rest get a last turn to tie.
+        if (S.lastRound && shown && shown.hit) msg += ' ' + S.found.map((i) => P(i).name).join(' and ') + ' found a word. ' + P(S.turn).name + ' gets a last turn to tie.';
         save();
         paint();
-        if (S.lastRound) TD.celebrate('Jotto!', S.found.map((i) => P(i).name).join(' and ') + ' found a word. ' + P(S.turn).name + ' gets a last turn to tie.', P(S.found[0]).color);
+        if (shown) showResult();
+      }
+      // The guess stays in the tiles, and its count rolls up from 0 beside it (or the word lights up for a find).
+      function showResult() {
+        const box = root.querySelector('.jt-shown'), badge = box && box.querySelector('.jt-badge');
+        if (!box || !shown) return;
+        if (shown.hit) {
+          const col = P(shown.p).color;
+          TD.fx.glowLine(box.querySelectorAll('.jt-t'), col, { gap: 0.06, sound: 'chime' });
+          TD.fx.burst(box, col, { n: 14, spread: 80 });
+          return;
+        }
+        TD.fx.count(badge, 0, shown.c, { duration: 0.2 + shown.c * 0.12 }).then(() => TD.fx.pop(badge, { scale: 1.25, sound: shown && shown.c ? 'pop' : 'tap' }));
       }
 
       function paint() {
@@ -272,14 +307,17 @@ TD.register({
         if (S.players.length === 3) {
           left.appendChild(h('div', { class: 'jt-targets' }, others(p).map((i) => h('button', {
             class: 'btn jt-target' + (i === t ? ' on' : ''), style: '--pc:' + P(i).color,
-            onclick: () => { S.target = i; fitStep = 0; save(); paint(); },
+            onclick: () => { settle(); S.target = i; fitStep = 0; save(); paint(); },
           }, P(i).name + "'s word"))));
         }
         const ready = t >= 0;
         const bad = !ready ? '' : entry.length < 5 ? '' : !unique(entry) ? up(entry) + ' has a letter twice. Jotto words use 5 different letters.' : !W.isKidSafe(entry) ? 'That word is not allowed here. Try another word.' : !W.isWord(entry) ? up(entry) + ' is not in the word list. Try another word.' : '';
         const status = msg && !entry ? msg + ' ' + (ready ? pl.name + ': type your guess.' : pl.name + ': tap whose word to guess.') : !ready ? pl.name + ': tap whose word to guess.'
           : bad || (entry.length === 5 ? pl.name + ': tap Guess, or Does it fit? first.' : entry.length ? (5 - entry.length) + ' more letter' + (entry.length === 4 ? '' : 's') + '.' : pl.name + ': type a word with 5 different letters.');
-        left.appendChild(tiles(entry));
+        if (!entry && shown) {
+          left.appendChild(h('div', { class: 'jt-shown', style: '--pc:' + P(shown.p).color, 'aria-label': up(shown.w) + ': ' + (shown.hit ? 'Jotto' : shown.c + ' shared') },
+            tiles(shown.w, 'was'), shown.hit ? h('span', { class: 'jt-badge hit' }, '🎯') : h('span', { class: 'jt-badge' + (shown.c ? '' : ' zero') }, String(shown.c))));
+        } else left.appendChild(tiles(entry));
         left.appendChild(h('div', { class: 'jt-status' + (msg && !entry ? ' news' : '') }, status));
         const fit = h('div', { class: 'jt-fit' });
         if (ready && entry.length === 5 && !bad && S.guesses.some((g) => g.t === t)) {
@@ -300,10 +338,10 @@ TD.register({
             h('div', { class: 'jt-notes-head' }, pl.name + "'s notes on " + P(t).name + "'s word: tap ✕ / ✓"),
             h('div', { class: 'jt-abc' }, [...'abcdefghijklmnopqrstuvwxyz'].map((ch) => h('button', {
               class: 'jt-n n' + (notes[ch] || 0), 'aria-label': ch + (notes[ch] === 1 ? ' crossed out' : notes[ch] === 2 ? ' sure' : ''),
-              onclick: () => { notes[ch] = ((notes[ch] || 0) + 1) % 3; save(); TD.beep('tick'); paint(); },
+              onclick: () => { settle(); notes[ch] = ((notes[ch] || 0) + 1) % 3; save(); TD.sound('tap'); paint(); },
             }, up(ch))))));
-          right.appendChild(keyboard(notes, (ch) => { if (entry.length < 5) { entry += ch; msg = ''; fitStep = 0; TD.beep('tick'); paint(); } },
-            () => { entry = entry.slice(0, -1); fitStep = 0; paint(); }, guess, 'Guess', entry.length === 5 && !bad));
+          right.appendChild(keyboard(notes, (ch) => { settle(); if (entry.length < 5) { entry += ch; msg = ''; shown = null; fitStep = 0; TD.sound('tap'); paint(); } },
+            () => { settle(); entry = entry.slice(0, -1); fitStep = 0; paint(); }, guess, 'Guess', entry.length === 5 && !bad));
         }
         else right.appendChild(h('div', { class: 'card center muted jt-pick' }, 'Tap whose word to guess. Your notes and the keyboard appear here.'));
         const last = S.guesses[S.guesses.length - 1];
@@ -311,8 +349,9 @@ TD.register({
           h('button', { class: 'btn ghost', onclick: peek }, '👀 My word'),
           h('button', { class: 'btn ghost', onclick: showTips }, '💡 How to think'),
           last && !S.lastRound ? h('button', { class: 'btn ghost', onclick: () => {
+            settle();
             if (!undoArmed) { undoArmed = true; paint(); return; }
-            S.guesses.pop(); S.turn = last.p; S.target = last.t; undoArmed = false; entry = '';
+            S.guesses.pop(); S.turn = last.p; S.target = last.t; undoArmed = false; entry = ''; shown = null;
             msg = 'Took back ' + up(last.w) + '.'; save(); paint();
           } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null));
         root.appendChild(h('div', { class: 'jt-play' }, left, right));
@@ -380,7 +419,9 @@ TD.register({
       root.appendChild(ov);
     }
 
-    function finish() {
+    // last: the guess that ended the game, made just now (not given on a resume).
+    function finish(last) {
+      const g0 = ++gen;
       renderEnd();
       const win = S.found.map((i) => P(i));
       const how = S.found.map((i) => {
@@ -388,8 +429,17 @@ TD.register({
         const n = S.guesses.filter((x) => x.p === i && x.t === g.t).length;
         return P(i).name + ' found ' + P(g.t).name + "'s word " + up(g.w) + ' in ' + n + ' guess' + (n === 1 ? '' : 'es') + '.';
       }).join(' ');
-      TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' wins!',
-        sub: how + ' Secret words: ' + S.players.map((p, i) => p.name + ' ' + up(S.secrets[i])).join(' · ') + '.', color: win.length > 1 ? '#1f4e5f' : win[0].color });
+      const card = () => TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' wins!',
+        sub: how + ' Secret words: ' + S.players.map((p, i) => p.name + ' ' + up(S.secrets[i])).join(' · ') + '.', color: win.length > 1 ? '#1f4e5f' : win[0].color,
+        winner: win.length > 1 ? win : win[0], players: S.players });
+      if (!last) { card(); return; }
+      // The found words light up on their cards first, in the finder's colour.
+      const cards = root.querySelectorAll('.jt-endcard');
+      const lit = [];
+      S.found.forEach((i) => { const g = S.guesses.find((x) => x.p === i && x.hit); if (g && cards[g.t]) lit.push([cards[g.t], P(i).color]); });
+      Promise.all(lit.map(([c, col]) => TD.fx.glowLine(c.querySelectorAll('.jt-t'), col, { gap: 0.06 })))
+        .then(() => { lit.forEach(([c, col]) => TD.fx.burst(c, col, { n: 12, spread: 70 })); TD.sound('chime'); return pause(500); })
+        .then(() => { if (alive && g0 === gen) card(); });
     }
     function renderEnd() {
       TD.clear(root);
@@ -406,8 +456,8 @@ TD.register({
       });
       const players = S.players;
       wrap.appendChild(h('div', { class: 'game-over row center mt' },
-        h('button', { class: 'btn primary big', onclick: () => { TD.store.del(KEY); startNew(players.slice(1).concat(players[0])); } }, 'Play again'),
-        h('button', { class: 'btn ghost', onclick: () => { TD.store.del(KEY); S = null; setup(); } }, 'Change setup')));
+        h('button', { class: 'btn primary big', onclick: () => { settle(); gen++; TD.store.del(KEY); startNew(players.slice(1).concat(players[0])); } }, 'Play again'),
+        h('button', { class: 'btn ghost', onclick: () => { settle(); gen++; TD.store.del(KEY); S = null; setup(); } }, 'Change setup')));
       root.appendChild(wrap);
     }
 
@@ -432,6 +482,13 @@ TD.register({
 .game-jotto .jt-tiles.big .jt-t { width: 62px; height: 68px; font-size: 2.2rem; }
 .game-jotto .jt-t.set { animation: jt-pop .12s ease-out; }
 @keyframes jt-pop { 0% { transform: scale(.85); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .game-jotto .jt-t.set { animation: none; } }
+.game-jotto .jt-shown { display: flex; justify-content: center; align-items: center; gap: 10px; }
+.game-jotto .jt-tiles.was .jt-t { box-shadow: inset 0 3px 6px rgba(0,0,0,.6), 0 0 0 3px var(--pc); }
+.game-jotto .jt-badge { flex: none; min-width: 52px; height: 52px; padding: 0 8px; border-radius: 99px; display: flex; align-items: center; justify-content: center;
+  font-size: 1.8rem; font-weight: 900; background: #fbe7b0; color: #6b4a00; box-shadow: 0 3px 0 #d9b75c; }
+.game-jotto .jt-badge.zero { background: #d6eaf2; color: #1f4e5f; box-shadow: 0 3px 0 #9cc3d3; }
+.game-jotto .jt-badge.hit { background: #d8f0e6; box-shadow: 0 3px 0 #2a9d8f; }
 .game-jotto .jt-status { text-align: center; font-weight: 800; min-height: 2.8em; display: flex; align-items: center; justify-content: center; line-height: 1.3; }
 .game-jotto .jt-status.news { background: #fff4c9; border-radius: 12px; padding: 4px 10px; }
 .game-jotto .jt-fit { text-align: center; }
@@ -514,7 +571,7 @@ TD.register({
 
     setup();
     return () => {
-      alive = false; clearTimeout(peekTimer); setWait(null);
+      alive = false; gen++; settle(); clearTimeout(peekTimer); setWait(null);
       if (TD.guideCancel) TD.guideCancel(); // a guide or a "Show me how" card never follows the family out of the game
       else document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
     };

@@ -129,9 +129,42 @@ TD.register({
     const { h } = TD;
     const KEY = 'hangman:game', OKEY = 'hangman:opts';
     const W = TD.WORDS;
-    let S = null, alive = true;
+    let S = null, alive = true, gen = 0; // gen: which puzzle a delayed end card belongs to
     const opts = Object.assign({ mode: 'ipad', topic: 'Any', level: 'easy', each: 1 }, TD.store.get(OKEY, {}));
     injectCss();
+
+    // ---------- motion (R5) ----------
+    // The page is always painted in its end state first; these timelines only animate from the older look, so a tap,
+    // Take back, reduced motion or no GSAP all leave it right.
+    const LIVE = new Set();
+    const play = (build) => new Promise((res) => {
+      const g = window.gsap;
+      if (!g) { res(); return; }
+      const t = g.timeline({ onComplete: () => { LIVE.delete(t); res(); } });
+      build(t);
+      LIVE.add(t);
+      if (TD.fx.still() || !t.duration()) t.progress(1);
+    });
+    const settle = () => { for (const t of Array.from(LIVE)) t.progress(1); TD.fx.skip(); };
+    // TD.fx.wait resolves at once while GSAP is loaded (td-fx bug, reported), so pauses use a tracked empty tween.
+    const pause = (ms) => play((tl) => tl.to({}, { duration: ms / 1000 }));
+    // Letters pop into their tiles one after another.
+    const popIn = (tiles, delay) => play((tl) => {
+      Array.from(tiles).forEach((t, i) => tl.fromTo(t, { scale: 0.3, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.28, ease: 'back.out(2)' }, (delay || 0) + i * 0.09));
+    });
+    // A wrong letter: the old snowman lies over the new one and sinks into the puddle as it fades, so the part that
+    // melted slides away, the puddle grows and anything that fell draws itself in underneath.
+    function melt(scene, fromWrong) {
+      if (!scene) return Promise.resolve();
+      return play((tl) => {
+        const now = scene.querySelector('svg.hm-pic');
+        const ov = h('div', { class: 'hm-ghost', html: HM_SNOW(fromWrong, S.lives, { cls: 'hm-pic', style: '' }) });
+        scene.appendChild(ov);
+        tl.fromTo(ov, { opacity: 1, y: 0 }, { opacity: 0, y: 12, duration: 0.6, ease: 'power1.in' }, 0)
+          .call(() => ov.remove(), null, 0.6);
+        if (now) tl.fromTo(now, { scaleY: 1.03, transformOrigin: '50% 100%' }, { scaleY: 1, duration: 0.6, ease: 'power1.out' }, 0);
+      });
+    }
     const save = () => { if (S) TD.store.set(KEY, S); };
     const P = (i) => S.players[i];
     const up = (w) => w.toUpperCase();
@@ -271,7 +304,7 @@ TD.register({
       text.split(' ').forEach((wd) => {
         box.appendChild(h('div', { class: 'hm-wd' }, [...wd].map((ch) => {
           const vis = show(ch);
-          return h('div', { class: 'hm-t' + (vis ? ' on' : '') }, vis ? up(vis === true ? ch : vis) : '');
+          return h('div', { class: 'hm-t' + (vis ? ' on' : ''), 'data-ch': ch }, vis ? up(vis === true ? ch : vis) : '');
         })));
       });
       return box;
@@ -301,7 +334,7 @@ TD.register({
           wrap.appendChild(h('div', { class: 'hm-entry' }, c ? wordTiles(c, () => true, 'small') : h('span', { class: 'muted' }, 'Your word appears here')));
           wrap.appendChild(h('p', { class: 'hm-status' }, rude ? 'Choose a different word. Tap ⌫.' : c.replace(/ /g, '').length < 3 ? 'Type a word or a short phrase. At least 3 letters.'
             : odd.length ? up(odd[0]) + ' is not in the word list. Check the spelling. Then tap Next.' : 'Good. Tap Next to choose a hint.'));
-          wrap.appendChild(typeKeys((ch) => { if (entry.length < 24) { entry += ch; TD.beep('tick'); paint(); } },
+          wrap.appendChild(typeKeys((ch) => { if (entry.length < 24) { entry += ch; TD.sound('tap'); paint(); } },
             () => { entry = entry.slice(0, -1); paint(); }, () => { if (entry && !entry.endsWith(' ') && entry.length < 23) { entry += ' '; paint(); } },
             () => { step = 'hint'; paint(); }, 'Next', c.replace(/ /g, '').length >= 3 && !rude));
         } else {
@@ -317,7 +350,7 @@ TD.register({
         root.appendChild(wrap);
       };
       async function lock() {
-        S.answer = clean(); S.hint = hint; S.phase = 'play'; save(); TD.beep('good');
+        S.answer = clean(); S.hint = hint; S.phase = 'play'; save(); TD.sound('place');
         TD.clear(root);
         root.appendChild(h('div', { class: 'card center hm-wait' }, h('div', { class: 'hm-wait-emoji' }, '🔒'), h('p', null, 'The word is locked.')));
         await TD.passTo(P(S.turn), p.name + ' has chosen a word. Time to guess.');
@@ -337,23 +370,29 @@ TD.register({
         return '';
       }
       function pickLetter(ch) {
+        settle();
         if (S.guessed.includes(ch)) return;
         const n = [...letters()].filter((x) => x === ch).length;
-        const p = S.turn;
+        const p = S.turn, before = { guessed: S.guessed.slice(), wrong: S.wrong };
         S.guessed.push(ch);
         S.log.push({ p, l: ch, n });
         hintStep = 0; undoArmed = false;
-        if (n) { S.scores[p] += n; TD.beep('good'); msg = up(ch) + ' is in it ' + (n === 1 ? 'once' : n + ' times') + '. ' + P(p).name + ' scores ' + n + '.'; }
-        else { S.wrong++; if (S.mode === 'set') S.scores[S.setter] += 1; TD.beep('bad'); msg = 'No ' + up(ch) + '. The snowman melts a little.'; }
-        after();
+        if (n) { S.scores[p] += n; TD.sound('pop'); msg = up(ch) + ' is in it ' + (n === 1 ? 'once' : n + ' times') + '. ' + P(p).name + ' scores ' + n + '.'; }
+        else { S.wrong++; if (S.mode === 'set') S.scores[S.setter] += 1; TD.sound('splash'); msg = 'No ' + up(ch) + '. The snowman melts a little.'; }
+        after(before, n ? ch : null);
       }
-      function after() {
+      // before: the puzzle as it was, so the change can be shown on the new board. hit: the letter just found.
+      function after(before, hit) {
         const f = finished();
-        if (f) { endPuzzle(f); return; }
+        if (f) { endPuzzle(f, before); return; }
         S.turn = nextTurn(S.turn);
         save(); paint();
+        if (hit) popIn(root.querySelectorAll('.hm-right .hm-word .hm-t[data-ch="' + hit + '"]'));
+        else if (before && S.wrong > before.wrong) melt(root.querySelector('.hm-scene'), before.wrong);
       }
       function trySolve() {
+        settle();
+        const before = { guessed: S.guessed.slice(), wrong: S.wrong };
         const target = letters();
         let k = 0;
         const guess = [...target].map((ch) => (S.guessed.includes(ch) ? ch : sol[k++] || '')).join('');
@@ -366,16 +405,18 @@ TD.register({
           [...target].forEach((ch) => { if (!S.guessed.includes(ch)) S.guessed.push(ch); });
           S.solvedBy = p;
           msg = P(p).name + ' solved it and scores ' + left + '.';
-          endPuzzle('solved');
+          TD.sound('chime');
+          endPuzzle('solved', before);
         } else {
           S.wrong++; if (S.mode === 'set') S.scores[S.setter] += 1;
           S.log.push({ p, solve: true, ok: false });
-          TD.beep('bad');
+          TD.sound('splash');
           msg = 'Not ' + up(guess) + '. The snowman melts a little.';
-          after();
+          after(before, null);
         }
       }
       function undo() {
+        settle();
         const last = S.log.pop();
         if (!last) return;
         if (last.solve) { if (!last.ok) { S.wrong--; if (S.mode === 'set') S.scores[S.setter] -= 1; } }
@@ -413,9 +454,9 @@ TD.register({
           }, 'solving'));
           const need = fill.filter((x) => x !== null).length;
           right.appendChild(h('div', { class: 'hm-status' }, sol.length < need ? pl.name + ': type the missing letters, in order.' : pl.name + ': tap Check.'));
-          right.appendChild(typeKeys((ch) => { if (sol.length < need) { sol.push(ch); TD.beep('tick'); paint(); } }, () => { sol.pop(); paint(); }, null,
+          right.appendChild(typeKeys((ch) => { settle(); if (sol.length < need) { sol.push(ch); TD.sound('tap'); paint(); } }, () => { settle(); sol.pop(); paint(); }, null,
             trySolve, 'Check', sol.length === need));
-          right.appendChild(h('div', { class: 'hm-tools' }, h('button', { class: 'btn ghost', onclick: () => { solving = false; sol = []; paint(); } }, 'Cancel')));
+          right.appendChild(h('div', { class: 'hm-tools' }, h('button', { class: 'btn ghost', onclick: () => { settle(); solving = false; sol = []; paint(); } }, 'Cancel')));
         } else {
           right.appendChild(wordTiles(S.answer, (ch) => S.guessed.includes(ch)));
           const miss = S.guessed.filter((ch) => !letters().includes(ch));
@@ -431,9 +472,9 @@ TD.register({
           }
           right.appendChild(abcKeys(pickLetter, (ch) => (S.guessed.includes(ch) ? (letters().includes(ch) ? 'hit' : 'miss') : '')));
           right.appendChild(h('div', { class: 'hm-tools' },
-            h('button', { class: 'btn sun', onclick: () => { solving = true; sol = []; paint(); } }, '✍️ Solve it'),
-            h('button', { class: 'btn ghost', onclick: () => { hintStep = hintStep ? 0 : 1; paint(); } }, '💡 Hint'),
-            S.log.length ? h('button', { class: 'btn ghost', onclick: () => { if (!undoArmed) { undoArmed = true; paint(); return; } undoArmed = false; undo(); } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null));
+            h('button', { class: 'btn sun', onclick: () => { settle(); solving = true; sol = []; paint(); } }, '✍️ Solve it'),
+            h('button', { class: 'btn ghost', onclick: () => { settle(); hintStep = hintStep ? 0 : 1; paint(); } }, '💡 Hint'),
+            S.log.length ? h('button', { class: 'btn ghost', onclick: () => { settle(); if (!undoArmed) { undoArmed = true; paint(); return; } undoArmed = false; undo(); } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null));
         }
         root.appendChild(h('div', { class: 'hm-play' + (hintStep ? ' hinting' : '') }, left, right));
         if (!solving) maybeGuide();
@@ -441,25 +482,36 @@ TD.register({
       paint();
     }
 
-    function endPuzzle(how) {
+    // before: the puzzle just before the last try (not given on a resume). The result shows on the board first:
+    // the missing letters pop in and the word lights up, or the snowman melts and the answer appears. A card comes
+    // only at the end of the whole game.
+    function endPuzzle(how, before) {
       S.result = how;
       if (how === 'melted' && S.mode === 'set') S.scores[S.setter] += 2;
       S.round++;
       S.phase = S.round >= S.total ? 'over' : 'roundover';
       save();
+      const g0 = ++gen;
       renderRoundEnd();
       const ans = up(S.answer);
+      const lastBy = S.log.length ? P(S.log[S.log.length - 1].p) : null;
+      let card = null;
       if (S.phase === 'over') {
         const best = Math.max(...S.scores), win = S.players.filter((_, i) => S.scores[i] === best);
-        TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' wins!',
+        card = () => TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' wins!',
           sub: (win.length > 1 ? 'They scored' : win[0].name + ' scored') + ' the most points' + (S.mode === 'set' ? '.' : ' for letters found and solves.') + ' ' +
             S.players.map((p, i) => p.name + ' ' + S.scores[i]).join(' · ') + '. ' +
-            (how === 'solved' ? 'Last word: ' + ans + '.' : 'The snowman melted. It was ' + ans + '.'), color: win.length > 1 ? '#1f4e5f' : win[0].color });
-      } else {
-        const lastBy = S.log.length ? P(S.log[S.log.length - 1].p) : null;
-        if (how === 'solved') TD.celebrate(ans, (lastBy ? lastBy.name + ' found the last letter. ' : '') + (S.lives - S.wrong) + ' ⛄ wrong letters to spare.', lastBy ? lastBy.color : '#2a9d8f');
-        else { TD.beep('bad'); }
+            (how === 'solved' ? 'Last word: ' + ans + '.' : 'The snowman melted. It was ' + ans + '.'), color: win.length > 1 ? '#1f4e5f' : win[0].color,
+          winner: win.length > 1 ? win : win[0], players: S.players });
       }
+      if (!before) { if (card) card(); return; }
+      const tiles = Array.from(root.querySelectorAll('.hm-right .hm-word .hm-t'));
+      const fresh = tiles.filter((t) => !before.guessed.includes(t.getAttribute('data-ch')));
+      const show = how === 'solved'
+        ? popIn(fresh).then(() => { TD.fx.glowLine([root.querySelector('.hm-right .hm-word')], lastBy ? lastBy.color : '#2a9d8f'); TD.fx.burst(root.querySelector('.hm-right .hm-word'), lastBy ? lastBy.color : '#2a9d8f', { n: 14, spread: 80 }); return pause(card ? 800 : 0); })
+        : Promise.all([melt(root.querySelector('.hm-scene'), before.wrong), popIn(fresh, 0.3)]).then(() => pause(card ? 600 : 0));
+      if (how !== 'solved') TD.sound('splash');
+      show.then(() => { if (alive && g0 === gen && card) card(); });
     }
 
     function renderRoundEnd() {
@@ -469,7 +521,10 @@ TD.register({
       if (over) {
         const best = Math.max(...S.scores), win = S.players.filter((_, i) => S.scores[i] === best);
         banner.set(win.length > 1 ? null : win[0], win.length > 1 ? 'A tie on ' + best + ' points' : win[0].name + ' wins with ' + best + ' points');
-      } else banner.set(null, S.result === 'solved' ? 'Found it' : 'The snowman melted');
+      } else {
+        const by = S.result === 'solved' && S.log.length ? P(S.log[S.log.length - 1].p) : null;
+        banner.set(by, S.result === 'solved' ? (by ? by.name + ' found the last letter' : 'Found it') : 'The snowman melted');
+      }
       const sb = TD.scorebar(S.players); sb.update(S.scores, -1);
       const left = h('div', { class: 'hm-left' }, banner, sb, h('div', { class: 'hm-scene', html: HM_SNOW(S.wrong, S.lives, { cls: 'hm-pic', style: '' }) }));
       const right = h('div', { class: 'hm-right' });
@@ -481,11 +536,11 @@ TD.register({
       const btns = h('div', { class: 'row center' });
       if (!over) {
         const nxt = S.mode === 'set' ? P(S.round % S.players.length).name + ' sets the next word' : 'Next puzzle: ' + P(S.round % S.players.length).name + ' starts';
-        btns.appendChild(h('button', { class: 'btn primary big', onclick: () => startRound() }, nxt));
+        btns.appendChild(h('button', { class: 'btn primary big', onclick: () => { settle(); gen++; startRound(); } }, nxt));
       } else {
         const players = S.players;
-        btns.appendChild(h('button', { class: 'btn primary big', onclick: () => { TD.store.del(KEY); startNew(players.slice(1).concat(players[0])); } }, 'Play again'));
-        btns.appendChild(h('button', { class: 'btn ghost', onclick: () => { TD.store.del(KEY); S = null; setup(); } }, 'Change setup'));
+        btns.appendChild(h('button', { class: 'btn primary big', onclick: () => { settle(); gen++; TD.store.del(KEY); startNew(players.slice(1).concat(players[0])); } }, 'Play again'));
+        btns.appendChild(h('button', { class: 'btn ghost', onclick: () => { settle(); gen++; TD.store.del(KEY); S = null; setup(); } }, 'Change setup'));
       }
       right.appendChild(h('div', { class: 'game-over mt' }, btns));
       root.appendChild(h('div', { class: 'hm-play' }, left, right));
@@ -505,7 +560,8 @@ TD.register({
 .game-hangman .scorebar { margin: 0; }
 .game-hangman .hm-play { display: flex; flex-direction: column; gap: 8px; }
 .game-hangman .hm-left, .game-hangman .hm-right { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.game-hangman .hm-scene { display: flex; justify-content: center; }
+.game-hangman .hm-scene { display: flex; justify-content: center; position: relative; }
+.game-hangman .hm-ghost { position: absolute; inset: 0; display: flex; justify-content: center; pointer-events: none; }
 .game-hangman .hm-pic { width: min(100%, 300px, calc(100dvh - 640px)); min-width: 130px; height: auto; display: block; border-radius: 16px; box-shadow: 0 3px 0 #b8d4e3; }
 .game-hangman .hm-spare { text-align: center; font-weight: 800; color: #1f4e5f; font-size: .95rem; }
 .game-hangman .hm-info { text-align: center; font-weight: 800; color: var(--muted); font-size: .95rem; }
@@ -515,14 +571,12 @@ TD.register({
   width: 40px; height: 48px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
   font-size: 1.6rem; font-weight: 900; background: #fffdf8; border: 2px solid #2b3944; border-bottom-width: 5px; color: #fff;
 }
-.game-hangman .hm-t.on { background: #2b3944; animation: hm-pop .2s ease-out; }
+.game-hangman .hm-t.on { background: #2b3944; }
 .game-hangman .hm-word.small .hm-t { width: 30px; height: 36px; font-size: 1.2rem; }
 .game-hangman .hm-word.solving .hm-t:not(.on) { background: #fff4c9; }
 .game-hangman .hm-word.solving .hm-t.on { background: #2b3944; }
 .game-hangman .hm-word.lost .hm-t { background: #6c7a85; }
 .game-hangman .hm-word.done .hm-t { background: #2a9d8f; border-color: #1d6f65; }
-@keyframes hm-pop { 0% { transform: scale(.7); } 100% { transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .game-hangman .hm-t.on { animation: none; } }
 .game-hangman .hm-miss { text-align: center; font-weight: 800; color: #8a2d0e; min-height: 1.4em; letter-spacing: .06em; }
 .game-hangman .hm-status { text-align: center; font-weight: 800; min-height: 2.8em; display: flex; align-items: center; justify-content: center; line-height: 1.3; }
 .game-hangman .hm-status.news { background: #fff4c9; border-radius: 12px; padding: 4px 10px; }
@@ -582,7 +636,7 @@ TD.register({
 
     setup();
     return () => {
-      alive = false;
+      alive = false; gen++; settle();
       if (TD.guideCancel) TD.guideCancel(); // a guide or a "Show me how" card never follows the family out of the game
       else document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
     };

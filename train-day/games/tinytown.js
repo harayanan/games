@@ -406,7 +406,7 @@
     <h3>On your turn</h3>
     <ol>
       <li>Tap a piece in the tray.</li>
-      <li>Tap a square on the map to place it.</li>
+      <li>Tap a square on the map to place it. Or drag the piece there.</li>
       <li>Say why you put it there.</li>
       <li>Tap a placed piece to pick it up again. That is your turn too.</li>
     </ol>
@@ -422,6 +422,7 @@
       <li><b>Steps</b> means moves from square to square, side by side. No slanted steps.</li>
       <li><b>The edge</b> means the squares around the outside of the map.</li>
       <li>A piece with a 📌 pin was already there. You cannot move it.</li>
+      <li>In Take turns, a dot in your colour shows the pieces you placed.</li>
     </ul>
     <h3>When a rule is broken</h3>
     <p>Its card turns orange. Tap the card. The iPad asks you to find the piece. Still stuck? Tap <b>Show me</b>.</p>
@@ -459,6 +460,18 @@
       let G = null; // guided first round
       let P = null; // the puzzle on screen: { id, title, pz, grid, fixed:Set, hist:[], turn, sel, ask, showBad }
       const top = () => window.scrollTo(0, 0);
+      // Local GSAP timelines (TD.fx.wait resolves at once while GSAP is loaded, so pauses are made here).
+      const LIVE = new Set();
+      const play = (build) => new Promise((res) => {
+        const g = window.gsap;
+        if (!g) { res(); return; }
+        const t = g.timeline({ onComplete: () => { LIVE.delete(t); res(); } });
+        build(t);
+        LIVE.add(t);
+        if (TD.fx.still() || !t.duration()) t.progress(1);
+      });
+      const settle = () => { TD.fx.skip(); for (const t of Array.from(LIVE)) t.progress(1); };
+      const pause = (ms) => play((tl) => tl.to({}, { duration: ms / 1000 }));
 
       root.addEventListener('click', (e) => {
         if (!G || !G.step) return;
@@ -600,15 +613,18 @@
         const N = pz.n * pz.n;
         const grid = new Array(N).fill(null);
         Object.keys(pz.fixed).forEach((i) => { grid[i] = pz.fixed[i]; });
-        P = { id, title, s, pz, grid, fixed: new Set(Object.keys(pz.fixed).map(Number)), hist: [], turn: 0, sel: null, ask: null, showBad: null, noSave, done: false, last: null };
-        if (saved && saved.grid && saved.grid.length === N) { P.grid = saved.grid.slice(); P.hist = saved.hist || []; P.turn = saved.turn || 0; }
+        P = { id, title, s, pz, grid, by: new Array(N).fill(null), fixed: new Set(Object.keys(pz.fixed).map(Number)), hist: [], turn: 0, sel: null, ask: null, showBad: null, noSave, done: false, last: null };
+        if (saved && saved.grid && saved.grid.length === N) {
+          P.grid = saved.grid.slice(); P.hist = saved.hist || []; P.turn = saved.turn || 0;
+          if (saved.by && saved.by.length === N) P.by = saved.by.slice(); // older saves have no "who placed it"
+        }
         P.sel = firstLeft();
         persist();
         draw();
       }
       function persist() {
         if (!P || P.noSave) return;
-        S.cur = P.done ? null : { id: P.id, title: P.title, s: P.s, grid: P.grid, hist: P.hist.slice(-40), turn: P.turn };
+        S.cur = P.done ? null : { id: P.id, title: P.title, s: P.s, grid: P.grid, by: P.by, hist: P.hist.slice(-40), turn: P.turn };
         save();
       }
       const left = (k) => (P.pz.tray[k] || 0) - P.grid.filter((x, i) => x === k && !P.fixed.has(i)).length;
@@ -659,6 +675,7 @@
         side.appendChild(controls());
         root.appendChild(h('div', { class: 'tt-lay' }, board, side));
         paintGuide();
+        enableDrag();
       }
       function statusText(states) {
         if (P.done) return '✓ Every rule card is true and the tray is empty. A finished town!';
@@ -673,6 +690,7 @@
       function boardSvg(states) {
         const n = P.pz.n, C = 100, pad = 10, V = n * C + 2 * pad;
         const badSet = new Set(P.showBad || []);
+        const ps = players();
         const wrap = h('div', { class: 'tt-svgwrap' });
         let s = `<svg class="tt-svg" viewBox="0 0 ${V} ${V}" role="img" aria-label="Town map">
           <defs><filter id="tt-sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="3" stdDeviation="2" flood-opacity=".25"/></filter></defs>
@@ -684,8 +702,10 @@
           if (P.grid[i]) {
             const k = P.grid[i];
             const nb = k === 'road' ? { u: r > 0 && P.grid[i - n] === 'road', d: r < n - 1 && P.grid[i + n] === 'road', l: c > 0 && P.grid[i - 1] === 'road', r: c < n - 1 && P.grid[i + 1] === 'road' } : null;
-            s += `<g filter="url(#tt-sh)" class="tt-piece${P.lastCell === i ? ' pop' : ''}">${piece(k, nb)}</g>`;
+            s += `<g filter="url(#tt-sh)" class="tt-piece">${piece(k, nb)}</g>`;
             if (P.fixed.has(i)) s += `<text x="84" y="22" font-size="18" text-anchor="middle">📌</text>`;
+            // In Take turns, a dot in the placer's colour shows who put the piece there.
+            else if (turnsOn() && P.by[i] != null && ps[P.by[i] % ps.length]) s += `<circle class="tt-who" cx="15" cy="15" r="8" fill="${ps[P.by[i] % ps.length].color}" stroke="#fff" stroke-width="2.5"/>`;
           }
           if (badSet.has(i)) s += `<rect class="tt-bad" x="6" y="6" width="${C - 12}" height="${C - 12}" rx="10"/>`;
           s += `<rect class="tt-hit" width="${C}" height="${C}" fill="transparent"/></g>`;
@@ -715,7 +735,7 @@
         row.appendChild(h('button', { class: 'btn ghost', disabled: !P.hist.length, onclick: undo }, '↶ Take back'));
         row.appendChild(h('button', { class: 'btn ghost', disabled: !P.hist.length, onclick: (e) => {
           const b = e.currentTarget;
-          if (b.dataset.sure) { P.hist.push({ grid: P.grid.slice(), turn: P.turn }); P.grid = P.grid.map((x, i) => (P.fixed.has(i) ? x : null)); P.ask = null; P.showBad = null; P.last = null; P.sel = firstLeft(); persist(); draw(); }
+          if (b.dataset.sure) { P.hist.push({ grid: P.grid.slice(), by: P.by.slice(), turn: P.turn }); P.grid = P.grid.map((x, i) => (P.fixed.has(i) ? x : null)); P.by = P.grid.map(() => null); P.ask = null; P.showBad = null; P.last = null; P.sel = firstLeft(); persist(); draw(); }
           else { b.dataset.sure = '1'; b.textContent = 'Sure? Clear the map'; }
         } }, 'Start over'));
         return row;
@@ -729,49 +749,95 @@
         const L2 = LEVELS[LEVELS.indexOf(L) + 1];
         return L2 ? { id: L2.id + '1', title: L2.title + ' 1', s: SETS[L2.lv][0] } : null;
       }
-      function cellTap(i) {
+      const cellEl = (i) => root.querySelector('.tt-cell[data-i="' + i + '"]');
+      const trayBtn = (k) => root.querySelector('.tt-tray [data-k="' + k + '"]');
+      // fromEl: where a placed piece flies in from (the tray button, or the spot a drag let go).
+      function cellTap(i, kind, fromPt) {
+        settle();
         if (P.done) return;
-        if (P.fixed.has(i)) { setStatus('This piece has a 📌 pin. It stays where it is.'); return; }
+        if (P.fixed.has(i)) { setStatus('This piece has a 📌 pin. It stays where it is.'); const c = cellEl(i); if (c) TD.fx.shake(c.querySelector('.tt-piece') || c, { sound: 'nope' }); return; }
         const who = turnPlayer().name;
-        if (P.grid[i]) {
-          // pick it up
+        if (P.grid[i] && !kind) {
+          // pick it up: the piece flies back to its tray button
           const k = P.grid[i];
-          P.hist.push({ grid: P.grid.slice(), turn: P.turn });
-          P.grid[i] = null; P.sel = k; TD.beep('tick');
+          const pc = cellEl(i) && cellEl(i).querySelector('.tt-piece');
+          const from = pc ? TD.fx.where(pc) : null;
+          P.hist.push({ grid: P.grid.slice(), by: P.by.slice(), turn: P.turn });
+          P.grid[i] = null; P.by[i] = null; P.sel = k;
           P.last = who + ' picked up a ' + LABEL[k].toLowerCase() + '.';
           afterMove(i);
+          const tb = trayBtn(k);
+          if (from && tb) TD.fx.arc({ html: pieceSvg(k, 40), size: 40, cls: 'tt-tok' }, from, tb, { height: 30, duration: 0.36, sound: 'slide' }).then(() => { if (tb.isConnected) TD.fx.pop(tb, { scale: 1.08 }); });
           return;
         }
-        if (!P.sel || left(P.sel) <= 0) { setStatus('First tap a piece in the tray.'); return; }
-        P.hist.push({ grid: P.grid.slice(), turn: P.turn });
-        const k = P.sel;
-        P.grid[i] = k; TD.beep('tick');
+        if (P.grid[i]) { setStatus('That square is full. Drop it on an empty square.'); return; }
+        const k = kind || P.sel;
+        if (!k || left(k) <= 0) { setStatus('First tap a piece in the tray.'); return; }
+        const tb = trayBtn(k);
+        const from = fromPt || (tb ? TD.fx.where(tb) : null);
+        P.hist.push({ grid: P.grid.slice(), by: P.by.slice(), turn: P.turn });
+        P.grid[i] = k; P.by[i] = turnsOn() ? P.turn : null;
         P.last = who + ' placed a ' + LABEL[k].toLowerCase() + '. ' + who + ', say why!';
-        if (left(k) <= 0) P.sel = firstLeft();
+        if (left(k) <= 0 || kind) P.sel = left(k) > 0 ? k : firstLeft();
         afterMove(i);
+        // The piece travels from the tray to its square and settles.
+        const pc = cellEl(i) && cellEl(i).querySelector('.tt-piece');
+        if (pc) {
+          if (from && !fromPt) TD.fx.move(pc, null, { from, duration: 0.34, sound: 'place' }).then(() => { if (pc.isConnected) TD.fx.land(pc); });
+          else TD.fx.land(pc, { sound: 'place' });
+        }
       }
       function afterMove(i) {
         P.ask = null; P.showBad = null; P.lastCell = i;
         if (turnsOn()) P.turn++;
         const states = ruleStates();
+        let finished = false;
         if (trayEmpty() && states.every((s) => s.state === 'ok')) {
-          P.done = true; P.last = null;
+          P.done = true; P.last = null; finished = true;
           if (P.id !== 'quick') S.solved[P.id] = true;
-          TD.beep('good');
-          if (!G) {
-            const placed = P.grid.filter((x, j) => x && !P.fixed.has(j)).length;
-            TD.celebrate('Town finished', '✓ All ' + P.pz.rules.length + ' rule cards are true. 🏠 ' + placed + ' pieces placed.', '#2a9d8f');
-          }
         }
         persist();
         draw();
+        if (finished) townDone();
+      }
+      // A finished town shows on the map first: the pieces light up in turn, then the card.
+      function townDone() {
+        const mine = P;
+        const pcs = Array.from(root.querySelectorAll('.tt-cell .tt-piece'));
+        const gap = Math.min(0.12, 0.7 / Math.max(1, pcs.length));
+        TD.sound('chime');
+        TD.fx.glowLine(pcs, '#2a9d8f', { gap }).then(() => {
+          const svg = root.querySelector('.tt-svg');
+          if (svg && P === mine) TD.fx.burst(svg, '#2a9d8f', { n: 14, spread: 80 });
+          return G ? null : pause(800);
+        }).then(() => {
+          if (G || P !== mine || !mine.done || !root.isConnected) return;
+          const placed = P.grid.filter((x, j) => x && !P.fixed.has(j)).length;
+          TD.celebrate('Town finished', '✓ All ' + P.pz.rules.length + ' rule cards are true. 🏠 ' + placed + ' pieces placed.', '#2a9d8f');
+        });
       }
       function undo() {
+        settle();
         const o = P.hist.pop();
         if (!o) return;
-        P.grid = o.grid; P.turn = o.turn; P.ask = null; P.showBad = null; P.last = null; P.done = false; P.lastCell = null;
+        P.grid = o.grid; P.by = o.by && o.by.length === P.grid.length ? o.by : P.grid.map(() => null);
+        P.turn = o.turn; P.ask = null; P.showBad = null; P.last = null; P.done = false; P.lastCell = null;
         if (!P.sel || left(P.sel) <= 0) P.sel = firstLeft();
         persist(); draw();
+      }
+      // Drag a tray piece onto an empty square. Tapping the piece, then the square, still works.
+      function enableDrag() {
+        TD.fx.undrag();
+        if (G || !P || P.done) return;
+        root.querySelectorAll('.tt-tray .tt-tp:not(:disabled)').forEach((btn) => {
+          TD.fx.drag(btn, {
+            targets: () => Array.from(root.querySelectorAll('.tt-cell')),
+            legal: (t) => !P.grid[+t.dataset.i] && !P.fixed.has(+t.dataset.i),
+            dropSound: null,
+            onDrop: (t) => { cellTap(+t.dataset.i, btn.dataset.k, TD.fx.where(btn)); return true; },
+            onCancel: () => setStatus('Drop it on an empty square of the map.'),
+          });
+        });
       }
       function setStatus(t) { const el = root.querySelector('.tt-status'); if (el) { el.textContent = t; el.className = 'tt-status ask'; } }
 
@@ -926,7 +992,7 @@
 
       home();
       return () => {
-        G = null; dropOffer();
+        G = null; dropOffer(); TD.fx.undrag(root); settle();
         const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
       };
     },
@@ -975,8 +1041,8 @@
 }
 .game-tinytown .tt-cell { cursor: pointer; }
 .game-tinytown .tt-cell.fixed > rect:first-child { fill: #c3dcae; }
-.game-tinytown .tt-piece.pop { animation: tt-pop .3s ease-out; transform-origin: 50px 50px; }
-@keyframes tt-pop { from { transform: scale(.6); opacity: .4; } to { transform: none; opacity: 1; } }
+.td-fx-token.tt-tok { border-radius: 0; box-shadow: none; }
+.td-fx-token.tt-tok svg { width: 100%; height: 100%; display: block; }
 .game-tinytown .tt-bad { fill: none; stroke: #e4572e; stroke-width: 7; stroke-dasharray: 14 8; animation: tt-blink 1s ease-in-out infinite; }
 @keyframes tt-blink { 50% { opacity: .35; } }
 .game-tinytown .tt-cell.tt-glow > rect:first-child { stroke: #f2b632; stroke-width: 8; animation: tt-blink 1s ease-in-out infinite; }
@@ -1034,7 +1100,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .game-tinytown .tt-glow, .game-tinytown .tt-tp.tt-glow { animation: none; box-shadow: 0 0 0 5px #f2b632, 0 0 16px 6px rgba(242,182,50,.7); }
-  .game-tinytown .tt-cell.tt-glow > rect:first-child, .game-tinytown .tt-bad, .game-tinytown .tt-piece.pop { animation: none; }
+  .game-tinytown .tt-cell.tt-glow > rect:first-child, .game-tinytown .tt-bad { animation: none; }
 }`;
     document.head.appendChild(TD.h('style', { id: 'css-' + ID }, css));
   }

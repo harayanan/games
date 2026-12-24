@@ -28,7 +28,7 @@
 /* ---------- winning line ---------- */
 .td-fx-glowmark { fill: none; stroke: var(--td-glow); stroke-width: 4px; }
 .td-fx-glowmark.td-fx-halo { stroke-width: 12px; stroke-opacity: .35; }
-:not(svg *).td-fx-glow { box-shadow: 0 0 0 4px var(--td-glow), 0 0 16px 3px color-mix(in srgb, var(--td-glow) 55%, transparent); }
+:not(svg *).td-fx-glow { box-shadow: 0 0 0 4px var(--td-glow), 0 0 16px 3px color-mix(in srgb, var(--td-glow) 55%, transparent) !important; } /* !important: game rules with two classes must not hide the win glow */
 
 /* ---------- overlay layer: bursts, flying tokens, copies of pieces in flight ---------- */
 .td-fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 130; overflow: hidden; }

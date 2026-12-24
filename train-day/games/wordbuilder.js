@@ -88,7 +88,7 @@
     <h3>On your turn</h3>
     <ol>
       <li>Say your word out loud.</li>
-      <li>Tap its letters in the ring. You can use a letter more than once.</li>
+      <li>Tap its letters in the ring, or drag them up to the line. You can use a letter more than once.</li>
       <li>Tap <b>Enter</b>. A good word goes on the list in your colour.</li>
       <li>Can't find one? Tap <b>Pass</b>.</li>
     </ol>
@@ -127,8 +127,44 @@
       const opts = Object.assign({ mode: 'turns', minLen: 4, goal: 'm' }, TD.store.get(OKEY, {}));
       let S = null, alive = true;
       let entry = '', msg = '', msgCls = '', hintStep = 0, hintWord = null, undoArmed = false, finArmed = false, flash = null;
+      let rejected = '', gen = 0; // rejected: a word that was not allowed, shown struck out until the next tap
       let overShown = false;
       injectCss();
+
+      // ---------- motion (R5) ----------
+      // The page is always painted in its end state first; these timelines only animate from the older look, so a tap,
+      // Take back, reduced motion or no GSAP all leave it right.
+      const LIVE = new Set();
+      const play = (build) => new Promise((res) => {
+        const g = window.gsap;
+        if (!g) { res(); return; }
+        const t = g.timeline({ onComplete: () => { LIVE.delete(t); res(); } });
+        build(t);
+        LIVE.add(t);
+        if (TD.fx.still() || !t.duration()) t.progress(1);
+      });
+      const settle = () => { for (const t of Array.from(LIVE)) t.progress(1); TD.fx.skip(); };
+      // TD.fx.wait resolves at once while GSAP is loaded (td-fx bug, reported), so pauses use a tracked empty tween.
+      const pause = (ms) => play((tl) => tl.to({}, { duration: ms / 1000 }));
+      // A letter goes into the word: it flies there from the ring (a tap) or from where it was dropped (a drag).
+      function addLetter(c, fromPt) {
+        settle();
+        if (entry.length >= 12) return;
+        entry += c; msg = ''; rejected = '';
+        TD.sound('tap'); renderPlay();
+        const ls = root.querySelectorAll('.wb-entry span.l');
+        if (ls.length && fromPt) TD.fx.move(ls[ls.length - 1], null, { from: fromPt, duration: 0.3, lift: 1.25 });
+      }
+      // Ring letters can also be dragged into the word. A short tap stays a tap.
+      function dragRing() {
+        TD.fx.undrag();
+        const target = root.querySelector('.wb-entry');
+        if (!target) return;
+        root.querySelectorAll('.wb-ring .wb-l').forEach((b) => TD.fx.drag(b, {
+          targets: () => [target], pickSound: null, dropSound: null,
+          onDrop: (t, el) => { addLetter(el.getAttribute('data-l'), TD.fx.where(el)); },
+        }));
+      }
 
       const save = () => { if (S) TD.store.set(KEY, S); };
       const P = (i) => S.players[i];
@@ -228,7 +264,7 @@
         overShown = S.phase === 'over';
         if (S.phase === 'over') renderOver(); else renderPlay();
       }
-      const clearUi = () => { entry = ''; msg = ''; msgCls = ''; hintStep = 0; hintWord = null; undoArmed = false; finArmed = false; };
+      const clearUi = () => { rejected = ''; entry = ''; msg = ''; msgCls = ''; hintStep = 0; hintWord = null; undoArmed = false; finArmed = false; };
 
       // ---------- actions ----------
       function snapshot() {
@@ -237,8 +273,12 @@
       }
       const nextTurn = () => { S.turn = (S.turn + 1) % S.players.length; };
       function submit() {
+        settle();
         const w = entry;
-        const bad = (m) => { msg = m + ' '; msgCls = 'bad'; entry = ''; TD.beep('bad'); renderPlay(); };
+        const bad = (m) => {
+          msg = m + ' '; msgCls = 'bad'; rejected = entry; entry = ''; renderPlay();
+          TD.fx.shake(root.querySelector('.wb-entry'), { px: 9, sound: 'nope' });
+        };
         if (!w) return bad(P(S.turn).name + ': tap letters in the ring first.');
         if (w.length < S.minLen) return bad(U(w) + ' is too short. Use ' + S.minLen + ' letters or more.');
         if (!w.includes(centre())) return bad('Every word needs the middle letter, ' + U(centre()) + '.');
@@ -247,36 +287,45 @@
         if (!(S.answers.includes(w) || TD.WORDS.isWord(w))) return bad(U(w) + ' is not in the word list. Try another word.');
         snapshot();
         const pts = ptsOf(w);
-        const who = S.turn;
+        const who = S.turn, from = TD.fx.where(root.querySelector('.wb-entry'));
         S.found.push({ w, p: who, pts });
         S.scores[who] += pts;
         S.passes = 0;
         flash = w;
         const pg = isPangram(w);
         entry = ''; hintStep = 0; hintWord = null; undoArmed = false; finArmed = false;
-        TD.beep(pg ? 'win' : 'good');
+        TD.sound('chime');
         guideEvent('found');
-        if (S.mode === 'team' && S.found.length >= S.target) { finish(); return; }
+        if (S.mode === 'team' && S.found.length >= S.target) { finish(true); return; }
         nextTurn();
         msg = S.mode === 'team'
           ? (pg ? '🌟 ' + U(w) + ' uses all seven letters. ' : '✅ ' + U(w) + '. ') + (S.target - S.found.length) + ' more word' + (S.target - S.found.length === 1 ? '' : 's') + ' to go. '
           : (pg ? '🌟 ' + U(w) + ' uses all seven letters: ' : '✅ ' + U(w) + ': ') + pts + ' points for ' + P(who).name + '. ';
         msgCls = 'ok';
         save(); renderPlay();
+        // The word flies from the entry line into the found list, and the score rolls up.
+        const chip = root.querySelector('.wb-chip.new');
+        if (chip) TD.fx.move(chip, null, { from, duration: 0.45, lift: 1.15 }).then(() => { if (pg && chip.isConnected) TD.fx.burst(chip, P(who).color, { n: 12, spread: 60 }); });
+        const cell = root.querySelectorAll('.wb-score .pscore b')[who];
+        if (cell) TD.fx.count(cell, S.scores[who] - pts, S.scores[who]);
+        const bar = root.querySelector('.wb-progress b');
+        if (bar) TD.fx.pop(bar);
       }
       function pass() {
+        settle();
         snapshot();
         const who = S.turn;
         S.passes++;
-        entry = ''; hintStep = 0; hintWord = null; undoArmed = false; finArmed = false;
-        TD.beep('tick');
-        if (S.mode === 'turns' && S.passes >= S.players.length) { finish(); return; }
+        entry = ''; rejected = ''; hintStep = 0; hintWord = null; undoArmed = false; finArmed = false;
+        TD.sound('tap');
+        if (S.mode === 'turns' && S.passes >= S.players.length) { finish(true); return; }
         nextTurn();
         msg = P(who).name + ' passed. ';
         msgCls = '';
         save(); renderPlay();
       }
       function undo() {
+        settle();
         if (!S.hist.length) return;
         Object.assign(S, JSON.parse(S.hist.pop()));
         clearUi();
@@ -289,7 +338,7 @@
         const box = h('div', { class: 'wb-ring' });
         const btn = (c, x, y, mid) => h('button', {
           class: 'wb-l' + (mid ? ' mid' : ''), style: `left:${x}%;top:${y}%`, 'data-l': c, 'aria-label': 'Letter ' + U(c),
-          onclick: () => { if (entry.length < 12) entry += c; msg = ''; TD.beep('tick'); renderPlay(); },
+          onclick: (e) => addLetter(c, TD.fx.where(e.currentTarget)),
         }, U(c));
         S.outer.forEach((c, k) => {
           const a = (k * 60 - 90) * Math.PI / 180;
@@ -350,17 +399,28 @@
           ? p.name + ': tap Enter when your word is ready.'
           : msg ? msg + p.name + ': make a word with ' + U(centre()) + ' in it.'
             : p.name + ': make a word with ' + U(centre()) + ' in it.';
-        const word = h('div', { class: 'wb-entry' + (entry ? '' : ' empty') },
-          entry ? [...entry].map((c) => h('span', { class: c === centre() ? 'c' : '' }, U(c))) : h('span', { class: 'ph' }, 'tap letters'));
+        const word = h('div', { class: 'wb-entry' + (entry ? '' : ' empty') + (!entry && rejected ? ' no' : '') },
+          entry ? [...entry].map((c) => h('span', { class: 'l' + (c === centre() ? ' c' : '') }, U(c)))
+            : rejected ? [...rejected].map((c) => h('span', { class: 'l' }, U(c))) : h('span', { class: 'ph' }, 'tap or drag letters'));
         const controls = h('div', { class: 'wb-ctrl' },
-          h('button', { class: 'btn ghost', 'aria-label': 'Delete', disabled: !entry, onclick: () => { entry = entry.slice(0, -1); renderPlay(); } }, '⌫ Delete'),
-          h('button', { class: 'btn ghost', onclick: () => { S.outer = TD.shuffle(S.outer); save(); TD.beep('tick'); renderPlay(); } }, '🔀 Shuffle'),
+          h('button', { class: 'btn ghost', 'aria-label': 'Delete', disabled: !entry, onclick: () => { settle(); entry = entry.slice(0, -1); renderPlay(); } }, '⌫ Delete'),
+          h('button', { class: 'btn ghost', onclick: () => {
+            settle();
+            // The letters glide to their new places round the ring.
+            const was = {}; root.querySelectorAll('.wb-ring .wb-l:not(.mid)').forEach((b, k) => { was[k] = TD.fx.where(b); });
+            const old = S.outer.slice(); S.outer = TD.shuffle(S.outer); save(); TD.sound('slide'); renderPlay();
+            const used = new Set();
+            root.querySelectorAll('.wb-ring .wb-l:not(.mid)').forEach((b, k) => {
+              const j = old.findIndex((c, i) => c === S.outer[k] && !used.has(i)); used.add(j);
+              if (was[j]) TD.fx.move(b, null, { from: was[j], duration: 0.4, lift: 1 });
+            });
+          } }, '🔀 Shuffle'),
           h('button', { class: 'btn primary wb-enter', disabled: !entry, onclick: submit }, '✓ Enter'));
         const tools = h('div', { class: 'wb-tools' },
           h('button', { class: 'btn ghost', onclick: pass }, '⏭ Pass'),
-          h('button', { class: 'btn ghost', onclick: () => { hintStep = 1; renderPlay(); } }, '💡 Hint'),
-          S.hist.length ? h('button', { class: 'btn ghost', onclick: () => { if (!undoArmed) { undoArmed = true; renderPlay(); return; } undo(); } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null,
-          h('button', { class: 'btn ghost', onclick: () => { if (!finArmed) { finArmed = true; renderPlay(); return; } finish(); } }, finArmed ? 'Tap again to finish' : '🏁 Finish'));
+          h('button', { class: 'btn ghost', onclick: () => { settle(); hintStep = 1; renderPlay(); } }, '💡 Hint'),
+          S.hist.length ? h('button', { class: 'btn ghost', onclick: () => { settle(); if (!undoArmed) { undoArmed = true; renderPlay(); return; } undo(); } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null,
+          h('button', { class: 'btn ghost', onclick: () => { settle(); if (!finArmed) { finArmed = true; renderPlay(); return; } finish(true); } }, finArmed ? 'Tap again to finish' : '🏁 Finish'));
         root.appendChild(h('div', { class: 'wb-play' },
           h('div', { class: 'wb-head' }, banner, top),
           h('div', { class: 'wb-main' },
@@ -370,6 +430,7 @@
         const ov = hintOverlay();
         if (ov) root.appendChild(ov);
         flash = null;
+        dragRing();
         maybeGuide();
       }
 
@@ -380,23 +441,36 @@
         const rest = TD.shuffle(left.filter((w) => !isPangram(w))).sort((a, b) => b.length - a.length);
         return { list: pg.concat(rest).slice(0, 8), total: left.length };
       }
-      function finish() {
+      // now: the game ended on this device just now (not a resume), so the result shows on the board before the card.
+      function finish(now) {
         S.phase = 'over';
         save();
+        const g0 = ++gen;
+        TD.fx.undrag(root);
         renderOver();
         if (overShown) return;
         overShown = true;
+        let card, lit = null, col = '#2a9d8f';
         if (S.mode === 'team') {
           const hit = S.found.length >= S.target;
-          TD.gameOver({ title: hit ? 'Target reached: ' + S.found.length + ' words' : S.found.length + ' of ' + S.target + ' words',
+          card = () => TD.gameOver({ title: hit ? 'Target reached: ' + S.found.length + ' words' : S.found.length + ' of ' + S.target + ' words',
             sub: hit ? 'You found them together. Look at the missed words: which ones were close?' : 'Look at the missed words. Which ones could you have found?', color: '#2a9d8f' });
-          return;
+          if (hit) lit = [root.querySelector('.wb-over .wb-found')].filter(Boolean);
+        } else {
+          const best = Math.max(...S.scores);
+          const wi = S.players.map((_, i) => i).filter((i) => S.scores[i] === best), win = wi.map(P);
+          const each = S.players.map((pl, i) => { const n = S.found.filter((f) => f.p === i).length; return pl.name + ' ' + S.scores[i] + ' points (' + n + ' word' + (n === 1 ? '' : 's') + ')'; }).join(' · ');
+          card = () => TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((x) => x.name).join(' and ') : win[0].name + ' wins!',
+            sub: (win.length > 1 ? 'Most points: ' : win[0].name + "'s words scored the most points. ") + each + '.', color: win.length > 1 ? '#1f4e5f' : win[0].color,
+            winner: win.length > 1 ? win : win[0], players: S.players });
+          const cells = root.querySelectorAll('.wb-over .scorebar .pscore');
+          lit = wi.map((i) => cells[i]).filter(Boolean);
+          if (win.length === 1) col = win[0].color;
         }
-        const best = Math.max(...S.scores);
-        const win = S.players.filter((_, i) => S.scores[i] === best);
-        const each = S.players.map((pl, i) => { const n = S.found.filter((f) => f.p === i).length; return pl.name + ' ' + S.scores[i] + ' points (' + n + ' word' + (n === 1 ? '' : 's') + ')'; }).join(' · ');
-        TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((x) => x.name).join(' and ') : win[0].name + ' wins!',
-          sub: (win.length > 1 ? 'Most points: ' : win[0].name + "'s words scored the most points. ") + each + '.', color: win.length > 1 ? '#1f4e5f' : win[0].color });
+        if (!now || !lit || !lit.length) { card(); return; }
+        // On the board first: the winner's score (or, in Team, the seven letters) lights up.
+        TD.fx.glowLine(lit, col, { gap: 0.06 }).then(() => { TD.fx.burst(lit[0], col, { n: 14, spread: 70 }); return pause(800); })
+          .then(() => { if (alive && g0 === gen) card(); });
       }
       function renderOver() {
         if (!alive) return;
@@ -423,8 +497,8 @@
               m.total > m.list.length ? h('p', { class: 'muted small mt' }, 'And ' + (m.total - m.list.length) + ' more.') : null,
               h('p', { class: 'muted small mt' }, 'Which missed word would you have liked to find?'))),
           h('div', { class: 'game-over mt' }, h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => { const ps = S.players; TD.store.del(KEY); startNew(ps.slice(1).concat(ps[0])); } }, 'Play again'),
-            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(KEY); S = null; setup(); } }, 'Change players')))));
+            h('button', { class: 'btn primary big', onclick: () => { settle(); gen++; const ps = S.players; TD.store.del(KEY); startNew(ps.slice(1).concat(ps[0])); } }, 'Play again'),
+            h('button', { class: 'btn ghost', onclick: () => { settle(); gen++; TD.store.del(KEY); S = null; setup(); } }, 'Change players')))));
       }
 
       function injectCss() {
@@ -451,11 +525,11 @@
 .game-wordbuilder .wb-ring { position: relative; width: min(86vw, 40vh, 380px); aspect-ratio: 1; border-radius: 50%;
   background: radial-gradient(circle, #f8f1e2 0 55%, #efe4cf 56% 100%); box-shadow: inset 0 2px 8px rgba(0,0,0,.08); }
 @supports (height: 100dvh) { .game-wordbuilder .wb-ring { width: min(86vw, 40dvh, 380px); } }
-.game-wordbuilder .wb-l { position: absolute; width: 26%; height: 26%; transform: translate(-50%, -50%); border-radius: 50%;
+.game-wordbuilder .wb-l { position: absolute; width: 26%; height: 26%; margin: -13% 0 0 -13%; border-radius: 50%; touch-action: none;
   border: 0; font-size: clamp(1.6rem, 6vw, 2.6rem); font-weight: 900; color: var(--ink);
   background: radial-gradient(circle at 40% 35%, #ffffff, #f1ebdf 70%); box-shadow: 0 4px 0 #cfc4b0, 0 6px 12px rgba(0,0,0,.1); padding: 0; }
-.game-wordbuilder .wb-l:active { transform: translate(-50%, -46%); box-shadow: 0 1px 0 #cfc4b0; }
-.game-wordbuilder .wb-l.mid { width: 30%; height: 30%; background: radial-gradient(circle at 40% 35%, #ffd76a, #f2b632 70%); color: #3b2a00; box-shadow: 0 4px 0 #b9860f, 0 6px 12px rgba(0,0,0,.12); }
+.game-wordbuilder .wb-l:active:not(.td-fx-dragging) { box-shadow: 0 1px 0 #cfc4b0; }
+.game-wordbuilder .wb-l.mid { width: 30%; height: 30%; margin: -15% 0 0 -15%; background: radial-gradient(circle at 40% 35%, #ffd76a, #f2b632 70%); color: #3b2a00; box-shadow: 0 4px 0 #b9860f, 0 6px 12px rgba(0,0,0,.12); }
 .game-wordbuilder .wb-ctrl, .game-wordbuilder .wb-tools { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .game-wordbuilder .wb-ctrl .btn { min-height: 52px; padding: 8px 16px; }
 .game-wordbuilder .wb-tools .btn { min-height: 44px; padding: 4px 12px; font-size: .92rem; }
@@ -466,9 +540,8 @@
   padding: 2px 8px; font-weight: 800; font-size: .98rem; }
 .game-wordbuilder .wb-chip i { font-style: normal; font-size: .75rem; background: color-mix(in srgb, var(--pc, #999) 18%, white); border-radius: 99px; padding: 0 6px; }
 .game-wordbuilder .wb-chip.star { background: #fff4c9; }
-.game-wordbuilder .wb-chip.new { animation: wb-pop .5s ease-out; }
 .game-wordbuilder .wb-chip.miss { border-style: dashed; color: var(--muted); }
-@keyframes wb-pop { 0% { transform: scale(1.4); } 100% { transform: none; } }
+.game-wordbuilder .wb-entry.no span { color: #b3412a; text-decoration: line-through; text-decoration-thickness: 3px; opacity: .8; }
 .game-wordbuilder .wb-hint-ov { position: fixed; inset: 0; z-index: 60; background: rgba(20,30,38,.5); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .game-wordbuilder .wb-hint { max-width: 480px; width: 100%; text-align: center; }
 .game-wordbuilder .wb-hint p { font-weight: 700; font-size: 1.05rem; }
@@ -511,7 +584,7 @@ body.wb-gwait .td-guide-bubble .btn.primary { display: none; }
 
       setup();
       return () => {
-        alive = false; setWait(null);
+        alive = false; gen++; settle(); TD.fx.undrag(root); setWait(null);
         if (TD.guideCancel) TD.guideCancel(); // a guide or a "Show me how" card never follows the family out of the game
         else document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
       };

@@ -363,11 +363,14 @@
       return r;
     };
     (players || []).forEach(row);
-    // An array with one name is a win; with two or more it is a tie, which adds nothing.
-    const w = Array.isArray(winner) ? (winner.length === 1 ? winner[0] : null) : winner;
-    const r = w != null ? row(w) : null;
-    if (r) r.n++;
-    return r ? { id, name: r.name } : null;
+    // An array of winners: each of them gets a win, unless it names every player (a tie between all, which adds
+    // nothing). Without a players list, two or more names count as a tie.
+    let ws = Array.isArray(winner) ? winner.filter((x) => x != null) : (winner != null ? [winner] : []);
+    const nPlayers = (players || []).length;
+    if (ws.length > 1 && (!nPlayers || ws.length >= nPlayers)) ws = [];
+    const rs = ws.map(row).filter(Boolean);
+    rs.forEach((r) => r.n++);
+    return rs.length ? { id, name: rs.map((r) => r.name).join(' & '), names: rs.map((r) => r.name) } : null;
   };
 
   // Call once when a whole game is over (not for a round or a line). Shows a short celebration,
@@ -389,8 +392,10 @@
     if (prev) {
       prev.remove();
       if (lastWin) {
-        const r = (tallies.get(lastWin.id) || []).find((x) => x.name === lastWin.name);
-        if (r && r.n > 0) r.n--;
+        (lastWin.names || [lastWin.name]).forEach((nm) => {
+          const r = (tallies.get(lastWin.id) || []).find((x) => x.name === nm);
+          if (r && r.n > 0) r.n--;
+        });
       }
     } else {
       if (g.id === streakId) streakN++; else { streakId = g.id; streakN = 1; }
@@ -510,6 +515,11 @@
           if (el !== curEl) curEl = el;
         }
         const r = curEl && curEl.isConnected ? curEl.getBoundingClientRect() : null;
+        // A step whose target is not on screen yet while a pass cover is up waits behind the cover, so the cover's
+        // own button stays usable; the guide comes back when the target appears.
+        const behind = !!(st && st.target && !r && document.querySelector('.pass-cover'));
+        layer.style.display = behind ? 'none' : '';
+        if (behind) { raf = requestAnimationFrame(place); return; }
         const W = innerWidth, H = innerHeight, pad = 6;
         if (r) {
           const x0 = Math.max(0, r.left - pad), y0 = Math.max(0, r.top - pad), x1 = Math.min(W, r.right + pad), y1 = Math.min(H, r.bottom + pad);
@@ -578,6 +588,15 @@
         h('button', { class: 'btn primary', onclick: () => { card.remove(); run(); } }, 'Show me how'),
         h('button', { class: 'btn ghost', onclick: () => { card.remove(); TD.store.set('guide:' + id, true); } }, 'Skip')));
     document.body.appendChild(card);
+    // Playing instead of answering is an answer: the first tap elsewhere closes the card (and lets the tap through).
+    // The setup screen's "Show me how" still replays the guide later.
+    const away = (e) => {
+      if (!card.isConnected) { document.removeEventListener('pointerdown', away, true); return; }
+      if (card.contains(e.target)) return;
+      document.removeEventListener('pointerdown', away, true);
+      card.remove(); TD.store.set('guide:' + id, true);
+    };
+    setTimeout(() => document.addEventListener('pointerdown', away, true), 400);
     return card;
   };
 

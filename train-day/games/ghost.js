@@ -97,8 +97,27 @@
       const names0 = TD.names();
       const opts = Object.assign({ mode: 'starter', lives: 5, hintName: names0[0] }, TD.store.get(OKEY, {}));
       let S = null, alive = true;
-      let pending = null, undoArmed = false, typed = '', chMsg = '', overShown = false;
+      let pending = null, undoArmed = false, typed = '', chMsg = '', overShown = false, gen = 0;
       injectCss();
+
+      // ---------- motion (R5) ----------
+      // The page is always painted in its end state first; these timelines only animate from the older look, so a tap,
+      // Take back, reduced motion or no GSAP all leave it right.
+      const LIVE = new Set();
+      const play = (build) => new Promise((res) => {
+        const g = window.gsap;
+        if (!g) { res(); return; }
+        const t = g.timeline({ onComplete: () => { LIVE.delete(t); res(); } });
+        build(t);
+        LIVE.add(t);
+        if (TD.fx.still() || !t.duration()) t.progress(1);
+      });
+      const settle = () => { for (const t of Array.from(LIVE)) t.progress(1); TD.fx.skip(); };
+      // TD.fx.wait resolves at once while GSAP is loaded (td-fx bug, reported), so pauses use a tracked empty tween.
+      const pause = (ms) => play((tl) => tl.to({}, { duration: ms / 1000 }));
+      const keyAt = (c) => { const k = root.querySelector('.gh-kb .gh-key[data-k="' + c + '"]'); return k ? TD.fx.where(k) : null; };
+      // A letter tile glides up from the key that was tapped.
+      const fromKey = (tile, at) => { if (tile && at) TD.fx.move(tile, null, { from: at, duration: 0.32, lift: 1.12 }); };
 
       const save = () => { if (S) TD.store.set(KEY, S); };
       const P = (i) => S.players[i];
@@ -230,11 +249,12 @@
       }
       function undo() {
         if (!S.hist.length) return;
+        gen++;
         Object.assign(S, JSON.parse(S.hist.pop()));
         clearUi();
         save(); render();
       }
-      const undoBtn = (paint) => (S.hist.length ? h('button', { class: 'btn ghost', onclick: () => { if (!undoArmed) { undoArmed = true; paint(); return; } undo(); } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null);
+      const undoBtn = (paint) => (S.hist.length ? h('button', { class: 'btn ghost', onclick: () => { settle(); if (!undoArmed) { undoArmed = true; paint(); return; } undo(); } }, undoArmed ? 'Tap again to take back' : '↶ Take back') : null);
 
       // ---------- play ----------
       function renderPlay() {
@@ -256,10 +276,13 @@
           else hint = h('div', { class: 'gh-hint' }, '💡 Any letter is safe to start.');
         }
         const addKey = h('button', { class: 'gh-key wide go', disabled: !pending, onclick: addLetter, 'aria-label': 'Add letter' }, 'Add');
-        const kb = keyboard((c) => { pending = c; undoArmed = false; TD.beep('tick'); renderPlay(); },
-          h('button', { class: 'gh-key wide back', 'aria-label': 'Clear', disabled: !pending, onclick: () => { pending = null; renderPlay(); } }, '⌫'), addKey);
+        const kb = keyboard((c) => {
+          settle(); const at = keyAt(c); pending = c; undoArmed = false; TD.sound('tap'); renderPlay();
+          fromKey(root.querySelector('.gh-mid .gh-t.pend'), at);
+        },
+          h('button', { class: 'gh-key wide back', 'aria-label': 'Clear', disabled: !pending, onclick: () => { settle(); pending = null; renderPlay(); } }, '⌫'), addKey);
         const tools = h('div', { class: 'gh-tools' },
-          S.frag && prev >= 0 && prev !== S.turn ? h('button', { class: 'btn sun', onclick: startChallenge }, '🤔 Challenge ' + P(prev).name) : null,
+          S.frag && prev >= 0 && prev !== S.turn ? h('button', { class: 'btn sun', onclick: () => { settle(); startChallenge(); } }, '🤔 Challenge ' + P(prev).name) : null,
           undoBtn(renderPlay));
         root.appendChild(h('div', { class: 'gh-play' },
           h('div', { class: 'gh-head' }, banner, ghostCards()),
@@ -273,6 +296,7 @@
       }
 
       function addLetter() {
+        settle();
         if (!pending) return;
         snapshot();
         S.frag += pending;
@@ -282,9 +306,11 @@
           endRound(S.turn, 'word', S.frag);
           return;
         }
-        TD.beep('tick');
         S.turn = nextActive(S.turn);
         save(); renderPlay();
+        // The letter settles onto the growing word in its player's colour.
+        const ts = root.querySelectorAll('.gh-mid .gh-frag .gh-t:not(.pend):not(.empty)');
+        if (ts.length) TD.fx.land(ts[ts.length - 1], { sound: 'place' });
       }
 
       // ---------- challenge ----------
@@ -295,7 +321,7 @@
         S.tries = 0;
         S.phase = 'challenge';
         typed = ''; chMsg = ''; pending = null; undoArmed = false;
-        TD.beep('tick');
+        TD.sound('tap');
         save(); renderChallenge();
       }
       function renderChallenge() {
@@ -309,8 +335,12 @@
         [...S.frag].forEach((ch, i) => row.appendChild(h('span', { class: 'gh-t', style: '--pc:' + P(S.by[i]).color }, U(ch))));
         [...typed].forEach((ch) => row.appendChild(h('span', { class: 'gh-t typed', style: '--pc:' + q.color }, U(ch))));
         if (typed.length < 10) row.appendChild(h('span', { class: 'gh-t cursor', style: '--pc:' + q.color }, ''));
-        const kb = keyboard((ch) => { if (typed.length < 12) typed += ch; chMsg = ''; TD.beep('tick'); renderChallenge(); },
-          h('button', { class: 'gh-key wide back', 'aria-label': 'Delete', onclick: () => { typed = typed.slice(0, -1); renderChallenge(); } }, '⌫'),
+        const kb = keyboard((ch) => {
+          settle(); const at = keyAt(ch), grew = typed.length < 12;
+          if (grew) typed += ch; chMsg = ''; TD.sound('tap'); renderChallenge();
+          if (grew) { const ts = root.querySelectorAll('.gh-mid .gh-t.typed'); fromKey(ts[ts.length - 1], at); }
+        },
+          h('button', { class: 'gh-key wide back', 'aria-label': 'Delete', onclick: () => { settle(); typed = typed.slice(0, -1); renderChallenge(); } }, '⌫'),
           h('button', { class: 'gh-key wide go', disabled: !typed, onclick: checkWord, 'aria-label': 'Check my word' }, 'Check'));
         root.appendChild(h('div', { class: 'gh-play' },
           h('div', { class: 'gh-head' }, banner, ghostCards()),
@@ -321,20 +351,21 @@
             h('div', { class: 'gh-hint empty' })),
           h('div', { class: 'gh-bot' }, kb,
             h('div', { class: 'gh-tools' },
-              h('button', { class: 'btn ghost', onclick: () => endRound(S.challenged, 'gaveup', '') }, '🏳️ I can\'t'),
-              h('button', { class: 'btn ghost', onclick: () => { S.hist.pop(); S.phase = 'play'; S.challenger = -1; S.challenged = -1; clearUi(); save(); renderPlay(); } }, 'Cancel challenge')))));
+              h('button', { class: 'btn ghost', onclick: () => { settle(); endRound(S.challenged, 'gaveup', ''); } }, '🏳️ I can\'t'),
+              h('button', { class: 'btn ghost', onclick: () => { settle(); S.hist.pop(); S.phase = 'play'; S.challenger = -1; S.challenged = -1; clearUi(); save(); renderPlay(); } }, 'Cancel challenge')))));
       }
       function checkWord() {
+        settle();
         const w = S.frag + typed;
         const ok = w.length >= minLen() && TD.WORDS.isWord(w);
         if (ok) { endRound(S.challenger, 'named', w); return; }
         S.tries++;
-        TD.beep('bad');
-        if (S.tries >= 3) { endRound(S.challenged, 'nonword', w); return; }
+        if (S.tries >= 3) { TD.sound('nope'); endRound(S.challenged, 'nonword', w); return; }
         chMsg = w.length < minLen() ? U(w) + ' is too short. Words need ' + minLen() + ' letters or more. ' + (3 - S.tries) + ' tries left.'
           : U(w) + ' is not in the word list. ' + (3 - S.tries) + ' tries left.';
         typed = '';
         save(); renderChallenge();
+        TD.fx.shake(root.querySelector('.gh-mid .gh-frag'), { px: 9, sound: 'nope' });
       }
 
       // ---------- end of a round ----------
@@ -347,12 +378,28 @@
         S.phase = active().length <= 1 ? 'over' : 'roundover';
         clearUi();
         save();
-        TD.beep(S.phase === 'over' ? 'win' : 'bad');
+        const g0 = ++gen;
         renderRoundOver();
+        // On the board first: the loser's new GHOST letter drops onto their card. At the end the winner's card lights up.
+        const cards = root.querySelectorAll('.gh-over .gh-card');
+        const got = cards[loser] && cards[loser].querySelectorAll('.gh-letters i.got');
+        const letter = got && got[got.length - 1];
+        const show = play((tl) => {
+          if (letter) tl.fromTo(letter, { y: -26, scale: 1.6, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.45, ease: 'bounce.out' }, 0.15);
+        });
+        TD.sound(S.phase === 'over' ? 'place' : 'boom-soft');
         if (S.phase === 'over' && !overShown) {
           overShown = true;
           const w = active()[0];
-          TD.gameOver({ title: P(w).name + ' wins!', sub: storyOf(S.last) + ' ' + (S.players.length > 2 ? 'Everyone else' : P(loser).name) + ' spelled ' + GH.slice(0, S.lives) + '. ' + P(w).name + ' has ' + (S.ghost[w] ? GH.slice(0, S.ghost[w]) : 'no letters') + '.', color: P(w).color });
+          show.then(() => {
+            if (g0 !== gen || !alive) return null;
+            if (cards[w]) { TD.fx.glowLine([cards[w]], P(w).color); TD.fx.burst(cards[w], P(w).color, { n: 14, spread: 70 }); }
+            return pause(800);
+          }).then(() => {
+            if (g0 !== gen || !alive) return;
+            TD.gameOver({ title: P(w).name + ' wins!', sub: storyOf(S.last) + ' ' + (S.players.length > 2 ? 'Everyone else' : P(loser).name) + ' spelled ' + GH.slice(0, S.lives) + '. ' + P(w).name + ' has ' + (S.ghost[w] ? GH.slice(0, S.ghost[w]) : 'no letters') + '.', color: P(w).color,
+              winner: P(w), players: S.players });
+          });
         }
       }
       function storyOf(L) {
@@ -382,11 +429,12 @@
         const nextStarter = S.out[L.loser] ? nextActive(L.loser) : L.loser;
         const btns = over
           ? h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => { const ps = S.players; TD.store.del(KEY); startNew(ps.slice(1).concat(ps[0])); } }, 'Play again'),
-            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(KEY); S = null; setup(); } }, 'Change players'),
+            h('button', { class: 'btn primary big', onclick: () => { settle(); gen++; const ps = S.players; TD.store.del(KEY); startNew(ps.slice(1).concat(ps[0])); } }, 'Play again'),
+            h('button', { class: 'btn ghost', onclick: () => { settle(); gen++; TD.store.del(KEY); S = null; setup(); } }, 'Change players'),
             undoBtn(renderRoundOver))
           : h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => {
+              settle(); gen++;
               S.frag = ''; S.by = []; S.turn = nextStarter; S.phase = 'play'; S.round++; S.challenger = -1; S.challenged = -1; S.hist = [];
               clearUi(); save(); renderPlay();
             } }, 'Next round: ' + P(nextStarter).name + ' starts'),
@@ -416,11 +464,10 @@
 .game-ghost .gh-frag { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; min-height: 76px; align-items: center; }
 .game-ghost .gh-t { width: 58px; height: 70px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; font-size: 2.3rem; font-weight: 900;
   background: #fff; border: 4px solid var(--pc, #cfc4b0); box-shadow: 0 4px 0 color-mix(in srgb, var(--pc, #cfc4b0) 60%, #555); }
-.game-ghost .gh-t.pend { border-style: dashed; background: #fff8e3; box-shadow: none; animation: gh-bob 1s ease-in-out infinite; }
+.game-ghost .gh-t.pend { border-style: dashed; background: #fff8e3; box-shadow: none; }
 .game-ghost .gh-t.empty { border: 3px dashed #cfc4b0; color: #cfc4b0; box-shadow: none; }
 .game-ghost .gh-t.typed { background: color-mix(in srgb, var(--pc) 12%, white); }
 .game-ghost .gh-t.cursor { border-style: dashed; box-shadow: none; width: 36px; }
-@keyframes gh-bob { 50% { transform: translateY(-4px); } }
 .game-ghost .gh-frag.small .gh-t { width: 40px; height: 48px; font-size: 1.6rem; border-width: 3px; border-color: #4a5560; box-shadow: 0 3px 0 #2b3944; }
 .game-ghost .gh-status { min-height: 2.7em; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 800; font-size: 1.05rem; line-height: 1.3; }
 .game-ghost .gh-status.bad { color: #8a2d0e; }
@@ -470,13 +517,13 @@
   .game-ghost .gh-bot { grid-area: bot; }
 }
 @media (min-width: 900px) and (max-height: 900px) { .game-ghost .gh-key { min-height: 60px; font-size: 1.4rem; max-width: 64px; } }
-@media (prefers-reduced-motion: reduce) { .game-ghost .gh-t.pend { animation: none; } }`;
+`;
         document.head.appendChild(h('style', { id: 'css-ghost' }, css));
       }
 
       setup();
       return () => {
-        alive = false;
+        alive = false; gen++; settle();
         if (TD.guideCancel) TD.guideCancel(); // a guide or a "Show me how" card never follows the family out of the game
         else document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
       };

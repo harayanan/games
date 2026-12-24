@@ -318,6 +318,39 @@
       let offered = false;
       const dropOffer = () => document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
       root.addEventListener('click', dropOffer, true);
+      // ---------- motion ----------
+      // Views repaint from st; these show how the cards got there. A tap anywhere finishes what is moving first.
+      const LIVE = new Set();
+      const play = (build) => new Promise((res) => {
+        const g = window.gsap;
+        if (!g) { res(); return; }
+        const t = g.timeline({ onComplete: () => { LIVE.delete(t); res(); } });
+        build(t);
+        LIVE.add(t);
+        if (TD.fx.still() || !t.duration()) t.progress(1);
+      });
+      const settle = () => { for (const t of Array.from(LIVE)) t.progress(1); TD.fx.skip(); };
+      root.addEventListener('click', settle, true);
+      const bigCard = () => root.querySelector('.sc-table .sc-card');
+      // A card turns face up where it lies (slide: it is dealt in from the left first).
+      function flipIn(card, slide) {
+        const inn = card && card.querySelector('.sc-in');
+        if (!inn) return null;
+        TD.sound('page');
+        return play((tl) => {
+          tl.set(inn, { transition: 'none' });
+          if (slide) tl.fromTo(card, { x: -56, opacity: 0 }, { x: 0, opacity: 1, duration: 0.28, ease: 'power2.out' }, 0);
+          tl.fromTo(inn, { rotationY: 180 }, { rotationY: 0, duration: 0.5, ease: 'power2.inOut' }, slide ? 0.08 : 0);
+          tl.set(inn, { clearProps: 'transform,transition' });
+          tl.set(card, { clearProps: 'transform,opacity' });
+        });
+      }
+      // The card just told glides from the table into its place on the story strip.
+      function toStrip(from, k) {
+        const m = root.querySelector('.sc-mini[data-k="' + k + '"]');
+        if (m && from) return TD.fx.move(m, null, { from, duration: 0.45, sound: 'slide' });
+        return null;
+      }
       const rotate = (ps) => { const k = again % ps.length; return ps.slice(k).concat(ps.slice(0, k)); };
 
       // Draw one card of a kind that is not already in this story.
@@ -347,14 +380,14 @@
         const kids = [h('div', { class: 'e' }, opts.back ? '📖' : c.e), h('div', { class: 't' }, opts.back ? (opts.label || '') : c.t),
           h('div', { class: 'who', style: 'background:' + (x.col || 'transparent') })];
         if (opts.favs && opts.favs.length) kids.push(h('div', { class: 'favs' }, opts.favs.map((col) => h('i', { style: 'background:' + col }))));
-        return h(opts.onclick ? 'button' : 'div', { class: 'sc-mini' + (opts.back ? ' back' : '') + (opts.cur ? ' cur' : '') + (opts.big ? ' big' : ''), onclick: opts.onclick, title: opts.back ? null : c.t }, kids);
+        return h(opts.onclick ? 'button' : 'div', { class: 'sc-mini' + (opts.back ? ' back' : '') + (opts.cur ? ' cur' : '') + (opts.big ? ' big' : ''), onclick: opts.onclick, title: opts.back ? null : c.t, 'data-k': opts.k != null ? String(opts.k) : null }, kids);
       }
       function stripEl(opts) {
         opts = opts || {};
         const s = h('div', { class: 'sc-strip wrap' });
         st.cards.forEach((x, i) => {
           if (x.tw != null) s.appendChild(h('div', { class: 'sc-mini tw', title: TWISTS[x.tw] }, h('div', { class: 'e' }, '🌀'), h('div', { class: 't' }, 'Twist'), h('div', { class: 'who', style: 'background:' + st.players[x.p].color })));
-          s.appendChild(mini({ c: x.c, col: st.players[x.p].color }, { cur: opts.cur === i, big: opts.big, onclick: opts.onclick ? () => opts.onclick(i) : null, favs: opts.favs ? opts.favs(i) : null }));
+          s.appendChild(mini({ c: x.c, col: st.players[x.p].color }, { k: i, cur: opts.cur === i, big: opts.big, onclick: opts.onclick ? () => opts.onclick(i) : null, favs: opts.favs ? opts.favs(i) : null }));
         });
         if (st.own && opts.backs) for (let i = st.cards.length; i < 6; i++) s.appendChild(mini({ c: st.own.plan[i] }, { back: true, label: SIX[i].k }));
         return s;
@@ -368,7 +401,7 @@
         let val = initial || '';
         const out = h('div', { class: 'kb-out' });
         const paint = () => { out.textContent = val || ' '; onChange(val); };
-        const key = (label, fn, cls) => h('button', { class: cls || '', onclick: () => { fn(); TD.beep('tick'); paint(); } }, label);
+        const key = (label, fn, cls) => h('button', { class: cls || '', onclick: () => { fn(); TD.sound('tap'); paint(); } }, label);
         const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((r, ri) => h('div', { class: 'kb-row' },
           r.split('').map((ch) => key(ch, () => { if (val.length < max) { const prev = val.slice(-1); val += (!val || prev === ' ') ? ch : ch.toLowerCase(); } })),
           ri === 2 ? key('⌫', () => { val = val.slice(0, -1); }, 'm') : null));
@@ -458,26 +491,29 @@
           const status = h('div', { class: 'sc-status', style: 'color:' + p.color });
           box.appendChild(status);
           const table = h('div', { class: 'sc-table' });
-          const ce = cardEl(GUIDE_CARDS[g.c], { down: !G.flipped, glow: !G.flipped, button: true, onclick: () => { if (G.flipped) return; G.flipped = true; TD.beep('tick'); ce.classList.remove('down', 'glow'); setTimeout(() => { if (alive && G) guideView(); }, 450); } });
+          const ce = cardEl(GUIDE_CARDS[g.c], { down: !G.flipped, glow: !G.flipped, button: true, onclick: () => { if (G.flipped) return; G.flipped = true; guideView(); flipIn(bigCard()); } });
           table.appendChild(ce);
           box.appendChild(table);
           if (!G.flipped) status.textContent = p.name + ': tap the glowing card to turn it over.';
           else if (!G.starter) {
             status.textContent = p.name + ': tap a way to start your sentence.';
             const opts = n === 0 ? STARTERS.first : n === 2 ? STARTERS.last : ['Then…', 'Suddenly…', 'Because of that…'];
-            box.appendChild(h('div', { class: 'sc-starters' }, opts.map((s) => h('button', { class: 'sc-st' + (s === g.s ? ' glow' : ''), onclick: () => { G.starter = s; TD.beep('tick'); guideView(); } }, s))));
+            box.appendChild(h('div', { class: 'sc-starters' }, opts.map((s) => h('button', { class: 'sc-st' + (s === g.s ? ' glow' : ''), onclick: () => { G.starter = s; TD.sound('tap'); guideView(); } }, s))));
           } else {
             status.textContent = p.name + ': say one or two sentences out loud. Use the card.';
             box.appendChild(h('div', { class: 'sc-say', style: '--pc:' + p.color }, G.starter));
             box.appendChild(h('div', { class: 'sc-ex' }, '💡 For example: “' + g.ex + '”'));
-            box.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big glow', onclick: () => { G.step++; G.flipped = false; G.starter = null; TD.beep('good'); guideView(); } }, 'I said it ›')));
+            box.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big glow', onclick: () => {
+              const from = TD.fx.where(bigCard()), k = G.step;
+              G.step++; G.flipped = false; G.starter = null; guideView(); toStrip(from, k);
+            } }, 'I said it ›')));
           }
           if (n > 0) box.appendChild(h('div', { class: 'mt' }, h('div', { class: 'small muted center' }, 'The story strip so far'),
-            h('div', { class: 'sc-strip wrap' }, GUIDE.slice(0, n).map((x, i) => mini({ c: GUIDE_CARDS[x.c], col: G.players[i % 2].color })))));
+            h('div', { class: 'sc-strip wrap' }, GUIDE.slice(0, n).map((x, i) => mini({ c: GUIDE_CARDS[x.c], col: G.players[i % 2].color }, { k: i })))));
         } else if (n === 3) {
           box.appendChild(h('div', { class: 'sc-status' }, 'Everyone: look at the strip. Tell the whole story again, card by card.'));
-          box.appendChild(h('div', { class: 'sc-strip wrap glow', style: 'padding:10px' }, GUIDE.map((x, i) => mini({ c: GUIDE_CARDS[x.c], col: G.players[i % 2].color }, { big: true }))));
-          box.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big glow', onclick: () => { G.step = 4; TD.beep('good'); guideView(); } }, 'We told it ›')));
+          box.appendChild(h('div', { class: 'sc-strip wrap glow', style: 'padding:10px' }, GUIDE.map((x, i) => mini({ c: GUIDE_CARDS[x.c], col: G.players[i % 2].color }, { big: true, k: i }))));
+          box.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big glow', onclick: () => { G.step = 4; TD.sound('chime'); guideView(); } }, 'We told it ›')));
         } else {
           box.appendChild(h('div', { class: 'sc-status' }, 'You told a 3-card story together. That is the whole game. Your go.'));
           box.appendChild(h('p', { class: 'center' }, 'A real story has 6 to 12 📖 cards. At the end you name it and pick favourite moments.'));
@@ -571,7 +607,7 @@
         root.appendChild(status);
         const table = h('div', { class: 'sc-table' });
         const showing = st.cur.shown || !st.own;
-        const ce = cardEl(st.cur.c, { down: !showing, glow: !showing, button: !showing, onclick: !showing ? () => { st.cur.shown = true; save(); TD.beep('tick'); ce.classList.remove('down', 'glow'); setTimeout(() => { if (alive && st) turnView(); }, 450); } : null });
+        const ce = cardEl(st.cur.c, { down: !showing, glow: !showing, button: !showing, onclick: !showing ? () => { st.cur.shown = true; save(); turnView(); flipIn(bigCard()); } : null });
         table.appendChild(ce);
         const tw = st.cur.tw != null ? st.cur.tw : (st.own && st.own.twistAt === n ? st.own.twist : null);
         if (tw != null && showing) table.appendChild(twistEl(tw));
@@ -580,18 +616,18 @@
         else {
           const what = (st.mode === 'six' || st.mode === 'own') ? SIX[n].help : (st.mode === 'fu' && n > 0 && n < st.len - 1) ? (n % 2 ? 'Something good happens.' : 'Something bad happens.') : n === 0 ? 'Start the story.' : n === st.len - 1 ? 'Last card: end the story.' : 'Add the next part.';
           status.textContent = p.name + ': ' + (st.starter ? 'say one or two sentences. Use the card' + (tw != null ? ' and the twist.' : '.') : 'tap a way to start. ' + what);
-          root.appendChild(h('div', { class: 'sc-starters', style: '--pc:' + p.color }, startersFor(n).map((s) => h('button', { class: 'sc-st' + (st.starter === s ? ' on' : ''), onclick: () => { st.starter = s; save(); TD.beep('tick'); turnView(); } }, s))));
+          root.appendChild(h('div', { class: 'sc-starters', style: '--pc:' + p.color }, startersFor(n).map((s) => h('button', { class: 'sc-st' + (st.starter === s ? ' on' : ''), onclick: () => { st.starter = s; save(); turnView(); TD.fx.pop(root.querySelector('.sc-say'), { scale: 1.06, sound: 'tap' }); } }, s))));
           root.appendChild(h('div', { class: 'sc-say', style: '--pc:' + p.color }, st.starter ? st.starter : ''));
         }
         const maxSwaps = 1;
         const btns = h('div', { class: 'row center mt' });
         if (n > 0) btns.appendChild(h('button', { class: 'btn ghost', onclick: undo }, '↶ Take back'));
         if (!st.own && showing) btns.appendChild(h('button', { class: 'btn ghost', disabled: st.swaps[pi] >= maxSwaps, onclick: () => {
-          st.swaps[pi]++; const k = CARDS[st.cur.c].k; st.cur.c = draw(k, usedCards()); st.cur.mid = null; save(); TD.beep('tick'); turnView();
+          st.swaps[pi]++; const k = CARDS[st.cur.c].k; st.cur.c = draw(k, usedCards()); st.cur.mid = null; save(); turnView(); flipIn(bigCard(), true);
         } }, st.swaps[pi] >= maxSwaps ? 'Swap used' : '🔄 Swap card (1 left)'));
         if (st.own && showing && st.own.twist != null && st.own.twistAt == null && n > 0) {
           const mk = st.players[st.own.maker];
-          btns.appendChild(h('button', { class: 'btn', style: 'border-color:' + mk.color + ';color:' + mk.color + ';box-shadow:0 3px 0 ' + mk.color, onclick: () => { st.own.twistAt = n; save(); TD.beep('good'); turnView(); } }, '🌀 ' + mk.name + ': play the twist now'));
+          btns.appendChild(h('button', { class: 'btn', style: 'border-color:' + mk.color + ';color:' + mk.color + ';box-shadow:0 3px 0 ' + mk.color, onclick: () => { st.own.twistAt = n; save(); TD.sound('chime'); turnView(); } }, '🌀 ' + mk.name + ': play the twist now'));
         }
         btns.appendChild(h('button', { class: 'btn primary big', disabled: !showing || !st.starter, onclick: doneTurn }, n === st.len - 1 ? 'Done: the end ›' : 'Done, next player ›'));
         root.appendChild(btns);
@@ -602,9 +638,12 @@
         const n = st.cards.length, pi = turnPlayer(n);
         const tw = st.cur.tw != null ? st.cur.tw : (st.own && st.own.twistAt === n ? st.own.twist : null);
         st.cards.push({ c: st.cur.c, p: pi, s: st.starter, tw });
-        TD.beep('good');
-        if (st.cards.length >= st.len) { st.cur = null; st.phase = 'retell'; st.retell = { by: null, pos: 0 }; save(); return endView(); }
+        const from = TD.fx.where(bigCard());
+        if (st.cards.length >= st.len) { st.cur = null; st.phase = 'retell'; st.retell = { by: null, pos: 0 }; save(); endView(); toStrip(from, n); return; }
         deal(); save(); turnView();
+        toStrip(from, n);
+        // The next card is dealt face down and turns over (in Story maker it waits for a tap).
+        if (st.cur.shown || !st.own) flipIn(bigCard(), true);
       }
       function undo() {
         const last = st.cards.pop();
@@ -614,7 +653,7 @@
         st.cur = { c: last.c, tw: st.own ? null : last.tw, shown: true };
         st.starter = last.s;
         st.phase = 'turn';
-        save(); TD.beep('tick'); turnView();
+        save(); TD.sound('tap'); turnView();
       }
 
       // ---------- Story maker: build in secret ----------
@@ -635,16 +674,21 @@
             o.offers[pos] = offer; save();
           }
           root.appendChild(h('div', { class: 'sc-status', style: 'color:' + mk.color }, mk.name + ': pick the ' + slot.k + ' card. ' + slot.help));
-          root.appendChild(h('div', { class: 'sc-pick3' }, o.offers[pos].map((ci) => cardEl(ci, { sm: true, button: true, onclick: () => { o.plan.push(ci); save(); TD.beep('tick'); buildView(); } }))));
+          root.appendChild(h('div', { class: 'sc-pick3' }, o.offers[pos].map((ci) => cardEl(ci, { sm: true, button: true, onclick: (e) => {
+            const from = TD.fx.where(e.currentTarget);
+            o.plan.push(ci); save(); buildView();
+            const m = root.querySelector('.sc-plan .sc-mini:last-child');
+            if (m) TD.fx.move(m, null, { from, duration: 0.42, sound: 'place' });
+          } }))));
           root.appendChild(h('div', { class: 'row center mt' },
             pos > 0 ? h('button', { class: 'btn ghost', onclick: () => { o.plan.pop(); o.offers.length = o.plan.length + 1; save(); buildView(); } }, '↶ Take back') : null,
             h('button', { class: 'btn ghost', disabled: o.rerolls >= 3, onclick: () => { o.rerolls++; o.offers[pos] = null; save(); buildView(); } }, '🔄 Show 3 others (' + (3 - o.rerolls) + ' left)')));
-          if (pos) root.appendChild(h('div', { class: 'mt' }, h('div', { class: 'small muted center' }, 'Your plan so far'), h('div', { class: 'sc-strip wrap' }, o.plan.map((c) => mini({ c })))));
+          if (pos) root.appendChild(h('div', { class: 'mt' }, h('div', { class: 'small muted center' }, 'Your plan so far'), h('div', { class: 'sc-strip wrap sc-plan' }, o.plan.map((c) => mini({ c })))));
         } else if (o.twist === null && !o.twistDone) {
           if (!o.twistOpts.length) { o.twistOpts = [twistDeck.next(), twistDeck.next(), twistDeck.next()]; save(); }
           root.appendChild(h('div', { class: 'sc-status', style: 'color:' + mk.color }, mk.name + ': pick a secret twist. You say when it happens.'));
           root.appendChild(h('div', { class: 'sc-twopts' },
-            o.twistOpts.map((ti) => h('button', { class: 'sc-title-opt', onclick: () => { o.twist = ti; o.twistDone = true; save(); TD.beep('good'); buildView(); } }, '🌀 ' + TWISTS[ti])),
+            o.twistOpts.map((ti) => h('button', { class: 'sc-title-opt', onclick: () => { o.twist = ti; o.twistDone = true; save(); TD.sound('chime'); buildView(); } }, '🌀 ' + TWISTS[ti])),
             h('button', { class: 'sc-title-opt', onclick: () => { o.twistDone = true; save(); buildView(); } }, 'No twist this time')));
           root.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: () => { o.plan.pop(); o.offers.length = o.plan.length + 1; save(); buildView(); } }, '↶ Take back')));
         } else {
@@ -674,6 +718,11 @@
         if (out.length < 3) out.push('Our Train Story');
         return out.slice(0, 3);
       }
+      // Retelling: the big card rises out of its place on the strip.
+      function fromStrip() {
+        const m = root.querySelector('.sc-mini[data-k="' + st.retell.pos + '"]'), c = bigCard();
+        if (m && c) TD.fx.move(c, null, { from: m, duration: 0.4, sound: 'slide' });
+      }
       function endView() {
         TD.clear(root); top();
         const r = st.retell;
@@ -693,10 +742,10 @@
           const table = h('div', { class: 'sc-table' }, cardEl(x.c), x.tw != null ? twistEl(x.tw) : null);
           root.appendChild(table);
           root.appendChild(h('p', { class: 'center muted' }, 'Part ' + (r.pos + 1) + ' of ' + st.cards.length + ' · first told by ' + st.players[x.p].name + ' (“' + x.s + '”)'));
-          root.appendChild(stripEl({ wrap: true, cur: r.pos, onclick: (i) => { r.pos = i; save(); endView(); } }));
+          root.appendChild(stripEl({ wrap: true, cur: r.pos, onclick: (i) => { r.pos = i; save(); endView(); fromStrip(); } }));
           root.appendChild(h('div', { class: 'row center mt' },
-            r.pos > 0 ? h('button', { class: 'btn ghost', onclick: () => { r.pos--; save(); endView(); } }, '‹ Back') : null,
-            h('button', { class: 'btn primary big glow', onclick: () => { if (r.pos < st.cards.length - 1) r.pos++; else st.phase = 'name'; save(); TD.beep('tick'); endView(); } }, r.pos < st.cards.length - 1 ? 'Next card ›' : 'The end ›')));
+            r.pos > 0 ? h('button', { class: 'btn ghost', onclick: () => { r.pos--; save(); endView(); fromStrip(); } }, '‹ Back') : null,
+            h('button', { class: 'btn primary big glow', onclick: () => { if (r.pos < st.cards.length - 1) { r.pos++; save(); endView(); fromStrip(); return; } st.phase = 'name'; save(); TD.sound('page'); endView(); } }, r.pos < st.cards.length - 1 ? 'Next card ›' : 'The end ›')));
           return;
         }
         if (st.phase === 'name') {
@@ -708,7 +757,7 @@
           const go = h('button', { class: 'btn primary big', disabled: !st.title, onclick: () => { st.phase = 'fav'; st.favs = []; save(); endView(); } }, 'Next: favourite moments ›');
           const drawList = () => {
             TD.clear(list);
-            ideas.forEach((t) => list.appendChild(h('button', { class: 'sc-title-opt' + (st.title === t ? ' on' : ''), onclick: () => { st.title = t; save(); TD.beep('tick'); drawList(); } }, t)));
+            ideas.forEach((t) => list.appendChild(h('button', { class: 'sc-title-opt' + (st.title === t ? ' on' : ''), onclick: () => { st.title = t; save(); TD.sound('tap'); drawList(); } }, t)));
             list.appendChild(h('button', { class: 'sc-title-opt' + (typed && st.title === typed ? ' on' : ''), onclick: () => { kbWrap.classList.remove('hidden'); if (typed) { st.title = typed; save(); drawList(); } } }, '✏️ ' + (typed || 'Spell our own name')));
             go.disabled = !st.title;
           };
@@ -725,7 +774,11 @@
           const p = st.players[i];
           root.appendChild(h('div', { class: 'sc-booktitle' }, st.title));
           root.appendChild(h('div', { class: 'sc-status', style: 'color:' + p.color }, p.name + ': tap the card with your favourite moment. Say why.'));
-          root.appendChild(stripEl({ wrap: true, big: true, onclick: (k) => { st.favs.push(k); save(); TD.beep('tick'); endView(); }, favs: (k) => st.favs.map((f, j) => (f === k ? st.players[j].color : null)).filter(Boolean) }));
+          root.appendChild(stripEl({ wrap: true, big: true, onclick: (k) => {
+            st.favs.push(k); save(); endView();
+            const dot = root.querySelector('.sc-mini[data-k="' + k + '"] .favs i:last-child');
+            if (dot) TD.fx.land(dot, { sound: 'pop' }); else TD.sound('pop');
+          }, favs: (k) => st.favs.map((f, j) => (f === k ? st.players[j].color : null)).filter(Boolean) }));
           root.appendChild(h('div', { class: 'row center mt' }, i > 0 ? h('button', { class: 'btn ghost', onclick: () => { st.favs.pop(); save(); endView(); } }, '↶ Take back') : h('button', { class: 'btn ghost', onclick: () => { st.phase = 'name'; save(); endView(); } }, '‹ Back to the name')));
           return;
         }
@@ -754,7 +807,7 @@
 
       home();
       return () => {
-        alive = false; document.querySelectorAll('.pass-cover').forEach((c) => c.remove());
+        alive = false; settle(); document.querySelectorAll('.pass-cover').forEach((c) => c.remove());
         dropOffer(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
       };
     },

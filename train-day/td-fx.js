@@ -466,7 +466,8 @@
   fx.wait = function (ms) {
     if (fx.still() || !ms) return Promise.resolve();
     const g = gs();
-    if (g) return run((fin) => g.delayedCall(D(ms / 1000), fin));
+    // An empty tween, not delayedCall: a delayedCall reports duration() 0, which run() would finish at once.
+    if (g) return run((fin) => g.to({}, { duration: D(ms / 1000), onComplete: fin, onInterrupt: fin }));
     return new Promise((res) => { const t = { fire: () => { clearTimeout(t.id); timers.delete(t); res(); } }; t.id = setTimeout(t.fire, ms); timers.add(t); });
   };
   // TD.fx.sequence(steps) -> Promise. Steps run one after another; each is a function returning a Promise (or not),

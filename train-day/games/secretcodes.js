@@ -194,6 +194,25 @@
       let alive = true;
       let G = null;
       const top = () => window.scrollTo(0, 0);
+      // Local GSAP timelines, tracked so the next tap finishes them (settle) before it acts.
+      const LIVE = new Set();
+      const play = (build) => new Promise((res) => {
+        const g = window.gsap;
+        if (!g) { res(); return; }
+        const t = g.timeline({ onComplete: () => { LIVE.delete(t); res(); } });
+        build(t);
+        LIVE.add(t);
+        if (TD.fx.still() || !t.duration()) t.progress(1);
+      });
+      const settle = () => { TD.fx.skip(); for (const t of Array.from(LIVE)) t.progress(1); };
+      // Letters appear in their boxes one after another, left to right (about 0.9 s at most for a whole message).
+      function decode(idx, o) {
+        o = o || {};
+        const els = idx.map((i) => root.querySelector('.sc-cell[data-i="' + i + '"] .sc-ans')).filter((e) => e && e.textContent);
+        if (!els.length) return Promise.resolve();
+        const gap = Math.min(0.07, 0.6 / els.length);
+        return play((tl) => els.forEach((e, k) => tl.fromTo(e, { autoAlpha: 0, rotationX: -90, y: -6 }, { autoAlpha: 1, rotationX: 0, y: 0, duration: 0.24, ease: 'back.out(1.8)' }, k * gap)));
+      }
       const LV = [
         null,
         { icon: '🎡', title: 'Shift code', what: 'Turn the wheel to the key. Every letter moves the same number of steps.' },
@@ -485,7 +504,9 @@
         const breakers = maker ? ps.filter((_, i) => i !== c.maker) : ps;
         const banner = TD.turnBanner();
         banner.set(maker ? breakers[0] : { color: '#1f4e5f' }, (maker ? breakers.map((b) => b.name).join(' and ') + ': crack ' + maker.name + '’s message' : c.quick ? 'Crack the code' : 'Everyone: crack the iPad’s message'));
-        root.appendChild(banner);
+        // In the quick one the guide box already says what to do, so the banner is left out (it pushed the
+        // keyboard below the fold on a phone).
+        if (!c.quick) root.appendChild(banner);
         // what you know
         let clue;
         if (c.paper) clue = 'The code is on ' + maker.name + '’s paper. Clue letters: ' + c.clues.join(', ') + '. Type your answer in the boxes.';
@@ -512,7 +533,7 @@
             we.appendChild(h('button', {
               class: 'sc-cell' + (i === c.sel ? ' sel' : '') + (bad ? ' bad' : '') + (given ? ' given' : '') + (c.paper ? ' paper' : ''),
               'data-i': i, disabled: !isLetter || given || c.solved,
-              onclick: () => { c.sel = i; save(); breakView(); },
+              onclick: () => { settle(); c.sel = i; save(); breakView(); },
             }, c.paper ? null : h('span', { class: 'sc-top', html: (c.sym || c.ipad4) ? top : TD.esc(top) }), h('span', { class: 'sc-ans' }, given ? c.msg[i] : c.typed[i] || '')));
           });
           msgEl.appendChild(we);
@@ -547,12 +568,13 @@
             acts.appendChild(h('button', { class: 'btn sun', onclick: () => tryKey(k) }, 'If ' + codeCh(sel) + ' is ' + t + ', the key is ' + k + '. Fill it all in?'));
           }
         }
-        if ((c.ipad4 || c.paper) && !c.quick) acts.appendChild(h('button', { class: 'btn sun', onclick: helpMe }, '💡 One more letter' + (c.helps ? ' (' + c.helps + ' used)' : '')));
-        if (c.ipad4 && (c.helps || 0) >= 2 && !c.showKey) acts.appendChild(h('button', { class: 'btn ghost', onclick: () => { c.showKey = true; c.msgText = 'These are the shapes from level 2. Find each one in the key.'; save(); breakView(); } }, '✳️ Show the shape key'));
+        // Phone labels are shorter (the sc-lg parts hide), so the buttons fit on one or two rows.
+        if ((c.ipad4 || c.paper) && !c.quick) acts.appendChild(h('button', { class: 'btn sun', onclick: helpMe }, '💡 One more', h('span', { class: 'sc-lg' }, ' letter'), c.helps ? h('span', null, ' (' + c.helps, h('span', { class: 'sc-lg' }, ' used'), ')') : null));
+        if (c.ipad4 && (c.helps || 0) >= 2 && !c.showKey) acts.appendChild(h('button', { class: 'btn ghost', onclick: () => { c.showKey = true; c.msgText = 'These are the shapes from level 2. Find each one in the key.'; save(); breakView(); } }, '✳️ ', h('span', { class: 'sc-lg' }, 'Show the '), 'shape key'));
         if (c.wrong && !c.showWrong) acts.appendChild(h('button', { class: 'btn sun', onclick: () => { c.showWrong = true; save(); breakView(); } }, '👀 Show me'));
         acts.appendChild(h('button', { class: 'btn ghost', onclick: (e) => {
           const b = e.currentTarget;
-          if (b.dataset.sure) { c.typed = [...c.msg]; c.solved = true; c.gaveUp = true; save(); breakView(); } else { b.dataset.sure = '1'; b.textContent = 'Sure? Show the answer'; }
+          if (b.dataset.sure) { settle(); c.typed = [...c.msg]; c.solved = true; c.gaveUp = true; save(); breakView(); decode([...c.msg].map((_, i) => i)); } else { b.dataset.sure = '1'; b.textContent = 'Sure? Show the answer'; }
         } }, 'Give up'));
         right.appendChild(acts);
         tools.appendChild(right);
@@ -573,41 +595,67 @@
         return null;
       }
       function typeLetter(ch) {
+        settle();
         const c = S.cur;
         if (c.solved) return;
         if (ch === '⌫') { if (c.sel != null) c.typed[c.sel] = ''; c.wrong = null; c.showWrong = false; save(); breakView(); return; }
         if (c.sel == null) return;
-        TD.beep('tick');
+        TD.sound('tap');
         const codeOf = (i) => (c.paper ? null : c.msg[i]); // same code letter → same real letter
         const me = codeOf(c.sel);
-        if (me && !c.paper) c.msg.split('').forEach((x, i) => { if (x === me) c.typed[i] = ch; });
-        else c.typed[c.sel] = ch;
+        const filled = [];
+        if (me && !c.paper) c.msg.split('').forEach((x, i) => { if (x === me) { c.typed[i] = ch; filled.push(i); } });
+        else { c.typed[c.sel] = ch; filled.push(c.sel); }
         c.wrong = null; c.showWrong = false; c.msgText = null; c.lastTyped = c.sel;
         c.sel = firstEmpty(c.sel + 1);
         if (c.sel == null) c.sel = null;
         save(); breakView();
+        // The same code letter fills in everywhere it appears, one box after another.
+        decode(filled);
       }
       function check() {
+        settle();
         const c = S.cur;
         const wrong = [];
         [...c.msg].forEach((ch, i) => { if (ABC.includes(ch) && !(c.ipad4 && c.clues.includes(ch)) && c.typed[i] !== ch) wrong.push(i); });
         if (!wrong.length) {
-          c.solved = true; c.wrong = null; TD.beep('good');
+          c.solved = true; c.wrong = null;
           if (!c.quick) S.cracked++;
-        } else { c.wrong = wrong; c.showWrong = false; TD.beep('bad'); }
+        } else { c.wrong = wrong; c.showWrong = false; }
         save(); breakView();
+        if (c.solved) cracked();
+        else TD.fx.shake(root.querySelector('.sc-msg'), { sound: 'nope' });
+      }
+      // Cracked: each box gives a small hop in turn, then the plain message types itself out below.
+      function cracked() {
+        const c = S.cur;
+        const cells = Array.from(root.querySelectorAll('.sc-cell .sc-ans'));
+        const rv = root.querySelector('.sc-reveal');
+        const gap = Math.min(0.05, 0.4 / Math.max(1, cells.length));
+        TD.sound('chime');
+        play((tl) => {
+          cells.forEach((e, k) => tl.fromTo(e, { y: 0 }, { y: -7, duration: 0.12, ease: 'power1.out', yoyo: true, repeat: 1 }, k * gap));
+          if (rv) {
+            const o = { n: 0 }, txt = c.msg;
+            tl.fromTo(o, { n: 0 }, { n: txt.length, duration: Math.min(0.5, txt.length * 0.03), ease: 'none', onUpdate: () => { rv.textContent = txt.slice(0, Math.round(o.n)); } }, 0.15);
+          }
+        }).then(() => { if (rv && rv.isConnected) { rv.textContent = c.msg; TD.fx.burst(rv, '#2a9d8f'); } });
       }
       function tryKey(k) {
+        settle();
         const c = S.cur;
         c.tries = (c.tries || 0) + 1;
         [...c.msg].forEach((ch, i) => { if (ABC.includes(ch)) c.typed[i] = shiftL(shiftL(ch, c.key), -k); });
         c.wheel = k; c.wrong = null;
         c.msgText = 'Key ' + k + ' is filled in. Does it make real words? If not, try another letter.';
         save(); breakView();
+        decode([...c.msg].map((_, i) => i));
       }
       // Level 4 is the hardest. Help comes as a question first, then one clue letter per tap.
       function helpMe() {
+        settle();
         const c = S.cur, ps = players();
+        let shown = null;
         if (!c.helpAsked) {
           c.helpAsked = true;
           c.msgText = 'First: find the shortest word. Which letters could it be? Say them out loud. Tap 💡 again for a letter.';
@@ -616,7 +664,7 @@
           [...c.msg].forEach((ch) => { if (ABC.includes(ch) && !c.clues.includes(ch)) cnt[ch] = (cnt[ch] || 0) + 1; });
           const next = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
           if (!next) return;
-          c.clues.push(next); c.helps = (c.helps || 0) + 1; c.wrong = null; c.showWrong = false;
+          c.clues.push(next); c.helps = (c.helps || 0) + 1; c.wrong = null; c.showWrong = false; shown = next;
           c.msgText = 'One more clue: ' + next + '. It is filled in everywhere.';
           c.sel = firstEmpty();
         } else {
@@ -624,7 +672,8 @@
           const maker = c.maker >= 0 ? ps[c.maker] : null;
           c.msgText = (maker ? maker.name : 'Code-maker') + ': write one more symbol and its letter on the paper.';
         }
-        TD.beep('tick'); save(); breakView();
+        TD.sound('tap'); save(); breakView();
+        if (shown) decode([...c.msg].map((x, i) => (x === shown ? i : -1)).filter((i) => i >= 0));
       }
       function countTool() {
         const c = S.cur;
@@ -647,11 +696,22 @@
         const paint = () => {
           TD.clear(box);
           box.appendChild(h('div', { class: 'sc-wheelrow' },
-            h('button', { class: 'btn sc-turn', 'data-dir': 'l', 'aria-label': 'Turn the wheel left', onclick: () => { c.wheel = (c.wheel + 25) % 26; save(); paint(); } }, '◀'),
+            h('button', { class: 'btn sc-turn', 'data-dir': 'l', 'aria-label': 'Turn the wheel left', onclick: () => turn(-1) }, '◀'),
             h('div', { html: wheelSvg(c.wheel || 0, 210) }),
-            h('button', { class: 'btn sc-turn', 'data-dir': 'r', 'aria-label': 'Turn the wheel right', onclick: () => { c.wheel = (c.wheel + 1) % 26; save(); paint(); } }, '▶')));
+            h('button', { class: 'btn sc-turn', 'data-dir': 'r', 'aria-label': 'Turn the wheel right', onclick: () => turn(1) }, '▶')));
           box.appendChild(h('p', { class: 'small muted center' }, 'Outside: real letters. Inside: code letters.'));
           paintGuide();
+        };
+        // The inner ring turns one letter (repainted, then rotated in from where it was).
+        const turn = (dir) => {
+          settle();
+          c.wheel = (c.wheel + (dir > 0 ? 1 : 25)) % 26; save(); paint();
+          TD.sound('wood-click');
+          const inner = box.querySelector('.sc-inner');
+          if (!inner) return;
+          const end = (-c.wheel * 360) / 26, o = { a: end + (dir * 360) / 26 };
+          const set = () => { inner.style.transform = 'rotate(' + o.a + 'deg)'; };
+          play((tl) => { tl.call(set); tl.to(o, { a: end, duration: 0.3, ease: 'power2.out', onUpdate: set }); });
         };
         paint();
         return box;
@@ -712,7 +772,7 @@
 
       home();
       return () => {
-        alive = false; dropOffer();
+        alive = false; dropOffer(); settle();
         const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
       };
     },
@@ -762,7 +822,8 @@
 .game-secretcodes .sc-right { display: flex; flex-direction: column; gap: 10px; flex: 1 1 340px; max-width: 520px; }
 .game-secretcodes .sc-wheelbox { flex: 0 0 auto; }
 .game-secretcodes .sc-wheelrow { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.game-secretcodes .sc-wheel .sc-inner { transition: transform .35s ease; }
+/* the cells flip their letters in from above (td-fx decode) */
+.game-secretcodes .sc-msg { perspective: 400px; }
 .game-secretcodes .sc-turn { min-width: 52px; min-height: 52px; font-size: 1.2rem; }
 .game-secretcodes .sc-kb { display: flex; flex-direction: column; gap: 6px; }
 .game-secretcodes .sc-kb-row { display: flex; gap: 6px; justify-content: center; }
@@ -812,10 +873,16 @@
   .game-secretcodes .sc-wheelbox p { margin: 2px 0 0; }
   .game-secretcodes .sc-guide { font-size: .95rem; min-height: 0; padding: 6px 8px 6px 10px; gap: 8px; }
   .game-secretcodes .sc-acts .btn.big { min-height: 48px; padding: 6px 16px; }
+  .game-secretcodes .sc-acts { gap: 6px; }
+  .game-secretcodes .sc-acts .btn { min-height: 46px; padding: 6px 11px; font-size: .98rem; }
+  .game-secretcodes .sc-acts .btn.big { font-size: 1.05rem; }
+  .game-secretcodes .sc-lg { display: none; }
+  .game-secretcodes .sc-keywrap svg { max-height: 78px; width: auto; }
+  .game-secretcodes .sc-keywrap { padding: 4px; }
+  .game-secretcodes .sc-right { gap: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .game-secretcodes .sc-glow { animation: none !important; box-shadow: 0 0 0 5px #f2b632, 0 0 16px 6px rgba(242,182,50,.7); }
-  .game-secretcodes .sc-wheel .sc-inner { transition: none; }
 }`;
     document.head.appendChild(TD.h('style', { id: 'css-' + ID }, css));
   }
