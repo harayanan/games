@@ -2,7 +2,7 @@
 
 ## Status
 
-Offline web app with 60 family games for 2–3 people on a long train ride (built 2026-12-23 for a
+Offline web app with 61 family games, most for 2–3 people, on a long train ride (built 2026-12-23 for a
 7-hour trip the next day). The people play and the device helps: it deals, times, scores, holds
 secrets and referees pass-the-device board games. Installs to the home screen on iPad (Safari) and
 Android (Chrome) and then runs with no signal. No App Store. Also downloadable as one file
@@ -30,6 +30,9 @@ Sections on the home page (groups are in `GROUPS` in `app.js`):
   Number Line, Maths Showdown, Take-Away
 - Make and invent (added 2026-12-24): Story Chain, Creature Lab, Describe and Draw, Turtle Code, Secret Codes,
   Tiny Town, Mirror Art, Treasure Island. Each opens with a guided "Try a quick one" round.
+- Card table (added 2026-12-24 on request): Poker Table. The family deals a real pack; the app keeps chips,
+  blinds, bets, side pots and turns for 2–10 players (Hold'em or Five-card draw, no limit or fixed limit). Its
+  betting engine is pure functions with tests in the build agent's notes (180 rule tests + fuzz).
 - Word games (added 2026-12-24): Hangman (melting snowman), Five-Letter Detective, Jotto, Ghost, Word Ladder,
   Word Builder. They share `words.js` (ENABLE word list, public domain; kid-safe `common` list of ~10,000 words,
   17 topics, `isWord`, `isKidSafe`, `answers(len)`, `level`). Build script: `.dev/build-words.mjs`.
@@ -44,7 +47,9 @@ closes one without marking it seen. `TD.gameOver({ winner, players })` keeps tod
 Motion and touch toolkit (2026-12-24): `td-fx.js` (`TD.fx.move/arc/capture/glowLine/burst/drag/dice/transition`,
 `TD.sound`), `icons.js` (`TD.icon`, Lucide), GSAP 3.15 plugins and Matter.js in `vendor/`, Nunito in `fonts/`. All
 stored in the app, so they work offline. Sound starts off; the header toggle turns it on and is remembered.
-Updates: the app checks for a new version when it comes back to the screen and shows an "Update now" bar.
+Updates: the app checks for a new version when it comes back to the screen and shows an "Update now" bar (it waits
+for home or game over). The top bar shows a release number (`v36` …): build.mjs writes `TD_RELEASE` (commits that
+touched train-day/ + 1) and `TD_BUILT` into files.js.
 
 ## Layout
 
@@ -98,8 +103,13 @@ local, commit, deploy, full suite live. Lessons go into `.dev/LEARNINGS.md`; rep
 - R5 motion and touch (2026-12-24): every move seen on the board in all 60 games, drag with legal targets (chess,
   checkers, world games, Sea Battle boats, word and town tiles), mancala seeds hop pit by pit, wins glow before the
   end card, result-only screens removed, every game feeds today's tally. Live, suite passes.
-- R6 expert UI/UX review across all 60 games (intuitive use and delight), then fix every observation, re-review.
-- Decision 2026-12-24: improve existing games, no new games. Svelte 5 + Vite migration planned after the trip, in
+- R6 expert UI/UX review (2026-12-24), intuitive use and delight: 8 reviewers, ~700 observations, all fixed or
+  waiting on a shared change that then landed; close-out re-checked 75 top items with real taps in WebKit (74 fixed,
+  1 partly). Highlights: pass cover and goal card no longer leak or misfire; timers end with a bell and a Time's up
+  wash; face-to-face end cards, guides and offer cards; Fifteen Beginner level; head starts tied to names; maths
+  shown on the board; Digit Dash and Jotto secrets; Sea Battle strip shows hits only; check visible in all chess
+  piece styles; pit-by-pit sowing at a countable pace; made-on-the-train shelf; unique home icons. Live.
+- Decision 2026-12-24: improve existing games; add a game only when the parent asks for it (Poker Table was asked for). Svelte 5 + Vite migration planned after the trip, in
   stages (shell first, game engines kept as plain JS, same test suite gates each step).
 
 Releasing while agents work: `.dev/ship.sh` (usage: `.dev/ship.sh "message" file1 file2 ...`) copies only finished files onto a clean worktree of HEAD,
@@ -107,10 +117,14 @@ builds, runs the full suite there, commits, pushes, deploys, then resets the mai
 
 ## Next steps
 
-- R6 (expert UI/UX review and fixes) in progress: reviews in `.dev/rounds/R6/` when done.
+- R6 open items (details in `.dev/rounds/R6/closeout.md`): the end card's bottom sheet covers the bottom rows of
+  tall boards (Drop Four) in iPad portrait until "See the whole board"; the Thinking-cap card overlaps the board's
+  top row at 1180×820; Mystery grows ~216 px with a clue open and its accusation form scrolls; Amazons guide step 4
+  bubble overlaps a piece at 1180×820. Local stand-ins to swap for the shared helpers are listed there too.
+- Poker Table limits: the minutes blind clock counts only while the app is open on screen; Turn to the player only
+  turns the panel for seats in the top half; `TD.playerSetup` has 3 colours and default names, so poker keeps its
+  own 10-colour palette (a core fix would help any game for more than 3 players).
 - WebKit (Safari's engine) now runs here: `TD_BROWSER=webkit node .dev/test-all.js`. Still check a real iPad by hand.
-- Open question for the parent: in face-to-face Sea Battle each player's fleet strip shows which boat was hit, and
-  the other player can read it upside down.
 - Play everything on the trip and note what didn't work (rules, timings, content too easy/hard).
 - Mystery and Game Inventor were written in one day: re-read after the first play.
 

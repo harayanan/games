@@ -134,3 +134,33 @@ sides; Sea Battle should be two-sided with no passing; "don't add more games, im
 - Mostly vertical hops need a straight path; a three-point arc loops sideways.
 - WebKit (Safari's engine) runs here after `playwright install-deps webkit`: `TD_BROWSER=webkit node .dev/test-all.js`.
   Playwright's WebKit can't reload a service-worker page while offline; that one step runs in Chromium only.
+
+## Round 6 (expert UI/UX review across all 60 games, then fixes)
+About 700 observations from 8 reviewers (7 game slices + the whole app); 7 game fixers and 1 platform fixer;
+a close-out pass re-checked 75 top items with real taps in WebKit (74 fixed, 1 partly).
+- Taps on touch: read a tap on pointerup only with a "the next click is this tap" flag that the next pointerdown
+  clears. Fixed time windows fail: WebKit sent a late click at 711 ms against a 700 ms window, sometimes sends no
+  click at all, and can deliver it after the next pointerdown (pair the flag with a same-spot check).
+- A repaint on pointerup removes the node the click was aimed at, so the click never fires. Run the tap when its
+  click arrives, with a ~90 ms fallback.
+- Draggable's z-index boost left pressed pieces at z 1000 above end cards and covers; td-fx now lifts only while
+  dragging. Draggable's synthetic click arrives at 0,0; td-fx re-sends it at the finger's position.
+- Secrets: test hidden information on the DOM, after every tap. A flying digit, a dot in a box or per-boat damage
+  markup leaked the secret even when nothing looked visible. Write a face-down card's face at the flip midpoint.
+- Pass covers ignore real taps for their first 600 ms (a double tap dismissed one). Tests must wait 650 ms.
+- Fair terms for a 9-year-old: a computer opponent that plays perfectly (Fifteen) needs a Beginner level that makes
+  real mistakes; simulate it (300 games) and check she can win. Tie every head start to a name.
+- Show the payoff maths on the board (win sum, distances, "N left"), not in a grey sentence.
+- Put the undo where the slip is noticed (Wrong name? on the result card, Not yet on the next cover).
+- Face to face: every per-player control on its owner's edge; shared overlays (end card, guides, offer card,
+  coach) need a far version. When two players are guided at once, guide each half, not the whole screen.
+- Put animation time limits on the wall clock, not in rAF-driven loops (a 6 s cap ran 40 s in WebKit). End-card
+  fallbacks start at the winning tap.
+- `classList.toggle(x, undefined)` flips the class; pass `!!expr`. `onclick: fn` passes the event as the first
+  argument; wrap handlers that take parameters.
+- Reduced motion where the motion is the information (sowing): keep stepped changes on a plain timer, drop only the
+  flying pieces.
+- Shared helpers landed in core.js (see the top of core.js and `.dev/rounds/R6/fix-P.md`): confirmTap, takeBack,
+  resumeCard, helpToggle, nameSeg, headStart, seats, farRow, endRow, keyboard, made shelf, timer (bell, mirror,
+  endsAt, pause under overlays), setGoal, gameOver({ again, coop, emoji, settings, face }). Many games still use
+  local stand-ins; the list is in `.dev/rounds/R6/closeout.md`.
