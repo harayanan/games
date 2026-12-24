@@ -606,8 +606,17 @@
       cue(o.cancelSound === undefined ? null : o.cancelSound);
       return timeline((tl) => {
         tl.to(el, { x: start.x, y: start.y, scale: 1, duration: D(0.26), ease: 'power2.out' });
-      }).then(() => { inst.update(); return fx.shake(el, { px: 4 }); }).then(() => { release(el); if (o.onCancel) o.onCancel(el); });
+      }).then(() => { inst.update(); return fx.shake(el, { px: 4 }); }).then(() => { release(el); dropZ(); if (o.onCancel) o.onCancel(el); });
     };
+    // While dragged, an HTML piece sits above the board (z 60) but below pass covers (100) and guides (110).
+    let prevZ = null, prevPos = null, lifted = false;
+    const liftZ = () => {
+      if (isSvg(el) || lifted) return; lifted = true;
+      prevZ = el.style.zIndex; prevPos = el.style.position;
+      if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+      el.style.zIndex = '60';
+    };
+    const dropZ = () => { if (!lifted) return; lifted = false; el.style.zIndex = prevZ || ''; el.style.position = prevPos || ''; };
     const inst = Drag.create(el, {
       type: 'x,y',
       minimumMovement: o.threshold || 6,
@@ -616,11 +625,12 @@
       trigger: o.handle || undefined,
       // Buttons and links don't drag by default in Draggable; pieces drawn as buttons need this.
       dragClickables: o.clickables != null ? !!o.clickables : (el.tagName === 'BUTTON' || el.tagName === 'A'),
-      zIndexBoost: !isSvg(el),
+      zIndexBoost: false, // Draggable's boost leaves a pressed piece at z-index 1000, above covers and end cards
       onPress() { start = getXY(el); c0 = fx.where(el); p0 = { x: this.pointerX, y: this.pointerY }; },
       onDragStart() {
         dragging = true;
         hold(el);
+        liftZ();
         list = resolveTargets().filter(isLegal);
         rects = list.map((t) => { const r = t.getBoundingClientRect(); return { t, r, c: centerOf(r) }; });
         showMarks();
@@ -640,6 +650,7 @@
         el.classList.remove('td-fx-dragging');
         if (!t) { back(); return; }
         const done = () => {
+          dropZ();
           const r = o.onDrop ? o.onDrop(t, el) : undefined;
           Promise.resolve(r).then((ok) => { if (ok === false && el.isConnected) back(); });
         };
