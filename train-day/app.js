@@ -79,7 +79,95 @@
   rulesBtn.setAttribute('aria-label', 'How to play');
 
   // title: the game's icon (hidden on a phone) and its name (two lines on a phone; g.shortTitle if it has one)
+  // ---------- search (home only): a second row in the sticky top bar ----------
+  // Typing hides the rest of home and lists the matching games at once. Enter opens the first match.
+  const searchQ = h('input', { id: 'td-q', type: 'search', class: 'ts-input', placeholder: 'Find a game',
+    'aria-label': 'Find a game by name', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false',
+    enterkeyhint: 'go', inputmode: 'search' });
+  const searchClear = h('button', { class: 'ts-clear hidden', type: 'button', 'aria-label': 'Clear the search' }, '✕');
+  const searchRow = h('div', { class: 'topbar-search hidden', role: 'search' },
+    h('label', { class: 'ts-box' }, h('span', { class: 'ts-ico', 'aria-hidden': 'true' }, '🔍'), searchQ, searchClear));
+  document.querySelector('.topbar').appendChild(searchRow);
+  let onSearch = null; // set by home()
+  const searchInput = () => { searchClear.classList.toggle('hidden', !searchQ.value); if (onSearch) onSearch(searchQ.value); };
+  searchQ.addEventListener('input', searchInput);
+  searchClear.addEventListener('click', () => { searchQ.value = ''; searchInput(); searchQ.focus(); });
+  searchQ.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { searchQ.value = ''; searchInput(); }
+    else if (e.key === 'Enter') { const first = document.querySelector('.sr-row'); if (first) { e.preventDefault(); searchQ.blur(); first.click(); } }
+    else if (e.key === 'ArrowDown') { const first = document.querySelector('.sr-row'); if (first) { e.preventDefault(); first.focus(); } }
+  });
+  // '/' jumps to the search on a keyboard.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || searchRow.classList.contains('hidden')) return;
+    const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    e.preventDefault(); searchQ.focus();
+  });
+
+  // Search index. Words people use for these games that are not in the title.
+  const ALIASES = {
+    pallanguzhi: 'mancala sowing seeds', oware: 'mancala sowing seeds awale', checkers: 'draughts',
+    bigttt: 'tic tac toe noughts and crosses xo', cubettt: 'tic tac toe noughts and crosses 3d', fiveinrow: 'gomoku five in a row',
+    dropfour: 'four in a row', takeaway: 'nim matchsticks', tigers: 'bagh chal aadu puli', morris: 'mill',
+    seabattle: 'battleships ships', hangman: 'snowman', poker: 'cards chips holdem hold em texas blinds',
+    twenty: 'twenty questions', npat: 'name place animal thing', fiveletters: 'word guess', codebreaker: 'code colours',
+    sketch: 'drawing draw', describedraw: 'drawing draw', mirrorart: 'drawing symmetry', turtlecode: 'coding code drawing',
+  };
+  const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const words = (t) => norm(t).split(' ').filter(Boolean);
+  // At most one letter added, missing or changed (for words of 4+ letters): "chees" finds Chess.
+  const near1 = (a, b) => {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0, j = 0, d = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++d > 1) return false;
+      if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+    }
+    return d + (a.length - i) + (b.length - j) <= 1;
+  };
+  let searchIndex = null;
+  const buildIndex = () => {
+    const sec = {};
+    GROUPS.forEach(([t, , ids]) => ids.forEach((id) => (sec[id] = t)));
+    searchIndex = TD.games.map((g) => ({
+      g, section: sec[g.id] || 'More',
+      title: words(g.title + ' ' + (g.shortTitle || '')),
+      alias: words(g.id + ' ' + (ALIASES[g.id] || '')),
+      group: words((sec[g.id] || '') + ' ' + kindLabel(g)),
+      text: words((g.blurb || '') + ' ' + (g.skills || []).map((k) => (TD.SKILLS[k] ? TD.SKILLS[k][1] : k)).join(' ') + ' ' + (g.needs || '')),
+    }));
+  };
+  const scoreWord = (e, q) => {
+    const pre = (list) => list.some((w) => w.startsWith(q));
+    if (pre(e.title)) return 100;
+    if (pre(e.alias)) return 70;
+    if (q.length >= 3 && e.title.join(' ').includes(q)) return 60;
+    if (pre(e.group)) return 30;
+    if (q.length >= 4 && e.title.some((w) => near1(w, q))) return 40;
+    if (q.length >= 3 && pre(e.text)) return 15;
+    if (q.length >= 4 && e.alias.some((w) => near1(w, q))) return 12;
+    return 0;
+  };
+  const searchGames = (query) => {
+    if (!searchIndex) buildIndex();
+    const qs = words(query);
+    if (!qs.length) return [];
+    const full = qs.join(' ');
+    const out = [];
+    for (const e of searchIndex) {
+      let sc = 0;
+      for (const q of qs) { const s1 = scoreWord(e, q); if (!s1) { sc = 0; break; } sc += s1; }
+      if (!sc) continue;
+      if (e.title.join(' ').startsWith(full)) sc += 200;
+      out.push([sc, e]);
+    }
+    return out.sort((a, b) => b[0] - a[0] || a[1].g.title.localeCompare(b[1].g.title)).map(([, e]) => e);
+  };
+
   function setTop(title, kind, g) {
+    searchRow.classList.toggle('hidden', kind !== 'home');
+    if (kind !== 'home') onSearch = null;
     TD.clear(topTitle);
     if (g) {
       if (g.icon) topTitle.appendChild(h('span', { class: 'title-icon' }, g.icon));
@@ -256,7 +344,8 @@
     const spot = TD.get('spotter');
     const installed = standalone();
 
-    app.appendChild(h('div', null,
+    const resultsEl = h('div', { class: 'search-results hidden', 'aria-live': 'polite' });
+    const restEl = h('div', null,
       h('section', { class: 'hero' },
         h('p', { class: 'hero-lead' }, TD.games.length + ' games for two or three people on a long train ride. Tap a picture to play.'),
         h('p', { class: 'hero-more' }, h('b', null, 'Play together'), ' games happen on paper and out loud; the iPad keeps time, deals cards and holds secrets. ',
@@ -297,7 +386,43 @@
               h('a', { class: 'btn ghost', href: 'download/train-day.zip', download: 'train-day.zip' }, '⬇️ train-day.zip'))))),
       h('div', { class: 'row center mt' },
         h('a', { class: 'btn sun', href: '#/manual' }, '📖 Rule book: every game in one place')),
-    ));
+    );
+    app.appendChild(h('div', null, resultsEl, restEl));
+
+    const drawResults = (query) => {
+      const q = String(query || '').trim();
+      resultsEl.classList.toggle('hidden', !q);
+      restEl.classList.toggle('hidden', !!q);
+      TD.clear(resultsEl);
+      if (!q) return;
+      const found = searchGames(q);
+      resultsEl.appendChild(h('p', { class: 'muted small sr-count' }, found.length
+        ? (found.length === 1 ? '1 game. Tap it, or press Go.' : found.length + ' games. Tap one, or press Go for the first.')
+        : 'No game matches "' + q + '". Try fewer letters, or a word like "cards", "maths" or "draw".'));
+      const list = h('div', { class: 'sr-list' });
+      found.forEach((e, i) => {
+        const g = e.g;
+        list.appendChild(h('button', { class: 'sr-row' + (i === 0 ? ' first' : ''), 'data-id': g.id,
+          onclick: () => { searchQ.blur(); location.hash = '#/g/' + g.id; },
+          onkeydown: (ev) => {
+            if (ev.key === 'ArrowDown' && ev.currentTarget.nextSibling) { ev.preventDefault(); ev.currentTarget.nextSibling.focus(); }
+            if (ev.key === 'ArrowUp') { ev.preventDefault(); (ev.currentTarget.previousSibling || searchQ).focus(); }
+          } },
+          h('span', { class: 'sr-icon', 'aria-hidden': 'true' }, g.icon || '🎲'),
+          h('span', { class: 'sr-main' },
+            h('span', { class: 'sr-title' }, g.title),
+            h('span', { class: 'sr-sub' }, e.section + ' · 👥 ' + (g.players || '2–3') + (g.time ? ' · ⏱ ' + g.time : ''))),
+          h('span', { class: 'sr-go', 'aria-hidden': 'true' }, '›')));
+      });
+      resultsEl.appendChild(list);
+      if (!found.length) resultsEl.appendChild(h('div', { class: 'row center mt' },
+        h('button', { class: 'btn ghost', onclick: () => { searchQ.value = ''; searchInput(); } }, 'Show all games')));
+      window.scrollTo(0, 0);
+    };
+    onSearch = drawResults;
+    // Home always opens with an empty search, so Back from a game shows the whole list where you left it.
+    searchQ.value = '';
+    searchClear.classList.add('hidden');
   }
 
   function manual() {

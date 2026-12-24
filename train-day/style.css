@@ -677,3 +677,32 @@ body:has(.celebrate.peek) main#app { padding-bottom: 96px; }
 .td-ver:empty { display: none; }
 @media (max-width: 420px) { .td-ver { font-size: .62rem; padding: 1px 5px; } }
 @media print { .td-ver { display: none; } }
+
+/* Search on home: a second row in the sticky top bar. 16px+ text so iOS does not zoom on focus. */
+.topbar-search { max-width: 980px; margin: 8px auto 0; }
+.ts-box { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 14px; padding: 0 6px 0 12px;
+  min-height: 46px; box-shadow: inset 0 0 0 2px rgba(0,0,0,.08); }
+.ts-box:focus-within { box-shadow: inset 0 0 0 3px var(--sun, #f2b134); }
+.ts-ico { font-size: 1.05rem; opacity: .7; }
+.ts-input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 1.05rem;
+  font-weight: 700; color: var(--ink, #1f2d3a); padding: 10px 0; -webkit-appearance: none; appearance: none; }
+.ts-input::placeholder { color: #8a94a0; font-weight: 600; }
+.ts-input::-webkit-search-cancel-button { display: none; }
+.ts-clear { flex: none; width: 40px; height: 40px; border: 0; border-radius: 10px; background: #eef1f4; color: #3b4652;
+  font-size: 1rem; font-weight: 800; cursor: pointer; }
+.search-results { max-width: 760px; margin: 0 auto; }
+.sr-count { margin: 4px 2px 10px; }
+.sr-list { display: flex; flex-direction: column; gap: 8px; }
+.sr-row { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; border: 0; cursor: pointer;
+  background: var(--card, #fff); border-radius: 16px; padding: 10px 14px; min-height: 64px; font: inherit; color: inherit;
+  box-shadow: 0 2px 0 rgba(0,0,0,.08), 0 0 0 1px rgba(0,0,0,.05); }
+.sr-row.first { box-shadow: 0 2px 0 rgba(0,0,0,.08), 0 0 0 3px var(--sun, #f2b134); }
+.sr-row:active { transform: translateY(1px); }
+.sr-row:focus-visible { outline: 3px solid var(--rail, #1f4e5f); outline-offset: 2px; }
+.sr-icon { font-size: 1.9rem; width: 2.2rem; text-align: center; flex: none; }
+.sr-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.sr-title { font-weight: 800; font-size: 1.1rem; }
+.sr-sub { font-size: .85rem; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr-go { font-size: 1.6rem; opacity: .4; flex: none; }
+@media (max-width: 420px) { .topbar-search { margin-top: 6px; } .ts-box { min-height: 42px; } }
+@media print { .topbar-search { display: none; } }
