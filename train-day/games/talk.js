@@ -62,14 +62,14 @@ TD.register({
           <circle cx="285" cy="118" r="17" fill="#2a9d8f"/><text x="285" y="122" text-anchor="middle" fill="#fff">2</text>
           <circle cx="215" cy="118" r="17" fill="#7b5ea7"/><text x="215" y="122" text-anchor="middle" fill="#fff">3</text>
           <text x="250" y="68" text-anchor="middle" font-size="10" fill="#66707a">Shakti</text>
-          <text x="285" y="150" text-anchor="middle" font-size="10" fill="#66707a">Dad</text>
-          <text x="215" y="150" text-anchor="middle" font-size="10" fill="#66707a">Mum</text>
+          <text x="285" y="150" text-anchor="middle" font-size="10" fill="#66707a">Appa</text>
+          <text x="215" y="150" text-anchor="middle" font-size="10" fill="#66707a">Amma</text>
         </g>
         <path d="M265 52 Q283 75 285 96" fill="none" stroke="#66707a" stroke-width="2" marker-end="url(#rdtk-ar)"/>
         <path d="M266 122 H236" fill="none" stroke="#66707a" stroke-width="2" marker-end="url(#rdtk-ar)"/>
         <defs><marker id="rdtk-ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#66707a"/></marker></defs>
       </svg>
-      <p class="small">Shakti answers first: "Broccoli and jam." Then Dad, then Mum. On the next card, Dad goes first.</p>
+      <p class="small">Shakti answers first: "Broccoli and jam." Then Appa, then Amma. On the next card, Appa goes first.</p>
     </div>
     <h3>Tips</h3>
     <ul>

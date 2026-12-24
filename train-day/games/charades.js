@@ -49,7 +49,7 @@
     return out;
   }
 
-  const DIAGRAM = `<svg class="rd-charades" style="display:block;width:100%;max-width:380px;height:auto;margin:10px auto;background:#fffdf8;border:2px solid #e4dccd;border-radius:14px" viewBox="0 0 360 190" role="img" aria-label="Example: Shakti sits and pretends to row a boat while Mum guesses">
+  const DIAGRAM = `<svg class="rd-charades" style="display:block;width:100%;max-width:380px;height:auto;margin:10px auto;background:#fffdf8;border:2px solid #e4dccd;border-radius:14px" viewBox="0 0 360 190" role="img" aria-label="Example: Shakti sits and pretends to row a boat while Amma guesses">
     <defs><filter id="rdch-sh" x="-10%" y="-10%" width="130%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="2" flood-opacity=".2"/></filter></defs>
     <g filter="url(#rdch-sh)"><rect x="14" y="20" width="96" height="130" rx="12" fill="#fff" stroke="#23303a" stroke-width="2"/>
     <path d="M14 32 a12 12 0 0 1 12 -12 h72 a12 12 0 0 1 12 12 v10 h-96 z" fill="#7b5ea7"/></g>
@@ -69,8 +69,8 @@
     <g filter="url(#rdch-sh)"><path d="M256 26 h90 a8 8 0 0 1 8 8 v36 a8 8 0 0 1 -8 8 h-58 l-12 12 v-12 h-20 a8 8 0 0 1 -8 -8 v-36 a8 8 0 0 1 8 -8 z" fill="#fff" stroke="#7b5ea7" stroke-width="2"/></g>
     <text x="303" y="48" text-anchor="middle" font-size="12" font-weight="800" fill="#23303a">Rowing</text>
     <text x="303" y="64" text-anchor="middle" font-size="12" font-weight="800" fill="#23303a">a boat!</text>
-    <circle cx="290" cy="106" r="15" fill="#7b5ea7"/><text x="290" y="110" text-anchor="middle" font-size="9.5" font-weight="800" fill="#fff">Mum</text>
-    <text x="306" y="130" text-anchor="middle" font-size="12" font-weight="800" fill="#7b5ea7">+1 Mum</text>
+    <circle cx="290" cy="106" r="15" fill="#7b5ea7"/><text x="290" y="110" text-anchor="middle" font-size="9.5" font-weight="800" fill="#fff">Amma</text>
+    <text x="306" y="130" text-anchor="middle" font-size="12" font-weight="800" fill="#7b5ea7">+1 Amma</text>
     <text x="306" y="148" text-anchor="middle" font-size="12" font-weight="800" fill="#e4572e">+1 Shakti</text>
   </svg>`;
 
@@ -124,7 +124,7 @@
       <p>Each correct guess gives 1 point to the guesser and 1 point to the actor. After everyone has acted the same number of times, the most points wins. With 2 players, try to beat the number of words you got last time.</p>
       <h3>Example</h3>
       ${DIAGRAM}
-      <p class="small">Shakti gets "rowing a boat". She sits still, holds two pretend oars and pulls them back again and again. Mum says "Rowing a boat!" Mum and Shakti both get 1 point. Then Mum says what gave it away: pulling both arms back together.</p>
+      <p class="small">Shakti gets "rowing a boat". She sits still, holds two pretend oars and pulls them back again and again. Amma says "Rowing a boat!" Amma and Shakti both get 1 point. Then Amma says what gave it away: pulling both arms back together.</p>
       <h3>Tips</h3>
       <ul>
         <li>Tap 🧢 at the top of the screen for a thinking question to ask out loud. They are also listed at the end of these rules.</li>

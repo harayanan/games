@@ -45,7 +45,7 @@ const SB_RULES = (() => {
       { hit: 1, r: 2, c: 3 },
       { dot: 1, r: 1, c: 3 }, { dot: 1, r: 3, c: 3 }, { dot: 1, r: 2, c: 2 }, { dot: 1, r: 2, c: 4 },
       { boat: 1, sunk: 1, r: 5, c: 0, len: 2, color: B }, { hit: 1, r: 5, c: 0 }, { hit: 1, r: 5, c: 1 },
-    ], { label: 'A sea after some shots' }), 'Part of Dad\'s sea after a few turns.'),
+    ], { label: 'A sea after some shots' }), 'Part of Appa\'s sea after a few turns.'),
   ]);
   return { placing, reading };
 })();

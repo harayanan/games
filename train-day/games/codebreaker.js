@@ -4,8 +4,8 @@ const CB_RULES = (() => {
   // Example score sheet drawn as inline SVG (inline attributes so it renders in the rules panel).
   const rows = [
     { g: '123', b: 0, c: 1, who: 'Shakti', col: '#e4572e' },
-    { g: '456', b: 1, c: 0, who: 'Dad', col: '#2a9d8f' },
-    { g: '427', b: 1, c: 2, who: 'Mum', col: '#7b5ea7' },
+    { g: '456', b: 1, c: 0, who: 'Appa', col: '#2a9d8f' },
+    { g: '427', b: 1, c: 2, who: 'Amma', col: '#7b5ea7' },
     { g: '472', b: 3, c: 0, who: 'Shakti', col: '#e4572e' },
   ];
   const W = 330, RH = 42;

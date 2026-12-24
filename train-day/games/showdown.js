@@ -300,8 +300,8 @@
       if (f === 4) { const C = ri(4, 9), S = pick([40, 48, 50, 60, 64, 72]), P = ri(Math.floor(C * S / 2), C * S - 5);
         return { q: `A train has ${C} carriages with ${S} seats in each. ${P} people are sitting down. How many seats are empty?`, a: R(C * S - P), m: `${C} × ${S} = ${C * S} seats. ${C * S} ${MINUS} ${P} = ${C * S - P}.` }; }
       const N = ri(2, 10) * 12, eat = N / 4, rest = N - eat, give = rest / 3;
-      return { q: `There are ${N} grapes. Shakti eats ${fr(1, 4)} of them. Then she gives ${fr(1, 3)} of the rest to Dad. How many grapes are left?`, a: R(rest - give),
-        m: `She eats ${N} ÷ 4 = ${eat}, leaving ${rest}. Dad gets ${rest} ÷ 3 = ${give}. ${rest} ${MINUS} ${give} = ${rest - give}.` };
+      return { q: `There are ${N} grapes. Shakti eats ${fr(1, 4)} of them. Then she gives ${fr(1, 3)} of the rest to Appa. How many grapes are left?`, a: R(rest - give),
+        m: `She eats ${N} ÷ 4 = ${eat}, leaving ${rest}. Appa gets ${rest} ÷ 3 = ${give}. ${rest} ${MINUS} ${give} = ${rest - give}.` };
     } },
     { id: 'fracx', topic: 'Fractions', icon: '🥧', frac: true, hint: 'Can you make the bottom numbers the same first?', gen() {
       let b = ri(2, 6), d = ri(2, 6); if (b === d) d = b === 6 ? 5 : b + 1;

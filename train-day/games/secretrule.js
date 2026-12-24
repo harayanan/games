@@ -70,7 +70,7 @@
     ['num', 'Odd numbers less than 30.', '1, 15, 29', '31, 4, 20'],
     // words and things
     ['word', 'Words with a double letter.', 'book, apple, tree, balloon', 'cat, dog, train'],
-    ['word', 'Words that start and end with the same letter.', 'dad, kayak, tent, eye', 'cat, train, moon'],
+    ['word', 'Words that start and end with the same letter.', 'appa, kayak, tent, eye', 'cat, train, moon'],
     ['word', 'Words with exactly four letters.', 'frog, lamp, door', 'cat, apple, sun'],
     ['word', 'Words that start with a vowel (a, e, i, o or u).', 'apple, egg, ink, owl', 'train, sun, bed'],
     ['word', 'Words with the letter Z in them.', 'zoo, pizza, zebra, lazy', 'cat, tree, moon'],
@@ -205,7 +205,7 @@
       <p>In 1960 a scientist called Peter Wason gave people the set 2, 4, 6 and asked them to find his rule. Most people only tested sets they expected to fit, like 8, 10, 12, so many of them said a wrong rule. His rule was simply "numbers going up".</p>
       <h3>Make it yours</h3>
       <ul>
-        <li>Rule Makers can make up a rule about the players: "things Dad would like", "words that describe Mum".</li>
+        <li>Rule Makers can make up a rule about the players: "things Appa would like", "words that describe Amma".</li>
         <li>Try "no guessing until you have three ❌". Does it help or slow you down?</li>
       </ul>`,
     skills: ['logic', 'numbers', 'teamwork'],

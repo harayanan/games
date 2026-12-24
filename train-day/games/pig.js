@@ -24,7 +24,7 @@
     <text x="134" y="50">4 + 6 + 3 = 13</text>
     <rect x="252" y="27" width="86" height="32" rx="10" fill="#2a9d8f"/><text x="295" y="49" text-anchor="middle" style="fill:#fff" font-weight="800">Bank 13</text>
     <text x="0" y="88" class="rd-s">She banks. Her score goes from 0 to 13.</text>
-    <text x="0" y="122" class="rd-h">Dad's turn</text>
+    <text x="0" y="122" class="rd-h">Appa's turn</text>
     ${dieSvg(5, 0, 132, 36)}${dieSvg(2, 44, 132, 36)}${dieSvg(1, 88, 132, 36, true)}
     <text x="134" y="156">5 + 2, then a 1</text>
     <text x="252" y="156" style="fill:#e4572e" font-weight="800">Lost 7</text>

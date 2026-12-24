@@ -135,7 +135,7 @@
         <g font-size="15" text-anchor="middle" fill="#23303a">
           <text x="14" y="78" text-anchor="start" font-weight="800" fill="#e4572e">Shakti</text>
           <text x="140" y="70">Bella</text><text x="230" y="70">Berlin</text><text x="320" y="70">Bear</text><text x="410" y="70">Ball</text>
-          <text x="14" y="148" text-anchor="start" font-weight="800" fill="#2a9d8f">Dad</text>
+          <text x="14" y="148" text-anchor="start" font-weight="800" fill="#2a9d8f">Appa</text>
           <text x="140" y="140">Ben</text><text x="230" y="140">Brazil</text><text x="320" y="140">Bear</text><text x="410" y="140" fill="#9aa3ab">(blank)</text>
         </g>
         <g font-size="16" font-weight="900" text-anchor="middle" fill="#fff">
@@ -149,9 +149,9 @@
           <rect x="392" y="150" width="36" height="24" rx="7" fill="#2a9d8f"/><text x="410" y="168">0</text>
         </g>
         <line x1="14" y1="118" x2="466" y2="118" stroke="#e4dccd" stroke-width="2"/>
-        <text x="466" y="200" text-anchor="end" font-size="15" font-weight="800" fill="#23303a">Shakti 35 · Dad 25</text>
+        <text x="466" y="200" text-anchor="end" font-size="15" font-weight="800" fill="#23303a">Shakti 35 · Appa 25</text>
       </svg>
-      <p>Both wrote Bear, so each gets 5. Everything else was different, so it gets 10. Dad left Thing blank, so he gets 0 there.</p>
+      <p>Both wrote Bear, so each gets 5. Everything else was different, so it gets 10. Appa left Thing blank, so he gets 0 there.</p>
       <h3>Tips</h3>
       <ul>
         <li>Tap 🧢 at the top of the screen for a thinking question to ask out loud. They are also listed at the end of these rules.</li>

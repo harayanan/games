@@ -314,7 +314,7 @@
       <line x1="${x(0.62)}" y1="58" x2="${x(0.62)}" y2="82" stroke="#2a9d8f" stroke-width="3"/><circle cx="${x(0.62)}" cy="58" r="11" fill="#2a9d8f"/><text x="${x(0.62)}" y="63" text-anchor="middle" font-size="13" fill="#fff">D</text>
       <polygon points="${x(0.75)},66 ${x(0.75) + 4},76 ${x(0.75) + 12},76 ${x(0.75) + 6},82 ${x(0.75) + 8},92 ${x(0.75)},86 ${x(0.75) - 8},92 ${x(0.75) - 6},82 ${x(0.75) - 12},76 ${x(0.75) - 4},76" fill="#f2b632" stroke="#8a6100" stroke-width="1.5"/>
       <text x="20" y="150" font-size="13" fill="#e4572e">Shakti: 0.01 away, inside the spot-on zone: 3 points</text>
-      <text x="20" y="166" font-size="13" fill="#2a9d8f">Dad: 0.13 away: 0 points</text>
+      <text x="20" y="166" font-size="13" fill="#2a9d8f">Appa: 0.13 away: 0 points</text>
     </svg>`;
   })();
 

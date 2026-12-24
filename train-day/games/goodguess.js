@@ -582,20 +582,20 @@
       <h3>How to win</h3>
       <p>After the last question, the player with the most points wins.</p>
       <h3>Example</h3>
-      <p>The question is "How many bones are in a grown-up's body?" The answer is about 206. Shakti guessed 200, Dad 150 and Mum 300.</p>
+      <p>The question is "How many bones are in a grown-up's body?" The answer is about 206. Shakti guessed 200, Appa 150 and Amma 300.</p>
       <svg class="rd-goodguess" style="display:block;width:100%;max-width:460px;height:auto;margin:10px auto;background:#fffdf8;border:2px solid #e4dccd;border-radius:14px" viewBox="0 0 460 180" role="img" aria-label="Example number line">
         <line x1="20" y1="90" x2="440" y2="90" stroke="#c9bfae" stroke-width="6" stroke-linecap="round"/>
         <rect x="181" y="78" width="45" height="24" rx="6" fill="#2a9d8f" opacity=".18"/>
         <line x1="211" y1="34" x2="211" y2="104" stroke="#23303a" stroke-width="4"/>
         <text x="211" y="26" text-anchor="middle" font-size="18" font-weight="800" fill="#23303a">⭐ 206</text>
         <circle cx="70" cy="90" r="12" fill="#2a9d8f" stroke="#fff" stroke-width="3"/>
-        <text x="70" y="128" text-anchor="middle" font-size="16" font-weight="800" fill="#2a9d8f">Dad 150</text>
+        <text x="70" y="128" text-anchor="middle" font-size="16" font-weight="800" fill="#2a9d8f">Appa 150</text>
         <text x="70" y="148" text-anchor="middle" font-size="14" fill="#66707a">0 points</text>
         <circle cx="200" cy="90" r="12" fill="#e4572e" stroke="#fff" stroke-width="3"/>
         <text x="200" y="128" text-anchor="middle" font-size="16" font-weight="800" fill="#e4572e">Shakti 200</text>
         <text x="200" y="148" text-anchor="middle" font-size="14" fill="#66707a">2 + 1 = 3 points</text>
         <circle cx="380" cy="90" r="12" fill="#7b5ea7" stroke="#fff" stroke-width="3"/>
-        <text x="380" y="128" text-anchor="middle" font-size="16" font-weight="800" fill="#7b5ea7">Mum 300</text>
+        <text x="380" y="128" text-anchor="middle" font-size="16" font-weight="800" fill="#7b5ea7">Amma 300</text>
         <text x="380" y="148" text-anchor="middle" font-size="14" fill="#66707a">0 points</text>
         <text x="230" y="172" text-anchor="middle" font-size="13" fill="#66707a">Green box: within 10% of 206 (about 185 to 227)</text>
       </svg>

@@ -286,7 +286,7 @@
       <text x="${40 + i * 68}" y="101" text-anchor="middle" font-size="24" fill="${i ? '#23303a' : '#fff'}">${v}</text>`).join('')}
       <text x="12" y="150" font-size="15" fill="#23303a">Shakti: 25 × 4 = 100, then 100 + 7 = 107</text>
       <text x="12" y="172" font-size="15" fill="#2a9d8f">Exactly on target: 10 points</text>
-      <text x="12" y="204" font-size="15" fill="#23303a">Dad: 9 × 3 = 27, 27 × 4 = 108, 108 − 2 = 106</text>
+      <text x="12" y="204" font-size="15" fill="#23303a">Appa: 9 × 3 = 27, 27 × 4 = 108, 108 − 2 = 106</text>
       <text x="12" y="226" font-size="15" fill="#e4572e">1 away, but Shakti is closer: 0 points</text>
     </svg>
     <h3>Tips</h3>

@@ -51,7 +51,7 @@
     return out;
   }
 
-  const DIAGRAM = `<svg class="rd-sketch" style="display:block;width:100%;max-width:380px;height:auto;margin:10px auto;background:#fffdf8;border:2px solid #e4dccd;border-radius:14px" viewBox="0 0 360 190" role="img" aria-label="Example: Shakti draws an elephant and Dad guesses it">
+  const DIAGRAM = `<svg class="rd-sketch" style="display:block;width:100%;max-width:380px;height:auto;margin:10px auto;background:#fffdf8;border:2px solid #e4dccd;border-radius:14px" viewBox="0 0 360 190" role="img" aria-label="Example: Shakti draws an elephant and Appa guesses it">
     <defs>
       <linearGradient id="rdsk-paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f3ede1"/></linearGradient>
       <filter id="rdsk-sh" x="-10%" y="-10%" width="130%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="2" flood-opacity=".2"/></filter>
@@ -75,8 +75,8 @@
     <text x="198" y="156" text-anchor="middle" font-size="10" font-weight="700" fill="#66707a">no letters, no numbers</text>
     <g filter="url(#rdsk-sh)"><path d="M282 30 h66 a8 8 0 0 1 8 8 v28 a8 8 0 0 1 -8 8 h-40 l-12 12 v-12 h-14 a8 8 0 0 1 -8 -8 v-28 a8 8 0 0 1 8 -8 z" fill="#fff" stroke="#2a9d8f" stroke-width="2"/></g>
     <text x="315" y="57" text-anchor="middle" font-size="12" font-weight="800" fill="#23303a">Elephant!</text>
-    <circle cx="300" cy="104" r="13" fill="#2a9d8f"/><text x="300" y="108" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">Dad</text>
-    <text x="318" y="130" text-anchor="middle" font-size="12" font-weight="800" fill="#2a9d8f">+1 Dad</text>
+    <circle cx="300" cy="104" r="13" fill="#2a9d8f"/><text x="300" y="108" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">Appa</text>
+    <text x="318" y="130" text-anchor="middle" font-size="12" font-weight="800" fill="#2a9d8f">+1 Appa</text>
     <text x="318" y="148" text-anchor="middle" font-size="12" font-weight="800" fill="#e4572e">+1 Shakti</text>
   </svg>`;
 
@@ -131,7 +131,7 @@
       <p>Each correct guess gives 1 point to the guesser and 1 point to the drawer. After everyone has drawn the same number of times, the most points wins. With 2 players, try to beat the number of words you got last time.</p>
       <h3>Example</h3>
       ${DIAGRAM}
-      <p class="small">Shakti gets the word "elephant". She draws a big body and a long trunk, then points at the trunk. Dad says "Elephant!" Dad and Shakti both get 1 point. Then Dad says what gave it away: the trunk.</p>
+      <p class="small">Shakti gets the word "elephant". She draws a big body and a long trunk, then points at the trunk. Appa says "Elephant!" Appa and Shakti both get 1 point. Then Appa says what gave it away: the trunk.</p>
       <h3>Tips</h3>
       <ul>
         <li>Tap 🧢 at the top of the screen for a thinking question to ask out loud. They are also listed at the end of these rules.</li>

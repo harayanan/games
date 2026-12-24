@@ -75,8 +75,8 @@ TD.register({
       <div class="rdp-votes">
         <div><b>Votes after one problem</b></div>
         <div>🔧 Most likely to work: Shakti 2 votes. Shakti gets the medal.</div>
-        <div>😂 Funniest: Shakti 1, Dad 1, Mum 1. A tie, so no medal.</div>
-        <div>Points: Shakti 6 · Dad 5 · Mum 4</div>
+        <div>😂 Funniest: Shakti 1, Appa 1, Amma 1. A tie, so no medal.</div>
+        <div>Points: Shakti 6 · Appa 5 · Amma 4</div>
       </div>
     </div>
     <h3>Tips</h3>

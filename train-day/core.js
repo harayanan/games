@@ -97,10 +97,12 @@
   // ---------- players ----------
   TD.COLORS = ['#e4572e', '#2a9d8f', '#7b5ea7'];
   TD.COLOR_NAMES = ['orange', 'green', 'purple'];
-  const DEFAULT_NAMES = ['Shakti', 'Dad', 'Mum'];
+  const DEFAULT_NAMES = ['Shakti', 'Appa', 'Amma'];
   TD.names = () => {
     const saved = TD.store.get('names', null);
-    return DEFAULT_NAMES.map((d, i) => (saved && saved[i]) || d);
+    // Older versions defaulted to Dad and Mum; the family uses Appa and Amma.
+    const OLD = { Dad: 'Appa', Mum: 'Amma', Mom: 'Amma' };
+    return DEFAULT_NAMES.map((d, i) => { const n = saved && saved[i]; return (n && (OLD[n] || n)) || d; });
   };
   TD.saveNames = (arr) => TD.store.set('names', arr);
 
