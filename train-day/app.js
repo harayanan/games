@@ -500,8 +500,13 @@
   };
   rulesBtn.onclick = () => current && showRules(current);
   coachBtn.onclick = () => TD.coach(current);
+  // Sound: off until someone turns it on (a quiet carriage); the choice is remembered on this device.
+  // td-fx.js adds TD.sound (soft sounds made in code); its per-session quiet mode is not used: the saved choice is.
+  if (TD.sound) { TD.sound.QUIET_CARRIAGE = false; if (TD.sound.applyToBeep) TD.sound.applyToBeep(); }
   const paintSound = () => {
-    soundBtn.textContent = TD.muted() ? '🔇' : '🔊';
+    soundBtn.textContent = '';
+    if (TD.icon) soundBtn.append(TD.icon(TD.muted() ? 'sound-off' : 'sound-on', { size: 22 }));
+    else soundBtn.textContent = TD.muted() ? '🔇' : '🔊';
     soundBtn.setAttribute('aria-pressed', String(!TD.muted()));
     soundBtn.title = TD.muted() ? 'Sound is off' : 'Sound is on';
   };

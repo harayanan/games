@@ -15,7 +15,7 @@
   --plum: #7b5ea7;
   --board: #24323d;
   --radius: 16px;
-  --font: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font: 'Nunito', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
 html { -webkit-text-size-adjust: 100%; }

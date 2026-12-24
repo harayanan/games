@@ -212,7 +212,7 @@
       }
     } catch (e) { /* no audio */ }
   };
-  TD.muted = () => TD.store.get('muted', false);
+  TD.muted = () => TD.store.get('muted', true); // sound starts off: a quiet carriage
   const rawBeep = TD.beep;
   TD.beep = (k) => { if (!TD.muted()) rawBeep(k); };
 

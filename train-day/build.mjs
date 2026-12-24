@@ -6,7 +6,10 @@ import { createHash } from 'node:crypto';
 
 const games = readdirSync('games').filter((f) => f.endsWith('.js')).sort().map((f) => 'games/' + f);
 const files = ['./', 'style.css', 'core.js', 'words.js', 'app.js', 'files.js', 'manifest.webmanifest',
-  'icon-180.png', 'icon-192.png', 'icon-512.png', ...games];
+  'icon-180.png', 'icon-192.png', 'icon-512.png',
+  'td-fx.css', 'vendor/gsap.min.js', 'vendor/Flip.min.js', 'vendor/MotionPathPlugin.min.js', 'vendor/Draggable.min.js',
+  'vendor/InertiaPlugin.min.js', 'vendor/matter.min.js', 'icons.js', 'td-fx.js',
+  'fonts/nunito-400.woff2', 'fonts/nunito-700.woff2', 'fonts/nunito-800.woff2', ...games];
 
 let html = readFileSync('index.html', 'utf8');
 html = html.replace(/<!-- games -->[\s\S]*?<!-- \/games -->/,
@@ -58,7 +61,12 @@ mkdirSync('download', { recursive: true });
 let one = readFileSync('index.html', 'utf8');
 const inlineJs = (src) => readFileSync(src, 'utf8').replace(/<\/script/gi, '<\\/script');
 one = one.replace(/<link rel="stylesheet" href="style.css">/, () => '<style>\n' + readFileSync('style.css', 'utf8') + '\n</style>');
+// td-fx.css: inline it, with the Nunito fonts as data URLs.
+one = one.replace(/<link rel="stylesheet" href="td-fx.css">/, () => '<style>\n' + readFileSync('td-fx.css', 'utf8')
+  .replace(/url\('(fonts\/[^']+\.woff2)'\)/g, (_, f) => "url('data:font/woff2;base64," + readFileSync(f).toString('base64') + "')") + '\n</style>');
 one = one.replace(/<script src="([^"]+)"><\/script>/g, (_, src) => '<script>\n' + inlineJs(src) + '\n</script>');
+// One file has no vendor/matter.min.js to load: dice use td-fx's built-in tumble instead.
+{ const at = one.lastIndexOf('</body>'); one = one.slice(0, at) + '<script>if (window.TD && TD.fx) TD.fx.matterSrc = null;</script>\n' + one.slice(at); }
 one = one.replace(/<link rel="manifest"[^>]*>\n?/, '');
 const b64 = (f) => 'data:image/png;base64,' + readFileSync(f).toString('base64');
 one = one.replace('href="icon-180.png"', () => 'href="' + b64('icon-180.png') + '"').replace('href="icon-192.png"', () => 'href="' + b64('icon-192.png') + '"');
