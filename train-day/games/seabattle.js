@@ -336,6 +336,7 @@ TD.register({
       const draft = S.draft;
       let sel = SHIPS.findIndex((_, i) => !draft[i]);
       let vert = false;
+      let last = -1; // the boat placed most recently: Turn turns it
       let msg = 'Tap a boat, then tap a square on your sea.';
 
       const banner = TD.turnBanner();
@@ -348,9 +349,12 @@ TD.register({
         const o = Array(N * N).fill(-1);
         draft.forEach((d, i) => { if (d) cellsOf(d, SHIPS[i].len).forEach(([a, b]) => { o[idx(a, b)] = i; }); });
         const here = o[idx(r, c)];
+        if (here >= 0 && (here === sel || here === last)) { // tap a picked boat again to turn it
+          turn(here); return;
+        }
         if (here >= 0 && here !== sel) { // pick up a placed boat
-          sel = here; vert = draft[here].v;
-          msg = 'Tap a new square to move the ' + SHIPS[here].name + ', or press Turn.';
+          sel = here; vert = draft[here].v; last = here;
+          msg = 'Tap it again to turn it, or tap a new square to move it.';
           TD.beep('tick'); paint(); return;
         }
         if (sel < 0) { msg = 'Tap a boat first.'; paint(); return; }
@@ -359,21 +363,23 @@ TD.register({
           msg = 'That would overlap another boat. Try another square.';
           TD.beep('bad'); paint(); return;
         }
-        draft[sel] = pl; TD.beep('tick');
+        draft[sel] = pl; TD.beep('tick'); last = sel;
         const nxt = SHIPS.findIndex((_, i) => !draft[i]);
         sel = nxt;
-        msg = nxt >= 0 ? 'Now place the ' + SHIPS[nxt].name + '.' : 'All four boats are hidden. Press Ready when you like it.';
+        msg = (nxt >= 0 ? 'To turn the ' + SHIPS[last].name + ', tap it again or press Turn. Or tap a square for the ' + SHIPS[nxt].name + '.'
+          : 'All four boats are hidden. Tap a boat to turn it, or press Ready.');
         save(); paint();
       }
 
-      function turn() {
-        vert = !vert;
-        if (sel >= 0 && draft[sel]) {
-          const d = draft[sel];
-          const pl = clampPl(d.r, d.c, vert, SHIPS[sel].len);
-          if (fits(draft, sel, pl)) { draft[sel] = pl; save(); msg = 'Turned the ' + SHIPS[sel].name + '.'; TD.beep('tick'); }
-          else { vert = !vert; msg = 'No room to turn it here. Move it first.'; TD.beep('bad'); }
-        } else msg = 'Boats will now go ' + (vert ? 'down.' : 'across.');
+      function turn(target) {
+        // Turn the boat tapped, else the picked boat if it is on the sea, else the one just placed.
+        const t = typeof target === 'number' ? target : (sel >= 0 && draft[sel]) ? sel : (last >= 0 && draft[last] ? last : -1);
+        if (t >= 0) {
+          const d = draft[t];
+          const pl = clampPl(d.r, d.c, !d.v, SHIPS[t].len);
+          if (fits(draft, t, pl)) { draft[t] = pl; vert = pl.v; save(); msg = 'Turned the ' + SHIPS[t].name + '.'; TD.beep('tick'); }
+          else { msg = 'No room to turn the ' + SHIPS[t].name + ' here. Move it first.'; TD.beep('bad'); }
+        } else { vert = !vert; msg = 'Boats will now go ' + (vert ? 'down.' : 'across.'); }
         paint();
       }
 
@@ -398,13 +404,13 @@ TD.register({
           ships,
           h('p', { class: 'sb-msg' }, msg),
           h('div', { class: 'sb-btnrow' },
-            h('button', { class: 'btn', onclick: turn }, '↻ Turn ' + (vert ? '⬇️' : '➡️')),
+            h('button', { class: 'btn', onclick: () => turn() }, '↻ Turn ' + (vert ? '⬇️' : '➡️')),
             h('button', { class: 'btn', onclick: () => {
               const d = randomDraft(); d.forEach((x, i) => { draft[i] = x; });
-              sel = -1; msg = 'Boats placed at random. Press Random again for a new mix.'; TD.beep('tick'); save(); paint();
+              sel = -1; last = -1; msg = 'Boats placed at random. Press Random again for a new mix.'; TD.beep('tick'); save(); paint();
             } }, '🎲 Random'),
             h('button', { class: 'btn ghost', onclick: () => {
-              draft.length = 0; sel = 0; msg = 'Sea cleared. Tap a boat, then a square.'; save(); paint();
+              draft.length = 0; sel = 0; last = -1; msg = 'Sea cleared. Tap a boat, then a square.'; save(); paint();
             } }, 'Clear')),
           h('button', { class: 'btn primary big wide', disabled: !ready, onclick: done }, ready ? 'Ready, hide my sea' : 'Place all 4 boats')));
       }
