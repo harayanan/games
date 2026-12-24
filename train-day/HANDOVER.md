@@ -50,6 +50,8 @@ stored in the app, so they work offline. Sound starts off; the header toggle tur
 Updates: the app checks for a new version when it comes back to the screen and shows an "Update now" bar (it waits
 for home or game over). The top bar shows a release number (`v36` …): build.mjs writes `TD_RELEASE` (commits that
 touched train-day/ + 1) and `TD_BUILT` into files.js.
+Home has a search row in the sticky top bar (app.js `searchGames`, `ALIASES` for names not in titles, one-typo
+tolerance; Enter opens the first match).
 
 ## Layout
 
