@@ -25,29 +25,21 @@ TD.register({
     'Where do real computers follow instructions like this?',
   ],
   rules: `
-    <h3>What you need</h3>
-    <p>A pencil and paper for each player. For some challenges: a few coins, some playing cards, or a sheet of paper to fold.</p>
     <h3>Goal</h3>
-    <p>The <b>Coder</b> writes a <b>program</b> (a list of instructions) so that the <b>Robots</b> make the secret target without seeing it.</p>
-    <h3>Setting up</h3>
-    <ul>
-      <li>Type in the names. The first player is the first Coder. Everyone else is a Robot.</li>
-      <li>Pick a level: Draw, Loops, Build, Fold, Seated moves, or Mixed.</li>
-      <li>Beginners: choose <b>Plain English allowed</b>. For a harder game: <b>Commands only</b>. <b>Mixed</b> gives the first player plain English and everyone else commands only.</li>
-    </ul>
+    <p>Write a list of steps so the Robots make a secret picture.</p>
+    <h3>What you need</h3>
+    <p>A pencil and paper each. Sometimes coins, cards or paper to fold.</p>
+    <p>One player is the <b>Coder</b>. Everyone else is a <b>Robot</b>. Take turns.</p>
     <h3>On your turn</h3>
     <ol>
       <li>Robots look away. The Coder taps to see the secret target.</li>
-      <li>The Coder writes the program on paper, one instruction on each line.</li>
-      <li>The Coder hands the paper to the Robots and stays silent. No pointing, no faces.</li>
-      <li>The Robots read each line out loud and do exactly what it says. Nothing more.</li>
-      <li>Reveal the target and compare. Does it match? If not, there are <b>bugs</b>. A bug is a line that made the Robot go wrong, or a line that is missing.</li>
-      <li><b>Bug hunt.</b> The Robots run the program again, slowly, one line at a time. The Coder watches and says "Stop!" at the first line where things go wrong. Circle that line, fix it, and hunt for the next one.</li>
-      <li>The Robots run the fixed program on a clean space.</li>
-      <li>Swap: the next player becomes the Coder.</li>
+      <li>The Coder writes a <b>program</b>: one step on each line.</li>
+      <li>The Coder hands it over and stays quiet. No pointing.</li>
+      <li>Robots read each line out loud and do just that.</li>
+      <li>Show the target. Does it match? If not, go on a <b>bug hunt</b>.</li>
     </ol>
     <h3>How to win</h3>
-    <p>The Coder earns stars: 3 if the program works the first time, 2 if it works after fixing, 1 for a good try. Tap <b>Finish</b> on the score card to see who has the most.</p>
+    <p>The Coder gets stars: 3 if it works first time, 2 after a fix, 1 for a try. Most stars wins.</p>
     <h3>Example</h3>
     <div class="rd-robot">
       <svg viewBox="0 0 340 164" role="img" aria-label="A program and the square it draws">
@@ -70,33 +62,44 @@ TD.register({
         <defs><marker id="rdr-ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#66707a"/></marker></defs>
       </svg>
     </div>
-    <p><b>Bug example:</b> leave out line 4 and the Robot never turns. It draws one long straight line, 12 cm. That is 1 bug.</p>
-    <p>The lines inside <b>REPEAT 4 TIMES [ … ]</b> happen four times. That draws the four sides of a square with only six lines of program.</p>
+    <p>This program draws a square. The lines inside <b>REPEAT 4 TIMES [ … ]</b> happen four times.</p>
+    <p><b>A bug:</b> leave out line 4. The Robot never turns. It draws one long line.</p>
+    <hr>
     <h3>Robot rules</h3>
     <ul>
-      <li>Do exactly what is written, one line at a time, in order.</li>
-      <li>Do nothing that is not written. No guessing what the Coder meant.</li>
-      <li>If a line makes no sense, say "Does not compute" and skip it.</li>
-      <li>If a line leaves something out, like how long or which way, the Robot chooses. Robots may choose something silly.</li>
-      <li>Start with the pencil on a dot in the middle of the page, pointing to the top of the page.</li>
+      <li>Start in the middle of the page. The pencil points to the top.</li>
+      <li>Do just what is written, one line at a time.</li>
+      <li>Don’t guess what the Coder meant.</li>
+      <li>A line makes no sense? Say “Does not compute” and skip it.</li>
+      <li>Something left out, like how long? The Robot chooses. It may be silly.</li>
     </ul>
+    <h3>Bug hunt</h3>
+    <ol>
+      <li>Robots start again on a clean space. Do one line, then wait.</li>
+      <li>The Coder says “Stop!” at the first line that goes wrong.</li>
+      <li>Circle that line. Tap what kind of bug it is.</li>
+      <li>Fix the line. Then run the fixed program.</li>
+    </ol>
+    <p>Kinds of bug: a wrong number, a wrong turn, a missing line, the wrong order, or a line you can read two ways. The score card counts them. Which kind do you make most?</p>
+    <h3>Setting up</h3>
+    <p>Type the names. The first player is the first Coder. Pick a level. New to it? Choose <b>Plain English allowed</b>. For a harder game, choose <b>Commands only</b>.</p>
     <h3>Tips</h3>
     <ul>
-      <li>Coders: before you hand it over, read your program and pretend you are the Robot.</li>
-      <li>Say how long each line is, and which way to turn.</li>
-      <li>Swap often. Being the Robot shows you which instructions are clear.</li>
+      <li>Coders: read your program as if you were the Robot.</li>
+      <li>Say how long each line is. Say which way to turn.</li>
+      <li>Swap often. Being the Robot shows you which steps are clear.</li>
     </ul>
-    <h3>Kinds of bug</h3>
-    <p>In the bug hunt, name each bug you find: a <b>wrong number</b>, a <b>wrong turn</b>, a <b>missing line</b>, lines in the <b>wrong order</b>, or a line a Robot could <b>read two ways</b>. The score card counts them. After a few rounds, look: which kind of bug do you make most?</p>
     <h3>Playing an adult vs a child</h3>
-    <p>Choose <b>Mixed</b> commands: the first player may write plain English, the grown-ups use commands only. Grown-ups can also take the 2-minute writing time while the child takes 6: say it out loud and watch the clock by eye.</p>
-    <h3>Fun fact</h3>
-    <p>Real computers work like your Robots: they follow each instruction exactly, even when it is wrong. The word "bug" for a mistake in a program is older than computers. Engineers used it for faults in machines long before.</p>
+    <p>Choose <b>Mixed</b>. The first player may write plain English. Grown-ups use commands only.</p>
+    <p>Or give grown-ups 2 minutes to write and the child 6. Watch the clock by eye.</p>
     <h3>Make it yours</h3>
     <ul>
-      <li>Invent a new command, like JUMP or SPIN, and agree what it means before you start.</li>
-      <li>Make your own target: one player draws a secret picture, and the Coder writes the program for it.</li>
-    </ul>`,
+      <li>Invent a new command, like JUMP or SPIN. Agree what it means first.</li>
+      <li>Make your own target. One player draws a secret picture for the Coder.</li>
+    </ul>
+    <h3>Fun fact</h3>
+    <p>Computers are like your Robots. They do each step exactly, even a wrong one.</p>
+    <p>People called faults in machines “bugs” long before computers.</p>`,
 
   mount(root) {
     const { h } = TD;
@@ -141,6 +144,15 @@ TD.register({
 .game-robot .rb-bug b { display: block; }
 .game-robot .rb-bug small { color: var(--muted); font-weight: 600; }
 .game-robot .rb-bug.on { border-color: var(--coral); background: #fff0ea; box-shadow: 0 3px 0 #f0b9a5; }
+.game-robot .rb-hunt { display: grid; gap: 14px; }
+.game-robot .rb-hunt-how h2 { font-size: 1.35rem; margin-bottom: 2px; }
+.game-robot .rb-hunt .rb-bugs { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+@media (min-width: 760px) {
+  .game-robot .rb-hunt { grid-template-columns: minmax(260px, 2fr) 3fr; align-items: start; }
+  .game-robot .rb-hunt-target { position: sticky; top: 78px; }
+  .game-robot .rb-hunt .rb-svg { width: min(100%, 260px); }
+}
+@media (max-width: 759px) { .game-robot .rb-hunt .rb-svg { width: min(44vw, 22vh, 200px); } .game-robot .rb-hunt .rb-target { padding: 12px; } }
 @media (max-width: 520px) { .game-robot .rb-target h2 { font-size: 1.3rem; } .game-robot .rb-moves { font-size: 1.1rem; } }
 `));
     }
@@ -439,14 +451,13 @@ TD.register({
       const log = [];
       const total = () => log.length;
       root.appendChild(h('div', { class: 'rb-step' }, 'Run ' + st.runs + ' · Bug hunt'));
-      root.appendChild(h('div', { class: 'prompt' },
-        h('div', null, '🔎 Bug hunt'),
-        h('div', { class: 'sub' }, 'Find the first line that went wrong. That is where the bug is, or just before it.')));
-      root.appendChild(h('div', { class: 'card mt' }, h('ol', { class: 'rb-steps', style: 'max-width:none' },
-        h('li', null, 'Robots: start again on a clean space. Read one line, do it, then wait.'),
-        h('li', null, coder.name + ': watch the Robot and the target. Say “Stop!” at the first line where the Robot goes wrong.'),
-        h('li', null, 'Circle that line on the program. What kind of bug is it? Tap it below.'),
-        h('li', null, 'Fix the line. Then carry on, one line at a time, to hunt for the next bug.'))));
+      const howTo = h('div', { class: 'card rb-hunt-how' }, h('h2', null, '🔎 Bug hunt'),
+        h('p', { class: 'muted' }, 'Find the first line that went wrong. That is where the bug is, or just before it.'),
+        h('ol', { class: 'rb-steps', style: 'max-width:none' },
+          h('li', null, 'Robots: start again on a clean space. Read one line, do it, then wait.'),
+          h('li', null, coder.name + ': watch the Robot and the target. Say “Stop!” at the first line where the Robot goes wrong.'),
+          h('li', null, 'Circle that line on the program. What kind of bug is it? Tap it below.'),
+          h('li', null, 'Fix the line. Then carry on, one line at a time, to hunt for the next bug.')));
       const chips = h('div', { class: 'rb-bugs' });
       const sum = h('p', { class: 'center small muted' });
       const again = h('button', { class: 'btn primary big', onclick: () => {
@@ -471,7 +482,10 @@ TD.register({
         undo.disabled = !total();
       };
       const undo = h('button', { class: 'btn ghost', onclick: () => { const k = log.pop(); if (k) { found[k]--; paint(); } } }, 'Undo last bug');
-      root.appendChild(h('div', { class: 'card' }, h('h3', null, 'What kind of bug?'), chips, sum));
+      // The target stays in view: the Coder compares each line against it.
+      root.appendChild(h('div', { class: 'rb-hunt' },
+        h('div', { class: 'rb-hunt-target' }, targetView(ch)),
+        h('div', null, howTo, h('div', { class: 'card' }, h('h3', null, 'What kind of bug?'), chips, sum))));
       root.appendChild(h('div', { class: 'row center mt' }, again,
         h('button', { class: 'btn ghost', onclick: () => { keep(); done(ch, st, false); } }, 'Stop here'), undo));
       paint();

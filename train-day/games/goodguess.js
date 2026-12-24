@@ -495,7 +495,11 @@
   .game-goodguess .gg-answer { text-align:center; margin:6px 0 4px; }
   .game-goodguess .gg-answer .big { font-size:2.6rem; font-weight:800; line-height:1.1; }
   .game-goodguess .gg-answer .u { font-size:1.2rem; color:var(--muted); font-weight:800; }
-  .game-goodguess .gg-line { width:100%; height:auto; display:block; margin:6px 0 10px; }
+  .game-goodguess .gg-line { width:100%; max-width:680px; height:auto; display:block; margin:6px auto 10px; }
+  .game-goodguess .gg-notes { display:grid; gap:12px; margin-top:14px; }
+  .game-goodguess .gg-notes > div { margin-top:0; }
+  @media (min-width:760px) { .game-goodguess .gg-notes.two { grid-template-columns:1fr 1fr; align-items:stretch; } }
+  @media (prefers-reduced-motion: reduce) { .game-goodguess * { animation:none !important; transition:none !important; } }
   .game-goodguess .gg-line circle { animation:gg-pop .4s ease-out backwards; }
   @keyframes gg-pop { from { opacity:0; transform:translateY(-14px); } to { opacity:1; transform:none; } }
   @media (max-width:520px) { .game-goodguess .gg-qtext { font-size:1.25rem; padding:16px 14px 6px; } }
@@ -522,6 +526,11 @@
     .game-goodguess .gg-in input { font-size:1.8rem; min-height:48px; }
     .game-goodguess .gg-in .u { grid-column:1 / -1; margin-top:0; }
     .game-goodguess .gg-answer .big { font-size:2.1rem; }
+    .game-goodguess .gg-res { grid-template-columns:repeat(auto-fit, minmax(96px, 1fr)); gap:6px; }
+    .game-goodguess .gg-res > div { padding:6px 8px; border-width:2px; }
+    .game-goodguess .gg-res .gs { font-size:1.15rem; }
+    .game-goodguess .gg-res .nm { font-size:.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .game-goodguess .gg-res .why { font-size:.78rem; line-height:1.2; }
   }`;
 
   const COACH = [
@@ -552,37 +561,20 @@
     ],
     blurb: 'How tall is Everest? How many poles in 30 seconds? Everyone guesses, the closest scores.',
     rules: `
-      <h3>What you need</h3>
-      <p>A pencil and a piece of paper for each player, and the iPad.</p>
       <h3>Goal</h3>
-      <p>Make the closest guess to the real answer, and score the most points.</p>
-      <h3>Setting up</h3>
+      <p>Guess a number. The closest guess scores the most.</p>
+      <h3>What you need</h3>
+      <p>Paper and a pencil for each player. Choose how many questions and which topics.</p>
+      <h3>Each question</h3>
       <ol>
-        <li>Type in the players' names.</li>
-        <li>Choose 5, 10 or 15 questions.</li>
-        <li>Pick the topics you like. Tap a topic to switch it on or off.</li>
+        <li>The reader reads the question out loud. The iPad shows who reads.</li>
+        <li>Everyone writes a number on paper. Keep it hidden.</li>
+        <li>Show your papers. Type each guess into the iPad.</li>
+        <li>Tap <b>Show the answer</b>. The star is the answer. The dots are your guesses.</li>
+        <li>Say how you guessed. Then tap <b>Next question</b>.</li>
       </ol>
-      <h3>On each question</h3>
-      <ol>
-        <li>The reader reads the question out loud. The iPad says who the reader is. It changes every question.</li>
-        <li>Everyone writes a guess on paper. Keep it secret. A guess is a number, like 200.</li>
-        <li>When everyone has written, show your papers and type each guess into the iPad.</li>
-        <li>Tap "Show the answer". The number line shows the answer as a star and each guess as a dot.</li>
-        <li>Read the "How could you work it out?" box out loud together.</li>
-        <li>Tap "Next question".</li>
-      </ol>
-      <h3>Points</h3>
-      <ul>
-        <li>The closest guess gets 2 points. If two people are equally close, they both get 2.</li>
-        <li>Anyone within 10% of the answer gets 1 extra point. 10% means one tenth. For an answer of 200, one tenth is 20, so any guess from 180 to 220 gets the point.</li>
-        <li>For a question about a year, "close" means within a few years. The iPad tells you.</li>
-      </ul>
-      <h3>"Check it yourselves" questions</h3>
-      <p>These are about things you can see from your seat, like "How many poles will go past in 30 seconds?" The iPad does not know the answer. Guess first. Then use the timer or stopwatch, count together, and type in the real number.</p>
       <h3>How to win</h3>
-      <p>After the last question, the player with the most points wins.</p>
-      <h3>Example</h3>
-      <p>The question is "How many bones are in a grown-up's body?" The answer is about 206. Shakti guessed 200, Appa 150 and Amma 300.</p>
+      <p>Closest guess: 2 points. Within 10% of the answer: 1 more point. Most points at the end wins.</p>
       <svg class="rd-goodguess" style="display:block;width:100%;max-width:460px;height:auto;margin:10px auto;background:#fffdf8;border:2px solid #e4dccd;border-radius:14px" viewBox="0 0 460 180" role="img" aria-label="Example number line">
         <line x1="20" y1="90" x2="440" y2="90" stroke="#c9bfae" stroke-width="6" stroke-linecap="round"/>
         <rect x="181" y="78" width="45" height="24" rx="6" fill="#2a9d8f" opacity=".18"/>
@@ -599,24 +591,29 @@
         <text x="380" y="148" text-anchor="middle" font-size="14" fill="#66707a">0 points</text>
         <text x="230" y="172" text-anchor="middle" font-size="13" fill="#66707a">Green box: within 10% of 206 (about 185 to 227)</text>
       </svg>
-      <p>Shakti is closest, so she gets 2 points. Her guess is also within 10%, so she gets 1 more: 3 points in all.</p>
+      <p class="small">"How many bones are in a grown-up's body?" The answer is about 206. Shakti guessed 200. She is closest: 2 points. She is also within 10%: 1 more. 3 points in all.</p>
+      <hr style="border:0;border-top:2px solid #e4dccd;margin:20px 0">
+      <h3>What does 10% mean?</h3>
+      <p>10% is one tenth. For an answer of 200, one tenth is 20. So any guess from 180 to 220 gets the extra point. For a year, the iPad tells you how close counts.</p>
+      <h3>"Check it yourselves" questions</h3>
+      <p>Some questions are about things outside the window, like poles going past. The iPad does not know the answer. Guess first. Then use the timer, count together, and type the real number.</p>
       <h3>Tips</h3>
       <ul>
-        <li>Stuck? Tap "Stuck?" on the question card for a thinking question. There is a list of them at the end of these rules.</li>
-        <li>Break a big question into small parts you know. "How many heartbeats in a day?" becomes beats in one minute, times 60 minutes, times 24 hours.</li>
-        <li>Compare with something you know. A door is about 2 metres tall. A bus is about 12 metres long.</li>
-        <li>Say your thinking out loud after the answer. Everyone learns a new way to guess.</li>
+        <li>Stuck? Tap <b>Stuck?</b> for a thinking question.</li>
+        <li>Break a big question into small parts. Heartbeats in a day: beats in a minute, times 60, times 24.</li>
+        <li>Compare with something you know. A door is about 2 metres tall.</li>
+        <li>Say your thinking out loud after the answer.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
-      <p>Grown-ups often know some of the answers. Before you start, choose the child under <b>Wider target</b>. She gets the extra point for any guess within 25% (one quarter) of the answer, while everyone else needs 10%. For a question about a year, her window is twice as wide. Grown-ups also say their thinking out loud after each answer.</p>
+      <p>Before you start, choose the child under <b>Wider target</b>. Her extra point counts within 25%, everyone else's within 10%. For a year, her window is twice as wide.</p>
       <h3>Make it yours</h3>
       <ul>
-        <li>Write your own question for the others. You must know the answer, or be able to check it from your seat.</li>
-        <li>Try "Higher or lower": after everyone guesses, the reader says only "higher" or "lower" to each person, and everyone gets one more guess.</li>
+        <li>Write your own question. You must know the answer, or be able to check it.</li>
+        <li>Try "Higher or lower". The reader tells each person "higher" or "lower". Everyone guesses once more.</li>
       </ul>
-      <p>Play a round with your new rule, then decide together if it is better.</p>
+      <p>Play a round with your new rule. Then decide together: is it better?</p>
       <h3>Fun fact</h3>
-      <p>Scientists call this a Fermi question, after Enrico Fermi. He liked to work out big answers in his head by breaking them into small guesses.</p>`,
+      <p>Scientists call this a Fermi question, after Enrico Fermi. He worked out big answers by breaking them into small guesses.</p>`,
 
     mount(root) {
       const { h } = TD;
@@ -863,13 +860,16 @@
             h('div', { class: 'gs' }, fmt(guesses[i], item.year)),
             h('div', { class: 'why' }, diffs[i] === 0 ? 'Exactly right' : (why.length ? why.join(', ') : 'off by ' + fmt(diffs[i]))));
         })));
+        // "How" and "Wonder" sit side by side on an iPad, so Next question stays near the fold.
+        const notes = h('div', { class: 'gg-notes' + (item.w ? ' two' : '') });
         if (item.how) {
-          root.appendChild(h('div', { class: 'reveal' }, h('h3', null, '🧮 How could you work it out?'), h('p', null, item.how)));
+          notes.appendChild(h('div', { class: 'reveal' }, h('h3', null, '🧮 How could you work it out?'), h('p', null, item.how)));
         } else {
-          root.appendChild(h('div', { class: 'reveal' }, h('h3', null, '🧮 How did you guess?'),
+          notes.appendChild(h('div', { class: 'reveal' }, h('h3', null, '🧮 How did you guess?'),
             h('p', null, 'Each player says how they made their guess. Did anyone count something small first and multiply?')));
         }
-        if (item.w) root.appendChild(h('div', { class: 'gg-wonder' }, h('h3', null, '🔭 Wonder'), h('p', null, item.w)));
+        if (item.w) notes.appendChild(h('div', { class: 'gg-wonder' }, h('h3', null, '🔭 Wonder'), h('p', null, item.w)));
+        root.appendChild(notes);
         const last = game.asked >= game.n;
         root.appendChild(h('button', { class: 'btn primary big wide mt', onclick: () => (last ? finish() : nextQuestion()) },
           last ? 'See the final scores' : 'Next question'));

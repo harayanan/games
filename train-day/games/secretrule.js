@@ -155,59 +155,48 @@
     time: '20 min',
     blurb: 'Someone has a hidden rule. Test examples like a scientist until you work it out.',
     rules: `
-      <h3>What you need</h3>
-      <p>The iPad. For "A person has a rule" you may also want a pencil and paper.</p>
       <h3>Goal</h3>
-      <p>Work out a secret <b>rule</b> (a pattern that some things follow and others don't) using as few tests as you can.</p>
-      <h3>Setting up</h3>
-      <ul>
-        <li>Choose <b>The iPad has a rule</b> or <b>A person has a rule</b>.</li>
-        <li>For the iPad's rules, pick Easy, Medium or Hard, and <b>Together</b> or <b>Race</b>.</li>
-        <li>Type everyone's name and tap <b>Start</b>.</li>
-      </ul>
-      <h3>On your turn (the iPad has a rule)</h3>
+      <p>Find the secret <b>rule</b>: a pattern some things fit and others don't.</p>
+      <h3>What you need</h3>
+      <p>The iPad. Paper and a pencil help. At the start, choose who has the rule: the iPad or a person.</p>
+      <h3>When the iPad has the rule</h3>
       <ol>
-        <li>Look at the example. The iPad shows three numbers that fit its rule.</li>
-        <li>Tap the number pad to make your own three numbers (0 to 100).</li>
-        <li>Say your idea out loud. Then <b>predict</b>: will your set fit? Tap <b>I think ✅</b> or <b>I think ❌</b>.</li>
-        <li>The iPad says ✅ fits or ❌ doesn't fit. If it is not what you predicted, that is a <b>surprise</b> 😮. A surprise means your idea is wrong somewhere, so change it.</li>
-        <li>The next player takes a turn.</li>
+        <li>Look at the example. These three numbers fit the rule.</li>
+        <li>Tap three numbers of your own, from 0 to 100.</li>
+        <li>Say your idea. Will your numbers fit? Tap <b>I think ✅</b> or <b>I think ❌</b>.</li>
+        <li>The iPad says ✅ fits or ❌ doesn't fit. 😮 means a surprise: your idea is wrong somewhere.</li>
+        <li>Then the next player has a turn.</li>
+      </ol>
+      <h3>When a person has the rule</h3>
+      <ol>
+        <li>Pass the iPad to the <b>Rule Maker</b>. They pick a secret rule.</li>
+        <li>Everyone else says a number or a word, or draws something.</li>
+        <li>The Rule Maker says "fits" or "doesn't fit". They tap ✅ or ❌.</li>
+        <li>Think you know? Say the rule out loud.</li>
       </ol>
       <h3>How to win</h3>
-      <ul>
-        <li>When you think you know, say the rule out loud, then tap <b>Show the rule</b>.</li>
-        <li>Not sure? Tap <b>Check my idea</b> first. The iPad gives you four sets. You say if each one fits. Get all four right and your idea is probably correct. A check counts as one test.</li>
-        <li><b>Together:</b> the family tries to crack each rule in as few tests as possible.</li>
-        <li><b>Race:</b> the first player to say the rule correctly gets a point. If your check goes wrong, your turn is over.</li>
-      </ul>
-      <h3>A person has a rule</h3>
-      <ol>
-        <li>One player is the <b>Rule Maker</b>. The iPad shows them secret rule cards. They pick one or make up their own.</li>
-        <li>The others take turns saying a number or a word, or drawing something.</li>
-        <li>The Rule Maker says "fits" or "doesn't fit" and taps ✅ or ❌.</li>
-        <li>When you guess the rule correctly, you get 2 points and the Rule Maker gets 1 point.</li>
-        <li>Then the next player is the Rule Maker.</li>
-      </ol>
-      <h3>Example</h3>
+      <p>Say the rule out loud, then tap <b>Show the rule</b>. Together: crack it in few tests. Race: first right scores 1 point. Person mode: the guesser scores 2, the Rule Maker 1.</p>
       ${DIAGRAM}
-      <p class="small">The example is 2, 4, 6. Shakti thinks the rule is "add 2 each time". She tests 6, 4, 2, predicts ❌ and gets ❌, so the order matters. Then she tests 1, 2, 50 and predicts ❌, because it does not add 2. It gets ✅. That is a surprise, so the rule is not "add 2". She tests 3, 9, 70 and gets ✅ again. Now she thinks the rule is "the numbers go up". To check, she tries sets she thinks will get ❌, like 5, 5, 5 or 1, 50, 2.</p>
+      <p class="small">The example is 2, 4, 6. Shakti thinks "add 2". She tests 1, 2, 50 and expects ❌. It gets ✅. A surprise. So the rule is not "add 2". Maybe it is "the numbers go up"?</p>
+      <hr style="border:0;border-top:2px solid #e4dccd;margin:20px 0">
       <h3>Tips</h3>
       <ul>
-        <li>Tap 🧢 at the top of the screen for a thinking question to ask out loud. They are also listed at the end of these rules.</li>
-        <li>Try a set you think will get ❌. That tells you more than another ✅.</li>
-        <li>Surprises are good news. Each one shows you which idea to drop.</li>
-        <li>Change one number at a time to see what matters.</li>
+        <li>Try numbers you think will get ❌. They tell you more.</li>
+        <li>Surprises are good news. They show you which idea to drop.</li>
+        <li>Change one number at a time.</li>
         <li>Try odd ones: 0, 100, or the same number twice.</li>
+        <li>Not sure? Tap <b>Check my idea</b>. Say if four sets fit. All four right means you are probably right. It counts as one test.</li>
+        <li>Tap 🧢 for a thinking question to ask out loud.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
-      <p>In Race, a grown-up must pass <b>Check my idea</b> (all four right) before saying the rule out loud. A child can say the rule at any time. In Together, let the child choose the level.</p>
-      <h3>Fun fact</h3>
-      <p>In 1960 a scientist called Peter Wason gave people the set 2, 4, 6 and asked them to find his rule. Most people only tested sets they expected to fit, like 8, 10, 12, so many of them said a wrong rule. His rule was simply "numbers going up".</p>
+      <p>In Race, a grown-up must get all four right in <b>Check my idea</b> first. A child can say the rule any time. In Together, the child picks the level.</p>
       <h3>Make it yours</h3>
       <ul>
-        <li>Rule Makers can make up a rule about the players: "things Appa would like", "words that describe Amma".</li>
-        <li>Try "no guessing until you have three ❌". Does it help or slow you down?</li>
-      </ul>`,
+        <li>Make a rule about the players: "things Appa would like".</li>
+        <li>Try "no guessing until you have three ❌". Does it help?</li>
+      </ul>
+      <h3>Fun fact</h3>
+      <p>In 1960 a scientist, Peter Wason, showed people 2, 4, 6. Most tested only sets they expected to fit. Many said a wrong rule. His rule was just "numbers going up".</p>`,
     skills: ['logic', 'numbers', 'teamwork'],
     coach: COACH,
     debrief: [
@@ -296,6 +285,16 @@
 @keyframes sr-deal { from { transform:translateY(-24px) rotate(-3deg); opacity:0; } to { transform:none; opacity:1; } }
 @keyframes sr-pop { from { transform:scale(.9); opacity:0; } to { transform:none; opacity:1; } }
 @keyframes sr-flip { from { transform:perspective(700px) rotateY(80deg); opacity:.2; } to { transform:none; opacity:1; } }
+/* iPad landscape: keep the keypad and both predict buttons above the fold */
+@media (min-width: 760px) and (max-height: 900px) {
+  .game-secretrule .sr-pad .btn { min-height:48px; }
+  .game-secretrule .sr-slot { height:58px; }
+  .game-secretrule .sr-slots { margin:6px 0 10px; }
+  .game-secretrule .sr-clue { padding:10px 14px 12px; }
+  .game-secretrule .sr-clue .sr-tiles { margin-top:4px; }
+  .game-secretrule .sr-predict .btn.big { min-height:54px; }
+}
+@media (prefers-reduced-motion: reduce) { .game-secretrule * { animation:none !important; transition:none !important; } }
 @media (max-width: 520px) {
   .game-secretrule .sr-tile { min-width:52px; height:50px; font-size:1.4rem; }
   .game-secretrule .sr-slot { min-width:70px; height:58px; font-size:1.6rem; }
@@ -388,9 +387,11 @@
           const left = h('div', { class: 'stack' }), right = h('div', { class: 'stack' });
           left.appendChild(h('div', { class: 'sr-clue' }, h('div', { class: 'lbl' }, 'This set fits the rule'),
             h('div', { class: 'sr-tiles' }, R.example.map((n) => h('div', { class: 'sr-tile' }, String(n))), h('span', { class: 'sr-badge' }, '✅'))));
+          // The last result goes at the top of the right column: on an iPad it sits beside the keypad, and on a
+          // phone it lands just below the predict buttons that were tapped.
           if (R.last && !R.revealed && !R.check) {
             const surprise = R.last.pred != null && R.last.pred !== R.last.fit;
-            left.appendChild(h('div', { class: 'sr-result ' + (R.last.fit ? 'fit' : 'nofit') },
+            right.appendChild(h('div', { class: 'sr-result ' + (R.last.fit ? 'fit' : 'nofit') },
               h('span', null, fmtSet(R.last.t)), h('span', { class: 'sr-badge' }, R.last.fit ? '✅' : '❌'),
               h('span', null, R.last.fit ? 'fits' : "doesn't fit"),
               R.last.pred != null ? h('span', { class: 'sr-pred' + (surprise ? ' surprise' : '') }, surprise ? '😮 Surprise' : 'As you expected') : null));
@@ -404,7 +405,7 @@
             right.appendChild(h('div', { class: 'sr-actions' },
               h('button', { class: 'btn ghost', onclick: startCheck }, '🔎 Check my idea'),
               h('button', { class: 'btn sun', onclick: () => { R.revealed = true; TD.beep('good'); draw(); } }, '🔓 Show the rule')));
-            right.appendChild(h('p', { class: 'small muted center' }, 'Say your idea out loud first, then tap Show the rule.'));
+            right.appendChild(h('p', { class: 'small muted center' }, 'Know the rule? Say it out loud, then tap Show the rule.'));
           }
           root.appendChild(h('div', { class: 'sr-layout' }, left, right));
         }
@@ -457,9 +458,9 @@
           pad.appendChild(h('button', { class: 'btn ghost k-sm', onclick: () => { R.slot = (R.slot + 1) % 3; redrawEntry(); } }, 'Next ›'));
           const full = R.entry.every((v) => v !== '');
           return h('div', { class: 'card sr-entry' },
-            h('div', { class: 'small muted' }, p.name + ', make three numbers from 0 to 100'),
+            h('div', { class: 'small muted' }, p.name + ': tap three numbers from 0 to 100'),
             slots, pad,
-            h('div', { class: 'small', style: 'font-weight:800;margin-bottom:6px' }, 'Will it fit? Predict, then test:'),
+            h('div', { class: 'small', style: 'font-weight:800;margin-bottom:6px' }, 'Will it fit? Tap what you think:'),
             h('div', { class: 'sr-predict' },
               h('button', { class: 'btn big yes', disabled: !full, onclick: () => doTest(true) }, 'I think ✅'),
               h('button', { class: 'btn big no', disabled: !full, onclick: () => doTest(false) }, 'I think ❌')));
@@ -640,7 +641,7 @@
           root.appendChild(h('div', { class: 'card center stack' },
             h('div', { style: 'font-size:3rem' }, '🤫'),
             h('h2', null, 'Round ' + (G.turnNo + 1) + ' of ' + G.total),
-            h('p', null, maker.name + ' will pick a secret rule. Everyone else, look away.'),
+            h('p', null, 'Pass the iPad to ' + maker.name + '. Everyone else, look away.'),
             h('button', { class: 'btn primary big', onclick: () => TD.passTo(maker, 'Only you look. Pick a secret rule.').then(() => pick(maker)) }, 'Pass to ' + maker.name)));
         }
 

@@ -18,6 +18,10 @@
 //   Ivy: "never opened my door, slept 21:00–22:30" — broken by the 21:37 receipt for compartment 5, and the chocolate key.
 //   Why: Biscuit's torn draft letter to the judges in green ink ("Lemon Cloud Cake was my idea ... page 12 ... my own
 //   hand"); Ivy writes in green ink; page 12 is the Lemon Cloud Cake. Culprit: Ivy, spare key in the tunnel, for credit.
+//   Chapter 4's puzzle only asks who can prove where they were at 21:40 (Felix: Rosa or Tomas; Nina: the family, since
+//   her tunnel photos are black; Ivy: nothing). It never names the thief. The accusation then asks who, how, why and
+//   which clue breaks the thief's own story (the receipt: compartment 5's door opened at 21:37). Checked by brute force
+//   over every combination of answers (900 accusations, 343 chapter 4 answers): exactly one accusation fits.
 (function () {
   'use strict';
   const KEY = 'mystery:v1';
@@ -270,16 +274,18 @@
       ],
       notebook: 'Write the three names from the carriage 4 end: Felix, Ivy and Nina. Next to each one, put a tick ✓ if a clue or another person backs up their story. Put a cross ✗ if a clue breaks it. Write which clue it was.',
       puzzle: {
-        id: 'p4', type: 'pair',
-        q: 'Whose story does not fit the clues? Choose the person, then the clue that proves it.',
+        id: 'p4', type: 'alibi',
+        q: 'The thief came out of compartment 3 at 21:40. For each person at the carriage 4 end, choose the clue that proves where they were at 21:40. If no clue proves it, choose “Nothing proves it”.',
         people: [['felix', 'Felix Crumb (4)', '🧑‍🍳'], ['ivy', 'Ivy Marsh (5)', '👩'], ['nina', 'Nina Park (6)', '👩‍💼']],
-        clueOpts: ['custard', 'tomas', 'you', 'camera', 'ravi', 'receipt'],
+        clueOpts: ['custard', 'tomas', 'you', 'camera', 'ravi', 'receipt', 'none'],
+        // The clues that place each person away from compartment 3 at 21:40 (see SOLUTION LOGIC at the top).
+        right: { felix: ['custard', 'tomas'], ivy: ['none'], nina: ['you'] },
         hints: [
-          'Take each story in turn. Did anyone see Felix during the tunnel? Did anyone see Nina? Did anything happen at Ivy’s door?',
-          'Look at Ravi’s receipt. Which compartment bought the hot chocolate, and at what time? Who sleeps in that compartment, and what did she say?',
+          'Take one person at a time. Did anyone see them at 21:40? Some clues show where a person was at a different time, so check the times.',
+          'Chef Bell and Tomas both saw Felix in the dining car during the tunnel. Nina’s tunnel photos are all black. Does a black photo show where it was taken? Who else was in the observation car? And did anyone see Ivy at 21:40?',
         ],
-        answer: 'Ivy Marsh. Ravi’s receipt (and Ravi’s story) shows that the door of compartment 5 opened at 21:37.',
-        solved: 'Ivy said she never opened her door. But at 21:37, in the tunnel, the door of compartment 5 opened and someone bought a hot chocolate. Ivy sleeps in compartment 5. And the spare key she said she lost before 21:00 has chocolate on its label.',
+        answer: 'Felix: Chef Bell or Tomas saw him in the dining car. Nina: you saw her in the observation car. Ivy: nothing proves where she was at 21:40.',
+        solved: 'Felix and Nina were far from carriage 3 at 21:40, and people saw them there. Nobody saw where Ivy was. That alone does not make her the thief: having no alibi is not proof. Before the accusation, look for a clue that breaks someone’s story.',
       },
     },
   ];
@@ -292,15 +298,15 @@
         'Felix Crumb has custard on his bow tie. Nina Park holds her camera. Professor Quill is doing his crossword. Mrs Pim gives Biscuit a sausage. Ivy Marsh twists her green scarf.']],
       ['k', [
         'Chef Bell holds her empty bag. Mr Hart nods at you. “Detectives,” he says, “tell us what happened.”',
-        'Choose who took the Blue Book, how they did it and why. Every answer must match the clues.']],
+        'Choose who took the Blue Book, how they did it, why, and the clue that breaks their story. Every answer must match the clues.']],
     ],
-    notebook: 'Before you tap anything, write your three answers in your notebook: <b>Who</b>, <b>How</b> and <b>Why</b>. Next to each one, write the clue that proves it.',
+    notebook: 'Before you tap anything, write your four answers in your notebook: <b>Who</b>, <b>How</b>, <b>Why</b> and <b>Proof</b>. Use your map, your timeline and your ticks and crosses from chapter 4. Next to each answer, write the clue that shows it.',
     groups: [
       { key: 'who', q: 'Who took the Blue Book?', right: 'ivy', opts: [
         ['felix', '🧑‍🍳 Felix Crumb', 'Tomas and Chef Bell both saw Felix in the dining car during the tunnel. His story fits.'],
         ['ivy', '👩 Ivy Marsh', ''],
-        ['quill', '👴 Professor Otto Quill', 'The professor sleeps in 2. The person he saw hurried the other way, to the carriage 4 end. And whose door opened for the hot chocolate on the key?'],
-        ['nina', '👩‍💼 Nina Park', 'You saw Nina in the observation car yourselves, and her camera agrees.'],
+        ['quill', '👴 Professor Otto Quill', 'The professor sleeps in 2. The person he saw hurried the other way, to the carriage 4 end.'],
+        ['nina', '👩‍💼 Nina Park', 'You saw Nina in the observation car yourselves, all through the tunnel.'],
         ['dora', '👵 Mrs Dora Pim', 'Mrs Pim sleeps in 1, at the dining car end. The person the professor saw went the other way.'],
         ['biscuit', '🐶 Biscuit the dog', 'Biscuit is a very small dog, and the door was locked. Try again.'],
       ] },
@@ -318,6 +324,14 @@
         ['credit', 'To show the judges that the Lemon Cloud Cake on page 12 was their own idea', ''],
         ['grudge', 'To get back at Chef Bell for an old village show', 'That sounds like Mrs Pim’s reason. Read Biscuit’s scrap of paper again.'],
       ] },
+      { key: 'proof', q: 'Which clue breaks the thief’s own story?', right: 'receipt', opts: [
+        ['custard', '🍮 Chef Bell remembers', 'That clue shows where Felix was. Which clue shows that what the thief said about the night is not true?'],
+        ['camera', '📷 Nina’s camera', 'The camera shows where Nina was at 21:58. Which clue is about the thief’s own door?'],
+        ['ravi', '🛒 Ravi and the snack trolley', 'Ravi says one door opened in the tunnel. Which door? Which clue shows its number?'],
+        ['receipt', '🧾 Ravi’s receipt', ''],
+        ['sparekey', '🗝️ The spare key', 'The chocolate on the key matters. But when was the hot chocolate bought, and by which compartment? Which clue tells you?'],
+        ['torn', '📝 Biscuit’s scrap of paper', 'The scrap shows why. Which clue shows that the thief’s story about the night is not true?'],
+      ] },
     ],
   };
 
@@ -326,7 +340,8 @@
     ['🕰️', 'It happened at 21:40, in the tunnel.', 'The professor’s glowing watch said 21:40. The timetable puts the tunnel from 21:35 to 21:45, and Biscuit barked in the tunnel. All of this is inside the 100 minutes Chef Bell was away.'],
     ['🗝️', 'It was the spare key.', 'Mr Hart’s master key never left his belt, and Oxley came later, at 22:10. The only other key was the spare one, found by the water tap.'],
     ['🗺️', 'The thief went to the carriage 4 end.', 'Your map put Felix in 4, Ivy in 5 and Nina in 6.'],
-    ['🍮', 'Felix and Nina have alibis.', 'Chef Bell and Tomas saw Felix spill custard in the dining car during the tunnel. You saw Nina in the observation car yourselves, and her camera caught your reflection at 21:58.'],
+    ['🍮', 'Felix and Nina have alibis.', 'Chef Bell and Tomas saw Felix spill custard in the dining car during the tunnel. You saw Nina in the observation car yourselves. Her tunnel photos are all black, so the camera alone could not prove where she was.'],
+    ['❔', 'Nobody can say where Ivy was.', 'Having no alibi is not proof on its own. You needed a clue that breaks her story.'],
     ['🧾', 'Ivy’s story breaks.', 'Ivy said she never opened her door. At 21:37 compartment 5, her compartment, bought the only hot chocolate in carriage 3. The spare key she said she lost before 21:00 had chocolate on its label, so she still had it after 21:37.'],
     ['📝', 'The reason.', 'Biscuit’s scrap is a letter to the judges, written in green ink. Ivy writes in green ink. The letter is about page 12, the Lemon Cloud Cake.'],
   ];
@@ -398,7 +413,7 @@
 @keyframes md-tw { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
 .game-mystery .md-steam circle { animation: md-st 4s ease-in-out infinite; }
 @keyframes md-st { 0%,100% { transform: translate(0,0); } 50% { transform: translate(-6px,-4px); } }
-.game-mystery .md-how { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 14px 0; }
+.game-mystery .md-how { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; margin: 14px 0; }
 .game-mystery .md-how > div { background: #f6f1e7; border-radius: 14px; padding: 10px 12px; font-size: .95rem; }
 .game-mystery .md-how b { display: block; font-size: 1.4rem; }
 .game-mystery .md-nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; align-items: center; }
@@ -525,8 +540,15 @@
 .game-mystery .md-opt { min-height: 48px; padding: 8px 14px; border-radius: 12px; border: 2px solid var(--line); background: #fff; font-weight: 700; text-align: left; box-shadow: 0 3px 0 var(--line); color: var(--ink); transition: background .15s, transform .1s; }
 .game-mystery .md-opt:active { transform: translateY(2px); }
 .game-mystery .md-opt.on { background: var(--rail); border-color: var(--rail); color: #fff; box-shadow: 0 3px 0 var(--rail-dark); }
-.game-mystery .md-opts.col { flex-direction: column; }
+.game-mystery .md-opts.col { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
 .game-mystery .md-opts.col .md-opt { width: 100%; }
+.game-mystery .md-opt.on::before { content: '✓ '; }
+.game-mystery .md-alibi { display: grid; grid-template-columns: 150px 1fr; gap: 10px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
+.game-mystery .md-alibi-who { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+.game-mystery .md-alibi-who span { font-size: 1.8rem; }
+.game-mystery .md-alibi-who b { line-height: 1.2; }
+.game-mystery .md-alibi .md-opt { min-height: 44px; padding: 6px 10px; font-size: .95rem; }
+.game-mystery .md-opt.md-none:not(.on) { border-style: dashed; }
 .game-mystery .md-maprow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .game-mystery .md-maprow > b { width: 44px; height: 44px; border-radius: 10px; background: #23303a; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; flex: none; }
 .game-mystery .md-maprow .md-opts { flex: 1; gap: 6px; }
@@ -554,6 +576,9 @@
   .game-mystery .md-chhead h2 { font-size: 1.2rem; }
   .game-mystery .md-clues { grid-template-columns: 1fr; }
   .game-mystery .md-maprow .md-opt { padding: 6px 8px; font-size: .88rem; }
+  .game-mystery .md-alibi { grid-template-columns: 1fr; gap: 4px; }
+  .game-mystery .md-alibi .md-opt { padding: 6px 8px; font-size: .88rem; }
+  .game-mystery .md-opts.col { grid-template-columns: 1fr; }
 }
 /* rules manual diagrams */
 .rd-mystery { max-width: 100%; }
@@ -564,26 +589,23 @@
 
   // ---------------------------------------------------------------- manual
   const RULES = `
-<h3>What you need</h3>
-<ul><li>This iPad or phone, in the middle of the table.</li><li>A pencil and some paper. This is your <b>case notebook</b>.</li><li>2 or 3 detectives, and about 45 to 60 minutes. You can stop at any time: the game saves where you are.</li></ul>
 <h3>Goal</h3>
-<p>Work out together <b>who</b> took Chef Bell’s Blue Book on the night train, <b>how</b> they did it and <b>why</b>.</p>
-<h3>Setting up</h3>
-<ol><li>Put the iPad where everyone can see it.</li><li>Give the pencil to the youngest detective. They are the case writer.</li><li>Tap <b>Start the case</b>.</li></ol>
-<h3>Playing a chapter</h3>
+<p>Find out <b>who</b> took Chef Bell’s Blue Book, <b>how</b> and <b>why</b>.</p>
+<h3>What you need</h3>
+<p>A pencil and paper. This is your <b>case notebook</b>. Two or three detectives.</p>
+<p>It takes about an hour. You can stop any time: the game saves.</p>
+<h3>Each chapter</h3>
 <ol>
-<li><b>Read the story out loud.</b> Each part says who reads it: the youngest detective or a parent.</li>
-<li><b>Open every clue card.</b> Tap a blue card to turn it over. A <b>clue</b> is a piece of information: what someone said, a ticket, a map. Read each one out loud.</li>
-<li><b>Do the Case notebook task</b> on paper. It might be a list, a timeline or a map.</li>
-<li><b>Solve the puzzle.</b> It opens when you have looked at every clue in the chapter. Type or tap your answer and press <b>Check</b>.</li>
-<li>Wrong answer? That is fine. Read the message, look at the clues again, and try again. You can try as many times as you like.</li>
-<li>After chapters 2 and 3, each detective writes a <b>secret hunch</b>: the person they suspect most. Fold it and keep it until the end.</li>
-<li>Stuck? Tap <b>Hint</b>. The first hint is a question to help you think. <b>Bigger hint</b> tells you more. <b>Show answer</b> needs a grown-up to say yes.</li>
+<li>Read the story out loud. Each part says who reads it.</li>
+<li>Tap every blue clue card. Read each one out loud.</li>
+<li>Do the <b>Case notebook</b> job on paper.</li>
+<li>Solve the puzzle. Tap <b>Check</b>. Wrong? Look again and try again.</li>
+<li>A right answer opens the next chapter.</li>
 </ol>
 <h3>How to win</h3>
-<p>After chapter 4 you make your <b>accusation</b>: you say who did it, how and why. You win when all three answers match the clues. Then you tell the whole story of the night out loud, and check it against how every clue fits together.</p>
-<h3>Example: decoding a message</h3>
-<p>In chapter 2 you will need a secret code. Each letter in the code has been moved 3 steps forward in the alphabet. To read it, you move each letter <b>3 back</b>. Here is how the word <b>WDUW</b> becomes <b>TART</b>:</p>
+<p>At the end, say who, how, why and the clue that proves it. All four must fit.</p>
+<h3>Example: a secret code</h3>
+<p>In chapter 2 you read a code. Move each letter <b>3 back</b> in the alphabet.</p>
 <svg class="rd-mystery" viewBox="0 0 420 170" role="img" aria-label="Decoding WDUW to TART by moving each letter 3 back">
 ${['W', 'D', 'U', 'W'].map((c, i) => {
     const x = 60 + i * 100, real = String.fromCharCode((c.charCodeAt(0) - 65 + 23) % 26 + 65);
@@ -593,32 +615,44 @@ ${['W', 'D', 'U', 'W'].map((c, i) => {
   }).join('')}
 <defs><marker id="rdArr" viewBox="0 0 10 10" refX="5" refY="8" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 0 L5 10z" fill="#e4572e"/></marker></defs>
 </svg>
-<p>W goes back to V, U, then <b>T</b>. D goes back to C, B, then <b>A</b>. When you go back from A, you wrap round to Z: so C becomes Z, B becomes Y and A becomes X. The game gives you a code wheel to turn, but do the work on paper.</p>
+<p>W goes back to V, U, then <b>T</b>. D goes back to C, B, then <b>A</b>.</p>
+<p>Going back from A, you wrap round to Z. So C becomes Z.</p>
 <h3>Example: a timeline</h3>
-<p>A timeline is a line that shows when things happened, in order. Here is the start of one:</p>
+<p>A timeline is a line that shows when things happened, in order.</p>
 <svg class="rd-mystery" viewBox="0 0 420 110" role="img" aria-label="A timeline from 20:00 to 23:00 with the tunnel marked">
 <line x1="20" y1="50" x2="400" y2="50" stroke="#23303a" stroke-width="3"/>
 ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) => `<line x1="${x}" y1="42" x2="${x}" y2="58" stroke="#23303a" stroke-width="3"/><text x="${x}" y="78" font-size="13" fill="#66707a" text-anchor="middle" font-family="system-ui, sans-serif">${t}</text>`).join('')}
 <rect x="221" y="38" width="21" height="24" rx="4" fill="#f2b632" opacity=".8"/><text x="231" y="22" font-size="13" fill="#66707a" text-anchor="middle" font-family="system-ui, sans-serif">tunnel</text>
 <circle cx="168" cy="50" r="7" fill="#e4572e"/><text x="168" y="100" font-size="13" fill="#66707a" text-anchor="middle" font-family="system-ui, sans-serif">something happens</text>
 </svg>
+<hr>
+<h3>Words to know</h3>
+<ul>
+<li>A <b>clue</b> is a piece of information: what someone said, a ticket, a map.</li>
+<li>An <b>alibi</b> is where someone says they were. Can anyone back it up?</li>
+<li>A <b>red herring</b> is a clue that points the wrong way.</li>
+<li>Times use the 24-hour clock. 21:40 means twenty to ten at night.</li>
+</ul>
+<h3>Hints</h3>
+<p>Stuck? Tap <b>Hint</b> for a question. <b>Bigger hint</b> tells you more. <b>Show answer</b> needs a grown-up.</p>
+<h3>Secret hunches</h3>
+<p>After chapters 2 and 3, each detective writes who they suspect. Fold it. Open them all at the end.</p>
 <h3>Tips</h3>
 <ul>
-<li>Write times in your notebook as you find them. Many clues are about <b>when</b>.</li>
-<li>Times use the 24-hour clock. 21:40 means 40 minutes after 9 in the evening.</li>
-<li>An <b>alibi</b> is where someone says they were. Ask: does anyone or any clue back it up?</li>
-<li>A <b>red herring</b> is a clue that points the wrong way. Not every suspicious person is the thief.</li>
-<li>The Clues button shows every clue you have found, so you can look back.</li>
+<li>Write every time you find in your notebook. Many clues are about <b>when</b>.</li>
+<li>The <b>Clues</b> button shows every clue so far.</li>
+<li>Chapter 4 does not tell you who did it. You put the clues together.</li>
 </ul>
 <h3>Grown-ups and kids together</h3>
-<p>Grown-ups: ask “How do you know?” instead of giving answers. Let the youngest detective hold the pencil and decide when to tap Check. Use hints freely; they are part of the game.</p>
-<h3>Fun fact</h3>
-<p>Moving each letter 3 places is called a <b>Caesar cipher</b>. A Roman writer said that Julius Caesar wrote secret letters this way, more than 2,000 years ago.</p>
+<p>Grown-ups: ask “How do you know?” instead of giving answers. Let the youngest hold the pencil and tap Check.</p>
 <h3>Make it yours</h3>
 <ul>
-<li>After you finish, invent your own code by moving letters a different number of steps. Write a message for a parent to decode.</li>
-<li>Write a short mystery of your own: one missing thing, three suspects, and one clue that catches the thief. Ask your family to solve it.</li>
-</ul>`;
+<li>Invent your own code. Move letters a different number of steps.</li>
+<li>Write a short mystery: one missing thing, three suspects, one clue that catches the thief.</li>
+</ul>
+<h3>Fun fact</h3>
+<p>Moving each letter 3 places is called a <b>Caesar cipher</b>.</p>
+<p>A Roman writer said Julius Caesar wrote secret letters this way.</p>`;
 
   // ---------------------------------------------------------------- game
   TD.register({
@@ -657,7 +691,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         s.textContent = CSS;
         document.head.appendChild(s);
       }
-      const fresh = () => ({ v: 1, view: 'title', ch: 1, rev: [], solved: {}, hints: {}, shown: {}, map: {}, pair: {}, acc: {}, wheel: 0, done: false, told: false });
+      const fresh = () => ({ v: 1, view: 'title', ch: 1, rev: [], solved: {}, hints: {}, shown: {}, map: {}, alibi: {}, acc: {}, wheel: 0, done: false, told: false });
       let st = Object.assign(fresh(), TD.store.get(KEY, null) || {});
       const save = () => TD.store.set(KEY, st);
       const kid = TD.names()[0] || 'Shakti';
@@ -711,7 +745,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
               h('div', null, h('b', null, '🗂️'), 'Tap the clue cards to turn them over.'),
               h('div', null, h('b', null, '📓'), 'Write and draw in your case notebook.'),
               h('div', null, h('b', null, '🔓'), 'Solve the puzzle to open the next chapter.'),
-              h('div', null, h('b', null, '⚖️'), 'At the end, say who, how and why.')),
+              h('div', null, h('b', null, '⚖️'), 'At the end, say who, how, why and the proof.')),
             h('p', { class: 'muted small' }, 'You need a pencil and paper. About 45 to 60 minutes. Progress saves on this device, so you can stop and come back.'),
             h('div', { class: 'row' },
               st.done ? h('button', { class: 'btn primary big', onclick: () => go('end') }, 'Read the ending again') :
@@ -849,27 +883,43 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
               feedback(fb, broken ? broken[2] : 'Go through what each person told Mr Hart, one at a time.', false);
             },
           }, 'Check the map')));
-        } else if (pz.type === 'pair') {
-          const pp = h('div', { class: 'md-opts' }), cc = h('div', { class: 'md-opts' });
-          const draw = () => {
-            TD.clear(pp); TD.clear(cc);
-            pz.people.forEach(([id, nm, em]) => pp.appendChild(h('button', { class: 'md-opt' + (st.pair.who === id ? ' on' : ''), onclick: () => { st.pair.who = id; save(); TD.beep('tick'); draw(); } }, em + ' ' + nm)));
-            pz.clueOpts.forEach((id) => cc.appendChild(h('button', { class: 'md-opt' + (st.pair.clue === id ? ' on' : ''), onclick: () => { st.pair.clue = id; save(); TD.beep('tick'); draw(); } }, ALL[id].icon + ' ' + ALL[id].title)));
+        } else if (pz.type === 'alibi') {
+          // One row per person: which clue puts them somewhere else at 21:40? Feedback names one row at a time.
+          const WHY = {
+            felix: { you: 'Does that clue say anything about Felix?', camera: 'Does that clue say anything about Felix?',
+              ravi: 'Ravi’s clues are about a door in carriage 3. Where was Felix during the tunnel?', receipt: 'Ravi’s clues are about a door in carriage 3. Where was Felix during the tunnel?',
+              none: 'Somebody did see Felix during the tunnel. Read the dining car clues again.' },
+            nina: { camera: 'Look at Nina’s photos from 21:36 to 21:44. They are all black. Does a black photo show where it was taken? Who was with her?',
+              none: 'Think back to your own evening. Who else was in the observation car?',
+              custard: 'Does that clue say anything about Nina?', tomas: 'Does that clue say anything about Nina?',
+              ravi: 'Does that clue say anything about Nina?', receipt: 'Does that clue say anything about Nina?' },
+            ivy: { receipt: 'The receipt is about 21:37, not 21:40. Three minutes is long enough to walk two doors. Does it prove where Ivy was at 21:40?',
+              ravi: 'Ravi could not see a face, and he says nothing about 21:40. Does his story prove where Ivy was then?',
+              custard: 'Does that clue say anything about Ivy?', tomas: 'Does that clue say anything about Ivy?',
+              you: 'Does that clue say anything about Ivy?', camera: 'Does that clue say anything about Ivy?' },
           };
-          draw();
-          box.appendChild(h('h3', null, '1. Whose story does not fit?'));
-          box.appendChild(pp);
-          box.appendChild(h('h3', { class: 'mt' }, '2. Which clue proves it?'));
-          box.appendChild(cc);
+          if (!st.alibi) st.alibi = {};
+          const label = (id) => id === 'none' ? '❔ Nothing proves it' : ALL[id].icon + ' ' + ALL[id].title;
+          pz.people.forEach(([pid, nm, em]) => {
+            const opts = h('div', { class: 'md-opts' });
+            const draw = () => {
+              TD.clear(opts);
+              pz.clueOpts.forEach((id) => opts.appendChild(h('button', {
+                class: 'md-opt' + (st.alibi[pid] === id ? ' on' : '') + (id === 'none' ? ' md-none' : ''),
+                onclick: () => { st.alibi[pid] = id; save(); TD.beep('tick'); fb.classList.add('hidden'); draw(); },
+              }, label(id))));
+            };
+            draw();
+            box.appendChild(h('div', { class: 'md-alibi' }, h('div', { class: 'md-alibi-who' }, h('span', null, em), h('b', null, nm)), opts));
+          });
           box.appendChild(h('div', { class: 'row mt' }, h('button', {
             class: 'btn primary', onclick: () => {
-              const { who, clue } = st.pair;
-              if (!who || !clue) { TD.beep('bad'); feedback(fb, 'Choose a person and a clue.', false); return; }
-              if (who === 'ivy' && (clue === 'ravi' || clue === 'receipt')) { solve(pz, chNo); return; }
+              const left = pz.people.filter(([pid]) => !st.alibi[pid]).length;
+              if (left) { TD.beep('bad'); feedback(fb, 'Choose a clue, or “Nothing proves it”, for every person. ' + (3 - left) + ' of 3 done.', false); return; }
+              const bad = pz.people.find(([pid]) => !pz.right[pid].includes(st.alibi[pid]));
+              if (!bad) { solve(pz, chNo); return; }
               TD.beep('bad');
-              if (who === 'felix') feedback(fb, 'Two people saw Felix in the dining car during the tunnel. His story fits. Try someone else.', false);
-              else if (who === 'nina') feedback(fb, 'You saw Nina in the observation car yourselves, and her camera agrees. Her story fits. Try someone else.', false);
-              else feedback(fb, 'Ivy is the right person. Now find the clue that shows her door opened.', false);
+              feedback(fb, WHY[bad[0]][st.alibi[bad[0]]], false);
             },
           }, 'Check')));
         }
@@ -894,7 +944,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         }
         if (found < chap.clues.length) {
           holder.appendChild(h('div', { class: 'md-lock' }, h('b', null, '🔒'),
-            'The puzzle opens when you have looked at every clue. ', h('strong', null, found + ' of ' + chap.clues.length + ' found.')));
+            'Tap every clue card above to open the puzzle. ', h('strong', null, found + ' of ' + chap.clues.length + ' found.')));
           return;
         }
         const fb = h('div', { class: 'md-fb hidden', role: 'status' });
@@ -942,7 +992,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
             TD.clear(opts);
             g.opts.forEach(([id, label]) => opts.appendChild(h('button', {
               class: 'md-opt' + (st.acc[g.key] === id ? ' on' : ''),
-              onclick: () => { st.acc[g.key] = id; save(); TD.beep('tick'); draw(); },
+              onclick: () => { st.acc[g.key] = id; save(); TD.beep('tick'); fb.classList.add('hidden'); draw(); },
             }, label)));
           };
           draw();
@@ -951,7 +1001,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         card.appendChild(h('div', { class: 'row mt' }, h('button', {
           class: 'btn primary big', onclick: () => {
             const missing = ACC.groups.filter((g) => !st.acc[g.key]);
-            if (missing.length) { TD.beep('bad'); feedback(fb, 'Choose an answer for who, how and why.', false); return; }
+            if (missing.length) { TD.beep('bad'); feedback(fb, 'Choose an answer for who, how, why and the proof.', false); fb.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
             const wrong = ACC.groups.filter((g) => st.acc[g.key] !== g.right);
             if (!wrong.length) {
               st.done = true; save(); go('end');
@@ -961,9 +1011,11 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
             TD.beep('bad');
             fb.className = 'md-fb bad';
             TD.clear(fb);
-            fb.appendChild(h('div', null, (3 - wrong.length) + ' of your 3 answers match the clues. Mr Hart frowns. “Not quite, detectives.”'));
+            const n = ACC.groups.length;
+            fb.appendChild(h('div', null, (n - wrong.length) + ' of your ' + n + ' answers match the clues. Mr Hart frowns. “Not quite, detectives.”'));
             wrong.forEach((g) => fb.appendChild(h('div', { class: 'mt' }, h('b', null, g.q + ' '), g.opts.find((o) => o[0] === st.acc[g.key])[2])));
             void fb.offsetWidth;
+            fb.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
           },
         }, 'Make the accusation')));
         card.appendChild(fb);

@@ -24,28 +24,20 @@ TD.register({
     'Make up a new question card for next time. What is it?',
   ],
   rules: `
-    <h3>What you need</h3>
-    <p>Nothing. Just the iPad and the people at your table.</p>
     <h3>Goal</h3>
-    <p>Have a good chat and find out things you didn't know about each other.</p>
-    <h3>Setting up</h3>
-    <ul>
-      <li>Type in the names of everyone playing. Tap <b>Draw a question</b>.</li>
-      <li>Pick a <b>category</b> (a group of questions, like Silly or Remember), or tap <b>Mix</b> for all of them.</li>
-    </ul>
+    <p>Have a good chat. Find out new things about each other.</p>
+    <h3>What you need</h3>
+    <p>Just the people at your table. Type everyone’s names, then tap <b>Draw a question</b>.</p>
     <h3>On your turn</h3>
     <ol>
       <li>Read the card out loud.</li>
       <li>The person named on the card answers first.</li>
       <li>Then everyone else answers too, grown-ups as well.</li>
-      <li>Ask a follow-up question if you want to hear more. ("Why?" works well.)</li>
-      <li>Tap <b>Next question</b>. A new person answers first each time.</li>
+      <li>Ask “Why?” if you want to hear more.</li>
+      <li>Tap <b>Next question</b>. Someone new answers first.</li>
     </ol>
-    <h3>Guess first</h3>
-    <p>Turn on <b>🔮 Guess first</b> for a harder game. Before the first person answers, everyone else guesses what they will say, out loud. Then the person answers. Who knew them best? Explain why you guessed that.</p>
-    <p>Tap <b>Dig deeper</b> for a follow-up question when an answer is interesting.</p>
     <h3>How to win</h3>
-    <p>Nobody wins or loses. There are no wrong answers, and you can always say "pass".</p>
+    <p>Nobody wins. No answer is wrong. You can always say “pass”.</p>
     <h3>Example</h3>
     <div class="rd-talk">
       <svg viewBox="0 0 320 170" role="img" aria-label="A question card and the order of answers">
@@ -69,20 +61,24 @@ TD.register({
         <path d="M266 122 H236" fill="none" stroke="#66707a" stroke-width="2" marker-end="url(#rdtk-ar)"/>
         <defs><marker id="rdtk-ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#66707a"/></marker></defs>
       </svg>
-      <p class="small">Shakti answers first: "Broccoli and jam." Then Appa, then Amma. On the next card, Appa goes first.</p>
+      <p class="small">Shakti answers first: “Broccoli and jam.” Then Appa, then Amma. On the next card, Appa goes first.</p>
     </div>
-    <h3>Tips</h3>
+    <hr>
+    <h3>Guess first</h3>
+    <p>Turn on <b>🔮 Guess first</b> for a harder game. Before someone answers, the others guess out loud. Who was closest? Why did you guess that?</p>
+    <h3>More buttons</h3>
     <ul>
-      <li>Ask one follow-up question each time: "Why?" or "What happened next?"</li>
-      <li>Tap the heart to keep a question you liked. Find them all under <b>Favourites</b>.</li>
-      <li><b>Ask a parent</b> cards are for the grown-ups to answer. The first player on the list asks.</li>
-      <li>Tap <b>Back</b> to go to the card before.</li>
-      <li>When you have talked enough, tap <b>We're done talking</b>.</li>
+      <li><b>Dig deeper</b> gives a follow-up question for a good answer.</li>
+      <li>The <b>categories</b> at the top pick a kind of question. <b>Mix</b> uses all of them.</li>
+      <li>Tap the heart to keep a question. Find it under <b>Favourites</b>.</li>
+      <li><b>Ask a parent</b> cards are for the grown-ups to answer.</li>
+      <li>Tap <b>Back</b> to see the card before.</li>
+      <li>Done? Tap <b>We’re done talking</b>.</li>
     </ul>
     <h3>Make it yours</h3>
     <ul>
       <li>Each person makes up one new question and asks it.</li>
-      <li>Play "two truths and a fib": answer with three things, one made up. The others find the fib.</li>
+      <li>Play “two truths and a fib”. Say three things, one made up. Find the fib.</li>
     </ul>`,
 
   mount(root) {
@@ -99,7 +95,7 @@ TD.register({
   background: repeating-linear-gradient(135deg, var(--cc) 0 14px, color-mix(in srgb, var(--cc) 82%, white) 14px 28px); }
 .game-talk .talk-deck::before { transform: rotate(2.5deg) translate(6px, 6px); opacity: .55; }
 .game-talk .talk-deck::after { transform: rotate(-1.5deg) translate(3px, 3px); opacity: .8; }
-.game-talk .talk-card { --cc: var(--rail); position: relative; z-index: 1; background: #fff; border: 3px solid var(--ink); border-radius: 24px; box-shadow: 0 6px 0 var(--ink);
+.game-talk .tk-qcard { --cc: var(--rail); position: relative; z-index: 1; background: #fff; border: 3px solid var(--ink); border-radius: 24px; box-shadow: 0 6px 0 var(--ink);
   min-height: 300px; display: flex; flex-direction: column; overflow: hidden; transform-origin: 50% 50%; }
 .game-talk .talk-band { background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 88%, white), var(--cc)); color: #fff; padding: 12px 70px 12px 18px; display: flex; align-items: center; gap: 12px; }
 .game-talk .talk-band .tag { font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: .9rem; }
@@ -120,7 +116,9 @@ TD.register({
 .game-talk .talk-anim { animation: talk-deal .42s cubic-bezier(.2,.8,.3,1); }
 @keyframes talk-deal { 0% { transform: translate(40px, -18px) rotateY(-70deg) rotate(6deg); opacity: .2; } 100% { transform: none; opacity: 1; } }
 .rd-talk svg { width: 100%; max-width: 420px; height: auto; display: block; margin: 8px auto; }
-@media (max-width: 520px) { .game-talk .talk-cats { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px 12px; padding: 2px 16px 6px; -webkit-overflow-scrolling: touch; } .game-talk .talk-cat { flex: none; } .game-talk .talk-q { font-size: 1.35rem; } .game-talk .talk-card { min-height: 250px; } .game-talk .talk-emoji { width: 44px; height: 44px; font-size: 1.5rem; } }
+@media (min-width: 700px) { .game-talk .tk-qcard { min-height: min(44vh, 460px); } .game-talk .talk-q { font-size: 2.1rem; max-width: 30ch; } .game-talk .talk-body { padding: 28px 34px 32px; gap: 16px; } .game-talk .talk-body .sub { font-size: 1.08rem; } }
+@media (min-width: 700px) and (max-height: 860px) { .game-talk .tk-qcard { min-height: 300px; } }
+@media (max-width: 520px) { .game-talk .talk-cats { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px 12px; padding: 2px 16px 6px; -webkit-overflow-scrolling: touch; } .game-talk .talk-cat { flex: none; } .game-talk .talk-q { font-size: 1.35rem; } .game-talk .tk-qcard { min-height: 250px; } .game-talk .talk-emoji { width: 44px; height: 44px; font-size: 1.5rem; } }
 `));
     }
 
@@ -326,7 +324,7 @@ TD.register({
       const digEl = h('div', { class: 'talk-dig hidden' });
       let digPool = [];
       const heart = h('button', { class: 'talk-heart', 'aria-label': 'Save to favourites', onclick: () => toggleFav() });
-      const promptEl = h('div', { class: 'talk-card' }, heart, h('div', { class: 'talk-band' }, emojiEl, tagEl), h('div', { class: 'talk-body' }, qEl, subEl, digEl));
+      const promptEl = h('div', { class: 'tk-qcard' }, heart, h('div', { class: 'talk-band' }, emojiEl, tagEl), h('div', { class: 'talk-body' }, qEl, subEl, digEl));
       const deckEl = h('div', { class: 'talk-deck' }, promptEl);
       const backBtn = h('button', { class: 'btn ghost big', onclick: () => back() }, '‹ Back');
       const nextBtn = h('button', { class: 'btn primary big', onclick: () => next() }, 'Next question');

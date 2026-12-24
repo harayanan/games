@@ -53,10 +53,9 @@
     <defs><filter id="rdch-sh" x="-10%" y="-10%" width="130%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="2" flood-opacity=".2"/></filter></defs>
     <g filter="url(#rdch-sh)"><rect x="14" y="20" width="96" height="130" rx="12" fill="#fff" stroke="#23303a" stroke-width="2"/>
     <path d="M14 32 a12 12 0 0 1 12 -12 h72 a12 12 0 0 1 12 12 v10 h-96 z" fill="#7b5ea7"/></g>
-    <text x="62" y="36" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">ACTION</text>
-    <text x="62" y="88" text-anchor="middle" font-size="30">👐</text>
-    <text x="62" y="118" text-anchor="middle" font-size="13" font-weight="800" fill="#23303a">rowing</text>
-    <text x="62" y="134" text-anchor="middle" font-size="13" font-weight="800" fill="#23303a">a boat</text>
+    <text x="62" y="36" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">👐 ACTION</text>
+    <text x="62" y="88" text-anchor="middle" font-size="17" font-weight="800" fill="#23303a">rowing</text>
+    <text x="62" y="110" text-anchor="middle" font-size="17" font-weight="800" fill="#23303a">a boat</text>
     <text x="62" y="170" text-anchor="middle" font-size="10" font-weight="700" fill="#66707a">Only the actor sees</text>
     <rect x="140" y="110" width="80" height="12" rx="4" fill="#1f4e5f"/><rect x="198" y="58" width="14" height="64" rx="5" fill="#1f4e5f"/>
     <rect x="146" y="122" width="8" height="40" fill="#163a47"/><rect x="204" y="122" width="8" height="40" fill="#163a47"/>
@@ -100,48 +99,42 @@
       'Was a wrong guess ever useful? How?',
     ],
     rules: `
-      <h3>What you need</h3>
-      <p>Just your seats and the iPad. You stay sitting down the whole time, and the game is silent, so it works in a quiet carriage.</p>
       <h3>Goal</h3>
-      <p>Act out a secret word so the others guess it before time runs out.</p>
-      <h3>Setting up</h3>
-      <ul>
-        <li>Pick <b>Easy</b>, <b>Medium</b> or <b>Hard</b> words and how long each turn lasts.</li>
-        <li>Each player can have their own level. Before your turn, tap Easy, Medium or Hard under your name. The iPad remembers it.</li>
-        <li>With 3 players you take turns and score points. With 2 players you work together: how many words can you get in 5 minutes?</li>
-      </ul>
+      <p>Act out a secret word. The others guess it before time runs out.</p>
+      <h3>What you need</h3>
+      <p>Just the iPad and your seats. Each player picks Easy, Medium or Hard words. 3 players score points. 2 players work together for 5 minutes.</p>
       <h3>On your turn</h3>
       <ol>
-        <li>The iPad says who acts. That person is the <b>actor</b>. Pass the iPad to them.</li>
-        <li>The actor reads the secret word. Everyone else looks away.</li>
-        <li>The actor taps <b>Start the clock</b> and acts. Use only your face, hands and arms. Stay in your seat and keep your hands in your own space.</li>
-        <li>No talking, no mouthing words and no sounds, so no clapping or tapping on the table. Nodding and pointing are fine.</li>
-        <li>The others guess in a quiet voice.</li>
-        <li>When someone says the word, tap <b>Guessed by</b> and their name. Stuck? Tap <b>Skip</b> for a new word. The clock keeps going.</li>
-        <li>Before the next turn, the guesser says what gave it away. The iPad shows a question to help.</li>
+        <li>Pass the iPad to the <b>actor</b>. Everyone else looks away.</li>
+        <li>The actor reads the word and taps <b>Start the clock</b>.</li>
+        <li>Act with your face, hands and arms. Stay in your seat.</li>
+        <li>No talking and no sounds. Nodding and pointing are fine.</li>
+        <li>Everyone else guesses in a quiet voice. Someone got it? Tap <b>Guessed by</b> and their name.</li>
       </ol>
       <h3>How to win</h3>
-      <p>Each correct guess gives 1 point to the guesser and 1 point to the actor. After everyone has acted the same number of times, the most points wins. With 2 players, try to beat the number of words you got last time.</p>
-      <h3>Example</h3>
+      <p>A right guess gives 1 point to the guesser and 1 to the actor. Most points wins. With 2 players, beat your last total.</p>
       ${DIAGRAM}
-      <p class="small">Shakti gets "rowing a boat". She sits still, holds two pretend oars and pulls them back again and again. Amma says "Rowing a boat!" Amma and Shakti both get 1 point. Then Amma says what gave it away: pulling both arms back together.</p>
+      <p class="small">Shakti acts "rowing a boat". She pulls two pretend oars back, again and again. Amma says "Rowing a boat!" They both get 1 point.</p>
+      <hr style="border:0;border-top:2px solid #e4dccd;margin:20px 0">
       <h3>Tips</h3>
       <ul>
-        <li>Tap 🧢 at the top of the screen for a thinking question to ask out loud. They are also listed at the end of these rules.</li>
-        <li>Agree on category signs before you start, then show the category first: hands like paws for an animal, point at your face for a feeling.</li>
-        <li>Your face is your best tool. Show how the thing feels: a chilli that is too hot, a bag that is too heavy, a drink that is too cold.</li>
-        <li>Keep actions slow and clear. Small is fine: everyone is sitting close to you.</li>
-        <li>For a big thing, like a giraffe, show one small part of it with your hands: the long neck.</li>
+        <li>Agree on signs first. Paws for an animal. Point at your face for a feeling.</li>
+        <li>Your face is your best tool. Show a chilli that is too hot.</li>
+        <li>Go slow. Small is fine: everyone is close to you.</li>
+        <li>For a big thing, show one part. A giraffe: the long neck.</li>
+        <li>Keep your hands in your own space. No clapping or tapping.</li>
+        <li>Stuck? Tap <b>Skip</b> for a new word. The clock keeps going.</li>
+        <li>Tap 🧢 for a thinking question to ask out loud.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
-      <p>Grown-ups act Hard words. The child picks her own level and can change it before any turn. Everyone sees the levels, so nobody has to "let her win".</p>
-      <h3>Fun fact</h3>
-      <p>Charades started in France about 250 years ago as a word riddle. Acting it out without words came later, as a party game in Britain.</p>
+      <p>Grown-ups act Hard words. The child picks her own level before each turn. Everyone can see the levels.</p>
       <h3>Make it yours</h3>
       <ul>
         <li>Act with one hand only, or with your face only.</li>
-        <li>Make up your own word cards on paper and mix them in.</li>
-      </ul>`,
+        <li>Write your own words on paper and mix them in.</li>
+      </ul>
+      <h3>Fun fact</h3>
+      <p>Charades began in France about 250 years ago as a word riddle. Acting it out came later, as a party game in Britain.</p>`,
     _cats: CATS,
 
     mount(root) {
@@ -168,7 +161,9 @@ ${g} .gx-card .band { position:absolute; left:0; right:0; top:0; height:40px; co
   display:flex; align-items:center; justify-content:center; background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.12) 0 8px, transparent 8px 16px); }
 ${g} .gx-card .art { width:84px; height:84px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:2.8rem;
   background: radial-gradient(circle at 35% 30%, #fff, #f1ead9); box-shadow: inset 0 -3px 0 rgba(0,0,0,.08); margin-bottom:8px; }
-${g} .gx-card .word { font-size:2.3rem; font-weight:800; line-height:1.15; }
+${g} .gx-card .word { font-size:2.8rem; font-weight:800; line-height:1.1; overflow-wrap:anywhere; }
+${g} .gx-card .band .be { font-size:1.15rem; margin-right:8px; letter-spacing:0; }
+${g} .gx-card .lock { margin-top:12px; font-size:.9rem; font-weight:800; color:var(--muted); }
 ${g} .gx-card .rule { font-size:.95rem; color:var(--muted); font-weight:700; margin-top:10px; }
 ${g} .gx-back { background: radial-gradient(circle at 30% 20%, rgba(255,255,255,.18), transparent 60%), repeating-linear-gradient(45deg, #24607a 0 14px, #1f4e5f 14px 28px);
   border-color:#163a47; box-shadow:0 6px 0 #163a47, 0 12px 20px rgba(0,0,0,.15); color:#fff; padding-top:22px; animation: gx-deal .35s ease-out; }
@@ -184,7 +179,14 @@ ${g} .gx-seg-note { margin-top:6px; }
 ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; border-radius:14px; padding:8px 12px; text-align:left; }
 @keyframes gx-flip { from { transform: perspective(800px) rotateY(85deg); opacity:.3; } to { transform:none; opacity:1; } }
 @keyframes gx-deal { from { transform: translateY(-30px) rotate(-4deg); opacity:0; } to { transform:none; opacity:1; } }
-@media (max-width: 520px) { ${g} .gx-card { min-height:190px; padding-top:48px; } ${g} .gx-back { min-height:140px; padding-top:14px; } ${g} .gx-ring { width:72px; height:72px; font-size:2rem; margin-bottom:6px; } ${g} .gx-card .word { font-size:1.9rem; } ${g} .gx-card .art { width:64px; height:64px; font-size:2.1rem; } }
+${g} .gx-who .btn { background:color-mix(in srgb, var(--pc) 10%, white); border-color:var(--pc); box-shadow:0 3px 0 var(--pc); color:var(--ink); }
+${g} .timer .btn.ghost { display:none; } /* no Reset mid-turn: it would hand out extra time */
+@media (min-width: 600px) and (orientation: portrait) {
+  ${g} .gx-card { min-height:300px; }
+  ${g} .gx-card .word { font-size:3.2rem; }
+}
+@media (prefers-reduced-motion: reduce) { ${g} * { animation:none !important; transition:none !important; } }
+@media (max-width: 520px) { ${g} .gx-card { min-height:190px; padding-top:48px; } ${g} .gx-back { min-height:140px; padding-top:14px; } ${g} .gx-ring { width:72px; height:72px; font-size:2rem; margin-bottom:6px; } ${g} .gx-card .word { font-size:2.2rem; } ${g} .gx-card .art { width:64px; height:64px; font-size:2.1rem; } }
 .rd-${ID} { display:block; width:100%; max-width:380px; height:auto; margin:10px auto; background:#fffdf8; border:2px solid #e4dccd; border-radius:14px; }
 `));
     }
@@ -235,12 +237,13 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
     const deckFor = (lv) => decks[lv] || (decks[lv] = TD.deck(ID + '-' + lv, cfg.words(lv)));
     const ruleLine = () => cfg.ruleLine();
 
-    function faceCard(item) {
+    // The category's emoji sits in the band, not next to the word: a 🍎 beside "watermelon" would mislead.
+    function faceCard(item, who) {
       return h('div', { class: 'gx-card' },
-        h('div', { class: 'band', style: 'background-color:' + item.color }, item.cat),
-        h('div', { class: 'art' }, item.emoji),
+        h('div', { class: 'band', style: 'background-color:' + item.color }, h('span', { class: 'be' }, item.emoji), item.cat),
         h('div', { class: 'word' }, item.w),
-        h('div', { class: 'rule' }, ruleLine()));
+        h('div', { class: 'rule' }, ruleLine()),
+        who ? h('div', { class: 'lock' }, '🔒 Only ' + who.name + ' looks') : null);
     }
     function backCard(item, sub) {
       const el = h('button', { class: 'gx-card gx-back', 'aria-label': 'Secret word. Tap to peek.' },
@@ -287,7 +290,7 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
           h('div', { class: 'gx-card gx-back' }, h('div', { class: 'gx-ring' }, cfg.back), hint),
           h('div', { class: 'card stack center' },
             h('div', null, h('h3', null, d.name + "'s words"), lvBox),
-            h('p', null, 'Everyone else, look away while ' + d.name + ' reads the secret word.'),
+            h('p', null, 'Pass the iPad to ' + d.name + '. Everyone else, look away.'),
             h('button', { class: 'btn primary big wide', onclick: () => { const t = token; TD.passTo(d, 'Only you look. Everyone else, look away.').then(() => { if (t === token) ready(di, deckFor(lvOf(d)).next(), true); }); } }, 'Pass to ' + d.name))));
       }
 
@@ -297,14 +300,14 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
         head(di, d.name + ': ' + cfg.verb + ' this', d);
         const side = h('div', { class: 'card stack center' });
         if (pre) {
-          side.appendChild(h('p', null, 'Ready? When you start the clock, the word hides. Tap the card to peek.'));
+          side.appendChild(h('p', null, 'Read the word. Then tap Start the clock. The word hides, and you can tap the card to peek.'));
           side.appendChild(h('button', { class: 'btn primary big wide', onclick: () => playing(di, item) }, '⏱ Start the clock'));
           side.appendChild(h('button', { class: 'btn ghost', onclick: () => ready(di, deckFor(lvOf(d)).next(), true) }, 'Different word'));
         } else {
           side.appendChild(h('p', null, 'Here is your new word. The clock is still running.'));
           side.appendChild(h('button', { class: 'btn primary big wide', onclick: () => playing(di, item) }, 'Hide it and go'));
         }
-        root.appendChild(h('div', { class: 'gx-layout' }, faceCard(item), side));
+        root.appendChild(h('div', { class: 'gx-layout' }, faceCard(item, d), side));
       }
 
       function playing(di, item) {
@@ -317,9 +320,9 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
         head(di, d.name + ' ' + cfg.verb + 's. Everyone else, guess.', d);
         const cur = { item };
         const who = h('div', { class: 'gx-who' }, players.map((p, i) => i === di ? null :
-          h('button', { class: 'btn', style: 'border-color:' + p.color + ';box-shadow:0 3px 0 ' + p.color, onclick: () => guessed(di, i, cur.item) }, '✅ Guessed by ' + p.name)));
+          h('button', { class: 'btn', style: '--pc:' + p.color, onclick: () => guessed(di, i, cur.item) }, '✅ Guessed by ' + p.name)));
         root.appendChild(h('div', { class: 'gx-layout' },
-          h('div', { class: 'stack' }, backCard(item), timer),
+          h('div', { class: 'stack gx-timer' }, backCard(item), timer),
           h('div', { class: 'stack' }, who,
             h('button', { class: 'btn ghost wide', onclick: () => {
               const t = token;
@@ -429,7 +432,7 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
         head(d.name + ': ' + cfg.verb + ' this', d);
         const side = h('div', { class: 'card stack center' });
         if (!timer) {
-          side.appendChild(h('p', null, 'When you start the clock, the word hides. Tap the card to peek.'));
+          side.appendChild(h('p', null, 'Read the word. Then tap Start the clock. The word hides, and you can tap the card to peek.'));
           side.appendChild(h('button', { class: 'btn primary big wide', onclick: () => {
             makeTimer();
             C.started = true; save();
@@ -442,13 +445,13 @@ ${g} .gx-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; b
           side.appendChild(h('button', { class: 'btn primary big wide', onclick: () => playing(item) }, 'Hide it and go'));
           side.appendChild(timer);
         }
-        root.appendChild(h('div', { class: 'gx-layout' }, faceCard(item), side));
+        root.appendChild(h('div', { class: 'gx-layout' }, faceCard(item, d), side));
       }
       function playing(item) {
         const d = players[C.di], o = players[1 - C.di];
         head(d.name + ' ' + cfg.verb + 's, ' + o.name + ' guesses', d);
         root.appendChild(h('div', { class: 'gx-layout' },
-          h('div', { class: 'stack' }, backCard(item), timer),
+          h('div', { class: 'stack gx-timer' }, backCard(item), timer),
           h('div', { class: 'stack' }, counter(),
             h('button', { class: 'btn primary big wide', onclick: () => {
               C.got++; C.words.push(item.w); TD.beep('good'); C.di = 1 - C.di; readClock(); save(); pass();

@@ -2,8 +2,98 @@
 (function () {
   'use strict';
 
-  // [emoji, label, tier] tier 1 = often, 2 = sometimes, 3 = rare
-  const ITEMS = [
+  // [emoji, label, tier, wonder] tier 1 = often, 2 = sometimes, 3 = rare
+  // Morocco: the ONCF line Fes – Meknes – Sidi Kacem – Kenitra – Salé – Rabat – Casablanca – Settat – Benguerir –
+  // Marrakesh, in late December (olive and orange picking, green winter wheat, storks back on their nests).
+  const MOROCCO_ITEMS = [
+    // often
+    ['🕌', 'Square minaret', 1, 'Most minarets in Morocco are square. What shape are minarets in other places you know?'],
+    ['🐦', 'White stork', 1, 'Storks walk slowly through fields. What do you think they are hunting for?'],
+    ['🪵', 'Stork\'s nest', 1, 'Why do storks build on tall poles, pylons and minarets? Ask Appa or Amma.'],
+    ['🕊️', 'White egret', 1, 'Egrets follow cows and tractors. What do you think they catch there?'],
+    ['🫒', 'Olive trees', 1, 'Olives are picked in winter. Can you see sheets on the ground under the trees?'],
+    ['🍊', 'Orange trees', 1, 'Oranges ripen here in winter. Can you see orange dots on the trees?'],
+    ['🌵', 'Cactus hedge', 1, 'Why would a farmer plant a spiky cactus hedge round a field?'],
+    ['🌴', 'Palm tree', 1, 'A palm tree has no branches. Where do its new leaves grow from?'],
+    ['🍃', 'Eucalyptus trees', 1, 'Eucalyptus trees came from Australia. Why might farmers plant them in a long row?'],
+    ['🌱', 'Young green wheat', 1, 'This wheat will be cut in early summer. What will the field look like then?'],
+    ['🐴', 'Donkey or mule', 1, 'What is the donkey carrying? Why are donkeys good at carrying heavy loads?'],
+    ['🐎', 'Donkey or horse cart', 1, 'What is on the cart? Where do you think it is going?'],
+    ['🐑', 'Shepherd with sheep', 1, 'How does the shepherd keep all the sheep together without a fence?'],
+    ['🐐', 'Goats', 1, 'Goats\' tails usually stick up. Sheep\'s tails hang down. Can you tell which is which?'],
+    ['🐄', 'Cow', 1, 'Is the cow tied to a rope? Why might a farmer tie it up?'],
+    ['🐕', 'Dog', 1, 'What is the dog doing: guarding, working or playing?'],
+    ['🏠', 'Flat roofs', 1, 'Why do so many houses here have flat roofs? What could you do on one?'],
+    ['📡', 'Satellite dishes', 1, 'Do all the dishes point the same way? Why might that be?'],
+    ['🔩', 'Metal rods on a roof', 1, 'Why might a house have metal rods poking up from its roof? Think about later.'],
+    ['👕', 'Washing on a roof', 1, 'Why do you think people here dry their washing up on the roof?'],
+    ['🇲🇦', 'Moroccan flag', 1, 'How many points does the green star have? What other flags have stars?'],
+    ['🚕', 'Small city taxi', 1, 'Small taxis in Rabat are blue and in Casablanca red. What colour are they here?'],
+    ['🧥', 'Someone in a djellaba', 1, 'A djellaba is a long robe with a pointed hood. What is the hood good for?'],
+    ['⚽', 'Football pitch', 1, 'Morocco reached the World Cup semi-final in 2022. Ask Appa or Amma who they played.'],
+    ['🪧', 'Sign with Arabic writing', 1, 'Arabic is read from right to left. Which way do you read French?'],
+    ['🚜', 'Tractor', 1, 'Are birds following the tractor? What job is the tractor doing today?'],
+    ['🚆', 'Train going the other way', 1, 'Where do you think that train is going? Can the people on it see you?'],
+    ['🌉', 'Bridge', 1, 'What goes under that bridge: a road, a river, or nothing at all?'],
+    ['🏞️', 'River or stream', 1, 'Which way is the water flowing? Most rivers here end in the Atlantic Ocean.'],
+    ['⚡', 'Electricity pylon', 1, 'Is there a stork\'s nest on it? Check the next five pylons.'],
+    ['🚉', 'Station we don\'t stop at', 1, 'Did you catch the station\'s name? Why do you think we didn\'t stop?'],
+    ['🏍️', 'Motorbike', 1, 'How many people are on the motorbike? What else is it carrying?'],
+    ['🚚', 'Lorry', 1, 'What do you think the lorry is carrying, and where to?'],
+    ['🚌', 'Bus', 1, 'Where do you think this bus is going?'],
+    ['⛰️', 'Hills', 1, 'What do you think you could see from the top of those hills?'],
+    ['🚶', 'Someone walking', 1, 'Where do you think that person is walking to?'],
+    // sometimes
+    ['🟩', 'Green-tiled roof', 2, 'Many mosque roofs here have green tiles. Why green? Ask Appa or Amma.'],
+    ['🍇', 'Vineyard', 2, 'Grapes grow near Meknes. Why do the vines have no leaves in December?'],
+    ['🌊', 'The Atlantic Ocean', 2, 'Look west across this ocean. Which big land is on the other side?'],
+    ['🛶', 'Bou Regreg river at Rabat', 2, 'Small rowing boats carry people across this river. Can you see one?'],
+    ['🏙️', 'Mohammed VI Tower', 2, 'It is about 250 metres tall. A train carriage is about 25. How many carriages tall?'],
+    ['🚄', 'Al Boraq fast train', 2, 'Al Boraq can go 320 km an hour. Can you see its two floors?'],
+    ['🔣', 'Tifinagh letters', 2, 'Tifinagh is the alphabet of the Amazigh languages. Can you copy one letter on paper?'],
+    ['🛺', 'Three-wheeled motorbike', 2, 'What is it carrying? Why might three wheels be useful?'],
+    ['🧺', 'Fruit pickers', 2, 'Are they picking olives or oranges? How do they reach the top?'],
+    ['🟥', 'Red earth', 2, 'This soil is red because it has iron in it. What else goes red from iron?'],
+    ['🏘️', 'Red walls of Marrakesh', 2, 'Marrakesh is called the Red City. What do you think its old walls are made of?'],
+    ['🦅', 'Bird of prey', 2, 'Some hawks hover in one spot. How do you think they stay still in the air?'],
+    ['⛺', 'Plastic greenhouses', 2, 'Why grow plants under plastic in winter? What might be inside?'],
+    ['💧', 'Water canal', 2, 'Where do you think the water in the canal comes from?'],
+    ['🗼', 'Water tower', 2, 'Why do towns keep their water in a tank high up? Ask Appa or Amma.'],
+    ['🏇', 'Someone riding a donkey', 2, 'Where do you think they are riding to?'],
+    ['🚃', 'Long goods train', 2, 'Count the wagons. What do you think they are carrying?'],
+    ['🌾', 'Big stack of straw', 2, 'What do you think the farmer will use all that straw for?'],
+    ['🐈', 'Cat', 2, 'Is the cat hunting, sleeping or watching the train?'],
+    ['🐔', 'Chickens', 2, 'Can you see a hen house? What keeps chickens safe at night?'],
+    ['👋', 'Someone waving', 2, 'Did you wave back? Why do you think people wave at trains?'],
+    ['🏫', 'School', 2, 'Is anyone at the school today? How can you tell?'],
+    ['⛽', 'Petrol station', 2, 'Can you read the prices? They are in dirhams, the money of Morocco.'],
+    ['🏗️', 'Crane', 2, 'What do you think they are building?'],
+    ['🛣️', 'Motorway', 2, 'Are the cars faster than our train, or slower? Watch one car to find out.'],
+    ['🚧', 'Level crossing', 2, 'Who was waiting at the crossing for our train to pass?'],
+    ['🏭', 'Factory chimney', 2, 'What do you think they make in that factory?'],
+    ['🚓', 'Police car', 2, 'Where do you think the police car is going?'],
+    ['✈️', 'Plane in the sky', 2, 'Is it going up or coming down? Is there an airport nearby?'],
+    ['🌁', 'Fog or mist', 2, 'Fog is a cloud near the ground. Where do you think it goes when it disappears?'],
+    // rare
+    ['🐪', 'Camel', 3, 'A camel\'s hump stores fat, not water. Why might fat be useful on a long trip?'],
+    ['🏔️', 'Snow on the High Atlas', 3, 'Toubkal is the highest mountain in North Africa. Why is snow only at the top?'],
+    ['🌳', 'Cork oak tree', 3, 'Cork is this tree\'s bark. People peel it every 9 to 12 years. See a bare trunk?'],
+    ['🪨', 'Phosphate train', 3, 'The wagons carry phosphate, a rock that helps plants grow. Morocco has more than any other country.'],
+    ['🏰', 'Old city wall', 3, 'Why did old towns build thick walls with gates? How would you get in?'],
+    ['🎪', 'Weekly market with tents', 3, 'Some towns are named after their market day. "Souk el Had" means Sunday market.'],
+    ['🚢', 'Big ship at sea', 3, 'What do you think the ship is carrying? Where could it sail to?'],
+    ['🦊', 'Fox', 3, 'Where do you think the fox lives? What does it eat?'],
+    ['🐇', 'Hare or rabbit', 3, 'Hares have longer ears and legs than rabbits. Which one did you see?'],
+    ['🌈', 'Rainbow', 3, 'Where is the Sun? You only see a rainbow with the Sun behind you. Check.'],
+    ['☁️', 'Cloud shaped like an animal', 3, 'Does everyone see the same animal in it? What does each person see?'],
+    ['🌙', 'Moon in the daytime', 3, 'Why can we sometimes see the Moon in the day? Ask Appa or Amma.'],
+    ['🏟️', 'Big stadium', 3, 'What sport do you think is played there? How many people might fit inside?'],
+    ['🚁', 'Helicopter', 3, 'What job do you think that helicopter is doing?'],
+    ['🚒', 'Fire engine', 3, 'Is it going to a fire? Can you see smoke anywhere?'],
+  ];
+
+  // Any journey: the general list, used for other trips and for cards saved before routes existed.
+  const ANY_ITEMS = [
     // often
     ['🐄', 'Cow', 1, 'Are the cows all facing the same way? Why might that be?'], ['🐑', 'Sheep', 1, 'Can you see coloured marks on the sheep? Why might a farmer put them there?'], ['🐎', 'Horse', 1, 'Is the horse wearing a coat? Why might a horse need one in winter?'], ['🚜', 'Tractor', 1, 'What job do you think the tractor is doing today?'], ['🌉', 'Bridge', 1, 'What goes under that bridge: a road, a river, or nothing at all?'],
     ['🏞️', 'River', 1, 'Which way is the river flowing? Where do you think it ends?'], ['⛪', 'Church tower or spire', 1, 'Why do you think old churches were built with tall towers?'], ['🚗', 'Red car', 1, 'Which car colour do you think is most common here? Count the next ten cars.'], ['🚲', 'Bicycle', 1, 'Is there a path just for bikes? Would you like to cycle here?'], ['🐕', 'Dog', 1, 'What is the dog doing: walking, working or playing?'],
@@ -33,7 +123,27 @@
   const MIX = { 4: [7, 6, 3], 5: [10, 9, 5] };
   // Spotter challenges: guess a number about the world outside, then count it together. [text, minutes or 0, count text]
   // Race: the closest guess earns a wild stamp. Team: agree a range (highest at most 2 x lowest + 1); inside it earns one.
-  const CHALLENGES = [
+  const MOROCCO_CHALLENGES = [
+    ['How many storks\' nests will we pass in the next 10 minutes? Look on poles, pylons and towers.', 10],
+    ['How many minarets will you see in the next 5 minutes?', 5],
+    ['How many stations until the next big city: Rabat, Casablanca or Marrakesh? Count every station, even if we don\'t stop.', 0, 'Count each station out loud as we pass it. Stop counting at the big city.'],
+    ['How many minutes until we see the Atlantic Ocean? Look at the clock now. (Already past Casablanca? Tap Skip.)', 0, 'When someone sees the sea, look at the clock again. How many minutes was it?'],
+    ['The next olive grove: how many olive trees are in one row?', 0, 'Pick one row together. Count the trees in it out loud.'],
+    ['How many donkeys, mules and horses will you see in the next 10 minutes?', 10],
+    ['The next group of white egrets or storks in a field: how many birds are in it?', 0],
+    ['The next flock of sheep and goats: how many animals are in it?', 0, 'Count fast and together. Then say which you think is closest.'],
+    ['The next town: on the roof with the most satellite dishes, how many are there?', 0],
+    ['How many houses with metal rods on the roof will you see in the next 5 minutes?', 5],
+    ['How many cactus hedges will you see in the next 10 minutes?', 10],
+    ['How many Moroccan flags will you see in the next 15 minutes?', 15],
+    ['How many palm trees will you see in the next 5 minutes?', 5],
+    ['The next station: how many letters are in its name in French letters? Guess before you see the sign.', 0, 'Read the sign together. Count the letters of the name in French letters.'],
+    ['The next train that passes going the other way: how many carriages will it have?', 0],
+    ['How many minutes until the train next stops at a station? Look at a watch or clock now, and check when it stops.', 0, 'When the train stops, look at the clock again. How many minutes was it?'],
+    ['The next station you stop at: how many people are waiting on the platform? Guess as the train slows down.', 0],
+    ['How many rivers or streams will you cross in the next 15 minutes?', 15],
+  ];
+  const ANY_CHALLENGES = [
     ['The next field with animals in it: how many animals are in it?', 0],
     ['The next train that passes going the other way: how many carriages will it have?', 0],
     ['How many minutes until the train next stops at a station? Look at a watch or clock now, and check when it stops.', 0, 'When the train stops, look at the clock again. How many minutes was it?'],
@@ -53,11 +163,18 @@
     ['How many houses with solar panels will you see in the next 5 minutes?', 5],
     ['How many horses, cows and sheep will you see in the next 5 minutes? Count every animal.', 5],
   ];
+  // A saved card keeps the items it was dealt (each cell stores its own emoji, label and wonder). The route only
+  // chooses the list for new cards and the challenge list. Saves from before routes existed load as 'any'.
+  const ROUTES = {
+    morocco: { label: '🇲🇦 Morocco train (Fes to Marrakesh)', items: MOROCCO_ITEMS, challenges: MOROCCO_CHALLENGES },
+    any: { label: '🌍 Any journey', items: ANY_ITEMS, challenges: ANY_CHALLENGES },
+  };
+  const routeOf = (s) => ROUTES[(s && s.route) || 'any'] || ROUTES.any;
   const KEY = 'spotter:state';
 
-  function makeCard(size) {
+  function makeCard(size, items) {
     const [a, b, c] = MIX[size];
-    const tier = (t, n) => TD.shuffle(ITEMS.filter((x) => x[2] === t)).slice(0, n);
+    const tier = (t, n) => TD.shuffle(items.filter((x) => x[2] === t)).slice(0, n);
     const picks = TD.shuffle(tier(1, a).concat(tier(2, b), tier(3, c))).map(([e, l, t, w]) => ({ e, l, t, w }));
     if (size === 5) picks.splice(12, 0, null); // free centre
     return { cells: picks, marks: picks.map((x) => (x ? -1 : -2)), lines: [], full: false };
@@ -94,12 +211,13 @@
   .game-spotter .sp-cell:active { transform:scale(.95); }
   .game-spotter .sp-cell .e { font-size:calc(100cqw / var(--n) * .36); line-height:1; filter:drop-shadow(0 2px 1px rgba(0,0,0,.18)); }
   .game-spotter .sp-cell .l { font-size:max(9px, calc(100cqw / var(--n) * .115)); font-weight:800; line-height:1.1; text-align:center;
-    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; position:relative; z-index:1; }
+  .game-spotter .sp-cell.marked .l { text-shadow:0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; }
   .game-spotter .sp-cell .tier { position:absolute; top:3px; right:5px; font-size:max(8px, calc(100cqw / var(--n) * .09)); color:#c89a1d; letter-spacing:-1px; }
   .game-spotter .sp-cell.free { background:radial-gradient(circle at 50% 40%, #fff3c4, #f2b632); }
   .game-spotter .sp-cell.marked { background:linear-gradient(180deg, color-mix(in srgb, var(--mc) 16%, white), color-mix(in srgb, var(--mc) 28%, white)); }
   .game-spotter .sp-cell.marked .e { opacity:.55; }
-  .game-spotter .sp-stamp { position:absolute; top:5%; left:20%; width:60%; aspect-ratio:1; border-radius:50%; border:4px solid var(--mc); color:var(--mc);
+  .game-spotter .sp-stamp { position:absolute; top:7%; left:24%; width:52%; aspect-ratio:1; border-radius:50%; border:4px solid var(--mc); color:var(--mc);
     display:flex; align-items:center; justify-content:center; font-size:calc(100cqw / var(--n) * .3); font-weight:900;
     transform:rotate(-14deg); background:color-mix(in srgb, var(--mc) 12%, transparent); pointer-events:none; }
   .game-spotter .sp-stamp.new { animation:sp-stamp .35s cubic-bezier(.2,1.6,.4,1); }
@@ -123,21 +241,33 @@
   .game-spotter .sp-chal h3 { margin:0 0 6px; font-size:1.05rem; }
   .game-spotter .sp-chal .q { font-weight:800; font-size:1.1rem; line-height:1.35; }
   .game-spotter .sp-chal .clock { font-size:1.6rem; font-weight:800; font-variant-numeric:tabular-nums; text-align:center; margin:6px 0; }
-  .game-spotter .sp-chal .sp-who .btn { opacity:.6; }
+  .game-spotter .sp-chal .sp-who .btn:not(.on) { background:#fff; color:var(--ink); border:3px solid var(--pc); box-shadow:0 3px 0 color-mix(in srgb, var(--pc) 40%, white); }
   .game-spotter .sp-chal .sp-who .btn.on { opacity:1; outline:3px solid var(--ink); outline-offset:2px; }
   .game-spotter .sp-cell.wildable { animation:sp-glow 1.4s ease-in-out infinite; }
   @keyframes sp-glow { 50% { box-shadow:0 0 0 3px #f2b632, 0 0 12px rgba(242,182,50,.8); } }
   .rd-spotter { display:block; width:100%; max-width:340px; height:auto; margin:10px auto; }
-  @media (max-width:520px) { .game-spotter .sp-tab { min-height:48px; font-size:.95rem; } }`;
+  @media (max-width:520px) { .game-spotter .sp-tab { min-height:48px; font-size:.95rem; } }
+  @media (min-width:900px) and (orientation:landscape) {
+    .game-spotter .sp-play { display:grid; grid-template-columns:auto minmax(300px, 1fr); gap:22px; align-items:start; }
+    .game-spotter .sp-play .sp-ticket { width:min(600px, calc(100vh - 210px)); margin:0; }
+    @supports (height: 100dvh) { .game-spotter .sp-play .sp-ticket { width:min(600px, calc(100dvh - 210px)); } }
+    .game-spotter .sp-side .sp-status { margin-top:4px; font-size:1.1rem; }
+    .game-spotter .sp-side .sp-wonder, .game-spotter .sp-side .sp-chal { margin-left:0; margin-right:0; }
+    .game-spotter .sp-side .sp-btns { flex-direction:column; align-items:stretch; }
+  }`;
 
   const COACH = [
     'Which squares on your card could you see in a town? Which only in the countryside?',
     'Which squares are you closest to a line with? What do you need to spot next?',
-    'What could you see coming next: a station, a river, a town? Which squares might that give you?',
+    'What comes next on the trip: a station, a river, a city, the sea? Which squares might that give you?',
     'Is there a square you have stopped looking for? Look again.',
     'You have a wild stamp. Which square is hardest to see? Which one would finish a line?',
     'Before you guess a number: what do you already know? How many did you see last time?',
   ];
+
+  // Rules picture: a 4 by 4 Morocco card with the top row stamped. [emoji, stamped]
+  const RD_CARD = [['🐦', 1], ['🫒', 1], ['🕌', 1], ['🐑', 1], ['🐪', 0], ['🚕', 1], ['🌈', 0], ['🌵', 0],
+    ['🐴', 0], ['🚄', 0], ['🦊', 0], ['🚆', 1], ['🌊', 0], ['🌴', 0], ['🏔️', 0], ['🐄', 0]];
 
   TD.register({
     id: 'spotter',
@@ -152,76 +282,91 @@
       'What was the hardest square to find? Where did you finally see it?',
       'What did you spot out of the window that was not on any card?',
       'Which Wonder question did you want to know more about?',
-      'What would you put on a card for a train ride at home?',
+      'What did you see today that you never see at home?',
       'In the challenges, whose guesses were closest? How did they work out their guess?',
     ],
-    blurb: 'Bingo with the window. Spot a cow, a castle or a rainbow and mark it on your card.',
+    blurb: 'Bingo with the window. Spot a stork, a minaret or a camel and mark it on your card.',
     rules: `
-      <h3>What you need</h3>
-      <p>A train window and sharp eyes. The iPad holds the cards. Your cards are saved all day, so you can play other games and come back.</p>
       <h3>Goal</h3>
-      <p>Spot the things on your card out of the window and fill a whole line, then the whole card.</p>
+      <p class="goal">Spot the things on your card out of the window. Fill a line.</p>
       <h3>Setting up</h3>
-      <ol>
-        <li>Type in the players' names.</li>
-        <li>Choose <b>Team</b> (one card for everyone, you spot together) or <b>Race</b> (everyone has their own card).</li>
-        <li>Choose a small card (4 by 4) or a big card (5 by 5). The big card has a free square in the middle.</li>
-      </ol>
+      <p>Type your names. Choose the route, Team or Race, and a card size.</p>
+      <p><b>Team</b>: one card for everyone. <b>Race</b>: a card each.</p>
       <h3>When you spot something</h3>
       <ol>
-        <li>Point at it and say what it is, like "Cow, there!"</li>
-        <li>Someone else has to see it too. If nobody else sees it, it does not count. This is the spotter's rule.</li>
-        <li>Tap the square. In Race, first tap your own name at the top to show your card. In Team, the iPad asks who spotted it.</li>
+        <li>Point at it and say it: "Stork, there!"</li>
+        <li>Someone else must see it too. If not, it does not count.</li>
+        <li>Tap the square. In Race, tap your name at the top first.</li>
         <li>The square gets a stamp in your colour.</li>
+        <li>Read the Wonder question out loud. Talk about it.</li>
       </ol>
-      <p>Tapped the wrong square? Tap it again to take the stamp off.</p>
       <h3>How to win</h3>
-      <ul>
-        <li>A <b>line</b> is a whole row across, a whole column down, or a corner-to-corner diagonal.</li>
-        <li>In Race, the first person to get a line wins the line. Keep going: the first full card wins the day.</li>
-        <li>In Team, try to fill the whole card before the train arrives.</li>
-        <li>Near the end of the ride, tap <b>Finish for today</b>. In Race, if nobody has a full card, the most lines wins. If lines are level, the most stamped squares wins.</li>
-      </ul>
-      <h3>Example</h3>
-      <p>On this 4 by 4 card the top row is all stamped. That is a line.</p>
-      <svg class="rd-spotter" viewBox="0 0 340 340" role="img" aria-label="A card with the top row complete">
+      <p class="win">Race: the first full card wins the day. Team: fill the card before Marrakesh.</p>
+      <h3>Picture</h3>
+      <svg class="rd-spotter" viewBox="0 0 340 340" role="img" aria-label="A card with the top row complete" style="display:block;width:100%;max-width:340px;height:auto;margin:10px auto">
         <rect x="0" y="0" width="340" height="340" rx="22" fill="#1f4e5f"/>
         <g font-size="34" text-anchor="middle">
-          ${[['🐄', 1], ['🌉', 1], ['🚜', 1], ['🐑', 1], ['🏰', 0], ['🚗', 1], ['🌈', 0], ['⛪', 0], ['🐕', 0], ['🚲', 0], ['🦊', 0], ['🚆', 1], ['⛵', 0], ['🌲', 0], ['🎈', 0], ['🐎', 0]]
-            .map(([e, m], i) => {
-              const x = 14 + (i % 4) * 80, y = 14 + Math.floor(i / 4) * 80;
-              const hi = i < 4;
-              return `<rect x="${x}" y="${y}" width="72" height="72" rx="12" fill="${m ? '#fde3d8' : '#fffdf8'}" ${hi ? 'stroke="#f2b632" stroke-width="5"' : ''}/>`
-                + `<text x="${x + 36}" y="${y + 48}" opacity="${m ? 0.5 : 1}">${e}</text>`
-                + (m ? `<circle cx="${x + 36}" cy="${y + 36}" r="24" fill="none" stroke="#e4572e" stroke-width="4"/><text x="${x + 36}" y="${y + 47}" font-size="30" font-weight="900" fill="#e4572e">✓</text>` : '');
-            }).join('')}
+          ${RD_CARD.map(([e, m], i) => {
+            const x = 14 + (i % 4) * 80, y = 14 + Math.floor(i / 4) * 80;
+            const hi = i < 4;
+            return `<rect x="${x}" y="${y}" width="72" height="72" rx="12" fill="${m ? '#fde3d8' : '#fffdf8'}" ${hi ? 'stroke="#f2b632" stroke-width="5"' : ''}/>`
+              + `<text x="${x + 36}" y="${y + 48}" opacity="${m ? 0.5 : 1}">${e}</text>`
+              + (m ? `<circle cx="${x + 36}" cy="${y + 36}" r="24" fill="none" stroke="#e4572e" stroke-width="4"/><text x="${x + 36}" y="${y + 47}" font-size="30" font-weight="900" fill="#e4572e">✓</text>` : '');
+          }).join('')}
         </g>
       </svg>
-      <p>Look at the left column too: the cow is stamped, but the castle, the dog and the boat are not. Spot those three and the column is a second line.</p>
+      <p>The top row is all stamped. That is a line.</p>
+      <p>Look at the left column. The stork is stamped. Spot a camel, a donkey and the sea. Then that column is a second line too.</p>
+      <hr>
+      <h3>More about winning</h3>
+      <ul>
+        <li>A <b>line</b> is a row across, a column down, or a corner-to-corner diagonal.</li>
+        <li>In Race, the first line gets a cheer. Keep going for a full card.</li>
+        <li>Near the end of the ride, tap <b>Finish for today</b>.</li>
+        <li>No full card in Race? The most lines wins. Then the most stamps.</li>
+        <li>Tapped the wrong square? Tap it again to take the stamp off.</li>
+      </ul>
+      <h3>Choosing the route</h3>
+      <p><b>Morocco train</b> has things you can see between Fes and Marrakesh. <b>Any journey</b> works on other trips. A saved card keeps its squares.</p>
       <h3>Tips</h3>
       <ul>
-        <li>Squares with ★ are harder to find. Squares with ★★ are rare: you might see them only once all day.</li>
-        <li>Look out of both sides of the train if you can see across.</li>
-        <li>Snow, castles and hot-air balloons depend on the country. That is part of the luck.</li>
+        <li>Squares with ★ are harder to find.</li>
+        <li>Squares with ★★ are rare. You might see them once all day.</li>
+        <li>Look out of both sides of the train.</li>
+        <li>The sea comes between Rabat and Casablanca. Look right, to the west.</li>
+        <li>Palm trees, red earth and mountains come near Marrakesh.</li>
+        <li>Storks love the flat, wet farmland round Kenitra.</li>
       </ul>
       <h3>Spotter challenges</h3>
-      <p>Tap <b>Challenge</b> for a guessing job, like "How many carriages will the next train have?" Everyone guesses first, then you count together out of the window.</p>
+      <p>Tap <b>Challenge</b> for a guessing job. Everyone guesses first. Then you count out of the window.</p>
       <ul>
-        <li><b>Race:</b> say your guesses out loud before anyone counts. The closest guess earns a <b>wild stamp</b>. If two guesses are equally close, both earn one.</li>
-        <li><b>Team:</b> agree a range together, a lowest and a highest number. Double the lowest and add one: the highest can be no more than that. So 5 to 11 is fine, 5 to 20 is not, and 0 to 1 is fine. If the real count is inside your range, the team earns a wild stamp.</li>
-        <li>A wild stamp goes on any empty square, without spotting it. Choose carefully: a rare ★★ square, or the one that finishes a line?</li>
+        <li><b>Race:</b> say your guesses out loud. The closest guess earns a <b>wild stamp</b>. Equally close? Both earn one.</li>
+        <li><b>Team:</b> agree a lowest and a highest number. Double the lowest and add one. The highest can't be more than that.</li>
+        <li>So 5 to 11 is fine. 5 to 20 is not. If the count is inside, the team earns a wild stamp.</li>
+        <li>A wild stamp goes on any empty square. Pick a rare one, or one that finishes a line.</li>
       </ul>
       <h3>Wonder questions</h3>
-      <p>Every time you stamp a square, the iPad asks a Wonder question about it, like "Why are wind turbines often on hills?" Talk about it, or ask a parent what they think. There is no right answer to look up.</p>
+      <p>Each stamp shows a Wonder question, like "Why do storks build on tall poles?" Talk about it. Ask Appa or Amma what they think.</p>
       <h3>For a younger player</h3>
-      <p>Play Team on a 4 by 4 card first. Grown-ups can say "I think I see something on our card" as a hint.</p>
+      <p>Play Team on a 4 by 4 card first. Grown-ups can say "I think I see something on our card."</p>
       <h3>Make it yours</h3>
       <ul>
-        <li>Add a "Spot it first" rule: in Team, whoever spots the most squares chooses the next game.</li>
-        <li>Make your own card on paper: draw a 4 by 4 grid and fill it with things you think you will see. Score a point for every square you were right about.</li>
+        <li>In Team, whoever spots the most squares chooses the next game.</li>
+        <li>Draw your own 4 by 4 card on paper. Score a point for each square you see.</li>
+        <li>Add a Morocco square of your own, like "a stork flying". Is the game better?</li>
       </ul>
-      <h3>Fun fact</h3>
-      <p>Bingo started as a lottery game in Italy about 500 years ago. Spotting games like this one are played on car and train trips all over the world.</p>`,
+      <h3>Fun facts</h3>
+      <ul>
+        <li>Storks nest up high so foxes and dogs can't reach the eggs. A tall pole also gives a good view of food.</li>
+        <li>Storks come back to the same nest each year. They add new sticks, so old nests get huge.</li>
+        <li>In Marrakesh there is an old house called Dar Bellarj. The name means "House of the Stork".</li>
+        <li>Tifinagh is the alphabet of the Amazigh languages. Some letters look like circles, crosses and lines.</li>
+        <li>Many signs in Morocco use Arabic, Tifinagh and French. That is three alphabets.</li>
+        <li>From Kenitra to Casablanca the line runs near the Atlantic coast.</li>
+        <li>Bingo started as a lottery game in Italy about 500 years ago.</li>
+      </ul>
+      <h3>Saving</h3>
+      <p>Your cards are saved all day. Play other games and come back.</p>`,
 
     mount(root) {
       const { h } = TD;
@@ -229,9 +374,16 @@
       let st = TD.store.get(KEY, null);
       let mode = TD.store.get('spotter:mode', 'team');
       let size = TD.store.get('spotter:size', 5);
+      let route = TD.store.get('spotter:route', 'morocco');
+      if (!ROUTES[route]) route = 'morocco';
       const save = () => TD.store.set(KEY, st);
       const timeouts = [], extras = [];
-      const chDeck = TD.deck('spotter:challenge', CHALLENGES);
+      // One challenge deck per route, so each list is drawn without repeats. 'any' keeps the old deck key.
+      const decks = {};
+      const chDeck = () => {
+        const r = (st && st.route) || 'any';
+        return decks[r] || (decks[r] = TD.deck(r === 'any' ? 'spotter:challenge' : 'spotter:challenge:' + r, routeOf(st).challenges));
+      };
       let wildMode = false, chIv = null;
       const WILD = -3, WILD_C = '#c9911a';
       const stamped = (m) => m >= 0 || m === WILD;
@@ -240,20 +392,22 @@
 
       function setup() {
         TD.clear(root);
-        const modeSeg = h('div', { class: 'seg' }), sizeSeg = h('div', { class: 'seg' });
+        const modeSeg = h('div', { class: 'seg' }), sizeSeg = h('div', { class: 'seg' }), routeSeg = h('div', { class: 'seg' });
         const draw = () => {
-          TD.clear(modeSeg); TD.clear(sizeSeg);
+          TD.clear(modeSeg); TD.clear(sizeSeg); TD.clear(routeSeg);
+          Object.keys(ROUTES).forEach((k) =>
+            routeSeg.appendChild(h('button', { class: 'seg-btn' + (route === k ? ' on' : ''), onclick: () => { route = k; TD.store.set('spotter:route', k); draw(); } }, ROUTES[k].label)));
           [['team', '🤝 Team: one card'], ['race', '🏁 Race: a card each']].forEach(([k, l]) =>
             modeSeg.appendChild(h('button', { class: 'seg-btn' + (mode === k ? ' on' : ''), onclick: () => { mode = k; TD.store.set('spotter:mode', k); draw(); } }, l)));
           [[4, 'Small 4×4'], [5, 'Big 5×5']].forEach(([n, l]) =>
             sizeSeg.appendChild(h('button', { class: 'seg-btn' + (size === n ? ' on' : ''), onclick: () => { size = n; TD.store.set('spotter:size', n); draw(); } }, l)));
         };
         draw();
-        const extra = h('div', { class: 'stack' }, h('h3', null, 'How to play'), modeSeg, h('h3', null, 'Card size'), sizeSeg,
+        const extra = h('div', { class: 'stack' }, h('h3', null, 'Route'), routeSeg, h('h3', null, 'How to play'), modeSeg, h('h3', null, 'Card size'), sizeSeg,
           h('p', { class: 'muted small' }, 'Your cards are saved. You can play other games and come back all day.'));
         TD.playerSetup(root, { id: 'spotter', min: 2, max: 3, extra, startLabel: 'Make the cards' }, (players) => {
           const n = mode === 'race' ? players.length : 1;
-          st = { mode, size, players, cards: Array.from({ length: n }, () => makeCard(size)), tab: 0, wild: Array(n).fill(0), ch: null };
+          st = { route, mode, size, players, cards: Array.from({ length: n }, () => makeCard(size, ROUTES[route].items)), tab: 0, wild: Array(n).fill(0), ch: null };
           save();
           play();
         });
@@ -350,28 +504,30 @@
 
         const got = card.marks.filter(stamped).length;
         const total = card.cells.filter(Boolean).length;
-        root.appendChild(h('div', { class: 'sp-ticket', style: '--pc:' + color },
+        // The card is the hero. In iPad landscape the status, challenge and buttons sit beside it instead of below the fold.
+        const side = h('div', { class: 'sp-side' });
+        root.appendChild(h('div', { class: 'sp-play' }, h('div', { class: 'sp-ticket', style: '--pc:' + color },
           h('div', { class: 'sp-head' }, h('span', null, '🔭 ' + (owner ? owner.name + "'s card" : 'Team card')),
             h('span', null, got + ' of ' + total)),
-          grid));
+          grid), side));
 
         let status;
         if (wildMode) status = '⭐ Tap an empty square for your wild stamp. Which is hardest to see? Which finishes a line?';
         else if (card.full) status = '🎉 Full card! ' + (multi ? (st.dayWinner === owner.name ? owner.name + ' wins the day.' : st.dayWinner + ' was first to a full card.') : 'Every square spotted.');
         else if (card.lines.length) status = '⭐ Lines: ' + card.lines.length + '. Keep going for a full card.';
         else status = 'Fill a row, a column or a diagonal to make a line.';
-        root.appendChild(h('div', { class: 'sp-status' }, status));
+        side.appendChild(h('div', { class: 'sp-status' }, status));
         if (st.wonder && st.wonder.card === (multi ? st.tab : 0)) {
-          root.appendChild(h('div', { class: 'sp-wonder' }, h('span', { class: 'we' }, st.wonder.e),
+          side.appendChild(h('div', { class: 'sp-wonder' }, h('span', { class: 'we' }, st.wonder.e),
             h('div', null, h('b', null, '🔭 Wonder: '), st.wonder.w)));
         }
         if (!multi) {
           const counts = st.players.map((p) => card.marks.filter((m) => m === p.index).length);
-          root.appendChild(h('p', { class: 'center muted small' }, st.players.map((p, i) => p.name + ' spotted ' + counts[i]).join(' · ')));
+          side.appendChild(h('p', { class: 'center muted small' }, st.players.map((p, i) => p.name + ' spotted ' + counts[i]).join(' · ')));
         }
-        if (st.ch) root.appendChild(challengePanel());
+        if (st.ch) side.appendChild(challengePanel());
         const w = wildLeft();
-        root.appendChild(h('div', { class: 'row center mt' },
+        side.appendChild(h('div', { class: 'row center mt sp-btns' },
           w && !card.full ? h('button', { class: 'btn sun', onclick: () => { wildMode = !wildMode; TD.beep('tick'); play(); } },
             wildMode ? 'Cancel wild stamp' : '⭐ Use a wild stamp (' + w + ')') : null,
           st.ch ? null : h('button', { class: 'btn primary', onclick: newChallenge }, '🎯 Challenge'),
@@ -381,7 +537,8 @@
 
       // ---------- spotter challenges: guess, then count out of the window; good guessing earns a wild stamp
       function newChallenge() {
-        const i = CHALLENGES.indexOf(chDeck.next());
+        const list = routeOf(st).challenges;
+        const i = list.indexOf(chDeck().next());
         st.ch = { i, phase: 'guess', end: 0, rang: false, picks: [] };
         save(); TD.beep('tick'); play();
         const el = root.querySelector('.sp-chal');
@@ -402,7 +559,8 @@
       function challengePanel() {
         if (chIv) { clearInterval(chIv); chIv = null; }
         const c = st.ch;
-        const [q, mins, countText] = CHALLENGES[c.i] || CHALLENGES[0];
+        const list = routeOf(st).challenges;
+        const [q, mins, countText] = list[c.i] || list[0];
         const race = st.mode === 'race';
         const box = h('div', { class: 'sp-chal' }, h('h3', null, '🎯 Spotter challenge'), h('div', { class: 'q' }, q));
         if (c.phase === 'guess') {
@@ -498,7 +656,7 @@
           return;
         }
         if (multi) { mark(i, st.players[st.tab]); return; }
-        const s = sheet(h('div', { class: 'big-e' }, cell.e), h('h2', null, 'Who spotted the ' + cell.l.toLowerCase() + '?'),
+        const s = sheet(h('div', { class: 'big-e' }, cell.e), h('h2', null, 'Who spotted "' + cell.l + '"?'),
           h('p', { class: 'muted' }, 'Did someone else see it too?'),
           h('div', { class: 'sp-who' }, st.players.map((p) =>
             h('button', { class: 'btn big', style: '--pc:' + p.color, onclick: () => { s.remove(); mark(i, p); } }, p.name))),

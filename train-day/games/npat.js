@@ -36,6 +36,13 @@
   .game-npat .np-tile.land { animation:np-land .6s cubic-bezier(.2,1.5,.4,1); background:radial-gradient(circle at 30% 25%, rgba(255,255,255,.4), transparent 45%), linear-gradient(160deg, #f2b632, #c98b0b); box-shadow:0 10px 0 #8d6006, 0 22px 30px rgba(0,0,0,.25); }
   @keyframes np-land { 0% { transform:perspective(500px) rotateY(90deg) scale(.8); } 100% { transform:none; } }
   .game-npat .np-spinner { font-weight:800; color:var(--muted); }
+  .game-npat .np-col { display:flex; flex-direction:column; align-items:center; gap:14px; width:100%; }
+  .game-npat .np-stage .timer .btn.primary { min-height:60px; padding:12px 38px; font-size:1.2rem; }
+  @media (min-width:900px) and (orientation:landscape) {
+    .game-npat .np-stage.np-split { display:grid; grid-template-columns:auto 1fr; gap:28px; align-items:center; }
+    .game-npat .np-split .np-tile { width:240px; font-size:150px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .game-npat * { animation:none !important; transition:none !important; } }
   .game-npat .np-spinner b { color:var(--pc); }
   .game-npat .np-cats { display:grid; grid-template-columns:repeat(auto-fit, minmax(118px, 1fr)); gap:10px; width:100%; }
   .game-npat .np-cat { --cc:#1f4e5f; border-radius:16px; overflow:hidden; background:#fff; border:3px solid var(--cc); text-align:center;
@@ -69,7 +76,7 @@
   .game-npat .np-table tfoot td { font-weight:900; font-size:1.2rem; border-bottom:0; }
   .game-npat .np-talk { font-weight:700; background:#eef6f8; border:2px solid #b9d7df; border-radius:14px; padding:8px 12px; margin:0 auto 12px; max-width:640px; }
   .rd-npat { display:block; width:100%; max-width:480px; height:auto; margin:10px auto; }
-  @media (max-width:520px) { .game-npat .np-cats { grid-template-columns:repeat(3, 1fr); gap:8px; } .game-npat .np-cat .ce { font-size:1.6rem; } .game-npat .np-cat .cn { font-size:.82rem; } }`;
+  @media (max-width:520px) { .game-npat .np-cats { grid-template-columns:repeat(3, 1fr); gap:8px; } .game-npat .np-cat .ce { font-size:1.6rem; } .game-npat .np-cat .cn { font-size:.82rem; } .game-npat .np-cats.n4 { grid-template-columns:repeat(4, 1fr); gap:6px; } }`;
 
   TD.register({
     id: 'npat',
@@ -89,43 +96,20 @@
     ],
     blurb: 'A letter, a timer, and a race to write a name, a place, an animal and a thing that start with it.',
     rules: `
-      <h3>What you need</h3>
-      <p>A pencil and paper for each player. The iPad picks the letter, keeps the time and adds up the scores.</p>
       <h3>Goal</h3>
-      <p>Write a word for every category that starts with the letter, and think of words nobody else will write.</p>
-      <h3>Setting up</h3>
+      <p>Write a word for each heading. Every word starts with the same letter.</p>
+      <h3>What you need</h3>
+      <p>Paper and a pencil for each player. Write the headings across the top: Name, Place, Animal, Thing.</p>
+      <h3>Each round</h3>
       <ol>
-        <li>Type in the players' names.</li>
-        <li>Choose 4 to 6 categories. A category is a kind of thing, like Animal or Food. Name, Place, Animal and Thing are the classic four.</li>
-        <li>Choose how long each round lasts and how many rounds to play.</li>
-        <li>Everyone writes the categories as headings across the top of their paper.</li>
+        <li>The <b>spinner</b> taps <b>Spin for a letter</b>. The iPad shows who spins.</li>
+        <li>Tap <b>Start</b> on the clock. Everyone writes, quietly.</li>
+        <li>Write one word under each heading. For B: Bella, Berlin, Bear, Ball.</li>
+        <li>Time's up? Pencils down. Read your words out loud.</li>
+        <li>Tap <b>Score this round</b>. Tap 10, 5 or 0 for each word.</li>
       </ol>
-      <h3>On each round</h3>
-      <ol>
-        <li>The <b>spinner</b> is the player who picks the letter this round. It changes every round, and the iPad shows whose turn it is. The spinner taps "Spin for a letter".</li>
-        <li>Tap "Start" on the timer. Everyone writes one word for each category starting with that letter. For the letter B you might write Bella, Berlin, Bear, Ball.</li>
-        <li>When the time runs out, pencils down. If everyone has finished early, you can stop sooner.</li>
-        <li>Take turns reading your answers out loud, one category at a time. Then each player names the cleverest answer someone else wrote.</li>
-        <li>Tap "Score this round" and give each answer its points.</li>
-      </ol>
-      <h3>Points</h3>
-      <ul>
-        <li><b>10</b>: a good answer that nobody else wrote.</li>
-        <li><b>5</b>: a good answer that someone else wrote too.</li>
-        <li><b>0</b>: blank, or the family voted it out.</li>
-      </ul>
-      <h3>Is it allowed?</h3>
-      <p>If someone is not sure about an answer, everyone votes. The person who wrote it explains why it fits. Most votes wins. Some house rules to agree before you start:</p>
-      <ul>
-        <li>The word must start with the letter. "The Beach" does not count for T.</li>
-        <li>Small spelling mistakes are fine.</li>
-        <li>You can't use the same word in two categories.</li>
-        <li>Made-up words don't count, but names from books and films do if everyone has heard of them.</li>
-      </ul>
       <h3>How to win</h3>
-      <p>After the last round, the player with the most points wins.</p>
-      <h3>Example</h3>
-      <p>The letter is B. Here is how the iPad score sheet looks after the round:</p>
+      <p>10 points if nobody else wrote it. 5 if someone did. 0 for a blank. Most points after the last round wins.</p>
       <svg class="rd-npat" style="display:block;width:100%;max-width:480px;height:auto;margin:10px auto;background:#fffdf8;border:2px solid #e4dccd;border-radius:14px" viewBox="0 0 480 210" role="img" aria-label="Example score sheet for the letter B">
         <rect x="1" y="1" width="478" height="208" rx="16" fill="#fffdf8" stroke="#e4dccd" stroke-width="2"/>
         <g font-size="15" font-weight="800" fill="#66707a" text-anchor="middle">
@@ -151,23 +135,33 @@
         <line x1="14" y1="118" x2="466" y2="118" stroke="#e4dccd" stroke-width="2"/>
         <text x="466" y="200" text-anchor="end" font-size="15" font-weight="800" fill="#23303a">Shakti 35 · Appa 25</text>
       </svg>
-      <p>Both wrote Bear, so each gets 5. Everything else was different, so it gets 10. Appa left Thing blank, so he gets 0 there.</p>
+      <p class="small">Both wrote Bear, so each gets 5. Every other word was different: 10 each. Appa left Thing blank: 0.</p>
+      <hr style="border:0;border-top:2px solid #e4dccd;margin:20px 0">
+      <h3>Is it allowed?</h3>
+      <p>Not sure about a word? Everyone votes. The writer says why it fits first. Agree these before you start:</p>
+      <ul>
+        <li>The word must start with the letter. "The Beach" does not count for T.</li>
+        <li>Small spelling mistakes are fine.</li>
+        <li>One word can't go under two headings.</li>
+        <li>No made-up words. Names from books and films count if everyone knows them.</li>
+      </ul>
       <h3>Tips</h3>
       <ul>
-        <li>Tap 🧢 at the top of the screen for a thinking question to ask out loud. They are also listed at the end of these rules.</li>
-        <li>Fill in the easy categories first, then go back to the hard ones.</li>
-        <li>An unusual answer is worth more. Everyone writes Bear for B. Who will think of Beaver or Butterfly?</li>
-        <li>For Place, a town, a river, a mountain or a country all count.</li>
+        <li>Fill in the easy headings first.</li>
+        <li>Unusual words score more. Everyone writes Bear. Who writes Beaver?</li>
+        <li>For Place, a town, river, mountain or country all count.</li>
+        <li>After scoring, name the cleverest word someone else wrote.</li>
+        <li>Tap 🧢 for a thinking question to ask out loud.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
-      <p>Grown-ups know more words. Try this: a child may leave out hard letters, or grown-ups must write answers with at least 5 letters.</p>
+      <p>A child can leave out hard letters. Or grown-ups must write words of 5 letters or more. Check it by eye.</p>
       <h3>Make it yours</h3>
       <ul>
-        <li>Invent your own category, like "Something on this train" or "A word that sounds funny".</li>
-        <li>Try a bonus rule: 5 extra points for the first person to fill every box.</li>
+        <li>Make up a heading, like "Something on this train".</li>
+        <li>Try a bonus: 5 extra points for the first to fill every box.</li>
       </ul>
       <h3>Fun fact</h3>
-      <p>Families play this game all over the world. In France it is called Le Petit Bac. In many Spanish-speaking countries it is called Stop or Basta, because the first person to finish shouts it.</p>`,
+      <p>Families play this all over the world. In France it is Le Petit Bac. In many Spanish-speaking countries it is Stop or Basta. The first to finish shouts it.</p>`,
 
     mount(root) {
       const { h } = TD;
@@ -198,7 +192,7 @@
           const toggle = (key, label) => h('button', { class: 'np-toggle' + (opts[key] ? ' on' : ''), onclick: () => { opts[key] = !opts[key]; saveOpts(); draw(); } },
             h('span', { class: 'box' }, opts[key] ? '✓' : ''), label);
           box.append(
-            h('h3', null, 'Categories (' + opts.cats.length + ' of 4 to 6)'), picks,
+            h('h3', null, 'Headings (' + opts.cats.length + ' chosen, pick 4 to 6)'), picks,
             h('h3', null, 'Time for each round'), seg([60, 90, 120], 'secs', (v) => v + ' seconds'),
             h('h3', null, 'Rounds'), seg([3, 5, 8], 'rounds', (v) => v + ' rounds'),
             toggle('skipHard', 'Leave out the hard letters Q, X, Z and Y'),
@@ -249,10 +243,10 @@
         const stage = h('div', { class: 'np-stage' });
         root.appendChild(stage);
         const tile = h('div', { class: 'np-tile' + (game.letter ? ' land' : ' q') }, game.letter || '?');
-        stage.appendChild(h('div', { class: 'np-spinner', style: '--pc:' + spinner.color }, h('b', null, spinner.name), game.letter ? ' spun the letter' : ' spins the letter'));
+        stage.appendChild(h('div', { class: 'np-spinner', style: '--pc:' + spinner.color }, h('b', null, spinner.name), game.letter ? ' spun the letter' : ': tap Spin for a letter'));
         stage.appendChild(tile);
 
-        const cats = h('div', { class: 'np-cats' }, game.cats.map((k, i) => {
+        const cats = h('div', { class: 'np-cats n' + game.cats.length }, game.cats.map((k, i) => {
           const [, label, e, c] = cat(k);
           return h('div', { class: 'np-cat', style: '--cc:' + c + ';animation-delay:' + (i * 0.07) + 's' }, h('div', { class: 'ce' }, e), h('div', { class: 'cn' }, label));
         }));
@@ -266,18 +260,27 @@
           return;
         }
 
-        stage.appendChild(cats);
+        // Letter on one side, headings and the clock on the other: on an iPad held sideways this keeps
+        // "Score this round" on screen.
+        const leftCol = h('div', { class: 'np-col' }), rightCol = h('div', { class: 'np-col' });
+        while (stage.firstChild) leftCol.appendChild(stage.firstChild);
+        stage.classList.add('np-split');
+        stage.append(leftCol, rightCol);
+        rightCol.appendChild(cats);
         const up = h('div', { class: 'np-timeup hidden' }, "⏰ Time's up. Pencils down.");
         let started = false;
         const again = h('button', { class: 'btn ghost', onclick: () => {
           game.used = game.used.filter((l) => l !== game.letter);
           game.letter = null; save(); roundScreen();
         } }, 'Different letter');
-        timerEl = TD.timer({ seconds: game.secs, label: 'Writing time', onStart: () => { started = true; again.classList.add('hidden'); },
+        timerEl = TD.timer({ seconds: game.secs, label: 'Ready? Tap Start, then everyone writes', onStart: () => {
+          started = true; again.classList.add('hidden');
+          const lb = timerEl && timerEl.querySelector('.timer-label'); if (lb) lb.textContent = 'Writing time';
+        },
           onDone: () => { up.classList.remove('hidden'); } });
-        stage.appendChild(h('div', { style: 'width:100%' }, timerEl));
-        stage.appendChild(up);
-        stage.appendChild(h('div', { class: 'row center' },
+        rightCol.appendChild(h('div', { style: 'width:100%' }, timerEl));
+        rightCol.appendChild(up);
+        rightCol.appendChild(h('div', { class: 'row center' },
           again,
           h('button', { class: 'btn primary big', onclick: () => { stopAll(); scoreScreen(); } }, 'Score this round')));
         if (started) again.classList.add('hidden');
@@ -315,7 +318,7 @@
           h('span', { class: 'chip' }, 'Round ' + game.round + ' of ' + game.rounds),
           h('span', { class: 'chip' }, 'Letter ' + game.letter)));
         root.appendChild(h('h2', { class: 'center' }, 'Score this round'));
-        root.appendChild(h('p', { class: 'center muted small' }, 'Read your answers out loud, one category at a time. Then tap the points.'));
+        root.appendChild(h('p', { class: 'center muted small' }, 'Read your words out loud, one heading at a time. Then tap 10, 5 or 0.'));
         root.appendChild(h('p', { class: 'center np-talk' }, '💬 Each player names the cleverest answer someone else wrote, and says why.'));
         root.appendChild(h('div', { class: 'np-key' },
           h('span', null, h('b', null, '10'), ' nobody else wrote it'),
