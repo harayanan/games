@@ -227,14 +227,18 @@ ${g} .bg-over{grid-area:over}
 ${g} .bg.face{grid-template-areas:"far" "info" "board" "banner" "status" "ctrl" "over"}
 ${g} .bg-far{grid-area:far;display:flex;flex-direction:column;gap:6px;transform:rotate(180deg)}
 ${g} .bg-far .turn{margin:0}
-${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 470px),760px)}
+${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 530px),760px)}
+${g} .bg-far .bg-ctrl{min-height:44px}
+${g} .bg-status.wait{color:var(--muted);font-weight:700}
+/* Show moves off: a dragged piece shows no rings, only the point under it */
+${g} .nohint .td-fx-mark:not(.hover){stroke:transparent}
+${g} .sk-pt{cursor:pointer}
 ${g} .gd-ask{display:flex;align-items:center;gap:10px;font-weight:700;min-height:44px;cursor:pointer;margin-top:10px}
 ${g} .gd-cb{width:24px;height:24px;accent-color:var(--leaf);flex:none}
 ${g} .bg-hit{cursor:pointer}
 ${g} .pc{transform-box:fill-box;transform-origin:center}
 ${g} .sel-ring{animation:sk-pulse 1.2s ease-in-out infinite}
 ${g} .can-cap{animation:sk-pulse 1.6s ease-in-out infinite}
-${g} .sk-gone{transform-box:fill-box;transform-origin:center;transition:transform .4s ease-in,opacity .4s ease-in;pointer-events:none}
 @keyframes sk-pulse{0%,100%{opacity:1}50%{opacity:.4}}
 @media (max-width:520px){ ${g} .bg-far{display:none} ${g} .bg.face .bg-svg{width:min(100%,calc(100dvh - 350px),760px)} ${g} .bg{gap:7px} ${g} .bg-pl{padding:5px 8px} ${g} .bg-status{min-height:4.05em} } /* three lines on a phone, so the board does not jump */
 @media (orientation:landscape) and (min-width:900px){
@@ -351,7 +355,14 @@ ${g} .sk-gone{transform-box:fill-box;transform-origin:center;transition:transfor
       };
       const endGuide = () => { if (guideCard) guideCard.remove(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       let G = null; // { players, first, states, moves }
-      let sel = -1, flash = '', busy = false, raf = 0, reveal = false; // reveal: "Show me" was tapped this turn
+      let sel = -1, flash = '', busy = false, reveal = false; // reveal: "Show me" was tapped this turn
+      let tl = null, endT = 0, capP = null; // the capture's trip round the loops (a GSAP timeline), the pending end card
+      // A drag that ends (dropped or sent back) can be followed by a click on the redrawn piece; that click is ignored.
+      let dragEnd = 0;
+      // A phone is too small to share across a table: the far strip is hidden there, so one line serves both.
+      const narrow = () => !!(window.matchMedia && matchMedia('(max-width: 520px)').matches);
+      // Finish whatever is moving now (a tap or Take back during a trip), so nothing acts on a half-drawn board.
+      const settle = () => { if (tl) tl.progress(1); if (capP) TD.fx.skip(); };
       const timers = [];
       let ui = null;
 
@@ -382,7 +393,7 @@ ${g} .sk-gone{transform-box:fill-box;transform-origin:center;transition:transfor
         const b = h('button', { class: 'btn ghost' }, label);
         const reset = () => { armed = false; clearTimeout(t); b.textContent = label; b.classList.remove('armed'); };
         b.onclick = () => {
-          if (busy) return;
+          settle();
           if (!armed) { armed = true; b.textContent = armedLabel; b.classList.add('armed'); t = setTimeout(reset, 3000); return; }
           reset(); fn();
         };
@@ -440,26 +451,40 @@ ${g} .sk-gone{transform-box:fill-box;transform-origin:center;transition:transfor
         const aidOpts = [0, 1].map((k) => G.players[k].name);
         aidOpts.unshift('all'); aidOpts.push('none');
         if (!aidOpts.includes(hintsFor)) hintsFor = 'all';
-        const hintBtn = h('button', { class: 'btn ghost', onclick: () => { if (busy) return; hintsFor = aidOpts[(aidOpts.indexOf(hintsFor) + 1) % aidOpts.length]; TD.store.set(ID + ':aid', hintsFor); render(); } });
-        // face to face: a copy of the banner and status for the player at the top, turned to face them
-        const far = G.face ? { banner: TD.turnBanner(), status: h('div', { class: 'bg-status' }) } : null;
+        const hintBtn = h('button', { class: 'btn ghost', onclick: () => { settle(); hintsFor = aidOpts[(aidOpts.indexOf(hintsFor) + 1) % aidOpts.length]; TD.store.set(ID + ':aid', hintsFor); render(); } });
+        // Face to face: the player at the top gets a copy of the banner, their own line and their own buttons, turned
+        // to face them. Each player's Show moves button switches their own help on or off.
+        const own = G.face && !narrow();
+        const far = G.face ? { banner: TD.turnBanner(), status: h('div', { class: 'bg-status' }), undo: twoTap('↶ Take back', 'Tap again to take back', undo), aid: aidBtn(1) } : null;
+        const nearAid = own ? aidBtn(0) : null;
         const stopBtn = twoTap('Stop and count', 'Both agree? Tap again', stopCount);
-        const showMeBtn = h('button', { class: 'btn sun hidden', onclick: () => { if (busy) return; reveal = true; sel = -1; flash = ''; TD.beep('tick'); render(); } }, '🔎 Show me');
+        const showMeBtn = h('button', { class: 'btn sun hidden', onclick: () => { settle(); reveal = true; sel = -1; flash = ''; TD.sound('tap'); render(); } }, '🔎 Show me');
         const newBtn = twoTap('New game', 'Tap again: new game', () => { TD.store.del(ID + ':game'); setup(); });
         const over = h('div', { class: 'bg-over game-over hidden' },
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => { G = replay({ players: G.players, first: 1 - G.first, face: G.face, moves: [] }); save(); drawPlay(); } }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(ID + ':game'); setup(); } }, 'Change players')));
-        root.appendChild(h('div', { class: 'bg' + (far ? ' face' : '') }, far ? h('div', { class: 'bg-far' }, far.banner, far.status) : null, info, banner, status,
+        root.appendChild(h('div', { class: 'bg' + (far ? ' face' : '') }, far ? h('div', { class: 'bg-far' }, far.banner, far.status, h('div', { class: 'bg-ctrl' }, far.undo, far.aid)) : null, info, banner, status,
           h('div', { class: 'bg-board' }, svg),
-          h('div', { class: 'bg-ctrl' }, showMeBtn, undoBtn, hintBtn, stopBtn, newBtn), over));
+          h('div', { class: 'bg-ctrl' }, showMeBtn, undoBtn, nearAid || hintBtn, stopBtn, newBtn), over));
         const board = sv('g', {}, svg);
         board.innerHTML = boardSVG('skb', G.players[0].color, G.players[1].color);
         const layer = sv('g', {}, svg);
         const fx = sv('g', {}, svg);
-        ui = { cards, banner, status, svg, layer, fx, undoBtn, hintBtn, stopBtn, newBtn, showMeBtn, over, far };
+        ui = { cards, banner, status, svg, layer, fx, undoBtn, hintBtn, nearAid, stopBtn, newBtn, showMeBtn, over, far, own };
         render();
         if (fresh) offerGuide(guideSteps);
+      }
+      // Show moves for one player: on or off. Kept in the same setting as the cycling button ('all', a name, 'none').
+      const aidHas = (k) => hintsFor === 'all' || hintsFor === G.players[k].name;
+      function aidBtn(k) {
+        return h('button', { class: 'btn ghost', onclick: () => {
+          settle();
+          const a = [aidHas(0), aidHas(1)];
+          a[k] = !a[k];
+          hintsFor = a[0] && a[1] ? 'all' : a[0] ? G.players[0].name : a[1] ? G.players[1].name : 'none';
+          TD.store.set(ID + ':aid', hintsFor); TD.sound('tap'); render();
+        } });
       }
 
       // The guided turn: one step, then how a capture travels round a loop.
@@ -475,7 +500,9 @@ ${g} .sk-gone{transform-box:fill-box;transform-origin:center;transition:transfor
         ];
       }
 
-      function doMove(m) {
+      // dropped: the piece was dragged there. A dragged capture stays where it was dropped; its route still draws.
+      function doMove(m, dropped) {
+        settle();
         const prev = cur();
         G.states.push(E.play(G.states, m));
         G.moves.push({ from: m.from, to: m.to });
@@ -483,81 +510,89 @@ ${g} .sk-gone{transform-box:fill-box;transform-origin:center;transition:transfor
         const s = cur();
         if (s.result) TD.store.del(ID + ':game'); else save();
         const pts = m.path ? pathGeom(m.path) : [[X(m.from), Y(m.from)], [X(m.to), Y(m.to)]];
-        animate(prev, m, pts, () => {
-          TD.beep(m.cap ? 'good' : 'tick');
-          render();
-          if (s.result) finish();
-        });
+        animate(prev, m, pts, !!dropped);
+        if (s.result) finish();
       }
 
-      // Slide the piece along pts (a capture travels the track and round the loops), leaving a trail.
-      function animate(prev, m, pts, done) {
-        busy = true; ui.svg.setAttribute('data-busy', '1');
-        drawPieces(prev, m.from);
+      // The move is shown on the board. A step slides; a capture travels its real route along the track and round
+      // each loop (MotionPathPlugin on the route's path), drawing a trail, with a soft click as it enters a loop.
+      // Then the captured piece flies off to the capturing player's card. A tap meanwhile finishes the trip.
+      function animate(prev, m, pts, dropped) {
         const side = prev.turn, color = G.players[side].color;
-        const fx = ui.fx;
-        while (fx.firstChild) fx.removeChild(fx.firstChild);
+        const fxL = ui.fx;
+        while (fxL.firstChild) fxL.removeChild(fxL.firstChild);
+        const g = window.gsap;
+        const instant = TD.fx.still() || !g || !window.MotionPathPlugin;
+        if (!m.cap) {
+          // a step: the repainted piece glides in from its old point (or settles where it was dropped)
+          render();
+          const el = pieceAt(m.to);
+          const p = dropped ? TD.fx.land(el, { sound: 'place' }) : TD.fx.move(el, null, { from: TD.fx.where(ptAt(m.from)), sound: 'slide' });
+          capP = p.then(() => { if (capP === p2) capP = null; });
+          const p2 = capP;
+          return;
+        }
+        const after = () => {
+          busy = false; ui.svg.removeAttribute('data-busy');
+          while (fxL.firstChild) fxL.removeChild(fxL.firstChild);
+          render();
+          knockOut(1 - side, m.to, side);
+        };
+        if (instant) { after(); return; }
+        busy = true; ui.svg.setAttribute('data-busy', '1');
+        // dragged: the piece already sits on its catch, so the board shows the new position and the catch leaves now
+        if (dropped) { render(); knockOut(1 - side, m.to, side); } else drawPieces(prev, m.from, m.from);
         const lens = [0];
         for (let i = 1; i < pts.length; i++) lens.push(lens[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
         const total = lens[lens.length - 1] || 1;
-        const loopMarks = [];
-        if (m.path) {
-          let k = 0; // index into pts: a loop adds 36 points, a straight step adds 1
-          for (let i = 1; i < m.path.length; i++) {
-            if (m.path[i].loop) { loopMarks.push(lens[k] + 1); k += 36; } else k += 1;
-          }
+        const loopAt = []; // distance along the route where each loop starts
+        let k = 0; // index into pts: a loop adds 36 points, a straight step adds 1
+        for (let i = 1; i < m.path.length; i++) { if (m.path[i].loop) { loopAt.push(lens[k] + 1); k += 36; } else k += 1; }
+        const d = polyD(pts);
+        const trail = sv('path', { d, stroke: color, 'stroke-width': 10, 'stroke-opacity': 0.75, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': `${total} ${total}`, 'stroke-dashoffset': total }, fxL);
+        const ease = 'power1.inOut', E1 = g.parseEase(ease);
+        // dragged: the piece is already there, so only the route draws, quickly
+        const dur = dropped ? 0.45 : Math.min(1.5, Math.max(0.75, total / 950));
+        // time at which the eased trip reaches distance x
+        const timeAt = (x) => { let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (E1(mid) * total < x) lo = mid; else hi = mid; } return lo * dur; };
+        tl = g.timeline({ onComplete: () => {
+          tl = null;
+          if (!dropped) { after(); return; }
+          busy = false; ui.svg.removeAttribute('data-busy');
+          while (fxL.firstChild) fxL.removeChild(fxL.firstChild);
+          render();
+        } });
+        tl.to(trail, { attr: { 'stroke-dashoffset': 0 }, duration: dur, ease }, 0);
+        if (!dropped) {
+          const mover = sv('g', {}, fxL);
+          mover.innerHTML = pieceSVG('skb', side, 0, 0);
+          g.set(mover, { x: pts[0][0], y: pts[0][1] });
+          tl.to(mover, { motionPath: { path: d }, duration: dur, ease }, 0);
         }
-        const trail = m.cap ? sv('path', { d: polyD(pts), stroke: color, 'stroke-width': 10, 'stroke-opacity': 0.75, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': `${total} ${total}`, 'stroke-dashoffset': total }, fx) : null;
-        const mover = sv('g', {}, fx);
-        mover.innerHTML = pieceSVG('skb', side, 0, 0);
-        const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const dur = still ? 1 : m.cap ? Math.min(2600, Math.max(700, total / 0.5)) : 220; // a capture travels slowly enough to follow round the loops
-        const t0 = performance.now();
-        let beeped = 0;
-        const step = (now) => {
-          const t = Math.min(1, (now - t0) / dur);
-          const e = m.cap ? (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2) : 1 - (1 - t) * (1 - t);
-          const dist = e * total;
-          let i = 1;
-          while (i < lens.length - 1 && lens[i] < dist) i++;
-          const seg = lens[i] - lens[i - 1] || 1, f = Math.max(0, Math.min(1, (dist - lens[i - 1]) / seg));
-          const x = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, y = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f;
-          mover.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)})`);
-          if (trail) trail.setAttribute('stroke-dashoffset', (total - dist).toFixed(1));
-          while (beeped < loopMarks.length && dist >= loopMarks[beeped]) { beeped++; TD.beep('tick'); }
-          if (t < 1) raf = requestAnimationFrame(step);
-          else {
-            raf = 0; busy = false; ui.svg.removeAttribute('data-busy');
-            while (fx.firstChild) fx.removeChild(fx.firstChild);
-            done();
-            if (m.cap) knockOut(1 - side, m.to);
-          }
-        };
-        raf = requestAnimationFrame(step);
+        loopAt.forEach((x) => tl.call(() => TD.sound('wood-click'), null, timeAt(x)));
       }
 
-      // The captured piece is knocked off: it swells out from under the capturer and fades, so everyone sees what was taken.
-      function knockOut(side, p) {
-        // drawn just under the pieces, so the capturing piece stays on top of it
-        const L = ui.layer, pcs = L.querySelector('[data-p]');
-        const g = sv('g', { class: 'sk-gone' });
-        if (pcs) L.insertBefore(g, pcs.parentNode); else L.appendChild(g);
-        g.innerHTML = pieceSVG('skb', side, X(p), Y(p));
-        g.getBoundingClientRect();
-        requestAnimationFrame(() => requestAnimationFrame(() => { g.style.opacity = '0'; g.style.transform = 'scale(1.7)'; }));
-        const t = setTimeout(() => g.remove(), 500);
-        timers.push(() => clearTimeout(t));
+      // The captured piece is lifted out from under the capturer and flies to the capturing player's card.
+      function knockOut(side, p, by) {
+        const g = sv('g', { 'pointer-events': 'none' }, ui.layer);
+        g.innerHTML = pieceSVG('skb', side, X(p), Y(p), 'data-td-shape="circle"');
+        const tray = ui.cards.find((c) => c.side === by).el;
+        const p2 = TD.fx.capture(g.firstChild, tray, { sound: 'capture' }).then(() => { g.remove(); if (capP === p2) capP = null; });
+        capP = p2;
       }
 
       function undo() {
-        if (busy || G.states.length < 2) return;
+        if (G.states.length < 2) return;
+        settle(); clearTimeout(endT);
         G.states.pop(); G.moves.pop();
         sel = -1; flash = 'Move taken back. Tap a piece to move.'; reveal = false;
+        TD.sound('slide');
         save(); render();
       }
       function stopCount() {
         const s = cur();
-        if (busy || s.result) return;
+        settle();
+        if (s.result) return;
         G.states.push(E.stop(s)); G.moves.push({ stop: true });
         TD.store.del(ID + ':game');
         render(); finish();
@@ -566,16 +601,40 @@ ${g} .sk-gone{transform-box:fill-box;transform-origin:center;transition:transfor
         const r = cur().result;
         if (G.announced) return; // undo then win again: celebrate once per game
         G.announced = true;
-        const t = setTimeout(() => {
-          if (r.draw) TD.gameOver({ title: "It's a draw", sub: r.why, color: '#66707a' });
-          else TD.gameOver({ title: G.players[r.winner].name + ' wins!', sub: r.why, color: G.players[r.winner].color });
-        }, 400);
-        timers.push(() => clearTimeout(t));
+        const n = G.states.length;
+        const show = () => {
+          if (!ui || G.states.length !== n) return; // taken back meanwhile
+          // The win is seen on the board first: the winner's pieces light up, then the end card.
+          if (!r.draw) {
+            const s = cur(), col = G.players[r.winner].color;
+            const lit = [];
+            for (let p = 0; p < NP; p++) if (s.b[p] === String(r.winner)) lit.push(pieceAt(p));
+            TD.fx.glowLine(lit.filter(Boolean), null, { sound: 'chime', gap: Math.min(0.14, 0.9 / Math.max(1, lit.length)) });
+            if (s.last && s.last.cap && pieceAt(s.last.to)) TD.fx.burst(pieceAt(s.last.to), col);
+          }
+          const t = setTimeout(() => {
+            if (!ui || G.states.length !== n) return;
+            if (r.draw) TD.gameOver({ title: "It's a draw", sub: r.why, color: '#66707a', winner: null, players: G.players });
+            else TD.gameOver({ title: G.players[r.winner].name + ' wins!', sub: r.why, color: G.players[r.winner].color, winner: G.players[r.winner], players: G.players });
+          }, r.draw ? 300 : 1000);
+          endT = t;
+          timers.push(() => clearTimeout(t));
+        };
+        // after the trip and the captured piece's flight
+        const wait = () => (tl || capP ? new Promise((res) => setTimeout(res, 60)).then(wait) : Promise.resolve());
+        wait().then(show);
       }
+
+      const pieceAt = (p) => ui && ui.layer.querySelector(`.sk-pt[data-hit="${p}"] .pc`);
+      const ptAt = (p) => ui && ui.layer.querySelector(`.sk-pt[data-hit="${p}"]`);
+      // Not allowed: the piece gives a small shake (just a sound with reduced motion); the reason is in the status line.
+      const nope = (el) => { if (el && !TD.fx.still()) TD.fx.shake(el, { sound: 'nope' }); else TD.sound('nope'); };
 
       function onTap(p) {
         const s = cur();
-        if (s.result || busy) return;
+        if (s.result) return;
+        if (busy) { settle(); return; } // a tap during a capture's trip finishes it
+        settle();
         const ms = E.moves(s);
         const me = String(s.turn);
         if (sel >= 0) {
@@ -584,16 +643,18 @@ ${g} .sk-gone{transform-box:fill-box;transform-origin:center;transition:transfor
         }
         if (s.b[p] === me) {
           sel = sel === p ? -1 : p;
-          flash = sel >= 0 && !ms.some((m) => m.from === p) ? 'That piece cannot move. Pick another.' : '';
-          TD.beep('tick');
-          render(); return;
+          const stuck = sel >= 0 && !ms.some((m) => m.from === p);
+          flash = stuck ? 'That piece cannot move. Pick another.' : '';
+          render();
+          if (stuck) nope(pieceAt(p)); else TD.sound('tap');
+          return;
         }
         if (sel >= 0) {
           flash = (s.b[p] === '.' ? 'A step goes to one of the 8 points next to your piece.' : 'A capture goes along a track and round a loop, with nothing in the way.') + ' Tap another point.';
-          TD.beep('bad'); render(); return;
+          render(); nope(pieceAt(sel)); return;
         }
         flash = 'Tap one of your own pieces first.';
-        render();
+        render(); nope(pieceAt(p));
       }
 
       function statusHTML(s) {
@@ -608,9 +669,18 @@ ${g} .sk-gone{transform-box:fill-box;transform-origin:center;transition:transfor
           if (hints && sel < 0 && E.moves(s).some((m) => m.cap)) tips.push(reveal ? '<span class="good">The pulsing pieces can capture.</span>' : '<span class="good">You have a capture. Can you find it?</span>');
           if (hints && E.moves(s, 1 - s.turn).some((m) => m.cap)) tips.push('<span class="warn">One of your pieces is in danger. Which one?</span>');
           if (sel >= 0) parts.push(hints ? 'Tap a dot to step, or a ringed piece to capture.' : 'Tap where it goes: one step, or a capture round a loop.');
-          else if (!tips.length) parts.push('Tap a piece. Step one point, or travel round a loop to capture.');
+          else if (!tips.length) parts.push('Tap a piece, or drag it. Step one point, or travel round a loop to capture.');
           parts.push(...tips);
         }
+        if (s.quiet >= QUIET_WARN) parts.push(`<span class="warn">No capture for ${s.quiet} moves. At ${QUIET_END} the pieces are counted.</span>`);
+        return parts.join(' ');
+      }
+      // The line for the player who is waiting: no hints meant for the other side.
+      function waitHTML(s) {
+        const parts = [];
+        if (s.last && s.last.cap) parts.push('Captured!');
+        if (s.passed) parts.push(`${TD.esc(G.players[1 - s.turn].name)} has no moves: pass.`);
+        parts.push(`Wait for ${TD.esc(G.players[s.turn].name)}'s move.`);
         if (s.quiet >= QUIET_WARN) parts.push(`<span class="warn">No capture for ${s.quiet} moves. At ${QUIET_END} the pieces are counted.</span>`);
         return parts.join(' ');
       }
@@ -630,26 +700,39 @@ ${g} .sk-gone{transform-box:fill-box;transform-origin:center;transition:transfor
           if (s.result.draw) ui.banner.set(null, "It's a draw");
           else ui.banner.set(G.players[s.result.winner], G.players[s.result.winner].name + ' wins!');
         } else ui.banner.set(G.players[s.turn], `${G.players[s.turn].name}'s turn`);
-        ui.status.innerHTML = statusHTML(s);
+        // Each player reads their own line: the mover gets the hints, the other player is asked to wait.
+        const mover = s.result ? -1 : s.turn;
+        const msg = statusHTML(s), wait = waitHTML(s);
+        const split = !!ui.far && !narrow();
+        ui.status.innerHTML = split && mover === 1 ? wait : msg;
+        ui.status.classList.toggle('wait', split && mover === 1);
         ui.over.classList.toggle('hidden', !s.result);
         ui.undoBtn.disabled = G.states.length < 2;
         ui.stopBtn.disabled = !!s.result;
         ui.hintBtn.textContent = 'Show moves: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor);
         ui.showMeBtn.classList.toggle('hidden', !(hints && !reveal && !s.result && sel < 0 && E.moves(s).some((m) => m.cap)));
         ui.hintBtn.classList.toggle('on', hintsFor !== 'none');
+        const ownLabel = (b, k) => { if (!b) return; b.textContent = '💡 Show moves: ' + (aidHas(k) ? 'on' : 'off'); b.classList.toggle('on', aidHas(k)); };
+        ownLabel(ui.nearAid, 0);
         if (ui.far) {
           ui.far.banner.textContent = ui.banner.textContent;
           ui.far.banner.style.cssText = ui.banner.style.cssText;
-          ui.far.status.innerHTML = ui.status.innerHTML;
+          ui.far.status.innerHTML = split && mover === 0 ? wait : msg;
+          ui.far.status.classList.toggle('wait', split && mover === 0);
+          ui.far.undo.disabled = G.states.length < 2;
+          ownLabel(ui.far.aid, 1);
         }
         drawPieces(s, -1);
       }
 
-      function drawPieces(s, hide) {
+      // hide: a point whose piece is away on its trip (not drawn); from: the trip's start (no last-move marks then)
+      function drawPieces(s, hide, from) {
         const L = ui.layer;
+        TD.fx.undrag(L);
         while (L.firstChild) L.removeChild(L.firstChild);
-        const ms = s.result || hide >= 0 ? [] : E.moves(s);
-        const lm = hide >= 0 ? null : s.last;
+        const tripping = from != null;
+        const ms = s.result || tripping ? [] : E.moves(s);
+        const lm = tripping ? null : s.last;
         if (lm) {
           // the last capture's trip, dotted in the capturer's colour so it stands apart from the track
           if (lm.cap && lm.path) sv('path', { d: polyD(pathGeom(lm.path)), stroke: G.players[s.passed ? s.turn : 1 - s.turn].color, 'stroke-width': 7, 'stroke-opacity': 0.75, 'stroke-dasharray': '1 12', fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, L);
@@ -659,10 +742,7 @@ ${g} .sk-gone{transform-box:fill-box;transform-origin:center;transition:transfor
         const color = s.result ? '#888' : G.players[s.turn].color;
         if (sel >= 0 && hints) for (const m of ms) if (m.from === sel && m.cap)
           sv('path', { d: polyD(pathGeom(m.path)), stroke: color, 'stroke-width': 8, 'stroke-opacity': 0.7, fill: 'none', 'stroke-dasharray': '2 11', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, L);
-        let html = '';
-        for (let p = 0; p < NP; p++) if (s.b[p] !== '.' && p !== hide) html += pieceSVG('skb', s.b[p], X(p), Y(p), `class="pc" data-p="${p}"`);
-        sv('g', {}, L).innerHTML = html;
-        if (hints && reveal && sel < 0 && !s.result && hide < 0) {
+        if (hints && reveal && sel < 0 && !s.result && !tripping) {
           const ready = new Set(ms.filter((m) => m.cap).map((m) => m.from));
           for (const p of ready) sv('circle', { cx: X(p), cy: Y(p), r: 27, fill: 'none', stroke: '#f2b632', 'stroke-width': 5, 'stroke-dasharray': '7 5', class: 'can-cap' }, L);
         }
@@ -673,14 +753,32 @@ ${g} .sk-gone{transform-box:fill-box;transform-origin:center;transition:transfor
             else sv('circle', { cx: X(m.to), cy: Y(m.to), r: 10, fill: color, opacity: 0.85, stroke: '#fff', 'stroke-width': 3 }, L);
           }
         }
+        // One group per point: a clear hit square and the piece on it. Taps, the guided turn and drags all use it.
         for (let p = 0; p < NP; p++) {
-          const hit = sv('rect', { x: X(p) - S / 2, y: Y(p) - S / 2, width: S, height: S, fill: 'transparent', class: 'bg-hit', 'data-hit': p }, L);
-          hit.addEventListener('click', () => onTap(p));
+          const g = sv('g', { class: 'sk-pt', 'data-hit': p }, L);
+          let html = `<rect x="${X(p) - S / 2}" y="${Y(p) - S / 2}" width="${S}" height="${S}" fill="transparent" class="bg-hit"/>`;
+          if (s.b[p] !== '.' && p !== hide) html += pieceSVG('skb', s.b[p], X(p), Y(p), `class="pc" data-p="${p}" data-td-shape="circle"`);
+          g.innerHTML = html;
+          g.addEventListener('click', () => { if (performance.now() - dragEnd > 350) onTap(p); });
+        }
+        ui.svg.style.setProperty('--td-legal', color);
+        ui.svg.classList.toggle('nohint', !hints);
+        // Drag: steps to the next point, or straight onto a piece it can capture (the route then draws itself).
+        if (!s.result && !tripping) {
+          for (let p = 0; p < NP; p++) {
+            if (s.b[p] !== String(s.turn)) continue;
+            const to = ms.filter((m) => m.from === p);
+            TD.fx.drag(ptAt(p), {
+              targets: () => to.map((m) => ptAt(m.to)),
+              onStart: settle,
+              onDrop: (t) => { dragEnd = performance.now(); const m = to.find((x) => x.to === +t.dataset.hit); if (m) doMove(m, true); },
+              onCancel: () => { dragEnd = performance.now(); flash = !to.length ? 'That piece cannot move. Pick another.' : 'A step goes to a point next to it. A capture goes round a loop, with nothing in the way.'; TD.sound('nope'); render(); },
+            });
+          }
         }
       }
-
       setup();
-      return () => { timers.forEach((f) => f()); if (raf) cancelAnimationFrame(raf); endGuide(); };
+      return () => { timers.forEach((f) => f()); if (tl) tl.kill(); tl = null; if (ui) TD.fx.undrag(ui.layer); endGuide(); };
     },
   });
 })();

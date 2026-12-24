@@ -302,27 +302,8 @@
       transform: `rotate(-30 ${x - r * 0.3} ${y - r * 0.38})` }, g);
     return g;
   }
-  // Gentle animations (Web Animations API; silently skipped where missing, or when the iPad asks for less motion).
-  const still = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  function slide(el, pts, ms) { // pts: offsets [[dx,dy],...] ending at [0,0]
-    if (still()) return;
-    try { if (el.animate) el.animate(pts.map(([x, y]) => ({ transform: `translate(${x}px,${y}px)` })), { duration: ms, easing: 'ease-in-out' }); } catch (e) { /* ignore */ }
-  }
-  function popIn(el, ms, delay) {
-    try {
-      if (still()) return;
-      el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
-      if (el.animate) el.animate([{ transform: 'scale(0.2)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: ms, delay: delay || 0, easing: 'ease-out', fill: 'backwards' });
-    } catch (e) { /* ignore */ }
-  }
-  function fadeAway(el, ms) {
-    try {
-      el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
-      if (!el.animate || still()) { el.remove(); return; }
-      const a = el.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.4)', opacity: 0 }], { duration: ms, easing: 'ease-in', fill: 'forwards' });
-      a.onfinish = () => el.remove();
-    } catch (e) { el.remove(); }
-  }
+  // Moves, hops, drags and the win are shown with TD.fx (td-fx.js), which shows end states at once when the
+  // iPad asks for less motion.
 
   function injectCss(id, aspect, more, chrome) {
     chrome = chrome || 290;
@@ -352,7 +333,11 @@ ${p} .gd-cb{width:24px;height:24px;accent-color:var(--leaf);flex:none}
    player's banner and status move below the board, next to them */
 ${p} .far{grid-area:far;width:100%;max-width:860px;transform:rotate(180deg)}
 ${p} .lay.face{grid-template-areas:"far" "board" "top" "bot"}
-${p} .lay.face .bsvg{width:min(calc(100vw - 32px),calc((100dvh - ${chrome + 110}px) * ${aspect}),860px)}
+${p} .lay.face .bsvg{width:min(calc(100vw - 32px),calc((100dvh - ${chrome + 170}px) * ${aspect}),860px)}
+${p} .far .controls{margin-top:4px}
+${p} .status.wait{color:var(--muted);font-weight:700}
+/* Show moves off: a dragged piece shows no rings, only the square under it */
+${p} .nohint .td-fx-mark:not(.hover){stroke:transparent}
 @media (max-width:520px){${p} .far{display:none} ${p} .lay.face .bsvg{width:min(calc(100vw - 32px),calc((100dvh - ${chrome}px) * ${aspect}),860px)}}
 @media (orientation:landscape) and (min-width:900px){
  ${p} .lay{grid-template-columns:auto 300px;grid-template-rows:auto 1fr;grid-template-areas:"board top" "board bot";align-items:start;justify-items:stretch;gap:0 18px}
@@ -380,6 +365,7 @@ ${more || ''}`;
     let showFor = TD.store.get(G.id + ':aid', showMoves ? 'all' : 'none');
     let face = TD.store.get(G.id + ':face', true);
     const timers = [];
+    let liveBoard = null; // the board on screen, so leaving the game can finish its animation
     // Guided first turn: offered the first time; "Show me how" on the setup screen asks for it again.
     let guideAsk = false, guideCard = null;
     const guideBox = () => {
@@ -443,7 +429,7 @@ ${more || ''}`;
       const aidOpts = ['all'].concat(players.map((p) => p.name), ['none']);
       if (!aidOpts.includes(showFor)) showFor = 'all';
       const cur = { state: state0, hist: hist0 };
-      let result = null, announced = false; // announced: TD.gameOver shown once per game, even after undo
+      let result = null, announced = false, endT = 0; // announced: TD.gameOver shown once per game, even after undo
       const banner = TD.turnBanner();
       const statusEl = h('div', { class: 'status', 'aria-live': 'polite' });
       const bar = G.score ? TD.scorebar(players) : null;
@@ -451,8 +437,20 @@ ${more || ''}`;
       const undoBtn = twoTap('↶ Take back', 'Tap again to take back', undo);
       // Show moves for everyone, for one player, or for nobody
       const showBtn = h('button', { class: 'btn ghost tg', onclick: () => { showFor = aidOpts[(aidOpts.indexOf(showFor) + 1) % aidOpts.length]; TD.store.set(G.id + ':aid', showFor); paint(); } });
-      // face to face: a copy of the banner and status for the player at the top, turned to face them
-      const far = sitFace ? { banner: TD.turnBanner(), status: h('div', { class: 'status' }) } : null;
+      // Show moves for one player only: on or off (face to face, where each player has their own buttons).
+      const aidHas = (k) => showFor === 'all' || showFor === players[k].name;
+      const aidBtn = (k) => h('button', { class: 'btn ghost tg', onclick: () => {
+        const a = players.map((_, j) => aidHas(j));
+        a[k] = !a[k];
+        showFor = a[0] && a[1] ? 'all' : a[0] ? players[0].name : a[1] ? players[1].name : 'none';
+        TD.store.set(G.id + ':aid', showFor); TD.sound('tap'); paint();
+      } });
+      // A phone is too small to share across a table: the far strip is hidden there, so one line serves both.
+      const narrow = () => !!(window.matchMedia && matchMedia('(max-width: 520px)').matches);
+      // Face to face: the player at the top gets a copy of the banner, their own line and their own buttons, turned
+      // to face them. The player at the bottom gets their own Show moves button.
+      const far = sitFace ? { banner: TD.turnBanner(), status: h('div', { class: 'status' }), undo: twoTap('↶ Take back', 'Tap again to take back', undo), aid: aidBtn(1) } : null;
+      const nearAid = sitFace && !narrow() ? aidBtn(0) : null;
       const newBtn = twoTap('New game', 'Tap again: new game', () => { TD.store.del(SAVE); fresh(); });
       const overEl = h('div', { class: 'game-over hidden' },
         h('div', { class: 'row center' },
@@ -467,7 +465,7 @@ ${more || ''}`;
         over: () => !!result,
         extraCtl,
         paint: () => paint(),
-        commit(next, sound) {
+        commit(next) {
           cur.hist.push(cur.state);
           cur.state = next;
           result = computeResult();
@@ -475,16 +473,24 @@ ${more || ''}`;
           paint();
           if (result && !announced) {
             announced = true;
-            const w = result.winner;
-            const t = setTimeout(() => {
-              if (w != null) TD.gameOver({ title: players[w].name + ' wins!', sub: result.why, color: players[w].color });
-              else TD.gameOver({ title: 'A draw', sub: result.why, color: '#6b7780' });
-            }, 450);
-            timers.push(t);
-          } else if (!result) TD.beep(sound || 'tick');
+            const n = cur.hist.length, r = result;
+            // The win is seen on the board first (the board lights it up), then the end card.
+            Promise.resolve(board.moving && board.moving()).then(() => {
+              if (cur.hist.length !== n || !result) return; // taken back meanwhile
+              if (board.win) board.win(r);
+              endT = setTimeout(() => {
+                if (cur.hist.length !== n || !result) return;
+                const w = r.winner;
+                if (w != null) TD.gameOver({ title: players[w].name + ' wins!', sub: r.why, color: players[w].color, winner: players[w], players });
+                else TD.gameOver({ title: 'A draw', sub: r.why, color: '#6b7780', winner: null, players });
+              }, r.winner != null ? 900 : 300);
+              timers.push(endT);
+            });
+          }
         },
       };
       const board = G.board(ctx);
+      liveBoard = board;
 
       function computeResult() {
         const r = G.result(cur.state);
@@ -509,40 +515,53 @@ ${more || ''}`;
       }
       function undo() {
         if (!cur.hist.length) return;
+        if (board.settle) board.settle();
+        clearTimeout(endT);
         cur.state = cur.hist.pop();
         result = computeResult();
         board.reset();
         save();
-        TD.beep('tick');
+        TD.sound('slide');
         paint();
       }
       function paint() {
         const st = cur.state;
+        let msg;
         if (result) {
           if (result.winner != null) banner.set(players[result.winner], players[result.winner].name + ' wins!');
           else banner.set(null, 'A draw');
-          statusEl.textContent = result.why || '';
+          msg = result.why || '';
         } else {
           banner.set(players[st.turn]);
-          statusEl.textContent = board.status() || G.status(st, players) || '';
+          msg = board.status() || G.status(st, players) || '';
         }
+        // Each player reads their own line: the mover gets the hints, the other player is asked to wait.
+        const split = !!far && !narrow() && !result;
+        const wait = split ? 'Wait for ' + players[st.turn].name + '’s move.' : '';
+        statusEl.textContent = split && st.turn === 1 ? wait : msg;
+        statusEl.classList.toggle('wait', split && st.turn === 1);
         if (bar) bar.update(G.score(st), result ? -1 : st.turn);
         overEl.classList.toggle('hidden', !result);
         undoBtn.disabled = !cur.hist.length;
         showBtn.textContent = '👀 Show moves: ' + (showFor === 'all' ? 'everyone' : showFor === 'none' ? 'nobody' : showFor);
         showBtn.classList.toggle('on', showFor !== 'none');
+        const ownLabel = (b, k) => { if (!b) return; b.textContent = '👀 Show moves: ' + (aidHas(k) ? 'on' : 'off'); b.classList.toggle('on', aidHas(k)); };
+        ownLabel(nearAid, 0);
         board.render();
         if (far) {
           far.banner.textContent = banner.textContent; far.banner.style.cssText = banner.style.cssText;
-          far.status.textContent = statusEl.textContent;
+          far.status.textContent = split && st.turn === 0 ? wait : msg;
+          far.status.classList.toggle('wait', split && st.turn === 0);
+          far.undo.disabled = !cur.hist.length;
+          ownLabel(far.aid, 1);
         }
       }
 
       root.appendChild(h('div', { class: 'lay' + (far ? ' face' : '') },
-        far ? h('div', { class: 'far' }, far.banner, far.status) : null,
+        far ? h('div', { class: 'far' }, far.banner, far.status, h('div', { class: 'row controls' }, far.undo, far.aid)) : null,
         h('div', { class: 'top' }, bar, banner, statusEl),
         h('div', { class: 'bw' }, board.el),
-        h('div', { class: 'bot' }, h('div', { class: 'row controls' }, extraCtl, undoBtn, showBtn, newBtn), overEl)));
+        h('div', { class: 'bot' }, h('div', { class: 'row controls' }, extraCtl, undoBtn, nearAid || showBtn, newBtn), overEl)));
       result = computeResult();
       save();
       paint();
@@ -550,7 +569,7 @@ ${more || ''}`;
     }
 
     setup();
-    return () => { timers.forEach(clearTimeout); endGuide(); };
+    return () => { timers.forEach(clearTimeout); if (liveBoard && liveBoard.settle) liveBoard.settle(); endGuide(); };
   }
 
   // ---------- board UI ----------
@@ -559,9 +578,15 @@ ${more || ''}`;
     const VB = [-7.05 * D, -7.95 * D, 14.1 * D, 15.9 * D];
     const svg = S('svg', { class: 'bsvg', viewBox: VB.join(' '), role: 'img', 'aria-label': 'Star Halma board' });
     const XY = CELLS.map((c) => pix(c, D));
-    let sel = -1, chain = null, msg = null, anim = null;
+    let sel = -1, chain = null, msg = null, anim = null, moving = null;
+    const holeG = (i) => svg.querySelector(`.holeg[data-cell="${i}"]`);
+    const pegAt = (i) => svg.querySelector(`.holeg[data-cell="${i}"] .pc`);
+    // Finish whatever is moving now, so the next tap acts on the board as it is.
+    const settle = () => { if (moving) TD.fx.skip(); };
+    // Not allowed: the peg gives a small shake (just a sound with reduced motion); the reason is in the status line.
+    const nope = (el) => { if (el && !TD.fx.still()) TD.fx.shake(el, { sound: 'nope' }); else TD.sound('nope'); };
     const endBtn = TD.h('button', { class: 'btn primary hidden', onclick: () => endChain() }, '✓ End turn');
-    const overBtn = TD.h('button', { class: 'btn ghost hidden', onclick: () => { if (chain) { sel = chain.start; chain = null; msg = null; TD.beep('tick'); ctx.paint(); } } }, '↩ Start over');
+    const overBtn = TD.h('button', { class: 'btn ghost hidden', onclick: () => { if (chain) { settle(); sel = chain.start; chain = null; msg = null; TD.sound('slide'); ctx.paint(); } } }, '↩ Start over');
     ctx.extraCtl.appendChild(endBtn);
     ctx.extraCtl.appendChild(overBtn);
 
@@ -576,11 +601,14 @@ ${more || ''}`;
     const chainJumps = () => E.jumps(chain.wb, chain.at, chain.path);
     function endChain() {
       if (!chain) return;
+      settle();
       const st = ctx.state, mv = { from: chain.start, to: chain.at, path: chain.path };
       chain = null; sel = -1;
-      ctx.commit(E.apply(st, mv), 'tick');
+      ctx.commit(E.apply(st, mv));
     }
-    function tap(i) {
+    // dropped: the peg was dragged there, so it only settles in place
+    function tap(i, dropped) {
+      settle();
       const st = ctx.state, me = st.turn + 1;
       msg = null;
       if (chain) {
@@ -591,21 +619,20 @@ ${more || ''}`;
           chain.wb[chain.at] = 0; chain.wb[i] = me;
           chain.path = chain.path.concat(seg.slice(1));
           chain.at = i;
-          anim = { path: seg };
-          TD.beep('tick');
+          anim = { path: seg, dropped };
           if (!chainJumps().size) { endChain(); return; }
           ctx.paint(); return;
         }
         msg = st.b[i] === me ? 'Finish this turn first: tap End turn.' : 'You can only hop from here, over a peg next to you. Or tap End turn.';
-        TD.beep('bad'); ctx.paint(); return;
+        ctx.paint(); nope(pegAt(chain.at)); return;
       }
-      if (st.b[i] === me) { sel = sel === i ? -1 : i; TD.beep('tick'); ctx.paint(); return; }
+      if (st.b[i] === me) { sel = sel === i ? -1 : i; TD.sound('tap'); ctx.paint(); return; }
       if (sel >= 0) {
         if (E.steps(st.b, sel).includes(i)) {
-          anim = { path: [sel, i] };
+          anim = { path: [sel, i], dropped };
           const mv = { from: sel, to: i, path: [sel, i] };
           sel = -1;
-          ctx.commit(E.apply(st, mv), 'tick');
+          ctx.commit(E.apply(st, mv));
           return;
         }
         const w = st.b.slice(); w[sel] = 0;
@@ -614,20 +641,21 @@ ${more || ''}`;
           const path = E.pathTo(prev, sel, i);
           w[i] = me;
           chain = { start: sel, at: i, path, wb: w };
-          anim = { path };
-          TD.beep('tick');
+          anim = { path, dropped };
           if (!chainJumps().size) { endChain(); return; }
           ctx.paint(); return;
         }
         msg = 'That hole can’t be reached. Step to a hole next door, or hop over a peg.';
-        TD.beep('bad'); ctx.paint(); return;
+        ctx.paint(); nope(pegAt(sel)); return;
       }
       msg = 'Tap one of your own pegs first.';
-      ctx.paint();
+      ctx.paint(); nope(pegAt(i));
     }
 
     function render() {
       const st = ctx.state, players = ctx.players, P = st.P;
+      settle();
+      TD.fx.undrag(svg);
       TD.clear(svg);
       const defs = boardDefs(svg, pre, players.map((p) => p.color));
       const clip = S('clipPath', { id: pre + '-clip' }, defs);
@@ -663,19 +691,24 @@ ${more || ''}`;
         S('circle', { cx: pts[0][0], cy: pts[0][1], r: D * 0.38, fill: 'none', stroke: '#23303a', 'stroke-width': 4, 'stroke-dasharray': '7 6' }, svg);
         S('polyline', { points: ptsAttr(pts), fill: 'none', stroke: '#23303a', 'stroke-opacity': 0.7, 'stroke-width': 6, 'stroke-dasharray': '2 11', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, svg);
       }
-      const els = {};
-      b.forEach((v, i) => { if (v) els[i] = drawPiece(svg, XY[i][0], XY[i][1], D * 0.36, v - 1, pre, players[v - 1].color); });
-      // selection and reachable holes
+      // One group per hole: a clear circle and the peg in it. Taps (by position), the guided turn and drag all use it.
+      XY.forEach(([x, y], i) => {
+        const g = S('g', { class: 'holeg', 'data-cell': i, 'data-td-shape': 'circle' }, svg);
+        S('circle', { cx: x, cy: y, r: D * 0.48, fill: 'transparent' }, g);
+        if (b[i]) drawPiece(g, x, y, D * 0.36, b[i] - 1, pre, players[b[i] - 1].color).setAttribute('data-td-shape', 'circle');
+      });
+      // selection and reachable holes; marks on top never catch a tap (it goes to the hole under them)
+      const top = S('g', { 'pointer-events': 'none' }, svg);
       const col = players[st.turn].color;
       const ring = (i) => {
         const [x, y] = XY[i];
-        S('circle', { cx: x, cy: y, r: D * 0.47, fill: 'none', stroke: '#fff7d6', 'stroke-width': 6 }, svg);
-        S('circle', { cx: x, cy: y, r: D * 0.47, fill: 'none', stroke: '#23303a', 'stroke-width': 3, 'stroke-dasharray': '6 5' }, svg);
+        S('circle', { cx: x, cy: y, r: D * 0.47, fill: 'none', stroke: '#fff7d6', 'stroke-width': 6 }, top);
+        S('circle', { cx: x, cy: y, r: D * 0.47, fill: 'none', stroke: '#23303a', 'stroke-width': 3, 'stroke-dasharray': '6 5' }, top);
       };
       const dot = (i, hop) => {
         const [x, y] = XY[i];
-        S('circle', { cx: x, cy: y, r: D * 0.2, fill: col, 'fill-opacity': 0.9, stroke: '#fff', 'stroke-width': 3 }, svg);
-        if (hop) S('circle', { cx: x, cy: y, r: D * 0.4, fill: 'none', stroke: col, 'stroke-width': 4 }, svg);
+        S('circle', { cx: x, cy: y, r: D * 0.2, fill: col, 'fill-opacity': 0.9, stroke: '#fff', 'stroke-width': 3 }, top);
+        if (hop) S('circle', { cx: x, cy: y, r: D * 0.4, fill: 'none', stroke: col, 'stroke-width': 4 }, top);
       };
       if (chain) {
         ring(chain.at);
@@ -689,18 +722,53 @@ ${more || ''}`;
           for (const k of E.hops1(w, sel)) dot(k, true);
         }
       }
+      // Drag a peg one step or one hop (a hop during a chain carries on the chain). Longer chains: tap hop by hop.
+      svg.style.setProperty('--td-legal', col);
+      svg.classList.toggle('nohint', !ctx.show());
+      if (!ctx.over()) {
+        const me = st.turn + 1;
+        const drag = (i, to) => TD.fx.drag(holeG(i), {
+          targets: () => to.map(holeG),
+          onStart: settle,
+          onDrop: (t) => { if (!chain) sel = i; tap(+t.dataset.cell, true); },
+          onCancel: () => {
+            msg = chain ? 'You can only hop from here, over a peg next to you. Or tap End turn.'
+              : to.length ? 'A peg steps to a hole next door, or hops over one peg.' : 'This peg is stuck. Try another one.';
+            TD.sound('nope'); ctx.paint();
+          },
+        });
+        if (chain) drag(chain.at, E.hops1(chain.wb, chain.at, chain.path));
+        else b.forEach((v, i) => { if (v !== me) return; const w = b.slice(); w[i] = 0; drag(i, E.steps(b, i).concat(E.hops1(w, i))); });
+      }
+      // Show the move: a step slides, and each hop of a chain is its own small jump.
       if (anim && anim.path.length > 1) {
-        const end = anim.path[anim.path.length - 1], el = els[end];
+        const path = anim.path, end = path[path.length - 1], el = pegAt(end);
         if (el) {
-          const [ex, ey] = XY[end];
-          slide(el, anim.path.map((k) => [XY[k][0] - ex, XY[k][1] - ey]), Math.min(900, 170 * (anim.path.length - 1) + 60));
+          let p;
+          if (anim.dropped) p = TD.fx.land(el, { sound: 'place' });
+          else if (path.length === 2 && NB[path[0]].includes(end)) p = TD.fx.move(el, null, { from: TD.fx.where(holeG(path[0])), sound: 'slide', duration: 0.26 });
+          else {
+            const hops = path.length - 1, d = Math.max(0.16, Math.min(0.26, 0.9 / hops));
+            const pt = (k) => TD.fx.where(holeG(k));
+            const pts = path.map(pt);
+            p = TD.fx.sequence(pts.slice(1).map((q, k) => () => TD.fx.arc(el, pts[k], q, { duration: d, height: 26, sound: 'wood-click' })));
+          }
+          const done = Promise.resolve(p).then(() => { if (moving === done) moving = null; });
+          moving = done;
         }
       }
       anim = null;
-      // one clear circle per hole on top, so the guided turn has something to point at (taps still go to the svg)
-      XY.forEach(([x, y], i) => S('circle', { cx: x, cy: y, r: D * 0.48, fill: 'transparent', 'data-cell': i }, svg));
       endBtn.classList.toggle('hidden', !chain);
       overBtn.classList.toggle('hidden', !chain);
+    }
+
+    // The winner's pegs in the target point light up, then the end card.
+    function win(r) {
+      if (r.winner == null) return;
+      const st = ctx.state;
+      const els = E.target(st.P, r.winner, st.n).filter((i) => st.b[i] === r.winner + 1).map(pegAt).filter(Boolean);
+      TD.fx.glowLine(els, null, { gap: 0.06, sound: 'chime' });
+      if (els.length) TD.fx.burst(els[els.length - 1], ctx.players[r.winner].color);
     }
 
     function status() {
@@ -709,7 +777,11 @@ ${more || ''}`;
       if (sel >= 0) return ctx.show() ? 'Tap a dot to step, or a ring to hop. After a hop, look for the next one.' : 'Tap a hole next door, or hop over a peg.';
       return null;
     }
-    return { el: svg, render, status, reset() { sel = -1; chain = null; msg = null; anim = null; } };
+    return {
+      el: svg, render, status, win, settle,
+      moving: () => moving,
+      reset() { settle(); sel = -1; chain = null; msg = null; anim = null; },
+    };
   }
 
   const G = {
@@ -737,7 +809,7 @@ ${more || ''}`;
     status(st, players) {
       let s = '';
       if (st.passed && st.passed.length) s = st.passed.map((p) => players[p].name).join(' and ') + ' had no move and passed. ';
-      return s + 'Tap one of your pegs. Race them to the point shaded in your colour.';
+      return s + 'Tap one of your pegs, or drag it. Race them to the point shaded in your colour.';
     },
     savedLine(st, players) { return (st.n === 6 ? 'Quick game, 6 pegs each. ' : '') + players[st.turn].name + ' is next.'; },
     board: makeBoard,

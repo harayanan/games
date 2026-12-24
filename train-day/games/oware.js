@@ -159,8 +159,11 @@
 .game-oware .ow-svg { display: block; height: auto; touch-action: manipulation; width: min(100%, 900px, calc(var(--bh) * 1.524)); }
 .game-oware .ow-pit { cursor: pointer; }
 .game-oware .ow-seed { transition: opacity .2s; }
-.game-oware .ow-new { animation: ow-drop .28s ease-out both; }
-@keyframes ow-drop { from { transform: translateY(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* Face to face: the top player's own buttons sit on their edge, turned to face them */
+.game-oware .ow-far { transform: rotate(180deg); min-height: 52px; }
+.game-oware .ow-play.face { --bh: calc(100dvh - 360px); }
+.game-oware .ow-status.wait { color: #7a6a58; font-weight: 700; }
+.td-fx-token.ow-tok { background: none; box-shadow: none; filter: drop-shadow(1px 2px 1px rgba(0, 0, 0, .3)); }
 .game-oware .ow-ring-sel { animation: ow-pulse 1.2s ease-in-out infinite; }
 @keyframes ow-pulse { 50% { stroke-opacity: .45; } }
 .game-oware .ow-controls { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
@@ -170,10 +173,11 @@
 .game-oware .ow-opts { display: flex; flex-direction: column; gap: 12px; }
 .game-oware .gd-ask { display: flex; align-items: center; gap: 10px; font-weight: 700; min-height: 44px; cursor: pointer; }
 .game-oware .gd-cb { width: 24px; height: 24px; accent-color: var(--leaf); flex: none; }
-@media (orientation: landscape) and (max-height: 900px) { .game-oware .ow-play { --bh: calc(100dvh - 298px); } }
+@media (orientation: landscape) and (max-height: 900px) { .game-oware .ow-play { --bh: calc(100dvh - 298px); } .game-oware .ow-play.face { --bh: calc(100dvh - 358px); } }
 @media (max-width: 520px) {
   .game-oware .ow-status { font-size: .95rem; min-height: 70px; padding: 6px 10px; } /* fixed height: the board must not move between taps */
   .game-oware .ow-svg { width: 100%; }
+  .game-oware .ow-far { display: none; }
   .game-oware .ow-controls .btn, .game-oware .ow-controls .seg-btn { font-size: .88rem; padding: 6px 10px; }
 }
 .rd-oware { display: block; width: 100%; max-width: 476px; height: auto; margin: 8px auto 12px; }
@@ -210,9 +214,6 @@
       const { h } = TD;
       const NS = 'http://www.w3.org/2000/svg';
       const SAVE = 'oware:game';
-      // seed = one seed's trip (the hand glides to the next pit, then the seed drops in); pick = picking up; cap = a capture
-      const SPEEDS = { slow: { seed: 300, pick: 420, cap: 750 }, fast: { seed: 120, pick: 150, cap: 350 }, instant: { seed: 0, pick: 0, cap: 0 } };
-      const still = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
       let token = { dead: false };
       let face = TD.store.get('oware:face', true);
       let seedsPer = TD.store.get('oware:seeds', 4);
@@ -236,11 +237,6 @@
       };
       const endGuide = () => { if (guideCard) guideCard.remove(); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       if (!document.getElementById('css-oware')) document.head.appendChild(h('style', { id: 'css-oware' }, CSS));
-
-      const sleep = (ms) => new Promise((res, rej) => {
-        const t = token;
-        setTimeout(() => (t.dead ? rej(new Error('stopped')) : res()), ms);
-      });
 
       // ---------- setup ----------
       function setup() {
@@ -279,6 +275,7 @@
       function play(players, starter, saved) {
         token.dead = true;
         token = { dead: false };
+        const tok = token; // this game's token: set dead when the family leaves or starts again
         TD.clear(root);
         const S = saved || {
           pits: Array(12).fill(seedsPer), stores: [0, 0], turn: starter, starter, seeds: seedsPer, face, msc: 0, hist: [], last: null,
@@ -291,10 +288,10 @@
         if (!aidOpts.includes(aidFor)) aidFor = 'all';
         const aidOn = (p) => aidFor === 'all' || aidFor === players[p].name;
         showMoves = aidOn(S.turn);
-        let busy = false, over = false, sel = -1, undoArm = false, endArm = false;
+        let busy = false, over = false, sel = -1, undoArm = -1, endArm = false; // undoArm: which edge asked to take back
         let view = null; // pits shown during an animation
         let sower = 0; // the move is saved before it is shown, so S.turn already names the next player while seeds move
-        let hand = 0, activePit = -1, flash = {}, preview = null, justDropped = -1;
+        let hand = 0, activePit = -1, flash = {}, preview = null;
 
         // geometry (viewBox 640 x 420)
         const W = 640, H = 420, R = 44;
@@ -334,10 +331,11 @@
           el('rect', { x: 34, y: y + 4, width: 572, height: 8, rx: 4, fill: '#000', 'fill-opacity': 0.18 }, g);
           const dots = el('g', {}, g);
           const lx = p === 1 && flip ? 44 : 596;
+          // the turn is on a wrapper, so the label itself can be lit up (pop) at the end without losing it
+          const turn = el('g', { transform: p === 1 && flip ? `rotate(180 ${lx} ${y + 31})` : '' }, g);
           const label = el('text', {
             x: lx, y: y + 40, 'text-anchor': 'end', 'font-size': 26, 'font-weight': 800, fill: '#fff6e6',
-            transform: p === 1 && flip ? `rotate(180 ${lx} ${y + 31})` : '',
-          }, g);
+          }, turn);
           return { g, dots, label, y };
         });
 
@@ -364,72 +362,72 @@
           g.addEventListener('click', () => tap(i));
           pitEls.push({ g, ring, mark, dots, big, badge, x, y });
         }
-        // The hand: a pill on the line between the rows. While sowing it glides to the next pit and a seed drops in.
+        // The hand: a pill on the line between the rows. It follows the seeds and says how many are left to drop.
         const HAND_Y = 210;
         const handG = el('g', { 'pointer-events': 'none', visibility: 'hidden' }, svg);
         el('rect', { x: -62, y: -15, width: 124, height: 30, rx: 15, fill: '#fff6e6', stroke: '#6e4020', 'stroke-width': 2.5 }, handG);
         const handText = el('text', { x: 0, y: 7, 'text-anchor': 'middle', 'font-size': 19, 'font-weight': 800, fill: '#3d220d' }, handG);
-        const flyG = el('g', { 'pointer-events': 'none' }, svg);
-        let handX = W / 2;
-        const placeHand = (x) => { handX = x; handG.setAttribute('transform', `translate(${x.toFixed(1)},${HAND_Y})`); };
-        placeHand(handX);
+        handG.setAttribute('transform', `translate(${W / 2},${HAND_Y})`);
+        // the pill glides to x over ms
+        const moveHand = (x, ms) => TD.fx.move(handG, { x, y: HAND_Y }, { duration: Math.max(0.01, ms / 1000), lift: 1, ease: 'power1.out' });
 
+        // Seeds keep their places as more arrive (positions depend on the count only above 10), so a pit stays still while it fills.
         const seedPos = (k, n) => {
           if (n === 1) return [0, 0];
           const ang = k * 2.39996 + 0.6;
-          const rad = 28 * Math.sqrt((k + 0.5) / Math.max(n, 7));
+          const rad = 28 * Math.sqrt((k + 0.5) / Math.max(n, 10));
           return [Math.cos(ang) * rad, Math.sin(ang) * rad];
         };
-        const drawSeed = (g, x, y, rot, extraCls) => {
-          const s = el('g', { class: 'ow-seed' + (extraCls ? ' ' + extraCls : '') }, g);
+        const drawSeed = (g, x, y, rot) => {
+          const s = el('g', { class: 'ow-seed' }, g);
           el('ellipse', { cx: x + 1, cy: y + 2, rx: 7.5, ry: 6.5, fill: '#000', 'fill-opacity': 0.3 }, s);
           el('ellipse', { cx: x, cy: y, rx: 7.5, ry: 6.5, fill: 'url(#ow-seed)', stroke: '#4d4a43', 'stroke-width': 1, transform: `rotate(${rot} ${x} ${y})` }, s);
           el('circle', { cx: x - 2.5, cy: y - 2.2, r: 1.8, fill: '#fff', 'fill-opacity': 0.55 }, s);
         };
-        const drawSeeds = (g, n, cx, cy, salt, newOne) => {
+        const drawSeeds = (g, n, cx, cy, salt) => {
           TD.clear(g);
           for (let k = 0; k < n; k++) {
             const [dx, dy] = seedPos(k, n);
-            drawSeed(g, cx + dx, cy + dy, (k * 47 + salt * 19) % 180, newOne && k === n - 1 ? 'ow-new' : '');
+            drawSeed(g, cx + dx, cy + dy, (k * 47 + salt * 19) % 180);
           }
         };
-
-        // One step of sowing: the hand glides above pit j, then a seed drops from it into the pit.
-        // Resolves after `ms` (rejects if the game was left); with motion turned off it still waits, so the pace stays the same.
-        const sowStep = (j, ms) => new Promise((res, rej) => {
-          const t = token, P = pitEls[j], x0 = handX;
-          if (ms < 60 || still()) { placeHand(P.x); setTimeout(() => (t.dead ? rej(new Error('stopped')) : res()), ms); return; }
-          const seed = el('g', { visibility: 'hidden' }, flyG);
-          drawSeed(seed, 0, 0, 30);
-          const t0 = performance.now(), glide = 0.5;
-          const frame = (now) => {
-            if (t.dead) { seed.remove(); rej(new Error('stopped')); return; }
-            const f = Math.min(1, (now - t0) / ms);
-            if (f < glide) {
-              const e = f / glide, k = e * e * (3 - 2 * e);
-              placeHand(x0 + (P.x - x0) * k);
-            } else {
-              placeHand(P.x);
-              const e = (f - glide) / (1 - glide), k = e * e;
-              seed.setAttribute('visibility', 'visible');
-              seed.setAttribute('transform', `translate(${P.x},${(HAND_Y + (P.y - HAND_Y) * k).toFixed(1)})`);
-            }
-            if (f < 1) requestAnimationFrame(frame);
-            else { seed.remove(); res(); }
-          };
-          requestAnimationFrame(frame);
-        });
+        // A seed in flight: a small copy of a board seed, sized to the board on screen.
+        const seedTok = (k) => {
+          const s = svg.getBoundingClientRect().width / W;
+          return { size: Math.max(10, Math.round(16 * s)), cls: 'ow-tok', html: `<svg viewBox="-9 -9 18 18" width="100%" height="100%"><ellipse cx="0" cy="0" rx="7.5" ry="6.5" fill="#a8a397" stroke="#4d4a43" stroke-width="1" transform="rotate(${(k * 47) % 180})"/><circle cx="-2.5" cy="-2.2" r="1.8" fill="#fff" fill-opacity=".55"/></svg>` };
+        };
+        // screen point of an SVG point (the board does not move while seeds fly)
+        const scr = (x, y) => {
+          const m = svg.getScreenCTM();
+          if (!m) return null;
+          const q = svg.createSVGPoint(); q.x = x; q.y = y;
+          const r = q.matrixTransform(m);
+          return { x: r.x, y: r.y };
+        };
+        const pitPt = (i) => scr(pitEls[i].x, pitEls[i].y);
 
         const legalNow = () => (over || busy ? [] : legalMoves(S.pits, S.turn));
+        // During a move the board shows `view` (pits) and `shownStores`; the real state is already saved.
+        let shownStores = null;
+        const vPits = () => view || S.pits;
+        const vStores = () => shownStores || S.stores;
+        const storeXY = (p, k) => {
+          const col = k % 23, row = Math.floor(k / 23);
+          return [(p === 1 && flip ? 228 : 52) + col * 15 + (row ? 7 : 0), storeEls[p].y + 22 + row * 17];
+        };
+        // where the next seed lands in a store, as a screen point
+        const storeSlot = (p) => scr(...storeXY(p, Math.min(vStores()[p], 45)));
 
-        function render() {
-          const pits = view || S.pits;
+        function renderPit(i) {
+          const P = pitEls[i], n = vPits()[i];
+          if (n <= 14) { drawSeeds(P.dots, n, P.x, P.y, i); P.big.textContent = ''; }
+          else { TD.clear(P.dots); P.big.textContent = n; }
+          P.badge.textContent = n;
+        }
+        function renderRings() {
           const legal = legalNow();
           for (let i = 0; i < 12; i++) {
-            const P = pitEls[i], n = pits[i];
-            if (n <= 14) { drawSeeds(P.dots, n, P.x, P.y, i, i === justDropped); P.big.textContent = ''; }
-            else { TD.clear(P.dots); P.big.textContent = n; }
-            P.badge.textContent = n;
+            const P = pitEls[i];
             let stroke = 'transparent', sw = 5, cls = '';
             if (flash[i]) { stroke = flash[i]; sw = 9; }
             else if (i === activePit) { stroke = '#ffd23f'; sw = 9; }
@@ -447,88 +445,136 @@
             P.mark.setAttribute('stroke-opacity', preview && preview.last === i ? 1 : 0.7);
             P.g.style.cursor = legal.includes(i) ? 'pointer' : 'default';
           }
-          for (let p = 0; p < 2; p++) {
-            const st = storeEls[p], n = S.stores[p];
-            st.label.textContent = players[p].name + ' ' + n;
-            TD.clear(st.dots);
-            const shown = Math.min(n, 46);
-            for (let k = 0; k < shown; k++) {
-              const col = k % 23, row = Math.floor(k / 23);
-              const x = (p === 1 && flip ? 228 : 52) + col * 15 + (row ? 7 : 0);
-              const y = st.y + 22 + row * 17;
-              drawSeed(st.dots, x, y, (k * 37) % 180);
-            }
-          }
+        }
+        function renderStore(p) {
+          const st = storeEls[p], n = vStores()[p];
+          st.label.textContent = players[p].name + ' ' + n;
+          TD.clear(st.dots);
+          const shown = Math.min(n, 46);
+          for (let k = 0; k < shown; k++) drawSeed(st.dots, ...storeXY(p, k), (k * 37) % 180);
+        }
+        function renderHand() {
           handText.textContent = hand > 0 ? 'In hand: ' + hand : '';
           handText.setAttribute('transform', flip && sower === 1 ? 'rotate(180)' : ''); // faces the player who is sowing
           handG.setAttribute('visibility', hand > 0 ? 'visible' : 'hidden');
-          justDropped = -1;
+        }
+        function render() {
+          for (let i = 0; i < 12; i++) renderPit(i);
+          renderRings();
+          renderStore(0); renderStore(1);
+          renderHand();
         }
 
         // status lines: the top one faces player 1 when sitting face to face
         const topStatus = h('div', { class: 'ow-status' + (flip ? ' flip' : '') });
         const botStatus = h('div', { class: 'ow-status' });
-        const setStatus = (msg, who) => {
-          // who: player index the message belongs to (gets their colour), 2 = both (gold), -1 = nobody
+        // A phone is too small to share across a table, so one line and one row of buttons serve both there.
+        const narrow = () => !!(window.matchMedia && matchMedia('(max-width: 520px)').matches);
+        const split = () => flip && !narrow();
+        let news = ''; // what the last turn did, shown to both players in front of the next prompt
+        const setStatus = (msg, who, own, pre) => {
+          // who: player index the message belongs to (gets their colour), 2 = both (gold), -1 = nobody.
+          // own: the message is only for that player (a prompt or a hint); face to face, the other one is asked to wait.
           [[botStatus, 0], [topStatus, 1]].forEach(([e, p]) => {
-            e.textContent = msg;
-            e.classList.toggle('on', who === p || who === 2);
+            const wait = own && split() && who !== p && who >= 0 && who < 2;
+            e.textContent = (pre ? pre + ' ' : '') + (wait ? 'Wait for ' + players[who].name + "'s move." : msg);
+            e.classList.toggle('on', !wait && (who === p || who === 2));
+            e.classList.toggle('wait', wait);
             e.style.setProperty('--pc', who === 2 ? '#b9860f' : players[p].color);
           });
         };
 
         const controls = h('div', { class: 'ow-controls' });
+        const farControls = h('div', { class: 'ow-controls ow-far' });
         const overBox = h('div', { class: 'game-over hidden' },
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => play(players, 1 - S.starter, null) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
-        root.appendChild(h('div', { class: 'ow-play' }, topStatus, svg, botStatus, controls, overBox));
+        root.appendChild(h('div', { class: 'ow-play' + (flip ? ' face' : '') }, flip ? farControls : null, topStatus, svg, botStatus, controls, overBox));
 
-        let skipping = false; // "Skip to the end": the rest of this sowing happens at once; a capture still shows at normal speed
-        const sp = () => (skipping ? SPEEDS.instant : SPEEDS[speed] || SPEEDS.slow);
-        const spEnd = () => SPEEDS[speed] || SPEEDS.slow;
+        // Sowing is shown seed by seed within about 2.5 s (Slow) or 1.5 s (Fast). "Skip" or a tap on the board ends it.
+        let skipping = false, moveT0 = 0, endT = 0;
+        const skip = () => { if (!busy || over || skipping) return; skipping = true; TD.fx.skip(); drawControls(); };
+        svg.addEventListener('click', () => { if (busy && !over && performance.now() - moveT0 > 300) skip(); });
         const boardSeeds = () => S.pits.reduce((a, b) => a + b, 0);
+        const takeBack = () => {
+          undoArm = -1;
+          if (busy || over || !S.hist.length) return;
+          const prev = S.hist.pop();
+          Object.assign(S, prev);
+          sel = -1; preview = null; news = '';
+          TD.sound('slide');
+          startTurn();
+        };
+        // The buttons on player k's edge (face to face), or the one shared row (k = -1).
+        function ctlRow(k) {
+          const row = [];
+          if (sel >= 0 && !busy && (k < 0 || k === S.turn)) row.push(h('button', {
+            class: 'btn ' + (preview ? 'ghost' : 'sun'), disabled: !!preview,
+            onclick: () => {
+              if (sel < 0 || busy) return;
+              const pv = describePreview(sel);
+              preview = { last: pv.r.last, caught: pv.r.caught };
+              TD.sound('tap');
+              setStatus(pv.msg, S.turn, true);
+              renderRings(); drawControls();
+            },
+          }, '🔍 Check my count'));
+          if (k < 0) {
+            // Show moves for everyone, for one player, or for nobody
+            row.push(h('button', {
+              class: 'btn ghost', onclick: () => {
+                aidFor = aidOpts[(aidOpts.indexOf(aidFor) + 1) % aidOpts.length]; TD.store.set('oware:aid', aidFor);
+                if (!busy) showMoves = aidOn(S.turn);
+                sel = -1; preview = null; renderRings(); drawControls(); startStatus();
+              },
+            }, 'Show moves: ' + (aidFor === 'all' ? 'everyone' : aidFor === 'none' ? 'nobody' : aidFor)));
+          } else {
+            // each player switches their own Show moves on or off
+            row.push(h('button', {
+              class: 'btn ' + (aidOn(k) ? 'sun' : 'ghost'),
+              onclick: () => {
+                const a = [aidOn(0), aidOn(1)];
+                a[k] = !a[k];
+                aidFor = a[0] && a[1] ? 'all' : a[0] ? players[0].name : a[1] ? players[1].name : 'none';
+                TD.store.set('oware:aid', aidFor);
+                if (!busy) showMoves = aidOn(S.turn);
+                if (k === S.turn) { sel = -1; preview = null; }
+                renderRings(); drawControls(); startStatus();
+              },
+            }, '💡 Show moves: ' + (aidOn(k) ? 'on' : 'off')));
+          }
+          // while seeds move, the Take back slot holds "Skip", so the row does not jump about
+          if (busy) row.push(h('button', { class: 'btn sun', disabled: skipping, onclick: skip }, '⏩ Skip'));
+          else {
+            const armed = undoArm === (k < 0 ? 0 : k);
+            row.push(h('button', {
+              class: 'btn ' + (armed ? 'sun' : 'ghost'), disabled: !S.hist.length,
+              onclick: () => {
+                if (!armed) {
+                  undoArm = k < 0 ? 0 : k; drawControls();
+                  setTimeout(() => { if (undoArm >= 0) { undoArm = -1; drawControls(); } }, 3000);
+                  return;
+                }
+                takeBack();
+              },
+            }, armed ? 'Tap again to take back' : '↶ Take back'));
+          }
+          return row;
+        }
         function drawControls() {
           root.dataset.state = over ? 'over' : busy ? 'busy' : 'idle';
-          TD.clear(controls);
+          TD.clear(controls); TD.clear(farControls);
           if (over) return;
           const seg = h('div', { class: 'seg' });
           [['slow', '🐢 Slow'], ['fast', '🐇 Fast']].forEach(([k, label]) => seg.appendChild(h('button', {
             class: 'seg-btn' + (speed === k ? ' on' : ''), onclick: () => { speed = k; TD.store.set('oware:speed', k); drawControls(); },
           }, label)));
           controls.appendChild(seg);
-          if (sel >= 0 && !busy) controls.appendChild(h('button', {
-            class: 'btn ' + (preview ? 'ghost' : 'sun'), disabled: !!preview,
-            onclick: () => {
-              if (sel < 0 || busy) return;
-              const pv = describePreview(sel);
-              preview = { last: pv.r.last, caught: pv.r.caught };
-              TD.beep('tick');
-              setStatus(pv.msg, S.turn);
-              render(); drawControls();
-            },
-          }, '🔍 Check my count'));
-          // Show moves for everyone, for one player, or for nobody
-          controls.appendChild(h('button', {
-            class: 'btn ghost', onclick: () => {
-              aidFor = aidOpts[(aidOpts.indexOf(aidFor) + 1) % aidOpts.length]; TD.store.set('oware:aid', aidFor);
-              if (!busy) showMoves = aidOn(S.turn);
-              sel = -1; preview = null; render(); drawControls(); startStatus();
-            },
-          }, 'Show moves: ' + (aidFor === 'all' ? 'everyone' : aidFor === 'none' ? 'nobody' : aidFor)));
-          // while seeds move, the Undo slot holds "Skip to the end", so the row does not jump about
-          if (busy) controls.appendChild(h('button', { class: 'btn sun', disabled: skipping, onclick: () => { skipping = true; drawControls(); } }, '⏩ Skip to the end'));
-          else controls.appendChild(h('button', {
-            class: 'btn ' + (undoArm ? 'sun' : 'ghost'), disabled: busy || !S.hist.length,
-            onclick: () => {
-              if (!undoArm) { undoArm = true; drawControls(); setTimeout(() => { if (undoArm) { undoArm = false; drawControls(); } }, 3000); return; }
-              undoArm = false;
-              const prev = S.hist.pop();
-              Object.assign(S, prev);
-              sel = -1; preview = null;
-              startTurn();
-            },
-          }, undoArm ? 'Tap again to take back' : '↶ Take back'));
+          if (split()) {
+            ctlRow(0).forEach((b) => controls.appendChild(b));
+            ctlRow(1).forEach((b) => farControls.appendChild(b));
+          } else ctlRow(-1).forEach((b) => controls.appendChild(b));
           if (boardSeeds() <= 6 || S.msc >= 50) {
             controls.appendChild(h('button', {
               class: 'btn ' + (endArm ? 'sun' : 'ghost'), disabled: busy,
@@ -550,14 +596,14 @@
         function startStatus() {
           if (over || busy) return;
           const me = S.turn, them = 1 - me, name = players[me].name;
-          if (sideSum(S.pits, them) === 0) setStatus(players[them].name + ' has no seeds. ' + name + ': tap a pit that reaches their row.', me);
-          else if (S.msc >= 50 && boardSeeds() > 6) setStatus(name + ': tap a pit. No captures for ages? You can both agree to End game and count.', me);
-          else if (boardSeeds() <= 6) setStatus(name + ': tap a pit. Few seeds left? You can both agree to End game and count.', me);
-          else setStatus(name + ': tap a pit in your row', me);
+          if (sideSum(S.pits, them) === 0) setStatus(players[them].name + ' has no seeds. ' + name + ': tap a pit that reaches their row.', me, true, news);
+          else if (S.msc >= 50 && boardSeeds() > 6) setStatus(name + ': tap a pit. No captures for ages? You can both agree to End game and count.', me, true, news);
+          else if (boardSeeds() <= 6) setStatus(name + ': tap a pit. Few seeds left? You can both agree to End game and count.', me, true, news);
+          else setStatus(name + ': tap a pit in your row', me, true, news);
         }
 
         function startTurn() {
-          busy = false; skipping = false; activePit = -1; hand = 0; flash = {}; view = null; sel = -1; preview = null;
+          busy = false; skipping = false; activePit = -1; hand = 0; flash = {}; view = null; shownStores = null; sel = -1; preview = null;
           showMoves = aidOn(S.turn);
           const end = endCheck(S);
           if (end) { endGame(end); return; }
@@ -579,31 +625,55 @@
           return { r, msg: msg + ' Tap again to sow.' };
         }
 
+        // Not allowed: the seeds in that pit give a small shake (just a sound with reduced motion).
+        const nope = (i) => { if (!TD.fx.still()) TD.fx.shake(pitEls[i].dots, { sound: 'nope', px: 4 }); else TD.sound('nope'); };
+
         function tap(i) {
-          if (busy || over) return;
+          if (over) return;
+          if (busy) { if (performance.now() - moveT0 > 300) skip(); return; } // the next tap finishes the sowing
           const me = S.turn;
-          if (owner(i) !== me) { TD.beep('bad'); setStatus('That is ' + players[1 - me].name + "'s row. " + players[me].name + ': tap a pit in your own row', me); return; }
-          if (S.pits[i] === 0) { TD.beep('bad'); setStatus('That pit is empty. Pick a pit with seeds 🌰.', me); return; }
+          if (owner(i) !== me) { nope(i); setStatus('That is ' + players[1 - me].name + "'s row. " + players[me].name + ': tap a pit in your own row', me, true); return; }
+          if (S.pits[i] === 0) { nope(i); setStatus('That pit is empty. Pick a pit with seeds 🌰.', me, true); return; }
           if (!legalMoves(S.pits, me).includes(i)) {
-            TD.beep('bad');
-            setStatus(players[1 - me].name + ' has no seeds. Pick a pit whose seeds reach ' + players[1 - me].name + "'s row.", me);
+            nope(i);
+            setStatus(players[1 - me].name + ' has no seeds. Pick a pit whose seeds reach ' + players[1 - me].name + "'s row.", me, true);
             return;
           }
           if (showMoves && sel !== i) {
             // Question first: she counts. The answer waits behind "Check my count".
             sel = i; preview = null;
             const n = S.pits[i];
-            TD.beep('tick');
-            setStatus(`${n} 🌰. Where will the last one land? Count, then tap again to sow.`, me);
-            render();
+            TD.sound('tap');
+            setStatus(`${n} 🌰. Where will the last one land? Count, then tap again to sow.`, me, true);
+            renderRings();
             drawControls();
             return;
           }
           doMove(i);
         }
 
+        const alive = () => { if (tok.dead) throw new Error('stopped'); };
+        async function pause(ms) { if (!skipping && ms > 0) await TD.fx.wait(ms); alive(); }
+        // n seeds fly from pit i to player p's store over about ms, then the store's number counts up.
+        async function flyToStore(i, p, n, ms, sound) {
+          const from = pitPt(i), to = storeSlot(p);
+          if (!skipping && !TD.fx.still() && from && to) {
+            // a seed going mostly sideways hops; one going mostly up or down goes straight (a hop there would loop)
+            const lift = Math.abs(to.x - from.x) > Math.abs(to.y - from.y) ? 40 : -Math.abs(to.y - from.y) / 2;
+            const k = Math.min(n, 5), d = Math.max(0.16, (ms / 1000) * 0.7), gap = k > 1 ? (ms / 1000) * 0.3 / (k - 1) : 0;
+            await Promise.all(Array.from({ length: k }, (_, j) => TD.fx.wait(j * gap * 1000).then(() => (skipping ? null : TD.fx.arc(seedTok(j + i), from, to, { duration: d, height: lift, sound: j ? null : sound })))));
+          }
+          alive();
+          shownStores[p] += n;
+          renderStore(p);
+        }
+
+        // Plays one move. The move is saved first; the board then shows it from the old position. Seeds hop pit to pit,
+        // one at a time, and each pit's number goes up as its seed lands. A long move is fitted into about 2.5 s (Slow)
+        // or 1.5 s (Fast): the more seeds, the quicker each hop.
         async function doMove(i) {
-          busy = true; undoArm = false; endArm = false; sel = -1; preview = null;
+          busy = true; undoArm = -1; endArm = false; sel = -1; preview = null; news = '';
+          skipping = false; moveT0 = performance.now();
           const me = S.turn, name = players[me].name, them = players[1 - me].name;
           sower = me;
           const before = snap();
@@ -613,59 +683,102 @@
           Object.assign(S, next, { last: { from: i, to: r.last } });
           save();
           drawControls();
-          // animate from the old position
+          // show it from the old position
           const disp = before.pits.slice();
           view = disp;
-          const storesNow = S.stores.slice();
-          S.stores = before.stores.slice();
+          shownStores = before.stores.slice();
+          const base = speed === 'fast' ? { seed: 95, pick: 170, cap: 520 } : { seed: 190, pick: 320, cap: 640 };
+          const deadline = performance.now() + (speed === 'fast' ? 1500 : 2500) - 260 - 200;
+          let todo = r.path.length * base.seed + base.pick + base.cap;
+          // each step's time is its share of the time that is left, so frame delays never push the move past the budget
+          const share = (kind, floor) => {
+            const f = Math.min(1, Math.max(0, deadline - performance.now()) / Math.max(1, todo));
+            todo -= base[kind];
+            return Math.max(floor, base[kind] * f);
+          };
+          const frame = () => new Promise((res) => requestAnimationFrame(res));
+          const inflight = [];
+          let clock = 0, k = 0;
           try {
             hand = disp[i]; disp[i] = 0; activePit = i;
-            placeHand(pitEls[i].x);
-            TD.beep('tick');
+            moveHand(pitEls[i].x, 0);
+            renderPit(i); renderRings(); renderHand();
+            TD.sound('pick');
             setStatus(name + ' picks up ' + hand + ' 🌰', me);
-            render();
-            await sleep(sp().pick);
+            await pause(share('pick', 50));
+            let from = i;
             for (const j of r.path) {
-              await sowStep(j, sp().seed);
+              const t = share('seed', 16);
               disp[j]++; hand--; activePit = j;
-              if (speed === 'slow' && !skipping) TD.beep('tick');
+              // skipped, reduced motion, or a slow device already past the budget: the seed lands at once
+              if (skipping || TD.fx.still() || performance.now() > deadline + 120) renderPit(j);
+              else {
+                // Seeds leave t ms apart, by the clock; each hop takes a little longer than t, so in a quick move
+                // a short stream of seeds is in the air. A pit's number goes up when its seed lands.
+                moveHand(pitEls[j].x, t * 0.9);
+                const d = Math.min(260, Math.max(90, t * 1.6));
+                // along a row the seed hops a little; round the end of the board it goes straight across
+                const a = pitPt(from), b = pitPt(j), cross = Math.abs(a.y - b.y) > 20;
+                inflight.push(TD.fx.arc(seedTok(k++), a, b, { duration: d / 1000, height: cross ? -Math.abs(a.y - b.y) / 2 : 26, scale: 1.25, sound: t >= 70 ? 'wood-click' : null })
+                  .then(() => { if (!tok.dead) renderPit(j); }));
+                clock = Math.max(clock, performance.now() - 34) + t;
+                while (!skipping && !tok.dead && performance.now() < clock - 2) await frame();
+              }
+              alive();
+              from = j;
+              renderHand(); renderRings();
               setStatus(name + ' is sowing: ' + hand + ' 🌰 left', me);
-              render();
             }
+            await Promise.all(inflight.splice(0));
+            alive();
+            for (let x = 0; x < 12; x++) renderPit(x);
             activePit = -1;
+            const tCap = share('cap', 220);
             if (r.grandSlam) {
               flash = { [r.last]: '#ffffff' };
               setStatus('Grand slam: that would take all of ' + them + "'s seeds, so nothing is captured.", me);
-              TD.beep('bad');
-              render();
-              await sleep(spEnd().cap * 2.5);
+              TD.sound('nope');
+              renderRings();
+              await pause(Math.max(tCap, 700));
+              news = 'Grand slam: no capture.';
             } else if (r.caught.length) {
-              flash = {};
               r.caught.forEach((c) => { flash[c] = players[me].color; });
               setStatus(name + ' captures ' + r.got + ' 🌰', me);
-              render();
-              await sleep(spEnd().cap);
-              r.caught.forEach((c) => { disp[c] = 0; });
-              S.stores = storesNow;
-              TD.beep('good');
-              render();
-              await sleep(spEnd().cap);
-            } else {
-              await sleep(sp().pick);
-            }
+              renderRings();
+              await pause(tCap * 0.3);
+              // each caught pit empties and its seeds fly to the store, a little after the one before
+              const gap = r.caught.length > 1 ? tCap * 0.25 / (r.caught.length - 1) : 0;
+              await Promise.all(r.caught.map((c, n) => (async () => {
+                await pause(n * gap);
+                const got = disp[c];
+                disp[c] = 0; renderPit(c);
+                await flyToStore(c, me, got, tCap * 0.45, n ? null : 'capture');
+              })()));
+              news = name + ' captured ' + r.got + ' 🌰.';
+            } else await pause(tCap * 0.3);
           } catch (e) {
-            return; // left the game mid-animation; the move is already saved
+            if (tok.dead) return; // left the game mid-animation; the move is already saved
+            throw e;
           }
-          S.stores = storesNow;
+          try { await pause(200); } catch (e) { return; }
           startTurn();
         }
 
         function endGame(end) {
-          over = true; busy = true; view = null; sel = -1; preview = null; flash = {}; activePit = -1; hand = 0;
+          over = true; busy = true; sel = -1; preview = null; flash = {}; activePit = -1; hand = 0;
+          clearTimeout(endT);
           TD.store.del(SAVE);
-          S.pits = end.pits; S.stores = end.stores;
+          // seeds still in the rows go to their owners' stores, on the board
+          view = S.pits.slice(); shownStores = S.stores.slice();
           render();
           drawControls();
+          const flights = [];
+          for (let i = 0; i < 12; i++) if (view[i] > 0 && end.pits[i] === 0) {
+            const n = view[i];
+            view[i] = 0; renderPit(i);
+            flights.push(flyToStore(i, owner(i), n, 420, flights.length ? null : 'capture').catch(() => null));
+          }
+          S.pits = end.pits; S.stores = end.stores;
           const [a, b] = S.stores;
           const win = a === b ? -1 : a > b ? 0 : 1;
           let why = '';
@@ -678,9 +791,23 @@
           else if (end.reason === 'empty') why = 'The board is empty. ';
           const score = players[0].name + ' ' + a + ' 🌰, ' + players[1].name + ' ' + b + ' 🌰.';
           const title = win < 0 ? 'A draw: ' + a + ' 🌰 each' : players[win].name + ' wins';
-          setStatus(title + '. ' + why + score, win < 0 ? 2 : win);
-          overBox.classList.remove('hidden');
-          TD.gameOver({ title: title + (win < 0 ? '' : '!'), sub: why + score, color: win < 0 ? '#b9860f' : players[win].color });
+          Promise.all(flights).then(() => {
+            if (tok.dead) return;
+            view = null; shownStores = null;
+            render();
+            setStatus(title + '. ' + why + score, win < 0 ? 2 : win);
+            // The win is seen on the board first: the winner's store count lights up, then the end card.
+            if (win >= 0) {
+              const label = storeEls[win].label; // the winner's name and count light up on their store
+              TD.fx.glowLine([label], null, { sound: 'chime' });
+              TD.fx.burst(label, players[win].color);
+            }
+            endT = setTimeout(() => {
+              if (tok.dead) return;
+              overBox.classList.remove('hidden');
+              TD.gameOver({ title: title + (win < 0 ? '' : '!'), sub: why + score, color: win < 0 ? '#b9860f' : players[win].color, winner: win < 0 ? null : players[win], players });
+            }, win < 0 ? 300 : 900);
+          });
         }
 
         // The guided turn: tap a pit, count, then watch the sowing.
@@ -700,7 +827,7 @@
       }
 
       setup();
-      return () => { token.dead = true; endGuide(); };
+      return () => { token.dead = true; TD.fx.skip(); endGuide(); };
     },
   });
 })();

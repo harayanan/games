@@ -523,10 +523,17 @@
   //   onHover(target | null, el), onDrop(target, el) (return false to send the piece back), onCancel(el),
   //   onStart(el), bounds (Element or rect: keeps the piece on that player's half), threshold (px before a drag
   //   starts, default 6: a tap below this stays an ordinary click), snap (default true), magnet (default true: a drop
-  //   near a legal target counts), raise (default true: SVG pieces move to the top of their group while dragged).
+  //   near a legal target counts), raise (default true: SVG pieces move to the top of their group while dragged),
+  //   handle (an Element the drag starts from instead of el, e.g. a tap layer over the board), clickables (default:
+  //   true when el is a <button> or <a>, so buttons can be dragged).
   // Every legal target gets a soft pulsing ring while dragging; the one under the piece turns gold. Several pieces
   // can be dragged at once with different fingers. Works inside boards turned 180° with CSS or SVG transforms.
   const drags = new Set();
+  // A drag (dropped or sent back) must not also count as a tap: swallow clicks for a moment after it ends.
+  let swallowClicksUntil = 0;
+  document.addEventListener('click', (e) => {
+    if (performance.now() < swallowClicksUntil) { swallowClicksUntil = 0; e.stopPropagation(); e.preventDefault(); }
+  }, true);
   fx.drag = function (el, opts) {
     const o = opts || {};
     const g = gs(), Drag = window.Draggable;
@@ -544,11 +551,12 @@
     const showMarks = () => {
       for (const t of list) {
         t.classList.add('td-fx-legal');
-        if (isSvg(t)) { const m = mark(t, 'td-fx-mark', o.color || '#2a9d8f', false, true); if (m) marks.set(t, m); }
+        if (o.color) t.style.setProperty('--td-legal', o.color); // rings in the mover's colour
+        if (isSvg(t)) { const m = mark(t, 'td-fx-mark', o.color || '#2a9d8f', false, true); if (m) { if (o.color) m.style.setProperty('--td-legal', o.color); marks.set(t, m); } }
       }
     };
     const clearMarks = () => {
-      for (const t of list) t.classList.remove('td-fx-legal', 'td-fx-hover');
+      for (const t of list) { t.classList.remove('td-fx-legal', 'td-fx-hover'); if (o.color) t.style.removeProperty('--td-legal'); }
       marks.forEach((m) => m.remove()); marks.clear();
     };
     const setHover = (t) => {
@@ -583,6 +591,10 @@
       type: 'x,y',
       minimumMovement: o.threshold || 6,
       bounds: o.bounds || null,
+      // handle: start the drag from another element (a tap layer over the pieces); the piece still moves.
+      trigger: o.handle || undefined,
+      // Buttons and links don't drag by default in Draggable; pieces drawn as buttons need this.
+      dragClickables: o.clickables != null ? !!o.clickables : (el.tagName === 'BUTTON' || el.tagName === 'A'),
       zIndexBoost: !isSvg(el),
       onPress() { start = getXY(el); c0 = fx.where(el); p0 = { x: this.pointerX, y: this.pointerY }; },
       onDragStart() {
@@ -600,6 +612,7 @@
       onDrag() { setHover(pick(this)); },
       onDragEnd() {
         dragging = false;
+        swallowClicksUntil = performance.now() + 350; // the browser may send a click for the finger that dragged
         const t = pick(this);
         setHover(null);
         clearMarks();

@@ -71,9 +71,9 @@
     <h3>On your turn</h3>
     <ol>
       <li><b>Place.</b> Tap an empty point to put down a piece. Take turns until all 18 are down.</li>
-      <li><b>Move.</b> Then tap one of your pieces. Tap an empty point next to it, along a line.</li>
+      <li><b>Move.</b> Then tap one of your pieces. Tap an empty point next to it, along a line. Or drag the piece there.</li>
       <li><b>Mill.</b> Three of your pieces in a row on one line is a mill. Now tap one of their pieces to take it.</li>
-      <li>You can't take a piece that is in a mill. The pieces you may take glow yellow.</li>
+      <li>You can't take a piece that is in a mill. The pieces you may take have a white dashed ring.</li>
       <li><b>Fly.</b> Down to 3 pieces? Then your pieces can fly to any empty point.</li>
     </ol>
     <h3>How to win</h3>
@@ -146,6 +146,7 @@
     let face = TD.store.get('morris:face', true);
     // Guided first turn: offered the first time; "Show me how" on the setup screen asks for it again.
     let guideAsk = false, guideCard = null;
+    let cleanup = () => {}; // stops the current game's effects, drags and timers
     const guideBox = () => {
       const cb = h('input', { type: 'checkbox', class: 'gd-cb' });
       cb.checked = guideAsk;
@@ -175,13 +176,11 @@
 .game-morris .mo-status { min-height: 2.6em; text-align: center; font-weight: 700; color: #5a3a1c; line-height: 1.3; }
 .game-morris .mo-svg { display: block; width: min(100%, calc(100dvh - 350px), 760px); min-width: 300px; height: auto; touch-action: manipulation; }
 .game-morris .mo-pt { cursor: pointer; }
-.game-morris .mo-piece { transition: transform .32s ease-in-out, opacity .25s; }
-.game-morris .mo-piece .body { transition: transform .25s; transform-box: fill-box; transform-origin: center; }
-.game-morris .mo-piece.new .body { animation: mo-pop .28s ease-out; }
-.game-morris .mo-piece.gone { opacity: 0; }
-.game-morris .mo-piece.gone .body { transform: scale(.4); }
+.game-morris .mo-piece { cursor: pointer; }
+.game-morris .mo-status.wait { color: var(--muted); }
+/* Show moves off: a dragged piece shows no rings, only the point under it */
+.game-morris .nohint .td-fx-mark:not(.hover) { stroke: transparent; }
 .game-morris .mo-pulse { animation: mo-pulse 1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-@keyframes mo-pop { from { transform: scale(.3); } to { transform: scale(1); } }
 @keyframes mo-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 .game-morris .mo-controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; min-height: 52px; }
 .game-morris .mo-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; font-weight: 800; }
@@ -193,7 +192,7 @@
 .game-morris .mo-far { width: 100%; display: flex; flex-direction: column; gap: 6px; transform: rotate(180deg); }
 .game-morris .mo-far .turn { margin: 0; }
 .game-morris .mo-play.face .mo-far { order: 0; } .game-morris .mo-play.face .mo-players { order: 1; }
-.game-morris .mo-play.face .mo-svg { order: 2; width: min(100%, calc(100dvh - 470px), 760px); }
+.game-morris .mo-play.face .mo-svg { order: 2; width: min(100%, calc(100dvh - 530px), 760px); }
 .game-morris .mo-play.face > .turn { order: 3; } .game-morris .mo-play.face > .mo-status { order: 4; }
 .game-morris .mo-play.face .mo-controls { order: 5; } .game-morris .mo-play.face .game-over { order: 6; }
 @media (max-width: 520px) { .game-morris .mo-svg, .game-morris .mo-play.face .mo-svg { width: 100%; } .game-morris .mo-far { display: none; } .game-morris .mo-status { min-height: 3.9em; } }
@@ -209,7 +208,10 @@
   .game-morris .mo-play.face { grid-template-areas: "board far" "board players" "board banner" "board status" "board ctrl" "board over"; grid-template-rows: auto auto auto auto auto 1fr; }
   .game-morris .mo-far { grid-area: far; }
   .game-morris .mo-far .mo-status { min-height: 2.6em; }
-  .game-morris .mo-play.face .mo-svg { width: min(calc(100dvh - 120px), calc(100vw - 400px), 700px); }
+  /* face to face: the side panel also holds the far player's strip, so the board gives it a little more width */
+  .game-morris .mo-play.face .mo-svg { width: min(calc(100dvh - 120px), calc(min(100vw, 980px) - 360px), 700px); }
+  .game-morris .mo-play.face > .mo-status { min-height: 5.2em; }
+  .game-morris .mo-play.face .mo-controls .btn { padding: 6px 10px; font-size: .92rem; }
 }
 `));
     }
@@ -253,6 +255,7 @@
 
     // ---------- play ----------
     function play(players, starter, saved) {
+      cleanup();
       TD.clear(root);
       const fresh = (m) => {
         const B = makeBoard(m);
@@ -266,8 +269,16 @@
       const aidOn = (p) => aidFor === 'all' || aidFor === players[p].name;
       let undo = saved ? saved.undo || [] : [];
       const B = makeBoard(S.mode);
-      let sel = -1, confirming = false, hint = '', reveal = false;
-      const els = {}; // point -> svg piece group
+      let sel = -1, confirming = '', hint = '', reveal = false; // confirming: '' or the edge that asked ('near' / 'far')
+      let els = {}; // point -> svg piece group
+      // moving: the effect being shown (a Promise). gen changes with every move or take back, so a late effect
+      // never lands on a board that has changed since.
+      let moving = null, gen = 0, millLine = null, justRemoved = false, dragEnd = 0;
+      const timers = [];
+      // A phone is too small to share across a table: the far strip is hidden there, so one line serves both.
+      const narrow = () => !!(window.matchMedia && matchMedia('(max-width: 520px)').matches);
+      // Finish whatever is moving now, so the next tap acts on the board as it is.
+      const settle = () => { if (moving) TD.fx.skip(); };
 
       const count = (p) => S.board.reduce((a, v) => a + (v === p ? 1 : 0), 0);
       const placing = (p) => S.hand[p] > 0;
@@ -320,15 +331,21 @@
         h('div', { class: 'row center' },
           h('button', { class: 'btn primary big', onclick: () => { TD.store.del(SAVE); mode = S.mode; play(players, 1 - S.starter, null); } }, 'Play again'),
           h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
-      // face to face: a copy of the banner and status for the player at the top, turned to face them
-      const far = sitFace ? { banner: TD.turnBanner(), status: h('div', { class: 'mo-status' }) } : null;
+      // Face to face: the player at the top gets a copy of the banner, their own line and their own buttons, turned
+      // to face them.
+      const far = sitFace ? { banner: TD.turnBanner(), status: h('div', { class: 'mo-status' }), controls: h('div', { class: 'mo-controls' }) } : null;
       root.appendChild(h('div', { class: 'mo-play' + (far ? ' face' : '') },
-        far ? h('div', { class: 'mo-far' }, far.banner, far.status) : null,
+        far ? h('div', { class: 'mo-far' }, far.banner, far.status, far.controls) : null,
         h('div', { class: 'mo-players' }, pcards.map((c) => c.card)), banner, status, svg, controls, overBox));
-      const mirror = () => {
+      // Each player reads their own line: the mover gets the hints and reasons, the other player is asked to wait.
+      const setLines = (msg, waitMsg) => {
+        const split = !!far && !narrow() && !S.over;
+        status.textContent = split && S.turn === 1 ? waitMsg : msg;
+        status.classList.toggle('wait', split && S.turn === 1);
         if (!far) return;
         far.banner.textContent = banner.textContent; far.banner.style.cssText = banner.style.cssText;
-        far.status.textContent = status.textContent;
+        far.status.textContent = split && S.turn === 0 ? waitMsg : msg;
+        far.status.classList.toggle('wait', split && S.turn === 0);
       };
 
       const el = (tag, attrs, parent) => {
@@ -371,44 +388,69 @@
       const ptLayer = el('g', {}, svg);
       for (let i = 0; i < B.pts.length; i++) el('circle', { cx: X(i), cy: Y(i), r: 12, fill: '#4a2a12' }, ptLayer);
       const hintLayer = el('g', { 'pointer-events': 'none' }, svg);
-      const pieceLayer = el('g', { 'pointer-events': 'none' }, svg);
-      const markLayer = el('g', { 'pointer-events': 'none' }, svg);
+      // Hit circles sit under the pieces: a tap on an empty point reaches its circle, a tap on a piece reaches the
+      // piece (which a finger can also drag).
       const hitLayer = el('g', {}, svg);
+      const hits = [];
       for (let i = 0; i < B.pts.length; i++) {
-        const c = el('circle', { cx: X(i), cy: Y(i), r: 46, fill: 'transparent', class: 'mo-pt', 'data-i': i }, hitLayer);
+        const c = el('circle', { cx: X(i), cy: Y(i), r: 46, fill: 'transparent', class: 'mo-pt', 'data-i': i, 'data-td-shape': 'circle' }, hitLayer);
         c.addEventListener('click', () => tap(i));
+        hits.push(c);
       }
+      const pieceLayer = el('g', {}, svg);
+      const markLayer = el('g', { 'pointer-events': 'none' }, svg);
+      const fxLayer = el('g', { 'pointer-events': 'none' }, svg); // pieces on their way off the board
+      cleanup = () => { timers.forEach(clearTimeout); settle(); TD.fx.undrag(pieceLayer); };
 
       function makePiece(i, p) {
-        const g = el('g', { class: 'mo-piece new' }, pieceLayer);
-        g.style.transform = `translate(${X(i)}px, ${Y(i)}px)`;
+        const g = el('g', { class: 'mo-piece', 'data-i': i, 'data-td-shape': 'circle' }, pieceLayer);
         g.dataset.p = p;
-        const body = el('g', { class: 'body' }, g);
-        el('circle', { cx: 2, cy: 6, r: 36, fill: '#000', 'fill-opacity': 0.22 }, body);
-        el('circle', { cx: 0, cy: 0, r: 36, fill: 'url(#mo-pc' + p + ')', stroke: shade(players[p].color, -0.45), 'stroke-width': 2 }, body);
-        el('circle', { cx: 0, cy: 0, r: 24, fill: 'none', stroke: shade(players[p].color, -0.25), 'stroke-opacity': 0.45, 'stroke-width': 3 }, body);
-        el('ellipse', { cx: -11, cy: -14, rx: 12, ry: 7, fill: '#fff', 'fill-opacity': 0.45 }, body);
-        setTimeout(() => g.classList.remove('new'), 320);
+        const x = X(i), y = Y(i);
+        el('circle', { cx: x + 2, cy: y + 6, r: 36, fill: '#000', 'fill-opacity': 0.22 }, g);
+        el('circle', { cx: x, cy: y, r: 36, fill: 'url(#mo-pc' + p + ')', stroke: shade(players[p].color, -0.45), 'stroke-width': 2 }, g);
+        el('circle', { cx: x, cy: y, r: 24, fill: 'none', stroke: shade(players[p].color, -0.25), 'stroke-opacity': 0.45, 'stroke-width': 3 }, g);
+        el('ellipse', { cx: x - 11, cy: y - 14, rx: 12, ry: 7, fill: '#fff', 'fill-opacity': 0.45 }, g);
+        // With reduced motion a cancelled drag puts the piece back under the finger at once, and the browser then
+        // sends a click to it: that click is not a tap.
+        g.addEventListener('click', () => { if (performance.now() - dragEnd > 350) tap(i); });
         return g;
       }
-      function syncPieces() {
-        for (let i = 0; i < S.board.length; i++) {
-          const p = S.board[i];
-          const e = els[i];
-          if (p < 0 && e) { e.classList.add('gone'); setTimeout(() => e.remove(), 300); delete els[i]; }
-          else if (p >= 0 && e && +e.dataset.p !== p) { e.remove(); els[i] = makePiece(i, p); }
-          else if (p >= 0 && !e) els[i] = makePiece(i, p);
-        }
-      }
       function rebuildPieces() {
-        for (const k in els) { els[k].remove(); delete els[k]; }
-        syncPieces();
+        TD.fx.undrag(pieceLayer);
+        TD.clear(pieceLayer);
+        els = {};
+        S.board.forEach((p, i) => { if (p >= 0) els[i] = makePiece(i, p); });
       }
-      function slide(a, b) {
-        const e = els[a];
-        delete els[a];
-        if (e) { els[b] = e; e.style.transform = `translate(${X(b)}px, ${Y(b)}px)`; }
+      // A change of position: the pieces are drawn where they now are, then the move is shown.
+      // a = { kind: 'place' | 'slide' | 'fly' | 'drop', to, from (a screen point), gone (a taken piece), by, mill }
+      function act(a) {
+        gen++;
+        TD.fx.unglow(svg);
+        if (a.gone) fxLayer.appendChild(a.gone);
+        rebuildPieces();
+        const e = els[a.to], all = [];
+        if (e) {
+          if (a.kind === 'drop') all.push(TD.fx.land(e, { sound: 'place' }));
+          else if (a.kind === 'place') all.push(TD.fx.move(e, null, { from: a.from, duration: 0.42, sound: 'place' }));
+          else if (a.kind === 'fly') all.push(TD.fx.arc(e, a.from, TD.fx.where(e), { sound: 'place' }));
+          else if (a.kind === 'slide') all.push(TD.fx.move(e, null, { from: a.from, sound: 'slide' }));
+        }
+        // a taken piece flies off to the card of the player who took it
+        if (a.gone) all.push(TD.fx.capture(a.gone, pcards[a.by].card, { sound: 'capture' }).then(() => a.gone.remove()));
+        let p = Promise.all(all);
+        if (a.mill) {
+          const g0 = gen;
+          p = p.then(() => {
+            if (gen !== g0) return null;
+            const pcs = a.mill.map((k) => els[k]).filter((x) => x && x.isConnected);
+            return TD.fx.glowLine(pcs, null, { sound: 'pop' });
+          });
+        }
+        const done = p.then(() => { if (moving === done) moving = null; });
+        moving = done;
       }
+      // Not allowed: the piece gives a small shake (just a sound with reduced motion); the reason is in the line.
+      const nope = (e) => { if (e && !TD.fx.still()) TD.fx.shake(e, { sound: 'nope' }); else TD.sound('nope'); };
 
       function drawMarks() {
         TD.clear(hintLayer); TD.clear(markLayer);
@@ -417,12 +459,10 @@
           if (S.last.from != null) el('circle', { cx: X(S.last.from), cy: Y(S.last.from), r: 20, fill: 'none', stroke: '#fff6e6', 'stroke-width': 4, 'stroke-dasharray': '6 6' }, hintLayer);
           if (S.last.to != null && S.board[S.last.to] >= 0) el('circle', { cx: X(S.last.to), cy: Y(S.last.to), r: 9, fill: '#fff', stroke: 'rgba(0,0,0,.35)', 'stroke-width': 2 }, markLayer);
         }
-        if (S.over) {
-          (S.over.line || []).forEach((i) => el('circle', { cx: X(i), cy: Y(i), r: 42, fill: 'none', stroke: '#ffd23f', 'stroke-width': 7 }, markLayer));
-          return;
-        }
+        if (S.over) return; // the winning pieces glow (TD.fx.glowLine)
         if (S.removing) {
-          removable(1 - t).forEach((i) => el('circle', { cx: X(i), cy: Y(i), r: 43, fill: 'none', stroke: '#ffd23f', 'stroke-width': 7, class: 'mo-pulse' }, markLayer));
+          // a white dashed ring, so it is not mixed up with the gold glow of the mill just made
+          removable(1 - t).forEach((i) => el('circle', { cx: X(i), cy: Y(i), r: 43, fill: 'none', stroke: '#fff6e6', 'stroke-width': 6, 'stroke-dasharray': '10 7', class: 'mo-pulse' }, markLayer));
           return;
         }
         if (sel >= 0) {
@@ -439,6 +479,38 @@
         }
       }
 
+      // Drag: in the moving phase the side to move can drag a piece. The points it may go to are ringed in their
+      // colour (only the point under the piece, with Show moves off). Tap, then tap, still works.
+      function attachDrags() {
+        TD.fx.undrag(pieceLayer);
+        const t = S.turn;
+        svg.style.setProperty('--td-legal', players[t].color);
+        svg.classList.toggle('nohint', !showMoves);
+        if (S.over || S.removing || confirming || placing(t)) return;
+        for (const k in els) {
+          const i = +k;
+          if (S.board[i] !== t) continue;
+          const d = destinations(i);
+          TD.fx.drag(els[i], {
+            targets: () => d.map((q) => hits[q]),
+            onStart: settle,
+            onDrop: (tg) => {
+              const q = +tg.dataset.i;
+              dragEnd = performance.now();
+              if (S.over || S.board[i] !== t || !destinations(i).includes(q)) return false;
+              hint = ''; reveal = false;
+              moveTo(i, q, true);
+              return true;
+            },
+            onCancel: () => {
+              dragEnd = performance.now();
+              hint = !d.length ? 'That piece is stuck. Pick another one.' : flying(t) ? 'Drop it on an empty point.' : 'Pieces move along a line to the next empty point.';
+              TD.sound('nope'); paint();
+            },
+          });
+        }
+      }
+
       function paint() {
         const t = S.turn;
         showMoves = aidOn(t);
@@ -450,7 +522,8 @@
         });
         drawMarks();
         drawControls();
-        if (S.over) { mirror(); return; }
+        attachDrags();
+        if (S.over) return;
         const p = players[t], o = players[1 - t];
         let msg, st = hint;
         if (S.removing) {
@@ -458,8 +531,8 @@
           if (!st) {
             const o2 = 1 - t, n = count(o2);
             const inMill = S.board.filter((v, k) => v === o2 && millAt(k, o2)).length;
-            st = inMill === 0 ? 'Tap a glowing piece to take it off the board.'
-              : inMill < n ? 'Pieces in a mill are safe. Tap a glowing piece.'
+            st = inMill === 0 ? 'Tap a ringed piece to take it off the board.'
+              : inMill < n ? 'Pieces in a mill are safe. Tap a ringed piece.'
                 : 'All their pieces are in mills, so you can take any of them.';
           }
         } else if (placing(t)) {
@@ -467,10 +540,10 @@
           if (!st) st = 'Tap any empty point.';
         } else if (flying(t)) {
           msg = p.name + ': move a piece. You can fly';
-          if (!st) st = sel >= 0 ? 'Tap any empty point. With 3 pieces, you can fly there.' : 'Tap one of your pieces. With 3 pieces, it can fly to any empty point.';
+          if (!st) st = sel >= 0 ? 'Tap any empty point. With 3 pieces, you can fly there.' : 'Tap or drag one of your pieces. With 3 pieces, it can fly to any empty point.';
         } else {
           msg = p.name + ': move a piece';
-          if (!st) st = sel >= 0 ? 'Tap where it should go.' : 'Tap one of your pieces, then tap where it should go.';
+          if (!st) st = sel >= 0 ? 'Tap where it should go.' : 'Tap one of your pieces, then tap where it should go. Or drag it.';
         }
         if (!S.removing && !hint && sel < 0 && showMoves) {
           // A question first; the answer waits behind "Show me".
@@ -478,100 +551,133 @@
           if (reveal) st = (mineN ? 'Filled circle: you can make a mill there. ' : '') + (theirN ? 'Dashed circle: ' + o.name + ' can make one there next turn.' : '');
           else if (mineN || theirN) st += mineN ? ' Can you make a row of three this turn?' : ' Can ' + o.name + ' make a row of three next turn?';
         }
-        if (!placing(0) && !placing(1) && S.noMill >= DRAW_AFTER - 15 && !hint) st += ' No mill for ' + S.noMill + ' moves: at ' + DRAW_AFTER + ' it is a draw.';
-        banner.set(p, msg);
-        status.textContent = st;
-        mirror();
-      }
-
-      function drawControls() {
-        TD.clear(controls);
-        if (S.over) return;
-        if (confirming) {
-          controls.appendChild(h('div', { class: 'mo-confirm' },
-            h('span', null, 'Take back the last move?'),
-            h('button', { class: 'btn primary', onclick: doUndo }, 'Yes, take it back'),
-            h('button', { class: 'btn ghost', onclick: () => { confirming = false; paint(); } }, 'No')));
-          return;
+        let wait = S.removing ? p.name + ' made a mill and takes one of your pieces.' : 'Wait for ' + p.name + "'s move.";
+        if (!placing(0) && !placing(1) && S.noMill >= DRAW_AFTER - 15 && !hint) {
+          const n = ' No mill for ' + S.noMill + ' moves: at ' + DRAW_AFTER + ' it is a draw.';
+          st += n; wait += n;
         }
-        controls.appendChild(h('button', { class: 'btn ghost', disabled: undo.length === 0, onclick: () => { confirming = true; paint(); } }, '↶ Take back'));
-        if (showMoves && !S.removing && sel < 0 && (millSpots(S.turn).length || millSpots(1 - S.turn).length)) controls.appendChild(h('button', {
-          class: 'btn ' + (reveal ? 'ghost' : 'sun'), disabled: reveal,
-          onclick: () => { reveal = true; TD.beep('tick'); paint(); },
-        }, '🔎 Show me'));
-        // Show moves for everyone, for one player, or for nobody
-        controls.appendChild(h('button', {
-          class: 'btn ' + (aidFor !== 'none' ? 'sun' : 'ghost'),
-          onclick: () => { aidFor = aidOpts[(aidOpts.indexOf(aidFor) + 1) % aidOpts.length]; TD.store.set('morris:aid', aidFor); reveal = false; paint(); },
-        }, '💡 Show moves: ' + (aidFor === 'all' ? 'everyone' : aidFor === 'none' ? 'nobody' : aidFor)));
+        banner.set(p, msg);
+        setLines(st, wait);
       }
 
-      function doUndo() {
-        confirming = false;
+      // Show moves for one player: on or off. Kept in the same setting as the cycling button ('all', a name, 'none').
+      function toggleAid(k) {
+        const a = [aidOn(0), aidOn(1)];
+        a[k] = !a[k];
+        aidFor = a[0] && a[1] ? 'all' : a[0] ? players[0].name : a[1] ? players[1].name : 'none';
+        TD.store.set('morris:aid', aidFor); reveal = false; TD.sound('tap'); paint();
+      }
+      // Face to face on an iPad: each edge has its own row (Take back, Show me for the mover, their own Show moves).
+      // Side by side, or on a phone: one row with the cycling Show moves button.
+      function drawControls() {
+        const split = !!far && !narrow();
+        const rows = split ? [[controls, 0], [far.controls, 1]] : [[controls, -1]];
+        if (far && !split) TD.clear(far.controls);
+        for (const [box, k] of rows) {
+          TD.clear(box);
+          if (S.over) continue;
+          const edge = k === 1 ? 'far' : 'near';
+          if (confirming === edge) {
+            box.appendChild(h('div', { class: 'mo-confirm' },
+              h('span', null, 'Take back the last move?'),
+              h('button', { class: 'btn primary', onclick: doUndo }, 'Yes, take it back'),
+              h('button', { class: 'btn ghost', onclick: () => { confirming = ''; paint(); } }, 'No')));
+            continue;
+          }
+          box.appendChild(h('button', { class: 'btn ghost', disabled: undo.length === 0 || !!confirming, onclick: () => { settle(); confirming = edge; paint(); } }, '↶ Take back'));
+          const mover = k < 0 || k === S.turn;
+          if (mover && showMoves && !S.removing && sel < 0 && (millSpots(S.turn).length || millSpots(1 - S.turn).length)) box.appendChild(h('button', {
+            class: 'btn ' + (reveal ? 'ghost' : 'sun'), disabled: reveal,
+            onclick: () => { reveal = true; TD.sound('tap'); paint(); },
+          }, '🔎 Show me'));
+          if (k < 0) {
+            // Show moves for everyone, for one player, or for nobody
+            box.appendChild(h('button', {
+              class: 'btn ' + (aidFor !== 'none' ? 'sun' : 'ghost'),
+              onclick: () => { aidFor = aidOpts[(aidOpts.indexOf(aidFor) + 1) % aidOpts.length]; TD.store.set('morris:aid', aidFor); reveal = false; paint(); },
+            }, '💡 Show moves: ' + (aidFor === 'all' ? 'everyone' : aidFor === 'none' ? 'nobody' : aidFor)));
+          } else {
+            box.appendChild(h('button', { class: 'btn ' + (aidOn(k) ? 'sun' : 'ghost'), onclick: () => toggleAid(k) }, '💡 Show moves: ' + (aidOn(k) ? 'on' : 'off')));
+          }
+        }
+      }
+
+      async function doUndo() {
+        confirming = '';
+        if (moving) { TD.fx.skip(); await moving; }
         if (!undo.length) return;
+        gen++;
         S = undo.pop();
         sel = -1; hint = ''; reveal = false;
+        TD.fx.unglow(svg);
         rebuildPieces();
-        TD.beep('tick');
+        TD.sound('slide');
         save();
         paint();
       }
 
-      function bad(msg) { hint = msg; TD.beep('bad'); paint(); }
+      function bad(msg, e) { hint = msg; paint(); nope(e); }
 
-      function tap(i) {
+      // A tap while something moves finishes the effect first, then acts on the board as it now is.
+      async function tap(i) {
         if (S.over || confirming) return;
+        if (moving) { TD.fx.skip(); await moving; if (S.over || confirming) return; }
         const t = S.turn, v = S.board[i];
         hint = ''; reveal = false;
         if (S.removing) {
-          if (v !== 1 - t) return bad('Tap one of ' + players[1 - t].name + "'s glowing pieces.");
-          if (!removable(1 - t).includes(i)) return bad('That piece is in a mill, so it is safe. Pick another.');
+          if (v !== 1 - t) return bad('Tap one of ' + players[1 - t].name + "'s ringed pieces.", els[i]);
+          if (!removable(1 - t).includes(i)) return bad('That piece is in a mill, so it is safe. Pick another.', els[i]);
           undo.push(snap());
-          S.board[i] = -1; S.removing = false;
-          syncPieces();
-          TD.beep('good');
+          const gone = els[i];
+          S.board[i] = -1; S.removing = false; justRemoved = true;
+          act({ gone, by: t });
           endTurn(false);
           return;
         }
         if (placing(t)) {
-          if (v >= 0) return bad('That point is taken. Tap an empty point.');
+          if (v >= 0) return bad('That point is taken. Tap an empty point.', els[i]);
+          // the piece comes from the player's own pile on their card
+          const dot = pcards[t].pcs.children[S.hand[t] - 1];
+          const from = TD.fx.where(dot || pcards[t].card);
           undo.push(snap());
-          S.board[i] = t; S.hand[t]--; S.last = { to: i };
-          syncPieces();
-          afterAction(i);
+          S.board[i] = t; S.hand[t]--; S.last = { to: i }; justRemoved = false;
+          afterAction(i, { kind: 'place', to: i, from });
           return;
         }
         // moving
         if (v === t) {
           if (sel === i) { sel = -1; paint(); return; }
-          if (!destinations(i).length) return bad('That piece is stuck. Pick another one.');
-          sel = i; TD.beep('tick'); paint(); return;
+          if (!destinations(i).length) return bad('That piece is stuck. Pick another one.', els[i]);
+          sel = i; TD.sound('tap'); paint(); return;
         }
-        if (sel < 0) return bad(v >= 0 ? 'That is not your piece. Tap one of yours.' : 'First tap one of your pieces.');
-        if (v >= 0 || !destinations(sel).includes(i)) return bad(flying(t) ? 'Pick an empty point.' : 'Pieces move along a line to the next empty point.');
-        undo.push(snap());
-        S.board[i] = t; S.board[sel] = -1; S.last = { from: sel, to: i };
-        slide(sel, i);
-        sel = -1;
-        afterAction(i);
+        if (sel < 0) return bad(v >= 0 ? 'That is not your piece. Tap one of yours.' : 'First tap one of your pieces.', els[i]);
+        if (v >= 0 || !destinations(sel).includes(i)) return bad(flying(t) ? 'Pick an empty point.' : 'Pieces move along a line to the next empty point.', els[sel]);
+        moveTo(sel, i, false);
       }
 
-      function afterAction(i) {
+      function moveTo(a, b, dropped) {
+        const t = S.turn, fly = flying(t);
+        const from = TD.fx.where(hits[a]);
+        undo.push(snap());
+        S.board[b] = t; S.board[a] = -1; S.last = { from: a, to: b }; justRemoved = false;
+        sel = -1;
+        afterAction(b, { kind: dropped ? 'drop' : fly ? 'fly' : 'slide', to: b, from });
+      }
+
+      function afterAction(i, a) {
         const t = S.turn;
         if (millAt(i, t)) {
-          S.noMill = 0;
-          if (S.mode === 'three') {
-            const line = B.mills.find((m) => m.includes(i) && m.every((k) => S.board[k] === t));
-            finish(t, 'Three in a row.', line);
-            return;
-          }
+          const line = B.mills.find((m) => m.includes(i) && m.every((k) => S.board[k] === t));
+          S.noMill = 0; millLine = line;
+          if (S.mode === 'three') { act(a); finish(t, 'Three in a row.', line); return; }
+          a.mill = line; // the three pieces light up before the "take a piece" step
+          act(a);
           S.removing = true;
-          TD.beep('good');
           save();
           paint();
           return;
         }
-        TD.beep('tick');
+        act(a);
         endTurn(true);
       }
 
@@ -592,23 +698,35 @@
 
       function finish(w, why, line) {
         S.over = { w, why, line: line || null };
-        sel = -1; confirming = false;
+        sel = -1; confirming = '';
         TD.store.del(SAVE);
         paint();
         controls.classList.add('hidden');
+        if (far) far.controls.classList.add('hidden');
         // why, then the piece count for each player
         const tally = S.mode === 'three' ? '' : ' Pieces left: ' + players.map((p, k) => p.name + ' ' + (count(k) + S.hand[k])).join(', ') + '.';
-        if (w < 0) {
-          banner.set(null, "It's a draw");
-          status.textContent = why;
-          TD.gameOver({ title: "It's a draw", sub: why + tally, color: '#b9860f' });
-        } else {
-          banner.set(players[w], players[w].name + ' wins!');
-          status.textContent = why;
-          TD.gameOver({ title: players[w].name + ' wins!', sub: why + tally, color: players[w].color });
-        }
-        mirror();
+        if (w < 0) banner.set(null, "It's a draw");
+        else banner.set(players[w], players[w].name + ' wins!');
+        setLines(why, why);
         overBox.classList.remove('hidden');
+        // The win is seen on the board first: the winning row (or the mill that took the last piece) lights up.
+        const pts = w < 0 ? [] : line || (justRemoved && millLine) || (S.last && S.board[S.last.to] === w ? [S.last.to] : []);
+        const g0 = gen;
+        // (a piece still sliding is waited for; a taken piece flying off is not)
+        Promise.resolve(justRemoved ? null : moving).then(() => {
+          if (gen !== g0 || !S.over) return;
+          const lit = pts.map((k) => els[k]).filter((x) => x && x.isConnected);
+          if (lit.length) {
+            TD.fx.glowLine(lit, null, { sound: 'chime' });
+            TD.fx.burst(lit[lit.length - 1], players[w].color);
+          }
+          const t = setTimeout(() => {
+            if (gen !== g0 || !S.over) return;
+            if (w < 0) TD.gameOver({ title: "It's a draw", sub: why + tally, color: '#b9860f', winner: null, players });
+            else TD.gameOver({ title: players[w].name + ' wins!', sub: why + tally, color: players[w].color, winner: players[w], players });
+          }, lit.length ? 900 : 300);
+          timers.push(t);
+        });
       }
 
       // The guided turn: each player places one piece, with the mill rule in between.
@@ -620,7 +738,7 @@
           { target: hit(p1), text: a.name + ': tap an empty point to place a piece.' },
           { target: () => svg, next: true, text: nine ? "Three of your pieces in a row on one line make a mill. Then you take one of the other player's pieces." : 'Three of your pieces in a row on one line win the game.' },
           { target: hit(p2), text: 'Now ' + b.name + "'s go. Tap this empty point." },
-          { target: () => svg, next: true, text: 'When all ' + B.pieces + ' are placed, slide them along a line to the next empty point. Your go, ' + a.name + '.' },
+          { target: () => svg, next: true, text: 'When all ' + B.pieces + ' are placed, slide them along a line to the next empty point. You can also drag them. Your go, ' + a.name + '.' },
         ];
       }
 
@@ -631,7 +749,7 @@
     }
 
     setup();
-    return () => endGuide();
+    return () => { cleanup(); endGuide(); };
   },
 });
 })();
