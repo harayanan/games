@@ -541,7 +541,18 @@
   const drags = new Set();
   // A drag (dropped or sent back) must not also count as a tap: swallow clicks for a moment after it ends.
   let swallowClicksUntil = 0;
+  // Draggable swallows the real click on a tapped piece and sends its own synthetic click at (0, 0). Games that read
+  // the tap position (e.clientX/Y) then see a tap off the board. Re-send that click with the finger's real position.
+  let lastUp = null;
+  document.addEventListener('pointerup', (e) => { lastUp = { x: e.clientX, y: e.clientY, t: performance.now() }; }, true);
   document.addEventListener('click', (e) => {
+    if (!e.isTrusted && !e.tdFixed && e.clientX === 0 && e.clientY === 0 && lastUp && performance.now() - lastUp.t < 1500) {
+      e.stopImmediatePropagation(); e.preventDefault();
+      const ev = new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: lastUp.x, clientY: lastUp.y, screenX: lastUp.x, screenY: lastUp.y });
+      ev.tdFixed = true;
+      e.target.dispatchEvent(ev);
+      return;
+    }
     if (performance.now() < swallowClicksUntil) { swallowClicksUntil = 0; e.stopPropagation(); e.preventDefault(); }
   }, true);
   fx.drag = function (el, opts) {
