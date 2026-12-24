@@ -32,7 +32,7 @@ Sections on the home page (groups are in `GROUPS` in `app.js`):
   Tiny Town, Mirror Art, Treasure Island. Each opens with a guided "Try a quick one" round.
 - Word games (added 2026-12-24): Hangman (melting snowman), Five-Letter Detective, Jotto, Ghost, Word Ladder,
   Word Builder. They share `words.js` (ENABLE word list, public domain; kid-safe `common` list of ~10,000 words,
-  17 topics, `isWord`, `isKidSafe`, `answers(len)`, `level`). Built by `scratchpad/wl/build-words.mjs` (not kept).
+  17 topics, `isWord`, `isKidSafe`, `answers(len)`, `level`). Build script: `.dev/build-words.mjs`.
 
 Players default to Shakti, Appa and Amma (saved Dad/Mum names are mapped in `TD.names()`).
 Window Spotter has a Morocco route (Fes to Marrakesh) and an Any journey route.
@@ -87,7 +87,7 @@ local, commit, deploy, full suite live. Lessons go into `.dev/LEARNINGS.md`; rep
   guided first turns, one colour per player, end screens that say why, face-to-face options, Take back. In progress.
 - R5 polish and the parent's day.
 
-Releasing while agents work: `scratchpad/ship.sh` copies only finished files onto a clean worktree of HEAD,
+Releasing while agents work: `.dev/ship.sh` (usage: `.dev/ship.sh "message" file1 file2 ...`) copies only finished files onto a clean worktree of HEAD,
 builds, runs the full suite there, commits, pushes, deploys, then resets the main tree to the new commit.
 
 ## Next steps
