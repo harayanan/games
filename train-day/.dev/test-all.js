@@ -4,7 +4,8 @@
 // Checks: every game's registry fields and design-principle fields, rules format (Goal and How to win paragraphs:
 // warnings only), every game sits in a home-page section, loads at three sizes with no errors and no sideways
 // scrolling, Start works, rules drawer opens, rule book renders, the shared helpers (TD.guide, goal hint, tally)
-// work, offline reload works, single-file copy works.
+// work, offline reload works, single-file copy works. Draggable pieces take a real touch tap. The shared covers and
+// cards (pass cover arming, goal card, end card, offer guide, Thinking cap, timer, scroll memory) behave.
 // Exits 1 on any failure. Screenshots go to outDir (default /tmp/td-test).
 const pw = require('playwright');
 const fs = require('fs');
@@ -38,9 +39,13 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
     win: (() => { const t = document.createElement('template'); t.innerHTML = g.rules || ''; return !!t.content.querySelector('p.win'); })(),
   })));
   // shared helpers other code relies on
-  const api = await p0.evaluate(() => ['guide', 'offerGuide', 'guideSeen', 'guideCancel', 'gameOver', 'tally', 'tallyText', 'passTo', 'playerSetup']
+  const api = await p0.evaluate(() => ['guide', 'offerGuide', 'guideSeen', 'guideCancel', 'gameOver', 'tally', 'tallyText', 'passTo', 'playerSetup',
+    'faceToFace', 'freeSpot', 'obstacles', 'boardRect', 'confirmTap', 'takeBack', 'resumeCard', 'reveal', 'timer', 'coach', 'setGoal', 'goalText',
+    'setGuide', 'guiding', 'keyboard', 'seatingSeg', 'nameSeg', 'headStart', 'helpToggle', 'madeBy', 'turnable', 'farRow', 'seats', 'endRow',
+    'plural', 'list', 'ask', 'onWhite', 'scorebar', 'timerBell']
     .filter((k) => typeof TD[k] !== 'function'));
   if (api.length) fail('core', 'missing TD.' + api.join(', TD.'));
+  const TD_MADE_OK = await p0.evaluate(() => !!(TD.made && typeof TD.made.list === 'function' && typeof TD.made.open === 'function'));
   // home page: every game in exactly one named section (none left in "More"), section names as in app.js
   const home = await p0.evaluate(() => ({
     sections: [...document.querySelectorAll('.section-title')].map((x) => x.firstChild.textContent),
@@ -80,9 +85,12 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
     /\b(loot|prize|mystery|reward)\s+(box|boxes|chest|chests)\b/i,
     /\bleaderboards?\b/i,
   ];
+  if (!TD_MADE_OK) fail('core', 'TD.made helpers missing');
+  // Only words people read: string literals, not identifiers (a variable called "streak" is fine).
+  const LIT = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
   for (const f of fs.readdirSync('games')) {
     const src = fs.readFileSync(path.join('games', f), 'utf8');
-    const code = src.replace(/\/\/.*$/gm, '');
+    const code = (src.replace(/^\s*\/\/.*$/gm, '').match(LIT) || []).join('\n');
     const hit = HOOKS.map((re) => code.match(re)).find(Boolean);
     if (hit) warn.push(`${f}: "${hit[0]}" — check it is not a hook`);
     if (!/TD\.gameOver\(/.test(src)) warn.push(`${f}: never calls TD.gameOver`);
@@ -91,6 +99,8 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
   if (ONLY.length) games.splice(0, games.length, ...games.filter((g) => ONLY.includes(g.id)));
 
   // 2. each game at each size
+  const DRAG = ['checkers', 'chess', 'halma', 'loa', 'morris', 'productfour', 'seabattle', 'surakarta', 'tablut', 'tigers', 'tinytown', 'turtlecode', 'wordbuilder'];
+  const touchOk = [];
   for (const [sz, w, h] of SIZES) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true });
     for (const g of games) {
@@ -105,9 +115,52 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
       const start = await p.$('main button.btn.primary.big');
       if (start) { await start.click().catch(() => {}); await p.waitForTimeout(350); }
       // dismiss pass covers so we see the game
-      for (let i = 0; i < 2; i++) { const c = await p.$('.pass-cover button'); if (c) { await c.click(); await p.waitForTimeout(150); } }
+      // (the cover's button takes taps 600 ms after it appears, so a quick double tap can't reveal a secret)
+      for (let i = 0; i < 2; i++) { const c = await p.$('.pass-cover button'); if (c) { await p.waitForTimeout(650); await c.click(); await p.waitForTimeout(150); } }
+      // Draggable pieces: a real touch tap (not a mouse click) must still reach the piece as a click.
+      if (sz === 'ipad' && DRAG.includes(g.id)) {
+        // (the "First time?" card and the goal card are closed first: they may sit over a piece tray; the goal card
+        // comes about 700 ms after Start, and a tap on it is swallowed by design)
+        await p.waitForTimeout(900);
+        await p.evaluate(() => document.querySelectorAll('.td-guide-offer, .td-hint-wrap').forEach((n) => n.remove()));
+        const spot = await p.evaluate(() => {
+          // the near player's pieces (the last ones in the page) are the ones the first mover can tap
+          const el = [...document.querySelectorAll('main [data-td-drag]')].reverse().find((e) => { const r = e.getBoundingClientRect(); return r.width > 4 && getComputedStyle(e).visibility !== 'hidden'; });
+          if (!el) return null;
+          el.scrollIntoView({ block: 'center' });
+          // The tap counts when it arrives as a click on the piece, or when the game answers it (the page changes:
+          // some games act on the drag helper's own tap, or redraw the piece on pointerup).
+          window.__tdTap = 0;
+          // a click on the piece, or a click at the piece's real position (not Draggable's synthetic one at 0, 0)
+          const onClick = (e) => { const r = el.getBoundingClientRect(); if (el.contains(e.target) || e.target.contains(el) || (e.clientX >= r.left - 2 && e.clientX <= r.right + 2 && e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2)) window.__tdTap++; };
+          document.addEventListener('click', onClick, { capture: true });
+          setTimeout(() => { const mo = new MutationObserver(() => { window.__tdTap++; mo.disconnect(); }); mo.observe(document.querySelector('main'), { subtree: true, childList: true, attributes: true, characterData: true }); window.__tdMo = mo; }, 300);
+          const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        });
+        await p.waitForTimeout(350);
+        if (!spot) warn.push(`${g.id}: no draggable piece on screen after Start (touch tap not checked)`);
+        else {
+          await p.touchscreen.tap(spot.x, spot.y); await p.waitForTimeout(250);
+          if (!(await p.evaluate(() => window.__tdTap))) fail(g.id, 'a touch tap on a draggable piece did not arrive as a click');
+          else touchOk.push(g.id);
+        }
+      }
       const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       if (over > 2) fail(g.id, `${sz}: page scrolls sideways by ${over}px`);
+      // The end card adds no scroll: after TD.gameOver and Done the page is no taller than before (0 at 820×1180).
+      if (sz === 'ipad') {
+        const sc = await p.evaluate(async () => {
+          const tall = () => document.documentElement.scrollHeight - innerHeight;
+          const before = tall();
+          TD.gameOver({ title: 'Test' });
+          await new Promise((r) => setTimeout(r, 120));
+          const d = document.querySelector('.celebrate.td-over .celebrate-in .btn.big'); if (d) d.click();
+          await new Promise((r) => setTimeout(r, 120));
+          return { before, after: tall() };
+        });
+        if (sc.after > 0 && sc.after > sc.before) fail(g.id, `end card left the page ${sc.after}px taller than the screen (was ${sc.before})`);
+        else if (sc.after > 0) warn.push(`${g.id}: page is ${sc.after}px taller than 820×1180 (not caused by the end card)`);
+      }
       if (sz === 'ipad') {
         await p.click('#rules-btn', { timeout: 5000 }).catch((e) => fail(g.id, 'rules button not clickable: ' + e.message.split('\n')[0]));
         await p.waitForTimeout(150);
@@ -157,7 +210,7 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
     // tally: only with a winner key; a replaced card takes back its win
     const t = await p.evaluate(() => {
       const ps = [{ name: 'Shakti', color: TD.COLORS[0] }, { name: 'Appa', color: TD.COLORS[1] }];
-      const txt = () => { const e = document.querySelector('.td-over .td-tally'); return e ? e.textContent : ''; };
+      const txt = () => { const e = document.querySelector('.td-over .td-tally'); return e ? e.getAttribute('aria-label') : ''; };
       const out = [];
       TD.gameOver({ title: 'x' }); out.push(txt()); document.querySelector('.td-over').remove();
       TD.gameOver({ title: 'x', winner: ps[0], players: ps }); out.push(txt());
@@ -169,6 +222,70 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
     });
     const want = ['', 'Today: Shakti 1 · Appa 0', 'Today: Shakti 0 · Appa 1', 'Today: Shakti 0 · Appa 2', 'Today: Shakti 0 · Appa 2'];
     if (JSON.stringify(t) !== JSON.stringify(want)) fail('platform', 'tally: ' + JSON.stringify(t));
+    // end card: Play again, the draw and co-op wording, no 🎉 for a draw
+    const end = await p.evaluate(() => {
+      const ps = [{ name: 'Shakti', color: TD.COLORS[0] }, { name: 'Appa', color: TD.COLORS[1] }];
+      const o = {};
+      TD.gameOver({ title: 'x', winner: ps[0], players: ps, again: () => { o.again = true; } });
+      const c = document.querySelector('.td-over');
+      o.emojiWin = c.querySelector('.celebrate-emoji').textContent;
+      o.buttons = c.querySelectorAll('.celebrate-in button').length;
+      o.last = [...c.querySelectorAll('.celebrate-in button')].pop().textContent;
+      c.querySelector('.td-again').click();
+      o.goneAfterAgain = !document.querySelector('.td-over');
+      TD.gameOver({ title: 'x', winner: null, players: ps });
+      o.emojiDraw = document.querySelector('.td-over .celebrate-emoji').textContent; document.querySelector('.td-over').remove();
+      TD.gameOver({ title: 'x' });
+      o.coopKick = /winner and loser/.test(document.querySelector('.td-over').textContent); document.querySelector('.td-over').remove();
+      return o;
+    });
+    if (!end.again || !end.goneAfterAgain) fail('platform', 'Play again did not run opts.again: ' + JSON.stringify(end));
+    if (end.emojiWin !== '🎉' || end.emojiDraw !== '🤝') fail('platform', 'end-card emoji ' + end.emojiWin + ' / ' + end.emojiDraw);
+    if (end.buttons !== 1 || !/Done/.test(end.last)) fail('platform', 'end card: Done must be its only <button> (' + end.buttons + ')');
+    if (end.coopKick) fail('platform', 'a co-op end card says "winner and loser"');
+    // pass cover: a tap that lands in its first 600 ms does not open it; a later tap does
+    const pc = await p.evaluate(() => { window.__pc = 0; TD.passTo({ name: 'Appa', color: TD.COLORS[1] }).then(() => { window.__pc = 1; });
+      const r = document.querySelector('.pass-cover button').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await p.touchscreen.tap(pc.x, pc.y); await p.waitForTimeout(150);
+    if (await p.evaluate(() => window.__pc)) fail('platform', 'pass cover opened on a tap in its first 600 ms');
+    await p.waitForTimeout(600); await p.touchscreen.tap(pc.x, pc.y); await p.waitForTimeout(200);
+    if (!(await p.evaluate(() => window.__pc))) fail('platform', 'pass cover did not open on a tap after 600 ms');
+    // offerGuide stores its run for "Show me how" in How to play
+    const og = await p.evaluate(() => { const run = () => { window.__og = 1; }; TD.offerGuide('zz-store', run); const ok = TD.current && TD.current.__guide && TD.current.__guide.run === run; document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove()); return ok; });
+    if (!og) fail('platform', 'offerGuide did not store its run');
+    await p.click('#rules-btn'); await p.waitForTimeout(150);
+    const sm = await p.$('.rules-panel .rules-guide .btn.primary');
+    if (!sm) fail('platform', 'How to play has no "Show me how" button');
+    else { await sm.click(); await p.waitForTimeout(100); if (!(await p.evaluate(() => window.__og)) || await p.$('.rules-panel')) fail('platform', '"Show me how" in How to play did not close the drawer and run the guide'); }
+    // Thinking cap docks under the header and keeps the board in view
+    const cap = await p.evaluate(() => { TD.coach(TD.current); const c = document.querySelector('.td-coach'); const t = document.querySelector('.topbar').getBoundingClientRect(); const r = c && c.getBoundingClientRect(); const out = r && { top: r.top, head: t.bottom, h: r.height }; TD.coach(TD.current); return { out, gone: !document.querySelector('.td-coach') }; });
+    if (!cap.out || cap.out.top < cap.out.head || cap.out.h > 480) fail('platform', 'Thinking cap is not docked under the header: ' + JSON.stringify(cap));
+    if (!cap.gone) fail('platform', 'Thinking cap did not close on a second tap of 🧢');
+    // timer: ends with a message, and pauses under How to play
+    const tm = await p.evaluate(async () => {
+      const t = TD.timer({ seconds: 1, label: 'Test', doneText: 'Pencils down' }); document.querySelector('main .game').prepend(t); t.start();
+      await new Promise((r) => setTimeout(r, 1700));
+      const o = { msg: t.querySelector('.timer-msg').textContent, over: t.classList.contains('over') };
+      const t2 = TD.timer({ seconds: 30, label: 'T2' }); document.querySelector('main .game').prepend(t2); t2.start();
+      document.querySelector('#rules-btn').click(); await new Promise((r) => setTimeout(r, 1300));
+      o.pausedUnderRules = !t2.running(); const l1 = t2.left();
+      document.querySelector('.rules-panel').remove(); await new Promise((r) => setTimeout(r, 400));
+      o.resumed = t2.running(); o.kept = l1 >= 29;
+      t.remove(); t2.cleanup && t2.cleanup(); t2.remove();
+      return o;
+    });
+    if (!/Pencils down/.test(tm.msg) || !tm.over) fail('platform', 'timer end: ' + JSON.stringify(tm));
+    if (!tm.pausedUnderRules || !tm.resumed || !tm.kept) fail('platform', 'timer pause under How to play: ' + JSON.stringify(tm));
+    // home keeps its scroll and marks the game you left
+    await p.evaluate(() => { location.hash = '#/'; }); await p.waitForTimeout(400);
+    await p.evaluate(() => window.scrollTo(0, 1600)); await p.waitForTimeout(100);
+    const y0 = await p.evaluate(() => window.scrollY);
+    await p.evaluate(() => { location.hash = '#/g/dots'; }); await p.waitForTimeout(400);
+    await p.click('#back-btn'); await p.waitForTimeout(600);
+    const back = await p.evaluate(() => ({ y: window.scrollY, mark: !!document.querySelector('.tile.was-here') }));
+    if (Math.abs(back.y - y0) > 300 && !back.mark) fail('platform', 'home did not keep its scroll: ' + y0 + ' → ' + back.y);
+    if (!back.mark) fail('platform', 'home did not outline the game you left');
+    await p.evaluate(() => { location.hash = '#/g/dots'; }); await p.waitForTimeout(400);
     // a guide left running does not follow the family to another page
     await p.evaluate(() => { TD.guide([{ target: 'main', text: 'x' }]); TD.offerGuide('zz-test', () => {}); });
     await p.evaluate(() => { location.hash = '#/'; }); await p.waitForTimeout(300);
@@ -216,5 +333,6 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
   console.log(`games: ${games.length}`);
   if (warn.length) console.log('WARNINGS\n  ' + warn.join('\n  '));
   if (fails.length) { console.log('FAILURES (' + fails.length + ')\n  ' + fails.join('\n  ')); process.exit(1); }
+  if (touchOk.length) console.log('touch tap reached the piece in: ' + touchOk.join(' '));
   console.log('ALL PASSED');
 })();

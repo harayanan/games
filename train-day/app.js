@@ -10,6 +10,7 @@
   const coachBtn = document.getElementById('coach-btn');
   let cleanup = null;
   let current = null;
+  let lastRoute = null, homeY = 0, manualY = 0, lastGameId = null; // where the home page and rule book were left
   const trail = []; // hashes visited in this session, newest last
 
   // Home page sections, in display order. Games not listed fall into the last section.
@@ -51,30 +52,50 @@
   ];
   PLAN.forEach(([, ids]) => [].concat(ids || []).forEach((id) => { if (!TD.get(id)) console.warn('PLAN: no game called ' + id); }));
 
-  // Short labels for the top bar on a phone, so the game's name still fits.
-  backBtn.innerHTML = '‹ <span class="lbl-long">Games</span>';
-  rulesBtn.innerHTML = '<span class="lbl-long">How to play</span><span class="lbl-short">Rules</span>';
+
+  // ---------- header ----------
+  // One line-icon family in the chrome (Lucide, icons.js). Labels hide on a phone so the game's name still fits.
+  const icon = (name, size) => (TD.icon ? TD.icon(name, { size: size || 22 }) : document.createTextNode(name === 'back' ? '‹' : '🧢'));
+  backBtn.textContent = '';
+  backBtn.append(icon('back'), h('span', { class: 'lbl-long' }, 'Games'));
+  coachBtn.textContent = '';
+  coachBtn.append(icon('coach'), h('span', { class: 'lbl-long' }, 'Think'));
+  coachBtn.setAttribute('aria-label', 'Thinking cap: a question to think about');
+  coachBtn.title = 'Thinking cap: a question to think about';
+  const RULES_LABEL = '<span class="lbl-rules">How to play</span>';
+  rulesBtn.innerHTML = RULES_LABEL;
   rulesBtn.setAttribute('aria-label', 'How to play');
 
-  function setTop(title, isGame) {
-    topTitle.textContent = title;
-    backBtn.classList.toggle('hidden', !isGame);
-    rulesBtn.classList.toggle('hidden', !isGame);
-    document.title = isGame ? title + ' · Train Day' : 'Train Day';
+  // title: the game's icon (hidden on a phone) and its name (two lines on a phone; g.shortTitle if it has one)
+  function setTop(title, kind, g) {
+    TD.clear(topTitle);
+    if (g) {
+      if (g.icon) topTitle.appendChild(h('span', { class: 'title-icon' }, g.icon));
+      if (g.shortTitle) topTitle.append(h('span', { class: 'title-t lbl-long' }, g.title), h('span', { class: 'title-t lbl-short' }, g.shortTitle));
+      else topTitle.appendChild(h('span', { class: 'title-t' }, g.title));
+    } else topTitle.appendChild(h('span', { class: 'title-t' }, title));
+    const isGame = kind === 'game';
+    backBtn.classList.toggle('hidden', kind === 'home');
+    // On home the same button opens the rule book; in a game it opens How to play; in the rule book it is hidden.
+    rulesBtn.classList.toggle('hidden', kind === 'manual');
+    if (kind === 'home') { rulesBtn.innerHTML = '📖 <span class="lbl-long">Rule book</span>'; rulesBtn.setAttribute('aria-label', 'Rule book: every game in one place'); }
+    else { rulesBtn.innerHTML = RULES_LABEL; rulesBtn.setAttribute('aria-label', 'How to play'); }
+    document.title = isGame || kind === 'manual' ? (g ? g.title : title) + ' · Train Day' : 'Train Day';
   }
 
   // Smooth scrolling unless the device asks for less motion.
   const scrollTo = (el) => el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 
-  // Kind label: "Play together" games happen on paper and out loud; the rest are played on the iPad, passed
-  // round in turn, or shared as one team in the co-op games.
-  const kindLabel = (g) => (g.kind === 'board' ? (g.coop ? 'One team on the iPad' : 'Pass the iPad') : 'Play together');
+  // Kind label: "Play together" games happen on paper and out loud; the rest are played on the iPad, face to face or
+  // passed round, or shared as one team in the co-op games.
+  const kindLabel = (g) => (g.kind === 'board' ? (g.coop ? 'One team on the iPad' : 'On the iPad') : 'Play together');
+  const needsShort = (n) => (/paper|pencil/i.test(n) ? 'paper' : n);
 
   // Tile: a big picture (the game's icon on a soft panel) and the name; then a short blurb, skills, players and
   // time. One tap opens the game. The panel's colour repeats the kind (blue: on the iPad, yellow: play together).
   function tile(g) {
     const kl = kindLabel(g);
-    return h('button', { class: 'tile k-' + g.kind, onclick: () => (location.hash = '#/g/' + g.id), 'aria-label': g.title + '. ' + kl + '.' },
+    return h('button', { class: 'tile k-' + g.kind, 'data-id': g.id, onclick: () => (location.hash = '#/g/' + g.id), 'aria-label': g.title + '. ' + kl + '.' },
       h('div', { class: 'tile-pic', 'aria-hidden': 'true' },
         h('span', { class: 'ticon' }, g.icon || '🎲'),
         h('span', { class: 'chip ' + g.kind }, kl)),
@@ -85,16 +106,68 @@
         h('div', { class: 'meta' },
           h('span', { class: 'kind-m' }, kl),
           h('span', null, '👥 ' + (g.players || '2–3')),
-          g.time ? h('span', null, '⏱ ' + g.time) : null)));
+          g.time ? h('span', null, '⏱ ' + g.time) : null,
+          g.needs ? h('span', { title: 'You need: ' + g.needs }, '✏️ ' + needsShort(g.needs)) : null)));
   }
 
-  // "10 min or less" filter: games whose longest time is 10 minutes or less ('5 min', '10 min', not '10–30 min').
-  const quick = (g) => { const m = (g.time || '').match(/\d+/g); return !!m && /min/.test(g.time) && +m[m.length - 1] <= 10; };
+  const quick = TD.quick;
+  const standalone = () => !!((window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone);
+  const deviceWord = () => (/iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) ? 'this iPad'
+    : (window.matchMedia && matchMedia('(pointer: coarse)').matches && innerWidth < 600) ? 'this phone' : 'this device');
+
+  // ---------- the plan with real clock times ----------
+  // "We have left" stores today's start time for this tab only (sessionStorage, with the date), so the plan can show
+  // clock times and mark the row for now. No history is kept.
+  const LEFT = 'td:left';
+  const leftAt = () => { try { const v = JSON.parse(sessionStorage.getItem(LEFT) || 'null'); return v && v.d === new Date().toDateString() ? v.t : null; } catch (e) { return null; } };
+  const setLeft = (t) => { try { if (t) sessionStorage.setItem(LEFT, JSON.stringify({ d: new Date().toDateString(), t })); else sessionStorage.removeItem(LEFT); } catch (e) { /* private */ } };
+  const mins = (s) => { const [a, b] = s.split(':').map(Number); return a * 60 + b; };
+  const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  // ---------- "Made on the train" ----------
+  function madeShelf() {
+    let items = [];
+    try { items = TD.made ? TD.made.list() : []; } catch (e) { console.warn(e); }
+    if (!items.length) return null;
+    const byWho = new Map();
+    items.forEach((it) => {
+      const who = Array.isArray(it.by) ? TD.list(it.by) : (it.by || 'Everyone');
+      if (!byWho.has(who)) byWho.set(who, []);
+      byWho.get(who).push(it);
+    });
+    const thumb = (it) => {
+      const box = h('span', { class: 'made-thumb', 'aria-hidden': 'true' });
+      const t = it.svg || it.thumb;
+      if (it.img) box.appendChild(h('img', { src: it.img, alt: '' }));
+      else if (t && t.nodeType) box.appendChild(t.cloneNode(true));
+      else if (typeof t === 'string' && /^\s*</.test(t)) box.innerHTML = t;
+      else if (typeof t === 'string') box.appendChild(h('img', { src: t, alt: '' }));
+      else { const g = TD.get(it.game); box.textContent = (g && g.icon) || '🎨'; box.classList.add('icon'); }
+      return box;
+    };
+    const card = h('details', { class: 'card mt made-card', open: TD.store.get('madeOpen', true), ontoggle: (e) => TD.store.set('madeOpen', e.target.open) },
+      h('summary', null, '🎒 Made on the train', h('span', { class: 'muted small summary-sub' }, items.length + (items.length === 1 ? ' thing' : ' things') + ' you made')));
+    byWho.forEach((list, who) => {
+      const shown = list.slice(0, 12);
+      card.appendChild(h('div', { class: 'made-who' }, h('h3', null, who),
+        h('div', { class: 'made-row' }, shown.map((it) => {
+          const g = TD.get(it.game);
+          return h('button', { class: 'made-item', type: 'button', onclick: () => (typeof it.open === 'function' ? it.open() : TD.made.open(it.game, it.key)), 'aria-label': it.title + (g ? ', ' + g.title : '') },
+            thumb(it), h('span', { class: 'made-t' }, it.title), g ? h('span', { class: 'made-g' }, g.icon + ' ' + g.title) : null);
+        }), list.length > shown.length ? h('span', { class: 'muted small' }, '+' + (list.length - shown.length) + ' more in the games') : null)));
+    });
+    return card;
+  }
 
   function home() {
-    setTop('Train Day', false);
+    setTop('Train Day', 'home');
     let filter = TD.store.get('filter', 'all');
     const pill = h('div', { class: 'offline-pill' }, 'Checking offline copy…');
+    // Already controlled by a service worker: say so at once, then check every file in the background.
+    if ('serviceWorker' in navigator && navigator.serviceWorker.controller && location.protocol !== 'file:') {
+      pill.textContent = '✓ Ready offline (' + TD.games.length + ' games saved on ' + deviceWord() + ')';
+      pill.className = 'offline-pill ok';
+    }
     checkOffline(pill);
 
     const tilesEl = h('div');
@@ -112,12 +185,17 @@
       const rest = TD.games.filter((g) => !listed.has(g.id));
       if (rest.length) groups.push(['More', '', rest]);
       TD.clear(jumpEl);
+      // The jump chips scroll; the filter buttons above them filter. Jumps show only with "All", with a label.
+      jumpEl.classList.toggle('hidden', filter !== 'all');
+      jumpEl.appendChild(h('span', { class: 'muted small jump-label' }, 'Jump to:'));
       groups.forEach(([t, sub, gs], k) => {
         const shown = gs.filter(fits);
         if (!shown.length) return;
         const head = h('h2', { class: 'section-title', id: 'sec-' + k }, t, sub ? h('span', { class: 'muted small section-sub' }, sub) : null);
         tilesEl.appendChild(head);
-        tilesEl.appendChild(h('div', { class: 'tiles' }, shown.map(tile)));
+        // A section whose games are all one kind already says it in its title: no kind chip on each tile.
+        const oneKind = shown.every((g) => kindLabel(g) === kindLabel(shown[0]));
+        tilesEl.appendChild(h('div', { class: 'tiles' + (oneKind ? ' one-kind' : '') }, shown.map(tile)));
         jumpEl.appendChild(h('button', { class: 'chip jump', onclick: () => scrollTo(head) }, t + ' · ' + shown.length));
       });
       TD.clear(seg);
@@ -127,62 +205,77 @@
     };
     drawTiles();
 
-    const planRows = PLAN.map(([t, ids, text]) => {
-      const gs = [].concat(ids || []).map(TD.get).filter(Boolean);
-      const links = [];
-      gs.forEach((g, i) => {
-        if (i) links.push(' or ');
-        links.push(h('a', { href: '#/g/' + g.id }, g.icon + ' ' + g.title));
+    const planBox = h('div');
+    const drawPlan = () => {
+      TD.clear(planBox);
+      const t0 = leftAt();
+      const sinceMin = t0 ? (Date.now() - t0) / 60000 : -1;
+      let nowRow = -1;
+      if (t0) PLAN.forEach(([t], i) => { if (mins(t) <= sinceMin) nowRow = i; });
+      const planRows = PLAN.map(([t, ids, text], i) => {
+        const gs = [].concat(ids || []).map(TD.get).filter(Boolean);
+        const links = [];
+        gs.forEach((g, k) => {
+          if (k) links.push(' or ');
+          links.push(h('a', { href: '#/g/' + g.id }, g.icon + ' ' + g.title));
+        });
+        return h('tr', { class: (gs.length ? '' : 'break') + (i === nowRow ? ' now' : '') }, h('td', null, t0 ? clock(t0 + mins(t) * 60000) : t),
+          h('td', null, links, h('span', { class: 'note' }, text)));
       });
-      return h('tr', { class: gs.length ? '' : 'break' }, h('td', null, t),
-        h('td', null, links, h('span', { class: 'note' }, text)));
-    });
-    // Two columns on an iPad (until lunch, from lunch) so the whole day fits on one screen.
-    const lunch = Math.max(1, PLAN.findIndex(([t, ids, text]) => !ids && /lunch/i.test(text)));
-    const planEl = h('div', { class: 'plan-cols' },
-      h('div', null, h('h3', null, 'Before lunch'), h('table', { class: 'plan' }, planRows.slice(0, lunch))),
-      h('div', null, h('h3', null, 'Lunch and after'), h('table', { class: 'plan' }, planRows.slice(lunch))));
+      // Two columns on an iPad (until lunch, from lunch) so the whole day fits on one screen.
+      const lunch = Math.max(1, PLAN.findIndex(([t, ids, text]) => !ids && /lunch/i.test(text)));
+      planBox.appendChild(h('div', { class: 'row plan-left' },
+        t0 ? [h('span', { class: 'muted small' }, 'We left at ' + clock(t0) + '. Times are clock times.'), h('button', { class: 'btn ghost', onclick: () => { setLeft(null); drawPlan(); } }, 'Clear')]
+          : [h('button', { class: 'btn', onclick: () => { setLeft(Date.now()); drawPlan(); } }, '🚆 We have left'), h('span', { class: 'muted small' }, 'Tap it as the train leaves: the plan shows clock times.')]));
+      planBox.appendChild(h('div', { class: 'plan-cols' },
+        h('div', null, h('h3', null, 'Before lunch'), h('table', { class: 'plan' }, planRows.slice(0, lunch))),
+        h('div', null, h('h3', null, 'Lunch and after'), h('table', { class: 'plan' }, planRows.slice(lunch)))));
+    };
+    drawPlan();
 
     // The plan starts folded so the picture tiles are near the top; a link in the intro opens it.
     const planCard = h('details', { class: 'card plan-card', open: TD.store.get('planOpen4', false), ontoggle: (e) => TD.store.set('planOpen4', e.target.open) },
       h('summary', null, '🗺️ A plan for 7 hours', h('span', { class: 'muted small summary-sub' }, 'Games, meals and a screen-free hour')),
       h('p', { class: 'muted small mt' }, 'A suggestion, not a timetable. Let Shakti swap anything for her own pick. Put the iPad away for meals, for the hour after lunch, and whenever someone is tired or cross. Green rows are breaks without the iPad.'),
-      planEl);
+      planBox);
     const openPlan = (e) => { e.preventDefault(); planCard.open = true; scrollTo(planCard); };
     const spot = TD.get('spotter');
+    const installed = standalone();
 
     app.appendChild(h('div', null,
       h('section', { class: 'hero' },
-        h('h1', null, '🚆 Train Day'),
-        h('p', null, TD.games.length + ' games for two or three people on a long train ride. Tap a picture to play.'),
+        h('p', { class: 'hero-lead' }, TD.games.length + ' games for two or three people on a long train ride. Tap a picture to play.'),
         h('p', { class: 'hero-more' }, h('b', null, 'Play together'), ' games happen on paper and out loud; the iPad keeps time, deals cards and holds secrets. ',
           h('b', null, 'On the iPad'), ' games take turns on the screen, or play as one team.'),
-        h('p', { class: 'start-here' }, h('b', null, 'Not sure where to start? '), 'Begin with ',
+        h('div', { class: 'start-here' }, h('p', null, h('b', null, 'Not sure where to start? '), 'Begin with ',
           spot ? h('a', { href: '#/g/spotter' }, spot.icon + ' ' + spot.title) : 'Window Spotter',
           ' as the train pulls out, then follow ', h('a', { href: '#', onclick: openPlan }, 'the plan for the day'), '.'),
-        pill),
+        pill)),
       planCard,
+      madeShelf(),
       h('div', { class: 'filters mt' }, seg, jumpEl),
       tilesEl,
       h('details', { class: 'card mt' },
         h('summary', null, '🧢 How we play'),
         h('ul', { class: 'principles mt' },
           h('li', null, h('b', null, 'The iPad is a tool, like a deck of cards. '), 'It keeps secrets, time and score. The playing happens between people.'),
-          h('li', null, h('b', null, 'Think out loud. '), 'In games on the iPad, tap 🧢 for a thinking question. Grown-ups, say why you move.'),
+          h('li', null, h('b', null, 'Think out loud. '), 'In games on the iPad, tap 🧢 Think at the top for a thinking question. Grown-ups, say why you move.'),
           h('li', null, h('b', null, 'Talk after every game. '), 'Two quick questions for winner and loser. That’s where the learning sticks.'),
           h('li', null, h('b', null, 'Find the trick yourself. '), 'Hints come as questions first, answers last.'),
           h('li', null, h('b', null, 'Make it yours. '), 'Change a rule and play again. House rules are inventions.'),
           h('li', null, h('b', null, 'Fair and hard for everyone. '), 'Grown-ups take an open handicap; they never lose on purpose.'),
           h('li', null, h('b', null, 'Two-player game, three people? '), 'The third person is the coach. They ask the 🧢 questions out loud, then swap in for the next game.'),
-          h('li', null, h('b', null, 'Switch often. '), 'After three games of one thing, or four games on the iPad in a row, try a Play-together game or look out of the window.'))),
+          h('li', null, h('b', null, 'Switch often. '), 'After three games of one thing, or four games on the iPad in a row, try a Play-together game or look out of the window.'),
+          h('li', null, h('b', null, 'The screen stays on during a game. '), 'Timers ring a soft bell at the end, even with sound off (🔔 on each timer).'))),
       h('details', { class: 'card mt' },
-        h('summary', null, '📲 Save for offline'),
+        h('summary', null, installed ? '📲 Saved on ' + deviceWord() + ' ✓' : '📲 Save for offline'),
         h('div', { class: 'stack mt' },
-          h('p', null, h('b', null, 'iPad (Safari): '), 'open this page, tap the Share button, then "Add to Home Screen". Open it once from the home screen while online.'),
-          h('p', null, h('b', null, 'Android (Chrome): '), 'open this page, tap the ⋮ menu, then "Add to Home screen" or "Install app". Open it once from the home screen while online.'),
-          h('p', null, 'Then switch on airplane mode and open it again to check. The green "Ready offline" label means every game is saved on this device.'),
+          installed ? null : h('p', null, h('b', null, 'iPad (Safari): '), 'open this page, tap the Share button, then "Add to Home Screen". Open it once from the home screen while online.'),
+          installed ? null : h('p', null, h('b', null, 'Android (Chrome): '), 'open this page, tap the ⋮ menu, then "Add to Home screen" or "Install app". Open it once from the home screen while online.'),
+          h('p', null, 'To check, switch on airplane mode and open it again. The green "Ready offline" label means every game is saved on this device.'),
+          installed ? h('p', null, h('b', null, 'Stuck? '), 'Press and hold the title at the top for a second: Train Day reloads. Saved games are kept.') : null,
           h('p', { class: 'muted small' }, 'Saved games and names stay on each device; the iPad and phone do not share them.'),
-          location.protocol === 'file:' ? null : h('div', { class: 'stack' },
+          location.protocol === 'file:' || installed ? null : h('div', { class: 'stack' },
             h('h3', { class: 'mt' }, 'Or keep a copy as one file'),
             h('p', null, 'The whole of Train Day as a single file you can keep. It opens in Chrome on Android and in any browser on a laptop. On an iPad the Files app shows it as a preview without running it, so use "Add to Home Screen" on the iPad.'),
             h('div', { class: 'row' },
@@ -194,8 +287,7 @@
   }
 
   function manual() {
-    setTop('Rule book', true);
-    rulesBtn.classList.add('hidden');
+    setTop('Rule book', 'manual');
     const toc = h('div', { class: 'manual-toc' });
     const body = h('div');
     const listed = new Set(GROUPS.flatMap((x) => x[2]));
@@ -210,19 +302,24 @@
         body.appendChild(h('article', { class: 'card manual-game', id: 'm-' + g.id },
           h('div', { class: 'row between' }, h('h2', null, (g.icon || '') + ' ' + g.title),
             h('div', { class: 'row' },
-              h('a', { class: 'btn ghost', href: '#/manual', onclick: (e) => { e.preventDefault(); scrollTo(toc); } }, '↑ Contents'),
+              h('a', { class: 'btn ghost', href: '#/manual', onclick: (e) => { e.preventDefault(); const f = toc.closest('details'); if (f) f.open = true; scrollTo(toc); } }, '↑ Contents'),
               h('a', { class: 'btn ghost', href: '#/g/' + g.id }, 'Play'))),
           h('div', { class: 'row mb' },
             h('span', { class: 'chip' }, '👥 ' + (g.players || '2–3')),
             g.time ? h('span', { class: 'chip' }, '⏱ ' + g.time) : null,
-            g.needs ? h('span', { class: 'chip' }, '✏️ ' + g.needs) : null),
+            g.needs ? h('span', { class: 'chip' }, '✏️ ' + g.needs) : null,
+            (g.skills || []).map((k) => TD.SKILLS[k] ? h('span', { class: 'skill' }, TD.SKILLS[k][0] + ' ' + TD.SKILLS[k][1]) : null)),
           h('div', { class: 'rules-body', html: rulesHtml(g) })));
       }
     }
+    // On a phone the contents fold away (60 games in 10 groups is a screen and a half).
+    const phone = innerWidth <= 520;
+    const tocCard = phone ? h('details', { class: 'card mb manual-toc-card' }, h('summary', null, 'Contents: ' + TD.games.length + ' games'), toc)
+      : h('div', { class: 'card mb manual-toc-card' }, toc);
     app.appendChild(h('div', { class: 'manual' },
       h('section', { class: 'hero' }, h('h1', null, '📖 Train Day rule book'),
         h('p', null, 'How to play every game, with pictures. To print it or save it as a PDF, use Share → Print on the iPad.')),
-      h('div', { class: 'card mb manual-toc-card' }, toc), body));
+      tocCard, body));
   }
 
   // The pill on the home page says whether every file is saved on this device. It stops checking once the
@@ -258,7 +355,7 @@
       for (const f of files) if (cache && (await cache.match(f))) have++;
       if (!pill.isConnected) return;
       if (files.length && have === files.length) {
-        pill.textContent = '✓ Ready offline (' + TD.games.length + ' games saved on this device)';
+        pill.textContent = '✓ Ready offline (' + TD.games.length + ' games saved on ' + deviceWord() + ')';
         pill.className = 'offline-pill ok';
       } else if (tries > 40) {
         pill.textContent = 'Only ' + have + ' of ' + files.length + ' files saved. Reload once with internet.';
@@ -277,56 +374,77 @@
   // Rules HTML plus the game's thinking-cap and talk-about-it questions.
   function rulesHtml(g) {
     let html = g.rules || '<p>No rules written yet.</p>';
-    if (g.coach && g.coach.length) html += '<h3>🧢 Thinking cap questions</h3><ul>' + g.coach.map((q) => '<li>' + TD.esc(q) + '</li>').join('') + '</ul>';
-    if (g.debrief && g.debrief.length) html += '<h3>💬 Talk about it afterwards</h3><ul>' + g.debrief.map((q) => '<li>' + TD.esc(q) + '</li>').join('') + '</ul>';
+    const coach = TD.ask(g.coach || []), debrief = TD.ask(g.debrief || [], {}).concat((g.debrief || []).filter((x) => x && typeof x === 'object' && typeof x.when === 'function').map((x) => x.q)).filter((x, i, a) => x && a.indexOf(x) === i);
+    if (coach.length) html += '<h3>🧢 Thinking cap questions</h3><ul>' + coach.map((q) => '<li>' + TD.esc(q) + '</li>').join('') + '</ul>';
+    if (debrief.length) html += '<h3>💬 Talk about it afterwards</h3><ul>' + debrief.map((q) => '<li>' + TD.esc(q) + '</li>').join('') + '</ul>';
     return html;
   }
 
+  // How to play: the game's name, its chips, "🧭 Show me how" when the game has a guided turn, then the rules.
+  // Face to face, "↻ Turn" turns the drawer for the other side of the table.
   function showRules(g) {
-    const panel = h('div', { class: 'rules-panel', onclick: (e) => { if (e.target === panel) panel.remove(); } },
-      h('div', { class: 'rules-in' },
-        h('div', { class: 'row between rules-head' }, h('h2', null, (g.icon || '') + ' How to play'),
-          h('button', { class: 'btn ghost', onclick: () => panel.remove() }, 'Close')),
-        h('div', { class: 'row mb' },
-          h('span', { class: 'chip' }, '👥 ' + (g.players || '2–3')),
-          g.time ? h('span', { class: 'chip' }, '⏱ ' + g.time) : null,
-          g.needs ? h('span', { class: 'chip' }, '✏️ ' + g.needs) : null),
-        h('div', { class: 'rules-body', html: rulesHtml(g) })));
+    const guide = g.__guide;
+    const inner = h('div', { class: 'rules-in', 'data-turn-card': '' });
+    const panel = h('div', { class: 'rules-panel', onclick: (e) => { if (e.target === panel) panel.remove(); } }, inner);
+    inner.append(
+      h('div', { class: 'row between rules-head' },
+        h('div', { class: 'rules-title' }, h('div', { class: 'muted small rules-k' }, 'How to play'), h('h2', null, (g.icon ? g.icon + ' ' : '') + g.title)),
+        h('div', { class: 'row rules-acts' },
+          TD.faceToFace() ? h('button', { class: 'btn ghost', 'aria-label': 'Turn for the other side', onclick: () => inner.classList.toggle('td-turned') }, '↻ Turn') : null,
+          h('button', { class: 'btn ghost', onclick: () => panel.remove() }, 'Close'))),
+      h('div', { class: 'row mb' },
+        h('span', { class: 'chip' }, '👥 ' + (g.players || '2–3')),
+        g.time ? h('span', { class: 'chip' }, '⏱ ' + g.time) : null,
+        g.needs ? h('span', { class: 'chip' }, '✏️ ' + g.needs) : null),
+      guide && typeof guide.run === 'function' ? h('div', { class: 'rules-guide' },
+        h('button', { class: 'btn primary', onclick: () => { panel.remove(); document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove()); try { guide.run(); } catch (e) { console.error(e); } } }, TD.GUIDE_LABEL),
+        h('span', { class: 'muted small' }, 'A guided turn: the glowing spot shows where to tap.')) : null,
+      h('div', { class: 'rules-body', html: rulesHtml(g) }));
     document.body.appendChild(panel);
   }
 
   // ---------- start-of-game goal hint ----------
   // The first time a game's play screen appears in this app session, a light card shows the game's one-line goal
-  // (the rules' first <p class="goal">, or the paragraph under "Goal", or the blurb) with its picture. It ignores
-  // touches (pointer-events: none), so the first tap anywhere goes on to the game as usual and also hides the card.
+  // (TD.setGoal for this mode, game.goal, the rules' first <p class="goal">, the paragraph under "Goal", or the blurb)
+  // with its picture. Taps on the board go through to the game ("It goes away when you play") and hide the card; a
+  // tap on the card itself only closes it, so it never becomes a move nobody chose.
   // "Play screen": the first screen at mount (the setup card, or a game's own start card) has left the page.
-  // It waits while a pass cover, rules, a game-over card or a "Show me how" card is up, and while a game runs its own
-  // guided round (TD.guiding(true), data-guided on the game's root, or the older hidden <i class="td-guide"> marker).
-  // It is skipped when a TD.guide runs (the guide teaches the goal by doing).
+  // It waits while a pass cover, rules, a game-over card, the Thinking cap or a "Show me how" card is up, while a
+  // game runs its own guided round (TD.guiding(true), data-guided on the game's root, or the older hidden
+  // <i class="td-guide"> marker), and while the root holds a menu ([data-menu]: level lists, galleries, maker forms).
+  // It is skipped when a TD.guide runs (the guide teaches the goal by doing), when the game shows its own goal
+  // (.dd-goal, .ff-goal, [data-own-goal]), when the game was entered with Continue, and when the setup already showed
+  // the goal and the "First time?" card was offered.
+  // Placement: TD.freeSpot, where it covers least of the board, buttons, the turn banner and status lines. Face to
+  // face, a turned copy faces the far player in the top half and the other copy sits in the bottom half.
   const hinted = new Set();
   let hintStop = null;
-  function goalOf(g) {
-    const t = document.createElement('template');
-    t.innerHTML = g.rules || '';
-    let p = t.content.querySelector('p.goal');
-    if (!p) {
-      const head = [...t.content.querySelectorAll('h3')].find((x) => /^\s*goal\s*$/i.test(x.textContent));
-      const n = head && head.nextElementSibling;
-      if (n && n.tagName === 'P') p = n;
-    }
-    return ((p && p.textContent) || g.blurb || '').replace(/\s+/g, ' ').trim();
-  }
+  const goalOf = (g) => TD.goalText(g);
+  // The card's picture: TD.setGoal's icon (an emoji or an SVG string), else the game's icon.
+  const goalPic = (g) => {
+    const pic = h('div', { class: 'td-hint-pic', 'aria-hidden': 'true' });
+    const ic = TD.goalIcon ? TD.goalIcon(g) : (g.icon || '🎯');
+    if (/^\s*<svg[\s>]/i.test(ic)) pic.innerHTML = ic; else pic.textContent = ic;
+    return pic;
+  };
   function goalHint(g, root) {
     if (hinted.has(g.id)) return;
-    const text = goalOf(g);
-    if (!text) return;
-    const BLOCK = '.pass-cover, .celebrate, .rules-panel, .td-guide-offer';
+    if (!goalOf(g)) return;
+    const BLOCK = '.pass-cover, .celebrate, .rules-panel, .td-guide-offer, .td-coach';
     const guideLayer = () => document.querySelector('.td-guide:not([hidden])');
     const ownGuided = () => root.hasAttribute('data-guided') || !!root.querySelector('[data-guided], .td-guide[hidden]') || (TD.guiding && TD.guiding());
     const firstEl = () => root.querySelector('.setup') || [...root.children].find((x) => x.tagName !== 'STYLE' && x.tagName !== 'SCRIPT');
     let first = firstEl();
     const firstClass = first && first.className;
-    let card = null, timer = 0, stopped = false, waited = 0;
+    let card = null, timer = 0, stopped = false, waited = 0, resumed = false, offerSeen = false;
+    const setupGoal = !!root.querySelector('.setup-goal');
+    // Continue on a resume card: the family is back in a position they know; no goal card over it.
+    const onFirstClick = (e) => {
+      const b = e.target && e.target.closest && e.target.closest('button, a');
+      if (!b) return;
+      if (b.matches('[data-continue]') || /^\W*(continue|keep playing|carry on|resume|finish)\b/i.test((b.textContent || '').trim())) resumed = true;
+    };
+    root.addEventListener('click', onFirstClick, true);
     // A game that redraws its setup or start card (same class) is still on that screen.
     const rootObs = new MutationObserver(() => {
       if (!first || first.isConnected) return;
@@ -337,7 +455,7 @@
     // While the card is up, anything that should not sit under it (an overlay, a guide, a game's own guided round)
     // hides it again until that has gone.
     const covered = () => !!(document.querySelector(BLOCK) || guideLayer() || ownGuided());
-    const recheck = () => { if (card && covered()) { hide(); later(500); } };
+    const recheck = () => { if (document.querySelector('.td-guide-offer')) offerSeen = true; if (card && covered()) { hide(); later(500); } };
     const bodyObs = new MutationObserver(recheck);
     let watch = 0;
     const later = (ms) => { clearTimeout(timer); timer = setTimeout(tryShow, ms); };
@@ -346,7 +464,9 @@
       stopped = true; clearTimeout(timer); clearInterval(watch); rootObs.disconnect(); bodyObs.disconnect(); hide();
       document.removeEventListener('pointerdown', onTouch, true);
       document.removeEventListener('keydown', onTouch, true);
+      root.removeEventListener('click', onFirstClick, true);
       if (hintStop === stop) hintStop = null;
+      if (TD.onGoal === onGoal) TD.onGoal = null;
     };
     const hide = () => {
       if (!card) return;
@@ -354,97 +474,75 @@
       const c = card; card = null;
       c.remove(); removeEventListener('resize', place);
     };
-    // Where the card goes: in the biggest free band beside the board (above, below, left or right of it, under the
-    // header), so it covers no board. No band big enough: just under the header. Face to face (the game has a panel
-    // turned 180° for the far player): a second copy faces the far player, one in the top band and one in the bottom.
-    const boardRect = () => {
-      let best = null, area = 0;
-      root.querySelectorAll('svg, canvas, table, [class*="board"], [class*="grid"]').forEach((el) => {
-        if (el.closest('.td-hint') || (el.tagName === 'svg' && el.parentElement && el.parentElement.closest('svg'))) return;
-        const r = el.getBoundingClientRect();
-        if (r.width < 120 || r.height < 120 || r.height > innerHeight * 0.92) return;
-        const vis = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) * Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0));
-        if (vis > area) { area = vis; best = r; }
-      });
-      return best;
+    const onGoal = (t) => {
+      if (!card || !t) return;
+      card.querySelectorAll('.td-hint p').forEach((p) => { p.textContent = t; });
+      card.querySelectorAll('.td-hint-pic').forEach((p) => p.replaceWith(goalPic(g)));
     };
-    const faceToFace = () => [...root.querySelectorAll('*')].some((el) => {
-      const t = getComputedStyle(el).transform;
-      if (!t || t === 'none' || !el.offsetWidth) return false;
-      const m = /matrix\(([^,]+),\s*([^,]+),\s*([^,]+),\s*([^,]+)/.exec(t);
-      return m && +m[1] < -0.99 && +m[4] < -0.99;
-    });
     function place() {
       if (!card) return;
-      const W = innerWidth, H = innerHeight, gap = 10;
-      const top0 = (document.querySelector('.topbar') || { getBoundingClientRect: () => ({ bottom: 0 }) }).getBoundingClientRect().bottom + gap;
-      const bot0 = H - gap;
+      const W = innerWidth;
       const kids = [...card.children];
       const full = Math.min(460, W - 24);
-      const set = (el, x, y, w) => { el.style.width = Math.round(w) + 'px'; el.style.left = Math.round(x) + 'px'; el.style.top = Math.round(y) + 'px'; };
+      const head = document.querySelector('.topbar');
+      const top0 = (head ? head.getBoundingClientRect().bottom : 0) + 10, bot0 = innerHeight - 10;
+      const obs = TD.obstacles(root, [card]);
       // Height of a card at width w, normal or compact (no picture, no "tap" line).
-      const hOf = (el, w, compact) => { el.classList.toggle('compact', compact); el.style.width = w + 'px'; return el.offsetHeight; };
-      const b = boardRect();
-      const clampY = (y, ch) => Math.max(top0, Math.min(y, bot0 - ch));
-      const topRoom = b ? b.top - gap - top0 : -1, botRoom = b ? bot0 - (b.bottom + gap) : -1;
-      const sides = b ? [{ k: 'right', x: b.right + gap, w: W - gap - (b.right + gap) }, { k: 'left', x: gap, w: b.left - 2 * gap }].filter((x) => x.w >= 200) : [];
-      // Put el in the band above (where = 'top') or below the board; false if it does not fit even compact.
-      const inBand = (el, where) => {
-        const room = where === 'top' ? topRoom : botRoom;
-        for (const compact of [false, true]) {
-          const ch = hOf(el, full, compact);
-          if (room >= ch) { set(el, (W - full) / 2, clampY(where === 'top' ? b.top - gap - ch : b.bottom + gap, ch), full); return true; }
-        }
-        return false;
-      };
-      const inSide = (el, side, align) => {
-        if (!side) return false;
-        const w = Math.min(460, side.w), ch = hOf(el, w, w < 320);
-        const y = align === 'top' ? top0 : align === 'bottom' ? bot0 - ch : b.top + (b.height - ch) / 2;
-        set(el, side.x + (side.w - w) / 2, clampY(y, ch), w);
-        return true;
-      };
-      const atEdge = (el, where) => { const ch = hOf(el, full, true); set(el, (W - full) / 2, where === 'top' ? top0 : bot0 - ch, full); };
-      if (!b) { hOf(kids[0], full, false); set(kids[0], (W - full) / 2, top0, full); if (kids[1]) atEdge(kids[1], 'bottom'); return; }
-      if (kids.length === 2) { // face to face: the far copy (turned) at the top or left, the near copy at the bottom or right
-        const left = sides.find((x) => x.k === 'left'), right = sides.find((x) => x.k === 'right');
-        if (!inBand(kids[0], 'top') && !inSide(kids[0], left || right, 'top')) atEdge(kids[0], 'top');
-        if (!inBand(kids[1], 'bottom') && !inSide(kids[1], right || left, 'bottom')) atEdge(kids[1], 'bottom');
+      const hOf = (el, compact) => { el.classList.toggle('compact', !!compact); el.style.width = full + 'px'; return el.offsetHeight; };
+      const spotFor = (el, compact, region, prefer) => { const ch = hOf(el, compact); return TD.freeSpot(full, ch, { region, prefer, obstacles: obs }); };
+      const put = (el, sp) => { el.style.width = full + 'px'; el.style.left = Math.round(sp.x) + 'px'; el.style.top = Math.round(sp.y) + 'px'; };
+      if (kids.length === 2) { // face to face: the far copy (turned) in the top half, the near copy in the bottom half
+        const mid = (top0 + bot0) / 2;
+        const tops = { top: top0, bottom: mid }, bots = { top: mid, bottom: bot0 };
+        const fF = spotFor(kids[0], false, tops, 'top'), nF = spotFor(kids[1], false, bots, 'bottom');
+        const fC = spotFor(kids[0], true, tops, 'top'), nC = spotFor(kids[1], true, bots, 'bottom');
+        // Both copies the same size: compact for both if either needs it.
+        const compact = (fF.cost + nF.cost) - (fC.cost + nC.cost) > 3000;
+        hOf(kids[0], compact); hOf(kids[1], compact);
+        put(kids[0], compact ? fC : fF); put(kids[1], compact ? nC : nF);
         return;
       }
-      const order = botRoom >= topRoom ? ['bottom', 'top'] : ['top', 'bottom'];
-      // Prefer a band where the full card fits, then a side column, then a compact card in a band.
-      for (const where of order) { const ch = hOf(kids[0], full, false); if ((where === 'top' ? topRoom : botRoom) >= ch) return void inBand(kids[0], where); }
-      if (inSide(kids[0], sides.sort((p, q) => q.w - p.w)[0], 'middle')) return;
-      for (const where of order) if (inBand(kids[0], where)) return;
-      atEdge(kids[0], 'top');
+      const f = spotFor(kids[0], false, null, 'bottom'), c = spotFor(kids[0], true, null, 'bottom');
+      const compact = f.cost - c.cost > 3000;
+      hOf(kids[0], compact);
+      put(kids[0], compact ? c : f);
     }
     // Is the game's own screen what people see? (Not a pass cover or a game's own full-screen overlay.)
     const clear = () => {
-      if (document.querySelector(BLOCK) || ownGuided()) return false;
+      if (document.querySelector(BLOCK) || ownGuided() || root.querySelector('[data-menu]')) return false;
       const el = document.elementFromPoint(innerWidth / 2, innerHeight * 0.45);
       return !el || el === document.body || el === document.documentElement || app.contains(el);
     };
     function tryShow() {
       if (stopped || !root.isConnected) return stop();
       if (guideLayer()) { hinted.add(g.id); return stop(); }
+      if (resumed || TD.resumed || root.querySelector('.dd-goal, .ff-goal, [data-own-goal]') || (offerSeen && setupGoal)) { hinted.add(g.id); return stop(); }
       if (!clear()) { waited += 500; return waited > 300000 ? stop() : later(500); }
+      const text = goalOf(g);
+      if (!text) return stop();
       hinted.add(g.id);
-      const one = (far) => h('div', { class: 'td-hint' + (far ? ' far' : ''), role: far ? null : 'status', 'aria-hidden': far ? 'true' : null },
-        h('div', { class: 'td-hint-in' },
-          h('div', { class: 'td-hint-pic', 'aria-hidden': 'true' }, g.icon || '🎯'),
+      const one = (far) => {
+        const inEl = h('div', { class: 'td-hint-in' },
+          goalPic(g),
           h('div', { class: 'td-hint-txt' },
             h('div', { class: 'td-hint-k' }, 'Goal'),
             h('p', null, text),
-            h('div', { class: 'td-hint-tap' }, 'Tap anywhere to play'))));
-      card = h('div', { class: 'td-hint-wrap' }, faceToFace() ? [one(true), one(false)] : one(false));
+            h('div', { class: 'td-hint-tap' }, 'It goes away when you play')));
+        // A tap on the card closes it and goes nowhere else.
+        inEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); });
+        inEl.addEventListener('pointerup', (e) => { e.stopPropagation(); if (card) card.style.opacity = '0'; setTimeout(stop, 800); });
+        inEl.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); stop(); });
+        return h('div', { class: 'td-hint' + (far ? ' far' : ''), role: far ? null : 'status', 'aria-hidden': far ? 'true' : null }, inEl);
+      };
+      card = h('div', { class: 'td-hint-wrap' }, TD.faceToFace() ? [one(true), one(false)] : one(false));
       document.body.appendChild(card);
       place();
       addEventListener('resize', place);
+      TD.onGoal = onGoal;
       clearInterval(watch);
       watch = setInterval(() => { if (!card) clearInterval(watch); else recheck(); }, 400);
     }
-    function onTouch() { if (card) stop(); }
+    function onTouch(e) { if (e && e.target && e.target.closest && e.target.closest('.td-hint-in')) return; if (card) stop(); }
     document.addEventListener('pointerdown', onTouch, true);
     document.addEventListener('keydown', onTouch, true);
     bodyObs.observe(document.body, { childList: true });
@@ -453,15 +551,30 @@
     else later(700);
   }
 
+  // ---------- screen stays on during a game ----------
+  let wake = null;
+  const wantWake = () => {
+    if (!current || !navigator.wakeLock || document.visibilityState !== 'visible' || wake) return;
+    navigator.wakeLock.request('screen').then((w) => { wake = w; w.addEventListener('release', () => { if (wake === w) wake = null; }); if (!current) dropWake(); }).catch(() => {});
+  };
+  const dropWake = () => { if (wake) { const w = wake; wake = null; w.release().catch(() => {}); } };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wantWake(); });
+
+  // The 🧢 button shows only once play has begun: a thinking question means nothing on a setup screen.
+  let coachObs = null;
   function gamePage(id) {
     const g = TD.get(id);
     if (!g) { location.hash = '#/'; return; }
     current = g;
     TD.current = g;
-    coachBtn.classList.remove('hidden');
-    setTop((g.icon ? g.icon + ' ' : '') + g.title, true);
+    g.__guide = null; g.__goal = null; TD.resumed = false;
+    lastGameId = g.id;
+    setTop(g.title, 'game', g);
     const root = h('div', { class: 'game game-' + g.id });
     app.appendChild(root);
+    const coachFit = () => coachBtn.classList.toggle('hidden', !!root.querySelector('.setup, .td-resume'));
+    let cw = 0;
+    coachObs = new MutationObserver(() => { cancelAnimationFrame(cw); cw = requestAnimationFrame(coachFit); });
     try {
       const c = g.mount(root, { showRules: () => showRules(g), home: () => (location.hash = '#/') });
       cleanup = typeof c === 'function' ? c : null;
@@ -470,23 +583,52 @@
       console.error(e);
       root.appendChild(h('div', { class: 'card' }, 'Something went wrong loading this game: ' + e.message));
     }
+    coachFit();
+    coachObs.observe(root, { childList: true, subtree: true });
+    wantWake();
   }
 
+  // Back to the home page or the rule book puts you where you were, with a short outline on the game you left.
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  const restore = (y, fromGame, sel) => {
+    window.scrollTo(0, 0);
+    if (!y && !fromGame) return;
+    const go = () => {
+      if (y) window.scrollTo(0, y);
+      if (!fromGame || !lastGameId) return;
+      const el = document.querySelector(sel(lastGameId));
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.bottom < 60 || r.top > innerHeight) el.scrollIntoView({ block: 'center' });
+      el.classList.add('was-here');
+      setTimeout(() => el.classList.remove('was-here'), 1800);
+    };
+    requestAnimationFrame(() => requestAnimationFrame(go));
+  };
+
   function route() {
+    if (lastRoute === 'home') homeY = window.scrollY; else if (lastRoute === 'manual') manualY = window.scrollY;
+    const cameFrom = lastRoute;
     if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
     if (hintStop) hintStop();
     if (TD.guideCancel) TD.guideCancel();
     if (TD.guiding) TD.guiding(false);
-    document.querySelectorAll('.rules-panel, .pass-cover, .celebrate, .td-hint-wrap').forEach((n) => n.remove());
+    if (coachObs) { coachObs.disconnect(); coachObs = null; }
+    document.querySelectorAll('.rules-panel, .pass-cover, .celebrate, .td-hint-wrap, .td-coach, .td-ask, .td-toast').forEach((n) => n.remove());
     current = null;
     TD.current = null;
+    if (TD.faceToFace) TD.faceToFace(null);
     coachBtn.classList.add('hidden');
     TD.clear(app);
-    window.scrollTo(0, 0);
     trail.push(location.hash);
     if (trail.length > 50) trail.splice(0, trail.length - 50);
     const m = location.hash.match(/^#\/g\/([\w-]+)/);
-    if (m) gamePage(m[1]); else if (location.hash === '#/manual') manual(); else home();
+    if (m) { lastRoute = 'game'; window.scrollTo(0, 0); gamePage(m[1]); }
+    else {
+      dropWake();
+      if (location.hash === '#/manual') { lastRoute = 'manual'; manual(); restore(manualY, cameFrom === 'game', (id) => '#m-' + id); }
+      else { lastRoute = 'home'; home(); restore(homeY, cameFrom === 'game', (id) => '.tile[data-id="' + id + '"]'); if (pendingUpdate) showUpdate(); }
+    }
   }
 
   // Back: return to the screen we came from when that was the home page or the rule book, so the browser's own
@@ -498,10 +640,19 @@
     if (prev !== undefined && (isHome(prev) || (prev === '#/manual' && here.startsWith('#/g/')))) history.back();
     else location.hash = '#/';
   };
-  rulesBtn.onclick = () => current && showRules(current);
+  rulesBtn.onclick = () => { if (current) showRules(current); else if (lastRoute === 'home') location.hash = '#/manual'; };
   coachBtn.onclick = () => TD.coach(current);
+  // iOS Safari shows :active on touch only when a touchstart listener exists.
+  document.addEventListener('touchstart', () => {}, { passive: true });
+  // Installed on the iPad there is no reload button: a long press on the title reloads.
+  if (standalone()) {
+    let lp = 0;
+    topTitle.addEventListener('pointerdown', () => { clearTimeout(lp); lp = setTimeout(() => location.reload(), 800); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => topTitle.addEventListener(ev, () => clearTimeout(lp)));
+  }
   // Sound: off until someone turns it on (a quiet carriage); the choice is remembered on this device.
   // td-fx.js adds TD.sound (soft sounds made in code); its per-session quiet mode is not used: the saved choice is.
+  // TD.beep's old sounds map to the same soft sounds, at one volume.
   if (TD.sound) { TD.sound.QUIET_CARRIAGE = false; if (TD.sound.applyToBeep) TD.sound.applyToBeep(); }
   const paintSound = () => {
     soundBtn.textContent = '';
@@ -510,14 +661,36 @@
     soundBtn.setAttribute('aria-pressed', String(!TD.muted()));
     soundBtn.title = TD.muted() ? 'Sound is off' : 'Sound is on';
   };
-  soundBtn.onclick = () => { TD.store.set('muted', !TD.muted()); paintSound(); };
+  // Turning sound on plays a chime inside the tap: it confirms the choice and unlocks audio on the iPad.
+  soundBtn.onclick = () => {
+    const on = TD.muted();
+    if (TD.sound && TD.sound.setOn) { TD.sound.setOn(on); if (on) TD.sound('chime'); } else TD.store.set('muted', !on);
+    paintSound();
+  };
   paintSound();
+
+  // ---------- updates ----------
+  // When a new version has taken over, offer a one-tap reload. During a game the bar waits for the home page or for
+  // the game-over card, so nobody taps "Update now" in the middle of a move.
+  let pendingUpdate = false;
+  function showUpdate() {
+    pendingUpdate = false;
+    if (document.querySelector('.td-update')) return;
+    const bar = TD.h('div', { class: 'td-update', role: 'status' },
+      TD.h('span', null, '✨ A new version of Train Day is ready. Saved games are kept.'),
+      TD.h('button', { class: 'btn sun', onclick: () => location.reload() }, 'Update now'),
+      TD.h('button', { class: 'btn ghost', onclick: () => bar.remove() }, 'Later'));
+    document.body.appendChild(bar);
+  }
+  TD.showUpdate = showUpdate;
+  window.addEventListener('td:gameover', () => { if (pendingUpdate) showUpdate(); });
+
   window.addEventListener('hashchange', route);
   route();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    // Updates: check whenever the app comes back to the screen (and every 30 minutes). When a new version has
-    // taken over, offer a one-tap reload. Saved games live in localStorage, so they survive the reload.
+    // Updates: check whenever the app comes back to the screen (and every 30 minutes). Saved games live in
+    // localStorage, so they survive the reload.
     navigator.serviceWorker.register('sw.js').then((reg) => {
       const check = () => { if (navigator.onLine !== false) reg.update().catch(() => {}); };
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
@@ -526,12 +699,8 @@
     let hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController) { hadController = true; return; } // first install, nothing to update
-      if (document.querySelector('.td-update')) return;
-      const bar = TD.h('div', { class: 'td-update', role: 'status' },
-        TD.h('span', null, '✨ A new version of Train Day is ready. Saved games are kept.'),
-        TD.h('button', { class: 'btn sun', onclick: () => location.reload() }, 'Update now'),
-        TD.h('button', { class: 'btn ghost', onclick: () => bar.remove() }, 'Later'));
-      document.body.appendChild(bar);
+      if (current && !document.querySelector('.celebrate.td-over')) { pendingUpdate = true; return; }
+      showUpdate();
     });
   }
 })();

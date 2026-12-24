@@ -11,10 +11,16 @@
 //   Taps on a draggable piece arrive as Draggable's own click ~50 ms later; games that need exact tap order can
 //   read taps on pointerup instead.
 //   TD.fx.sequence([...]), TD.fx.wait(ms), TD.fx.skip()
-//   TD.fx.drag(el, { targets, legal, onHover, onDrop, onCancel, bounds })
+//   TD.fx.drag(el, { targets, legal, onHover, onDrop, onCancel, bounds, fingerLift })   on touch the lifted piece is
+//                                   drawn 28 px toward the far edge (fingerLift: px, 0 = off)
 //   TD.fx.dice(container, n, { values, seed, onSettled })
 //   TD.fx.transition(updateFn)
-//   TD.sound(name), TD.sound.enabled(), TD.sound.setOn(bool), TD.sound.applyToBeep()
+//   TD.fx.budget(ms) -> { cancel }                wall-clock deadline: skip() when ms pass
+//   TD.fx.endCard(show, { min, max }) -> ready()   end card at least min ms after the win, at most max (wall clock)
+//   TD.sound(name, { volume, force }), TD.sound.enabled(), TD.sound.setOn(bool), TD.sound.unlock(),
+//   TD.sound.applyToBeep() (TD.beep's old names map to these soft sounds)
+//   Touch taps: WebKit can send a click 700 ms or more after pointerup. A game that handles pointerup and then ignores
+//   "the following click" should use a flag that the next pointerdown clears, not a time window.
 (function () {
   'use strict';
   const TD = window.TD || (window.TD = {});
@@ -479,7 +485,8 @@
     if (fx.still() || !ms) return Promise.resolve();
     const g = gs();
     // An empty tween, not delayedCall: a delayedCall reports duration() 0, which run() would finish at once.
-    if (g) return run((fin) => g.to({}, { duration: D(ms / 1000), onComplete: fin, onInterrupt: fin }));
+    // Frames can be throttled (Low Power Mode, a half-hidden tab): a wall-clock timer ends the wait on time anyway.
+    if (g) return run((fin) => { const tw = g.to({}, { duration: D(ms / 1000), onComplete: fin, onInterrupt: fin }); setTimeout(() => { if (tw.isActive() || tw.progress() < 1) tw.progress(1); }, D(ms / 1000) * 1000 + 120); return tw; });
     return new Promise((res) => { const t = { fire: () => { clearTimeout(t.id); timers.delete(t); res(); } }; t.id = setTimeout(t.fire, ms); timers.add(t); });
   };
   // TD.fx.sequence(steps) -> Promise. Steps run one after another; each is a function returning a Promise (or not),
@@ -515,6 +522,22 @@
     } finally { quietCues--; instant--; }
   };
   fx.busy = () => live.size + timers.size + views.size > 0;
+  // TD.fx.endCard(show, { min = 900, max = 2500 }) -> ready(): call it at the winning tap. Call ready() when the win
+  //   glow is done; show() runs once, at least min ms after the winning tap, and at the latest max ms after it even
+  //   if frames are throttled and ready() comes late.
+  fx.endCard = function (show, opts) {
+    const o = opts || {}, t0 = performance.now(), min = o.min == null ? 900 : o.min;
+    let fired = false;
+    const fire = () => { if (fired) return; fired = true; clearTimeout(cap); try { show(); } catch (e) { console.error(e); } };
+    const cap = setTimeout(fire, o.max || 2500);
+    return () => { const wait = min - (performance.now() - t0); if (wait > 0) setTimeout(fire, wait); else fire(); };
+  };
+  // TD.fx.budget(ms) -> { cancel() }: a wall-clock deadline for a long effect. When ms pass, TD.fx.skip() lands
+  //   everything at once. Frame-driven caps run long on slow devices; this one does not.
+  fx.budget = function (ms) {
+    const id = setTimeout(() => fx.skip(), ms);
+    return { cancel() { clearTimeout(id); } };
+  };
 
   // ---------- view transitions ----------
   // TD.fx.transition(updateFn) -> Promise: cross-fades the page from before to after updateFn (screen changes).
@@ -587,10 +610,23 @@
       if (t) { t.classList.add('td-fx-hover'); const m = marks.get(t); if (m) m.classList.add('hover'); cue(o.hoverSound === undefined ? null : o.hoverSound); }
       if (o.onHover) o.onHover(t, el);
     };
-    let rects = [], c0 = null, p0 = null;
+    let rects = [], c0 = null, p0 = null, touch = false, off = { x: 0, y: 0 };
+    // On touch the lifted piece is drawn about 28 px toward the far edge (o.fingerLift, 0 turns it off), so the finger
+    // does not hide it. The shift is in the piece's own frame: up for the near seat, down on a board turned 180°.
+    // Targets are then read where the piece is drawn, not under the finger.
+    const fingerLift = () => {
+      const px = o.fingerLift != null ? +o.fingerLift : 28;
+      off = { x: 0, y: 0 };
+      if (!touch || !px) return;
+      const a = fx.where(el);
+      el.style.translate = '0 ' + -px + 'px';
+      const b = fx.where(el);
+      off = { x: b.x - a.x, y: b.y - a.y };
+    };
+    const unlift = () => { if (el.style.translate) el.style.translate = ''; off = { x: 0, y: 0 }; };
     // Where the piece's centre is now: its centre at press plus how far the pointer has moved (no ticker lag).
     const pick = (d) => {
-      const p = d && c0 && p0 ? { x: c0.x + d.pointerX - p0.x, y: c0.y + d.pointerY - p0.y } : fx.where(el);
+      const p = d && c0 && p0 ? { x: c0.x + d.pointerX - p0.x + off.x, y: c0.y + d.pointerY - p0.y + off.y } : fx.where(el);
       if (isEl(o.bounds)) { const b = o.bounds.getBoundingClientRect(); p.x = Math.max(b.left, Math.min(b.right, p.x)); p.y = Math.max(b.top, Math.min(b.bottom, p.y)); }
       let best = null, bd = Infinity;
       for (const { t, r, c } of rects) {
@@ -626,7 +662,11 @@
       // Buttons and links don't drag by default in Draggable; pieces drawn as buttons need this.
       dragClickables: o.clickables != null ? !!o.clickables : (el.tagName === 'BUTTON' || el.tagName === 'A'),
       zIndexBoost: false, // Draggable's boost leaves a pressed piece at z-index 1000, above covers and end cards
-      onPress() { start = getXY(el); c0 = fx.where(el); p0 = { x: this.pointerX, y: this.pointerY }; },
+      onPress() {
+        start = getXY(el); c0 = fx.where(el); p0 = { x: this.pointerX, y: this.pointerY };
+        const ev = this.pointerEvent;
+        touch = !!(ev && (ev.pointerType === 'touch' || /^touch/.test(ev.type || '')));
+      },
       onDragStart() {
         dragging = true;
         hold(el);
@@ -636,6 +676,7 @@
         showMarks();
         el.classList.add('td-fx-dragging');
         if (isSvg(el) && o.raise !== false && el.parentNode && el.parentNode.lastChild !== el) el.parentNode.appendChild(el);
+        fingerLift();
         g.to(el, { scale: o.liftScale || 1.12, duration: D(0.12), ease: 'power2.out', transformOrigin: '50% 50%', smoothOrigin: false, overwrite: 'auto' });
         cue(o.pickSound === undefined ? 'pick' : o.pickSound);
         if (o.onStart) o.onStart(el);
@@ -645,6 +686,7 @@
         dragging = false;
         swallowClicksUntil = performance.now() + 350; // the browser may send a click for the finger that dragged
         const t = pick(this);
+        unlift();
         setHover(null);
         clearMarks();
         el.classList.remove('td-fx-dragging');
@@ -664,7 +706,7 @@
     el.setAttribute('data-td-drag', '');
     const ctl = {
       el, draggable: inst, get active() { return dragging; },
-      kill() { clearMarks(); el.classList.remove('td-fx-dragging'); el.removeAttribute('data-td-drag'); try { inst.kill(); } catch (e) { /* gone */ } drags.delete(ctl); },
+      kill() { clearMarks(); unlift(); el.classList.remove('td-fx-dragging'); el.removeAttribute('data-td-drag'); try { inst.kill(); } catch (e) { /* gone */ } drags.delete(ctl); },
       enable() { inst.enable(); }, disable() { inst.disable(); },
     };
     drags.add(ctl);
@@ -846,7 +888,8 @@
 
   // ---------- sound ----------
   // TD.sound(name, { volume }) plays a short, quiet sound made in code. Names: tap, wood-click, pick, place, slide,
-  // capture, splash, boom-soft, chime, pop, page, nope, roll, win-soft. It plays only when TD.sound.enabled().
+  // capture, splash, boom-soft, chime, pop, page, nope, roll, win-soft, bell. It plays only when TD.sound.enabled()
+  // (or with { force: true }: the timer's bell, which has its own switch).
   // Quiet carriage: TD.sound.QUIET_CARRIAGE (default true) keeps sound off each session until someone turns it on
   // with TD.sound.setOn(true). TD.muted() (core.js) still turns everything off.
   const SKEY = 'td:sound-session';
@@ -862,7 +905,8 @@
         const ch = noiseBuf.getChannelData(0); const r = rng(7);
         for (let i = 0; i < ch.length; i++) ch[i] = r() * 2 - 1;
       }
-      if (ctx.state === 'suspended') ctx.resume();
+      // iOS leaves the context 'interrupted' after a lock or an app switch; resume anything that is not running.
+      if (ctx.state !== 'running' && ctx.resume) ctx.resume().catch(() => {});
       return ctx;
     } catch (e) { return null; }
   };
@@ -908,10 +952,14 @@
     nope: (t) => { tone(t, 247, 0.09, { type: 'triangle', vol: 0.06 }); tone(t + 0.1, 196, 0.13, { type: 'triangle', vol: 0.06 }); },
     roll: (t) => { [0, 0.07, 0.15, 0.26].forEach((d, i) => noise(t + d, 0.03, { f: 1700 + i * 180, q: 6, vol: 0.28 - i * 0.04 })); },
     'win-soft': (t) => { [523.25, 659.25, 783.99].forEach((f, i) => tone(t + i * 0.11, f, 0.4, { vol: 0.05 })); },
+    // The timer's bell: three clear strikes, louder than the piece sounds, so a table looking at paper hears it.
+    bell: (t) => { [0, 0.42, 0.84].forEach((d) => { tone(t + d, 1318.5, 0.7, { vol: 0.16 }); tone(t + d, 1975.5, 0.4, { vol: 0.05 }); tone(t + d + 0.002, 659.25, 0.5, { vol: 0.06 }); }); },
   };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ctx && ctx.state !== 'running') { try { ctx.resume().catch(() => {}); } catch (e) { /* closed */ } } });
   let lastPlay = {};
+  // opts.force plays even with sound off (the timer's bell, which has its own switch).
   TD.sound = function (name, opts) {
-    if (!TD.sound.enabled() || !SOUNDS[name]) return false;
+    if ((!TD.sound.enabled() && !(opts && opts.force)) || !SOUNDS[name]) return false;
     const now = performance.now();
     if (lastPlay[name] && now - lastPlay[name] < 40) return false; // a pile of identical sounds at once reads as noise
     lastPlay[name] = now;
@@ -933,11 +981,14 @@
     return TD.sound.enabled();
   };
   TD.sound.toggle = () => TD.sound.setOn(!TD.sound.enabled());
-  // Make core.js's TD.beep follow the quiet-carriage default too (the platform owner calls this once).
+  // Unlock audio inside a tap (iPad Safari starts audio only in a user gesture). Safe to call often.
+  TD.sound.unlock = () => !!audio();
+  // Make core.js's TD.beep use these soft sounds at one volume, and follow the quiet-carriage default
+  // (the platform owner calls this once). Old names: win, good, bad, tick, done.
+  const BEEP = { win: 'win-soft', good: 'pop', bad: 'nope', tick: 'tap', done: 'chime' };
   TD.sound.applyToBeep = () => {
     if (!TD.beep || TD.beep.__tdq) return;
-    const inner = TD.beep;
-    TD.beep = function (k) { if (TD.sound.enabled()) inner(k); };
+    TD.beep = function (k) { if (TD.sound.enabled()) TD.sound(BEEP[k || 'tick'] || (SOUNDS[k] ? k : 'tap')); };
     TD.beep.__tdq = true;
   };
 })();
