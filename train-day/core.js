@@ -339,23 +339,67 @@
     document.body.appendChild(ov);
   };
 
+  // ---------- today's tally (memory only) ----------
+  // Wins per game for this app session, so "Play again" shows how the rounds are going. Nothing is stored:
+  // closing the app resets it. tallies: gameId -> [{ name, color, n }] in the order players first appear.
+  const tallies = new Map();
+  let lastWin = null; // { id, name } counted by the last game-over card, so a replaced card can take it back
+  const tallyName = (w) => (w && typeof w === 'object' ? w.name : w);
+  // TD.tally(gameId) -> [{ name, color, n }] (a copy); TD.tallyText(gameId) -> 'Today: Shakti 2 · Appa 1' or ''.
+  TD.tally = (id) => (tallies.get(id) || []).map((x) => Object.assign({}, x));
+  TD.tallyText = (id) => {
+    const t = tallies.get(id) || [];
+    return t.length ? 'Today: ' + t.map((x) => x.name + ' ' + x.n).join(' · ') : '';
+  };
+  const tallyAdd = (id, players, winner) => {
+    if (!tallies.has(id)) tallies.set(id, []);
+    const t = tallies.get(id);
+    const row = (p) => {
+      const name = String(tallyName(p) || '').trim();
+      if (!name) return null;
+      let r = t.find((x) => x.name === name);
+      if (!r) { r = { name, color: (p && p.color) || null, n: 0 }; t.push(r); }
+      else if (p && p.color) r.color = p.color;
+      return r;
+    };
+    (players || []).forEach(row);
+    // An array with one name is a win; with two or more it is a tie, which adds nothing.
+    const w = Array.isArray(winner) ? (winner.length === 1 ? winner[0] : null) : winner;
+    const r = w != null ? row(w) : null;
+    if (r) r.n++;
+    return r ? { id, name: r.name } : null;
+  };
+
   // Call once when a whole game is over (not for a round or a line). Shows a short celebration,
   // then two Talk-about-it questions, then (after 3 games of the same thing in a row) a nudge to switch.
-  // opts: { title, sub, color }
+  // opts: { title, sub, color, questions,
+  //         winner,   optional: the winning player object ({ name, color }) or name. Pass null for a draw, or an
+  //                   array of the tied players. When the key is present the card shows today's running tally for
+  //                   this game ("Today: Shakti 2 · Appa 1"). Games that leave it out show no tally.
+  //         players } optional: everyone in this game, so players with no wins yet show as 0.
   // streakN counts games of the same game in a row; boardRun counts pass-the-iPad games in a row of any kind.
-  // Both live only in memory: nothing about play history is stored.
+  // Both, and the tally, live only in memory: nothing about play history is stored.
   let streakId = null, streakN = 0, boardRun = 0;
   TD.gameOver = function (opts) {
     opts = opts || {};
     const g = TD.current || {};
     // A second call while the first card is still up (e.g. undo, then win again) replaces the card and
-    // doesn't count as another game in a row.
+    // doesn't count as another game in a row, or as another win.
     const prev = document.querySelector('.celebrate.td-over');
-    if (prev) prev.remove();
-    else {
+    if (prev) {
+      prev.remove();
+      if (lastWin) {
+        const r = (tallies.get(lastWin.id) || []).find((x) => x.name === lastWin.name);
+        if (r && r.n > 0) r.n--;
+      }
+    } else {
       if (g.id === streakId) streakN++; else { streakId = g.id; streakN = 1; }
       boardRun = g.kind === 'board' ? boardRun + 1 : 0;
     }
+    lastWin = null;
+    const tallyOn = 'winner' in opts && g.id;
+    if (tallyOn) lastWin = tallyAdd(g.id, opts.players, opts.winner);
+    const tallyText = tallyOn ? TD.tallyText(g.id) : '';
     TD.beep('win');
     const own = TD.shuffle(g.debrief || []);
     // The game's own questions first; general ones only fill gaps. opts.questions overrides both.
@@ -367,6 +411,10 @@
       TD.h('div', { class: 'celebrate-in' },
         TD.h('div', { class: 'celebrate-emoji' }, '🎉'),
         TD.h('h2', null, opts.title || 'Game over'), opts.sub ? TD.h('p', null, opts.sub) : null,
+        tallyText ? TD.h('p', { class: 'td-tally', 'aria-label': tallyText },
+          'Today: ', (tallies.get(g.id) || []).map((x, i) => [i ? ' · ' : null,
+            TD.h('span', { class: 'td-tally-p' }, x.color ? TD.h('i', { class: 'dot', style: 'background:' + x.color }) : null,
+              x.name + ' ' + x.n)])) : null,
         TD.h('div', { class: 'talk-card' },
           TD.h('h3', null, '💬 Talk about it'),
           TD.h('p', { class: 'small' }, g.coop ? 'Everyone answers.' : 'Everyone answers, winner and loser.'),
@@ -395,29 +443,63 @@
   // TD.guide(steps, opts) → Promise<boolean> (true if finished, false if skipped).
   // steps: [{ target: selector | Element | () => Element, text: 'Tap the glowing square.',
   //           next: false (default: wait for a tap on the target) | true (show a Next button instead),
-  //           wait: ms to pause after the tap before the next step (default 450, lets the game repaint) }]
+  //           wait: ms to pause after the tap before the next step (default 450, lets the game repaint),
+  //           until: optional () => bool. The step moves on only once it returns true: checked after each tap inside
+  //                  the target and every 250 ms. With until, there is no Next button unless next: true. (A non-function
+  //                  until is ignored here, so games that keep their own string names for it work as before.) }]
   // Everything except the target is dimmed and blocked; the target glows and stays tappable, so the game's own
-  // click handler runs. A Skip button is always visible. Targets are looked up again for every step, so games may
-  // repaint freely. opts: { id } marks the guide as seen (TD.guideSeen(id)).
+  // click handler runs. The bubble sits below the target if it fits, else above, else beside it, always inside the
+  // screen; it holds a small Skip button next to the step counter. Targets are looked up again for every step, so
+  // games may repaint freely. opts: { id } marks the guide as seen (TD.guideSeen(id)) when it finishes or is skipped.
+  // TD.guideCancel() closes a running guide (its promise resolves false) and removes any "Show me how?" card, without
+  // marking anything seen; app.js calls it when the page changes, so a guide never follows the family into another
+  // game. Games may also call it, e.g. when they unmount.
   TD.guideSeen = (id) => !!TD.store.get('guide:' + id, false);
+  let guideStop = null;
+  TD.guideCancel = () => {
+    if (guideStop) guideStop();
+    document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+  };
   TD.guide = function (steps, opts) {
     opts = opts || {};
     const { h } = TD;
+    if (guideStop) guideStop(); // only one guide at a time
     return new Promise((resolve) => {
-      let i = -1, done = false, raf = 0, curEl = null;
+      let i = -1, done = false, raf = 0, curEl = null, moving = false, poll = 0;
+      const untilOf = (st) => (st && typeof st.until === 'function' ? st.until : null);
+      const untilOk = (st) => { try { return !!untilOf(st)(); } catch (e) { return false; } };
+      // Move on after a short pause (lets the game repaint). A quick double tap moves on one step, not two.
+      const advance = (ms) => {
+        if (moving || done) return;
+        moving = true;
+        setTimeout(() => { moving = false; if (!done) show(); }, ms);
+      };
       const layer = h('div', { class: 'td-guide' });
       const blocks = [0, 1, 2, 3].map(() => h('div', { class: 'td-guide-dim' }));
       const ring = h('div', { class: 'td-guide-ring' });
       const bubble = h('div', { class: 'td-guide-bubble', role: 'status' });
-      const skip = h('button', { class: 'btn ghost td-guide-skip' }, 'Skip');
+      const skip = h('button', { class: 'td-guide-skip', type: 'button' }, 'Skip');
+      // Reads the safe-area insets (notch, home indicator) so the bubble stays clear of them.
+      const safe = h('div', { style: 'position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' });
       blocks.forEach((b) => layer.appendChild(b));
-      layer.appendChild(ring); layer.appendChild(bubble); layer.appendChild(skip);
+      layer.appendChild(safe); layer.appendChild(ring); layer.appendChild(bubble);
       document.body.appendChild(layer);
-      const find = (t) => (typeof t === 'function' ? t() : typeof t === 'string' ? document.querySelector(t) : t);
+      let ins = { t: 0, r: 0, b: 0, l: 0 };
+      const readInsets = () => { const cs = getComputedStyle(safe); ins = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 }; };
+      readInsets();
+      // A target function that throws (the game repainted mid-step) counts as "not there yet".
+      const find = (t) => { try { return typeof t === 'function' ? t() : typeof t === 'string' ? document.querySelector(t) : t; } catch (e) { return null; } };
+      const stop = () => {
+        if (done) return false; done = true;
+        guideStop = null;
+        cancelAnimationFrame(raf); clearInterval(poll); document.removeEventListener('click', onClick, true);
+        layer.remove();
+        return true;
+      };
+      guideStop = () => { if (stop()) resolve(false); }; // cancel: closes, resolves false, marks nothing
       const finish = (ok) => {
-        if (done) return; done = true;
-        cancelAnimationFrame(raf); document.removeEventListener('click', onClick, true);
-        layer.remove(); if (opts.id) TD.store.set('guide:' + opts.id, true); resolve(ok);
+        if (!stop()) return;
+        if (opts.id) TD.store.set('guide:' + opts.id, true); resolve(ok);
       };
       skip.onclick = (e) => { e.stopPropagation(); finish(false); };
       const place = () => {
@@ -434,12 +516,23 @@
           const set = (b, l, t, w, hh) => { b.style.left = l + 'px'; b.style.top = t + 'px'; b.style.width = Math.max(0, w) + 'px'; b.style.height = Math.max(0, hh) + 'px'; };
           set(blocks[0], 0, 0, W, y0); set(blocks[1], 0, y1, W, H - y1); set(blocks[2], 0, y0, x0, y1 - y0); set(blocks[3], x1, y0, W - x1, y1 - y0);
           ring.style.display = ''; Object.assign(ring.style, { left: x0 + 'px', top: y0 + 'px', width: (x1 - x0) + 'px', height: (y1 - y0) + 'px' });
-          const below = y1 + 140 < H;
-          bubble.style.top = (below ? y1 + 12 : Math.max(8, y0 - 12 - bubble.offsetHeight)) + 'px';
+          // Below if it fits, else above, else beside (right, then left); clamped inside the safe area.
+          const bw = bubble.offsetWidth, bh = bubble.offsetHeight, m = 12;
+          const T = ins.t + 8, B = H - ins.b - 8, L = ins.l + 8, R = W - ins.r - 8;
+          const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, Math.max(lo, hi)));
+          const cx = clamp((x0 + x1) / 2 - bw / 2, L, R - bw);
+          let top, left = cx;
+          if (y1 + m + bh <= B) top = y1 + m;
+          else if (y0 - m - bh >= T) top = y0 - m - bh;
+          else if (x1 + m + bw <= R) { left = x1 + m; top = clamp((y0 + y1) / 2 - bh / 2, T, B - bh); }
+          else if (x0 - m - bw >= L) { left = x0 - m - bw; top = clamp((y0 + y1) / 2 - bh / 2, T, B - bh); }
+          else top = (H - y1 > y0) ? clamp(y1 + m, T, B - bh) : clamp(y0 - m - bh, T, B - bh); // no room: the bigger side
+          bubble.style.top = Math.round(top) + 'px'; bubble.style.left = Math.round(left) + 'px';
         } else {
           blocks.forEach((b, k) => { b.style.left = '0px'; b.style.top = k ? '0px' : '0px'; b.style.width = k ? '0px' : W + 'px'; b.style.height = k ? '0px' : H + 'px'; });
           ring.style.display = 'none';
           bubble.style.top = Math.round(H * 0.35) + 'px';
+          bubble.style.left = Math.round((W - bubble.offsetWidth) / 2) + 'px';
         }
         raf = requestAnimationFrame(place);
       };
@@ -451,23 +544,34 @@
         if (curEl && curEl.scrollIntoView) curEl.scrollIntoView({ block: 'nearest', behavior: 'instant' in document.documentElement.style ? 'instant' : 'auto' });
         TD.clear(bubble);
         bubble.appendChild(h('p', null, st.text));
-        if (st.next || !st.target) bubble.appendChild(h('button', { class: 'btn primary', onclick: (e) => { e.stopPropagation(); show(); } }, i === steps.length - 1 ? 'Got it' : 'Next'));
-        bubble.appendChild(h('div', { class: 'td-guide-count' }, (i + 1) + ' of ' + steps.length));
+        if (st.next || (!st.target && !untilOf(st))) bubble.appendChild(h('button', { class: 'btn primary', onclick: (e) => { e.stopPropagation(); show(); } }, i === steps.length - 1 ? 'Got it' : 'Next'));
+        bubble.appendChild(h('div', { class: 'td-guide-foot' }, h('span', { class: 'td-guide-count' }, (i + 1) + ' of ' + steps.length), skip));
+        readInsets();
       };
       // Taps on the target pass through to the game; we only watch them to move on.
       function onClick(e) {
         const st = steps[i];
-        if (!st || st.next || !st.target || !curEl) return;
-        if (curEl.contains(e.target)) setTimeout(show, st.wait == null ? 450 : st.wait);
+        if (moving || !st || !curEl || !curEl.contains(e.target)) return;
+        const ms = st.wait == null ? 450 : st.wait;
+        if (untilOf(st)) { setTimeout(() => { if (!done && steps[i] === st && untilOk(st)) advance(0); }, Math.min(ms, 300)); return; }
+        if (st.next || !st.target) return;
+        advance(ms);
       }
       document.addEventListener('click', onClick, true);
+      poll = setInterval(() => { const st = steps[i]; if (untilOf(st) && untilOk(st)) advance(st.wait == null ? 300 : st.wait); }, 250);
       show(); place();
     });
   };
+  // TD.guiding(true) while a game runs its own guided round (not TD.guide), TD.guiding(false) when it ends;
+  // TD.guiding() reads it. app.js keeps the start-of-game goal card hidden while it is on. Setting data-guided on the
+  // game's root element does the same. The flag is cleared when the page changes.
+  let guidingOn = false;
+  TD.guiding = (on) => { if (on !== undefined) guidingOn = !!on; return guidingOn; };
   // A small "Show me how?" card for a game's first play. Calls run() if they say yes.
   TD.offerGuide = function (id, run, label) {
     if (TD.guideSeen(id)) return;
     const { h } = TD;
+    document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
     const card = h('div', { class: 'td-guide-offer card' },
       h('p', null, label || 'First time? Want a quick guided turn?'),
       h('div', { class: 'row' },

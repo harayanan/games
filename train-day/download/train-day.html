@@ -226,31 +226,44 @@ textarea.field { min-height: 110px; resize: vertical; line-height: 1.4; }
 .offline-pill.warn { background: #fde3d8; color: #8a2d0e; }
 
 .filters { margin: 8px 0 14px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+/* Picture tiles: a big icon on a soft panel (blue: on the iPad, yellow: play together), then the name.
+   The whole tile is one button: one tap opens the game. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
 .tile {
-  background: var(--paper); border: 2px solid var(--line); border-radius: 18px; padding: 16px;
-  text-align: left; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 3px 0 var(--line);
-  min-height: 170px;
+  background: var(--paper); border: 2px solid var(--line); border-radius: 20px; padding: 0; overflow: hidden;
+  text-align: left; display: flex; flex-direction: column; box-shadow: 0 3px 0 var(--line);
 }
 .tile:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--line); }
-.tile.k-board { border-top: 6px solid #a9cfd9; }
-.tile.k-table { border-top: 6px solid #f0cf86; }
-.tile .ticon { font-size: 2.2rem; line-height: 1; }
-.tile-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
-.tile-head .chip { font-size: .76rem; padding: 2px 9px; }
+.tile-pic { position: relative; display: flex; align-items: center; justify-content: center; height: 104px; background: #e3eff2; }
+.tile.k-table .tile-pic { background: #fbefd3; }
+.tile .ticon { font-size: 3.6rem; line-height: 1; filter: drop-shadow(0 2px 0 rgba(0,0,0,.08)); }
+.tile-pic .chip { position: absolute; left: 8px; top: 8px; font-size: .74rem; padding: 2px 9px; background: rgba(255,255,255,.85); }
+.tile-body { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px 12px; flex: 1; }
 .tile .meta { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: .85rem; font-weight: 700; color: var(--muted); }
 .tile .meta span { white-space: nowrap; }
 .tile .meta .kind-m { display: none; }
+.tile h3 { font-size: 1.15rem; margin: 0; }
+.tile p { font-size: .92rem; color: var(--muted); line-height: 1.35; flex: none;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tile .skills { margin-top: auto; padding-top: 2px; }
+.tile .row { gap: 6px; }
 @media (max-width: 520px) {
   .tiles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .tile-head .chip { display: none; }
+  .tile-pic { height: 84px; }
+  .tile .ticon { font-size: 3rem; }
+  .tile-pic .chip { display: none; }
   .tile .meta .kind-m { display: inline; color: var(--ink); }
   .tile .skill { font-size: .72rem; }
 }
-.tile h3 { font-size: 1.15rem; margin: 2px 0 0; }
-.tile p { font-size: .92rem; color: var(--muted); line-height: 1.35; flex: 1; }
-.tile .skills { margin-top: auto; padding-top: 2px; }
-.tile .row { gap: 6px; }
+details.card summary .summary-sub { font-weight: 600; margin-left: 10px; }
+@media (max-width: 520px) {
+  .hero .hero-more { display: none; }
+  .filters .seg-btn { padding: 8px 12px; flex: none; }
+  /* filters and section jumps scroll sideways in one row each, so the tiles start on the first screen */
+  .filters .seg { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .filters .jumps { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .filters .jumps .chip { flex: none; }
+}
 .section-title { font-size: 1.25rem; margin: 26px 0 10px; }
 
 .plan-cols { display: grid; grid-template-columns: 1fr; gap: 0 22px; }
@@ -293,7 +306,7 @@ details.card[open] summary::after { content: ' ▴'; }
   .prompt { font-size: 1.25rem; padding: 22px 16px; }
   .timer-digits { font-size: 3.2rem; }
   .tiles { grid-template-columns: 1fr 1fr; gap: 10px; }
-  .tile { min-height: 150px; padding: 12px; }
+  .tile-body { padding: 8px 10px 10px; }
   .tile p { display: none; }
 }
 
@@ -330,7 +343,7 @@ details.card[open] summary::after { content: ' ▴'; }
 .rules-body td, .rules-body th { border: 1px solid var(--line); padding: 4px 8px; }
 .manual-toc > div + div { margin-top: 10px; }
 .manual-toc .row { margin-top: 6px; gap: 6px; }
-.manual-toc .chip { text-decoration: none; }
+.manual-toc .chip { text-decoration: none; min-height: 40px; padding: 6px 12px; font-size: .88rem; }
 .manual-game { -webkit-user-select: text; user-select: text; }
 .manual-group { margin-top: 30px; }
 @media print {
@@ -377,7 +390,7 @@ details.card[open] summary::after { content: ' ▴'; }
 .jumps { gap: 6px; }
 .chip.jump { border: 0; min-height: 44px; padding: 4px 12px; font-size: .85rem; cursor: pointer; }
 .chip.jump:active { background: #e2d7c2; }
-.section-title, .manual-game, .manual-toc { scroll-margin-top: 80px; }
+.section-title, .manual-game, .manual-toc, .plan-card { scroll-margin-top: 80px; }
 
 /* keyboard focus: visible ring on every control; dark ring on light screens, light ring on dark ones */
 :focus { outline: none; }
@@ -410,22 +423,51 @@ summary:focus-visible { outline-offset: 4px; }
 }
 
 /* ---------- guided first turn (TD.guide) ---------- */
-.td-guide { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
+.td-guide { position: fixed; inset: 0; z-index: 110; pointer-events: none; } /* above pass covers (100), sheets and the update bar (95) */
 .td-guide-dim { position: fixed; background: rgba(20, 30, 40, .55); pointer-events: auto; }
 .td-guide-ring { position: fixed; border-radius: 14px; box-shadow: 0 0 0 4px var(--sun, #f2b632), 0 0 22px 6px rgba(242, 182, 50, .8);
   pointer-events: none; animation: td-guide-pulse 1.2s ease-in-out infinite; }
 @keyframes td-guide-pulse { 50% { box-shadow: 0 0 0 6px var(--sun, #f2b632), 0 0 30px 10px rgba(242, 182, 50, .55); } }
-.td-guide-bubble { position: fixed; left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 32px));
+.td-guide-bubble { position: fixed; left: 16px; width: min(420px, calc(100vw - 32px));
   background: #fff; color: #1d2b33; border-radius: 16px; padding: 14px 16px; box-shadow: 0 8px 30px rgba(0,0,0,.3);
   pointer-events: auto; font-size: 1.15rem; font-weight: 700; text-align: center; }
 .td-guide-bubble p { margin: 0 0 8px; }
 .td-guide-count { font-size: .8rem; color: #5b6770; font-weight: 600; }
-.td-guide-skip { position: fixed; top: 12px; right: 12px; pointer-events: auto; background: #fff; min-height: 44px; }
-.td-guide-offer { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 80;
+.td-guide-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 2px; }
+.td-guide-foot .td-guide-count { flex: 1; text-align: left; }
+.td-guide-skip { border: 0; background: none; color: #3d4b55; font-weight: 800; font-size: .95rem; text-decoration: underline;
+  text-underline-offset: 3px; min-height: 40px; min-width: 56px; padding: 0 6px; pointer-events: auto; }
+/* under the header, so keyboards and buttons at the bottom of word games stay usable while it is up */
+.td-guide-offer { position: fixed; left: 50%; top: calc(74px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 80;
   width: min(440px, calc(100vw - 24px)); text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
 .td-guide-offer p { font-weight: 700; margin: 0 0 10px; }
 .td-guide-offer .row { justify-content: center; gap: 10px; }
 @media (prefers-reduced-motion: reduce) { .td-guide-ring { animation: none; } }
+
+/* ---------- start-of-game goal hint (app.js goalHint) ----------
+   A light card with the game's picture and one-line goal. It never takes a touch: the first tap anywhere goes to
+   the game and hides the card. Below pass covers, rules, guides and game-over cards. */
+.td-hint-wrap { position: fixed; inset: 0; z-index: 70; pointer-events: none; }
+/* placed by app.js (left/top/width in px) beside the board; appears and goes at once, never half-faded */
+.td-hint { position: fixed; left: 12px; top: 80px; width: min(460px, calc(100vw - 24px)); pointer-events: none; }
+.td-hint.far { transform: rotate(180deg); }
+.td-hint-in { display: flex; gap: 14px; align-items: center; background: #fff; color: var(--ink);
+  border: 2px solid var(--line); border-radius: 20px; padding: 12px 18px 12px 12px; box-shadow: 0 10px 34px rgba(20,30,40,.28); }
+.td-hint-pic { flex: none; width: 64px; height: 64px; border-radius: 16px; background: #fff4d6; display: flex;
+  align-items: center; justify-content: center; font-size: 2.4rem; line-height: 1; }
+.td-hint-k { font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.td-hint p { font-size: 1.15rem; font-weight: 800; line-height: 1.3; margin: 2px 0 4px; }
+.td-hint-tap { font-size: .85rem; font-weight: 700; color: var(--muted); }
+.td-hint.compact .td-hint-pic, .td-hint.compact .td-hint-tap { display: none; }
+.td-hint.compact .td-hint-in { padding: 8px 14px; border-radius: 16px; }
+.td-hint.compact p { font-size: 1rem; margin: 0; }
+
+
+/* today's tally on the game-over card (TD.gameOver({ winner })) */
+.td-tally { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 8px; font-weight: 800;
+  background: rgba(0,0,0,.18); border-radius: 999px; padding: 6px 14px; font-size: 1rem; }
+.td-tally-p { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.td-tally .dot { width: 14px; height: 14px; border: 2px solid #fff; }
 
 /* ---------- update bar (app.js) ---------- */
 .td-update { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 95;
@@ -434,7 +476,6 @@ summary:focus-visible { outline-offset: 4px; }
 .td-update span { flex: 1 1 260px; }
 .td-update .btn.ghost { background: transparent; color: #fff; border-color: rgba(255,255,255,.6); }
 /* keep bottom cards clear of the update bar when both are up */
-body:has(.td-update) .td-guide-offer { bottom: calc(96px + env(safe-area-inset-bottom)); }
 body:has(.td-update) .celebrate.peek { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 
 </style>
@@ -452,7 +493,7 @@ body:has(.td-update) .celebrate.peek { padding-bottom: calc(96px + env(safe-area
 <main id="app"></main>
 <script>
 // generated by build.mjs
-self.TD_VERSION = 'a48794a4de';
+self.TD_VERSION = '1e7dc92315';
 self.TD_FILES = ["./","style.css","core.js","words.js","app.js","files.js","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png","games/amazons.js","games/bigttt.js","games/charades.js","games/checkers.js","games/chess.js","games/codebreaker.js","games/creaturelab.js","games/cubettt.js","games/describedraw.js","games/digitdash.js","games/domineering.js","games/dots.js","games/dropfour.js","games/factorgrab.js","games/fifteen.js","games/fiveinrow.js","games/fiveletters.js","games/ghost.js","games/go.js","games/goodguess.js","games/gridhunt.js","games/halma.js","games/hangman.js","games/hex.js","games/inventor.js","games/isolation.js","games/jotto.js","games/loa.js","games/mirrorart.js","games/morris.js","games/mystery.js","games/npat.js","games/numberline.js","games/oware.js","games/pallanguzhi.js","games/pig.js","games/pitch.js","games/popchain.js","games/productfour.js","games/reversi.js","games/robot.js","games/seabattle.js","games/secretcodes.js","games/secretrule.js","games/showdown.js","games/sketch.js","games/spotter.js","games/storychain.js","games/surakarta.js","games/tablut.js","games/takeaway.js","games/talk.js","games/target.js","games/tigers.js","games/tinytown.js","games/treasureisland.js","games/turtlecode.js","games/twenty.js","games/wordbuilder.js","games/wordladder.js"];
 
 </script>
@@ -798,23 +839,67 @@ self.TD_FILES = ["./","style.css","core.js","words.js","app.js","files.js","mani
     document.body.appendChild(ov);
   };
 
+  // ---------- today's tally (memory only) ----------
+  // Wins per game for this app session, so "Play again" shows how the rounds are going. Nothing is stored:
+  // closing the app resets it. tallies: gameId -> [{ name, color, n }] in the order players first appear.
+  const tallies = new Map();
+  let lastWin = null; // { id, name } counted by the last game-over card, so a replaced card can take it back
+  const tallyName = (w) => (w && typeof w === 'object' ? w.name : w);
+  // TD.tally(gameId) -> [{ name, color, n }] (a copy); TD.tallyText(gameId) -> 'Today: Shakti 2 · Appa 1' or ''.
+  TD.tally = (id) => (tallies.get(id) || []).map((x) => Object.assign({}, x));
+  TD.tallyText = (id) => {
+    const t = tallies.get(id) || [];
+    return t.length ? 'Today: ' + t.map((x) => x.name + ' ' + x.n).join(' · ') : '';
+  };
+  const tallyAdd = (id, players, winner) => {
+    if (!tallies.has(id)) tallies.set(id, []);
+    const t = tallies.get(id);
+    const row = (p) => {
+      const name = String(tallyName(p) || '').trim();
+      if (!name) return null;
+      let r = t.find((x) => x.name === name);
+      if (!r) { r = { name, color: (p && p.color) || null, n: 0 }; t.push(r); }
+      else if (p && p.color) r.color = p.color;
+      return r;
+    };
+    (players || []).forEach(row);
+    // An array with one name is a win; with two or more it is a tie, which adds nothing.
+    const w = Array.isArray(winner) ? (winner.length === 1 ? winner[0] : null) : winner;
+    const r = w != null ? row(w) : null;
+    if (r) r.n++;
+    return r ? { id, name: r.name } : null;
+  };
+
   // Call once when a whole game is over (not for a round or a line). Shows a short celebration,
   // then two Talk-about-it questions, then (after 3 games of the same thing in a row) a nudge to switch.
-  // opts: { title, sub, color }
+  // opts: { title, sub, color, questions,
+  //         winner,   optional: the winning player object ({ name, color }) or name. Pass null for a draw, or an
+  //                   array of the tied players. When the key is present the card shows today's running tally for
+  //                   this game ("Today: Shakti 2 · Appa 1"). Games that leave it out show no tally.
+  //         players } optional: everyone in this game, so players with no wins yet show as 0.
   // streakN counts games of the same game in a row; boardRun counts pass-the-iPad games in a row of any kind.
-  // Both live only in memory: nothing about play history is stored.
+  // Both, and the tally, live only in memory: nothing about play history is stored.
   let streakId = null, streakN = 0, boardRun = 0;
   TD.gameOver = function (opts) {
     opts = opts || {};
     const g = TD.current || {};
     // A second call while the first card is still up (e.g. undo, then win again) replaces the card and
-    // doesn't count as another game in a row.
+    // doesn't count as another game in a row, or as another win.
     const prev = document.querySelector('.celebrate.td-over');
-    if (prev) prev.remove();
-    else {
+    if (prev) {
+      prev.remove();
+      if (lastWin) {
+        const r = (tallies.get(lastWin.id) || []).find((x) => x.name === lastWin.name);
+        if (r && r.n > 0) r.n--;
+      }
+    } else {
       if (g.id === streakId) streakN++; else { streakId = g.id; streakN = 1; }
       boardRun = g.kind === 'board' ? boardRun + 1 : 0;
     }
+    lastWin = null;
+    const tallyOn = 'winner' in opts && g.id;
+    if (tallyOn) lastWin = tallyAdd(g.id, opts.players, opts.winner);
+    const tallyText = tallyOn ? TD.tallyText(g.id) : '';
     TD.beep('win');
     const own = TD.shuffle(g.debrief || []);
     // The game's own questions first; general ones only fill gaps. opts.questions overrides both.
@@ -826,6 +911,10 @@ self.TD_FILES = ["./","style.css","core.js","words.js","app.js","files.js","mani
       TD.h('div', { class: 'celebrate-in' },
         TD.h('div', { class: 'celebrate-emoji' }, '🎉'),
         TD.h('h2', null, opts.title || 'Game over'), opts.sub ? TD.h('p', null, opts.sub) : null,
+        tallyText ? TD.h('p', { class: 'td-tally', 'aria-label': tallyText },
+          'Today: ', (tallies.get(g.id) || []).map((x, i) => [i ? ' · ' : null,
+            TD.h('span', { class: 'td-tally-p' }, x.color ? TD.h('i', { class: 'dot', style: 'background:' + x.color }) : null,
+              x.name + ' ' + x.n)])) : null,
         TD.h('div', { class: 'talk-card' },
           TD.h('h3', null, '💬 Talk about it'),
           TD.h('p', { class: 'small' }, g.coop ? 'Everyone answers.' : 'Everyone answers, winner and loser.'),
@@ -854,29 +943,63 @@ self.TD_FILES = ["./","style.css","core.js","words.js","app.js","files.js","mani
   // TD.guide(steps, opts) → Promise<boolean> (true if finished, false if skipped).
   // steps: [{ target: selector | Element | () => Element, text: 'Tap the glowing square.',
   //           next: false (default: wait for a tap on the target) | true (show a Next button instead),
-  //           wait: ms to pause after the tap before the next step (default 450, lets the game repaint) }]
+  //           wait: ms to pause after the tap before the next step (default 450, lets the game repaint),
+  //           until: optional () => bool. The step moves on only once it returns true: checked after each tap inside
+  //                  the target and every 250 ms. With until, there is no Next button unless next: true. (A non-function
+  //                  until is ignored here, so games that keep their own string names for it work as before.) }]
   // Everything except the target is dimmed and blocked; the target glows and stays tappable, so the game's own
-  // click handler runs. A Skip button is always visible. Targets are looked up again for every step, so games may
-  // repaint freely. opts: { id } marks the guide as seen (TD.guideSeen(id)).
+  // click handler runs. The bubble sits below the target if it fits, else above, else beside it, always inside the
+  // screen; it holds a small Skip button next to the step counter. Targets are looked up again for every step, so
+  // games may repaint freely. opts: { id } marks the guide as seen (TD.guideSeen(id)) when it finishes or is skipped.
+  // TD.guideCancel() closes a running guide (its promise resolves false) and removes any "Show me how?" card, without
+  // marking anything seen; app.js calls it when the page changes, so a guide never follows the family into another
+  // game. Games may also call it, e.g. when they unmount.
   TD.guideSeen = (id) => !!TD.store.get('guide:' + id, false);
+  let guideStop = null;
+  TD.guideCancel = () => {
+    if (guideStop) guideStop();
+    document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
+  };
   TD.guide = function (steps, opts) {
     opts = opts || {};
     const { h } = TD;
+    if (guideStop) guideStop(); // only one guide at a time
     return new Promise((resolve) => {
-      let i = -1, done = false, raf = 0, curEl = null;
+      let i = -1, done = false, raf = 0, curEl = null, moving = false, poll = 0;
+      const untilOf = (st) => (st && typeof st.until === 'function' ? st.until : null);
+      const untilOk = (st) => { try { return !!untilOf(st)(); } catch (e) { return false; } };
+      // Move on after a short pause (lets the game repaint). A quick double tap moves on one step, not two.
+      const advance = (ms) => {
+        if (moving || done) return;
+        moving = true;
+        setTimeout(() => { moving = false; if (!done) show(); }, ms);
+      };
       const layer = h('div', { class: 'td-guide' });
       const blocks = [0, 1, 2, 3].map(() => h('div', { class: 'td-guide-dim' }));
       const ring = h('div', { class: 'td-guide-ring' });
       const bubble = h('div', { class: 'td-guide-bubble', role: 'status' });
-      const skip = h('button', { class: 'btn ghost td-guide-skip' }, 'Skip');
+      const skip = h('button', { class: 'td-guide-skip', type: 'button' }, 'Skip');
+      // Reads the safe-area insets (notch, home indicator) so the bubble stays clear of them.
+      const safe = h('div', { style: 'position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' });
       blocks.forEach((b) => layer.appendChild(b));
-      layer.appendChild(ring); layer.appendChild(bubble); layer.appendChild(skip);
+      layer.appendChild(safe); layer.appendChild(ring); layer.appendChild(bubble);
       document.body.appendChild(layer);
-      const find = (t) => (typeof t === 'function' ? t() : typeof t === 'string' ? document.querySelector(t) : t);
+      let ins = { t: 0, r: 0, b: 0, l: 0 };
+      const readInsets = () => { const cs = getComputedStyle(safe); ins = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 }; };
+      readInsets();
+      // A target function that throws (the game repainted mid-step) counts as "not there yet".
+      const find = (t) => { try { return typeof t === 'function' ? t() : typeof t === 'string' ? document.querySelector(t) : t; } catch (e) { return null; } };
+      const stop = () => {
+        if (done) return false; done = true;
+        guideStop = null;
+        cancelAnimationFrame(raf); clearInterval(poll); document.removeEventListener('click', onClick, true);
+        layer.remove();
+        return true;
+      };
+      guideStop = () => { if (stop()) resolve(false); }; // cancel: closes, resolves false, marks nothing
       const finish = (ok) => {
-        if (done) return; done = true;
-        cancelAnimationFrame(raf); document.removeEventListener('click', onClick, true);
-        layer.remove(); if (opts.id) TD.store.set('guide:' + opts.id, true); resolve(ok);
+        if (!stop()) return;
+        if (opts.id) TD.store.set('guide:' + opts.id, true); resolve(ok);
       };
       skip.onclick = (e) => { e.stopPropagation(); finish(false); };
       const place = () => {
@@ -893,12 +1016,23 @@ self.TD_FILES = ["./","style.css","core.js","words.js","app.js","files.js","mani
           const set = (b, l, t, w, hh) => { b.style.left = l + 'px'; b.style.top = t + 'px'; b.style.width = Math.max(0, w) + 'px'; b.style.height = Math.max(0, hh) + 'px'; };
           set(blocks[0], 0, 0, W, y0); set(blocks[1], 0, y1, W, H - y1); set(blocks[2], 0, y0, x0, y1 - y0); set(blocks[3], x1, y0, W - x1, y1 - y0);
           ring.style.display = ''; Object.assign(ring.style, { left: x0 + 'px', top: y0 + 'px', width: (x1 - x0) + 'px', height: (y1 - y0) + 'px' });
-          const below = y1 + 140 < H;
-          bubble.style.top = (below ? y1 + 12 : Math.max(8, y0 - 12 - bubble.offsetHeight)) + 'px';
+          // Below if it fits, else above, else beside (right, then left); clamped inside the safe area.
+          const bw = bubble.offsetWidth, bh = bubble.offsetHeight, m = 12;
+          const T = ins.t + 8, B = H - ins.b - 8, L = ins.l + 8, R = W - ins.r - 8;
+          const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, Math.max(lo, hi)));
+          const cx = clamp((x0 + x1) / 2 - bw / 2, L, R - bw);
+          let top, left = cx;
+          if (y1 + m + bh <= B) top = y1 + m;
+          else if (y0 - m - bh >= T) top = y0 - m - bh;
+          else if (x1 + m + bw <= R) { left = x1 + m; top = clamp((y0 + y1) / 2 - bh / 2, T, B - bh); }
+          else if (x0 - m - bw >= L) { left = x0 - m - bw; top = clamp((y0 + y1) / 2 - bh / 2, T, B - bh); }
+          else top = (H - y1 > y0) ? clamp(y1 + m, T, B - bh) : clamp(y0 - m - bh, T, B - bh); // no room: the bigger side
+          bubble.style.top = Math.round(top) + 'px'; bubble.style.left = Math.round(left) + 'px';
         } else {
           blocks.forEach((b, k) => { b.style.left = '0px'; b.style.top = k ? '0px' : '0px'; b.style.width = k ? '0px' : W + 'px'; b.style.height = k ? '0px' : H + 'px'; });
           ring.style.display = 'none';
           bubble.style.top = Math.round(H * 0.35) + 'px';
+          bubble.style.left = Math.round((W - bubble.offsetWidth) / 2) + 'px';
         }
         raf = requestAnimationFrame(place);
       };
@@ -910,23 +1044,34 @@ self.TD_FILES = ["./","style.css","core.js","words.js","app.js","files.js","mani
         if (curEl && curEl.scrollIntoView) curEl.scrollIntoView({ block: 'nearest', behavior: 'instant' in document.documentElement.style ? 'instant' : 'auto' });
         TD.clear(bubble);
         bubble.appendChild(h('p', null, st.text));
-        if (st.next || !st.target) bubble.appendChild(h('button', { class: 'btn primary', onclick: (e) => { e.stopPropagation(); show(); } }, i === steps.length - 1 ? 'Got it' : 'Next'));
-        bubble.appendChild(h('div', { class: 'td-guide-count' }, (i + 1) + ' of ' + steps.length));
+        if (st.next || (!st.target && !untilOf(st))) bubble.appendChild(h('button', { class: 'btn primary', onclick: (e) => { e.stopPropagation(); show(); } }, i === steps.length - 1 ? 'Got it' : 'Next'));
+        bubble.appendChild(h('div', { class: 'td-guide-foot' }, h('span', { class: 'td-guide-count' }, (i + 1) + ' of ' + steps.length), skip));
+        readInsets();
       };
       // Taps on the target pass through to the game; we only watch them to move on.
       function onClick(e) {
         const st = steps[i];
-        if (!st || st.next || !st.target || !curEl) return;
-        if (curEl.contains(e.target)) setTimeout(show, st.wait == null ? 450 : st.wait);
+        if (moving || !st || !curEl || !curEl.contains(e.target)) return;
+        const ms = st.wait == null ? 450 : st.wait;
+        if (untilOf(st)) { setTimeout(() => { if (!done && steps[i] === st && untilOk(st)) advance(0); }, Math.min(ms, 300)); return; }
+        if (st.next || !st.target) return;
+        advance(ms);
       }
       document.addEventListener('click', onClick, true);
+      poll = setInterval(() => { const st = steps[i]; if (untilOf(st) && untilOk(st)) advance(st.wait == null ? 300 : st.wait); }, 250);
       show(); place();
     });
   };
+  // TD.guiding(true) while a game runs its own guided round (not TD.guide), TD.guiding(false) when it ends;
+  // TD.guiding() reads it. app.js keeps the start-of-game goal card hidden while it is on. Setting data-guided on the
+  // game's root element does the same. The flag is cleared when the page changes.
+  let guidingOn = false;
+  TD.guiding = (on) => { if (on !== undefined) guidingOn = !!on; return guidingOn; };
   // A small "Show me how?" card for a game's first play. Calls run() if they say yes.
   TD.offerGuide = function (id, run, label) {
     if (TD.guideSeen(id)) return;
     const { h } = TD;
+    document.querySelectorAll('.td-guide-offer').forEach((n) => n.remove());
     const card = h('div', { class: 'td-guide-offer card' },
       h('p', null, label || 'First time? Want a quick guided turn?'),
       h('div', { class: 'row' },
@@ -45206,19 +45351,19 @@ body.wl-gwait .td-guide-bubble .btn.primary { display: none; }
   // meals and for a full hour after lunch, and gives Shakti and each parent turns at leading.
   const PLAN = [
     ['0:00', 'spotter', 'All three. Start as the train pulls out and keep the card going all day.'],
-    ['0:15', 'goodguess', 'All three. Five questions to wake up the brain. Take turns reading them out.'],
-    ['0:35', 'codebreaker', 'All three as a team against the iPad. Shakti makes the final call on each guess.'],
+    ['0:15', 'fiveletters', 'All three as one team, 5 letters. Agree on each guess out loud. Shakti types it.'],
+    ['0:30', ['storychain', 'treasureisland'], 'All three. Shakti starts the story, or is the first Pirate.'],
     ['0:55', ['pallanguzhi', 'hex'], 'Shakti against one parent, best of three. The other parent is her coach, then swap.'],
-    ['1:25', 'robot', 'Shakti writes the code, a parent runs it.'],
+    ['1:25', 'turtlecode', 'Shakti codes. A parent says where the turtle will stop before she taps Run.'],
     ['1:45', null, 'Snack break. iPad away.'],
     ['2:05', 'inventor', 'Shakti designs a game. You two playtest it on paper.'],
-    ['2:45', 'npat', 'All three, three rounds on paper.'],
+    ['2:40', ['codebreaker', 'npat'], 'All three. A code to crack as a team, or three rounds on paper.'],
     ['3:00', null, 'Lunch, then a screen-free hour until 4:00. Play Shakti\'s invented game, or Dots and Boxes with a pencil.'],
     ['4:00', 'mystery', 'The big one, about an hour. Shakti reads the clues aloud.'],
     ['5:00', null, 'Quiet time: read, nap, look out of the window. iPad away.'],
     ['5:30', 'seabattle', 'Parents as one team against Shakti, then swap.'],
     ['6:00', ['target', 'pig'], 'A maths game. Shakti picks the game and the level.'],
-    ['6:20', 'secretrule', 'Shakti sets the first rule.'],
+    ['6:20', 'wordladder', 'A calm one. Play Team with 3 letters, then try 4.'],
     ['6:40', ['sketch', 'charades'], 'Until the last stop.'],
     ['6:55', 'talk', 'Everyone shares the best moment of the day.'],
   ];
@@ -45239,21 +45384,30 @@ body.wl-gwait .td-guide-bubble .btn.primary { display: none; }
   // Smooth scrolling unless the device asks for less motion.
   const scrollTo = (el) => el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 
-  // Tile: icon and kind on one line, then name, blurb, skills, and players and time as plain text.
-  // A coloured top edge repeats the kind (blue: pass the iPad, yellow: play together) so a section scans quickly.
+  // Kind label: "Play together" games happen on paper and out loud; the rest are played on the iPad, passed
+  // round in turn, or shared as one team in the co-op games.
+  const kindLabel = (g) => (g.kind === 'board' ? (g.coop ? 'One team on the iPad' : 'Pass the iPad') : 'Play together');
+
+  // Tile: a big picture (the game's icon on a soft panel) and the name; then a short blurb, skills, players and
+  // time. One tap opens the game. The panel's colour repeats the kind (blue: on the iPad, yellow: play together).
   function tile(g) {
-    return h('button', { class: 'tile k-' + g.kind, onclick: () => (location.hash = '#/g/' + g.id) },
-      h('div', { class: 'tile-head' },
-        h('div', { class: 'ticon', 'aria-hidden': 'true' }, g.icon || '🎲'),
-        h('span', { class: 'chip ' + g.kind }, g.kind === 'board' ? 'Pass the iPad' : 'Play together')),
-      h('h3', null, g.title),
-      h('p', null, g.blurb || ''),
-      g.skills && g.skills.length ? h('div', { class: 'skills' }, g.skills.map((k) => TD.SKILLS[k] ? h('span', { class: 'skill', title: TD.SKILLS[k][1] }, TD.SKILLS[k][0] + ' ' + TD.SKILLS[k][1]) : null)) : null,
-      h('div', { class: 'meta' },
-        h('span', { class: 'kind-m' }, g.kind === 'board' ? 'Pass the iPad' : 'Play together'),
-        h('span', null, '👥 ' + (g.players || '2–3')),
-        g.time ? h('span', null, '⏱ ' + g.time) : null));
+    const kl = kindLabel(g);
+    return h('button', { class: 'tile k-' + g.kind, onclick: () => (location.hash = '#/g/' + g.id), 'aria-label': g.title + '. ' + kl + '.' },
+      h('div', { class: 'tile-pic', 'aria-hidden': 'true' },
+        h('span', { class: 'ticon' }, g.icon || '🎲'),
+        h('span', { class: 'chip ' + g.kind }, kl)),
+      h('div', { class: 'tile-body' },
+        h('h3', null, g.title),
+        h('p', null, g.blurb || ''),
+        g.skills && g.skills.length ? h('div', { class: 'skills' }, g.skills.map((k) => TD.SKILLS[k] ? h('span', { class: 'skill', title: TD.SKILLS[k][1] }, TD.SKILLS[k][0] + ' ' + TD.SKILLS[k][1]) : null)) : null,
+        h('div', { class: 'meta' },
+          h('span', { class: 'kind-m' }, kl),
+          h('span', null, '👥 ' + (g.players || '2–3')),
+          g.time ? h('span', null, '⏱ ' + g.time) : null)));
   }
+
+  // "10 min or less" filter: games whose longest time is 10 minutes or less ('5 min', '10 min', not '10–30 min').
+  const quick = (g) => { const m = (g.time || '').match(/\d+/g); return !!m && /min/.test(g.time) && +m[m.length - 1] <= 10; };
 
   function home() {
     setTop('Train Day', false);
@@ -45264,7 +45418,8 @@ body.wl-gwait .td-guide-bubble .btn.primary { display: none; }
     const tilesEl = h('div');
     const jumpEl = h('div', { class: 'jumps row mt', 'aria-label': 'Jump to a section' });
     const seg = h('div', { class: 'seg' });
-    const fits = (g) => filter === 'all' || (filter === '3p' ? /3/.test(g.players || '') : g.kind === filter);
+    if (!['all', 'table', 'board', '3p', 'quick'].includes(filter)) filter = 'all';
+    const fits = (g) => filter === 'all' || (filter === '3p' ? /3/.test(g.players || '') : filter === 'quick' ? quick(g) : g.kind === filter);
     const drawTiles = () => {
       TD.clear(tilesEl);
       const listed = new Set();
@@ -45284,7 +45439,7 @@ body.wl-gwait .td-guide-bubble .btn.primary { display: none; }
         jumpEl.appendChild(h('button', { class: 'chip jump', onclick: () => scrollTo(head) }, t + ' · ' + shown.length));
       });
       TD.clear(seg);
-      [['all', 'All'], ['table', 'Play together'], ['board', 'Pass the iPad'], ['3p', 'Good for 3']].forEach(([k, label]) => {
+      [['all', 'All ' + TD.games.length], ['table', 'Play together'], ['board', 'On the iPad'], ['3p', 'Good for 3'], ['quick', '10 min or less']].forEach(([k, label]) => {
         seg.appendChild(h('button', { class: 'seg-btn' + (filter === k ? ' on' : ''), onclick: () => { filter = k; TD.store.set('filter', k); drawTiles(); } }, label));
       });
     };
@@ -45306,31 +45461,38 @@ body.wl-gwait .td-guide-bubble .btn.primary { display: none; }
       h('div', null, h('h3', null, 'Before lunch'), h('table', { class: 'plan' }, planRows.slice(0, lunch))),
       h('div', null, h('h3', null, 'Lunch and after'), h('table', { class: 'plan' }, planRows.slice(lunch))));
 
+    // The plan starts folded so the picture tiles are near the top; a link in the intro opens it.
+    const planCard = h('details', { class: 'card plan-card', open: TD.store.get('planOpen4', false), ontoggle: (e) => TD.store.set('planOpen4', e.target.open) },
+      h('summary', null, '🗺️ A plan for 7 hours', h('span', { class: 'muted small summary-sub' }, 'Games, meals and a screen-free hour')),
+      h('p', { class: 'muted small mt' }, 'A suggestion, not a timetable. Let Shakti swap anything for her own pick. Put the iPad away for meals, for the hour after lunch, and whenever someone is tired or cross. Green rows are breaks without the iPad.'),
+      planEl);
+    const openPlan = (e) => { e.preventDefault(); planCard.open = true; scrollTo(planCard); };
+    const spot = TD.get('spotter');
+
     app.appendChild(h('div', null,
       h('section', { class: 'hero' },
         h('h1', null, '🚆 Train Day'),
-        h('p', null, TD.games.length + ' games for two or three people on a long train ride. In the "Play together" games the iPad keeps time, deals cards and holds secrets while you play on paper and out loud. The thinking games are board games: take turns and pass the iPad.'),
-        h('p', { class: 'start-here' }, h('b', null, 'Not sure where to start? '), 'Open the plan below and begin with ',
-          TD.get('spotter') ? h('a', { href: '#/g/spotter' }, TD.get('spotter').icon + ' ' + TD.get('spotter').title) : 'Window Spotter',
-          ' as the train pulls out.'),
+        h('p', null, TD.games.length + ' games for two or three people on a long train ride. Tap a picture to play.'),
+        h('p', { class: 'hero-more' }, h('b', null, 'Play together'), ' games happen on paper and out loud; the iPad keeps time, deals cards and holds secrets. ',
+          h('b', null, 'On the iPad'), ' games take turns on the screen, or play as one team.'),
+        h('p', { class: 'start-here' }, h('b', null, 'Not sure where to start? '), 'Begin with ',
+          spot ? h('a', { href: '#/g/spotter' }, spot.icon + ' ' + spot.title) : 'Window Spotter',
+          ' as the train pulls out, then follow ', h('a', { href: '#', onclick: openPlan }, 'the plan for the day'), '.'),
         pill),
-      h('details', { class: 'card', open: TD.store.get('planOpen', true), ontoggle: (e) => TD.store.set('planOpen', e.target.open) },
-        h('summary', null, '🗺️ A plan for 7 hours'),
-        h('p', { class: 'muted small mt' }, 'A suggestion, not a timetable. Let Shakti swap anything for her own pick. Put the iPad away for meals, for the hour after lunch, and whenever someone is tired or cross. Green rows are breaks without the iPad.'),
-        planEl),
+      planCard,
+      h('div', { class: 'filters mt' }, seg, jumpEl),
+      tilesEl,
       h('details', { class: 'card mt' },
         h('summary', null, '🧢 How we play'),
         h('ul', { class: 'principles mt' },
           h('li', null, h('b', null, 'The iPad is a tool, like a deck of cards. '), 'It keeps secrets, time and score. The playing happens between people.'),
-          h('li', null, h('b', null, 'Think out loud. '), 'In board games, tap 🧢 for a thinking question. Grown-ups, say why you move.'),
+          h('li', null, h('b', null, 'Think out loud. '), 'In games on the iPad, tap 🧢 for a thinking question. Grown-ups, say why you move.'),
           h('li', null, h('b', null, 'Talk after every game. '), 'Two quick questions for winner and loser. That’s where the learning sticks.'),
           h('li', null, h('b', null, 'Find the trick yourself. '), 'Hints come as questions first, answers last.'),
           h('li', null, h('b', null, 'Make it yours. '), 'Change a rule and play again. House rules are inventions.'),
           h('li', null, h('b', null, 'Fair and hard for everyone. '), 'Grown-ups take an open handicap; they never lose on purpose.'),
           h('li', null, h('b', null, 'Two-player game, three people? '), 'The third person is the coach. They ask the 🧢 questions out loud, then swap in for the next game.'),
-          h('li', null, h('b', null, 'Switch often. '), 'After three games of one thing, or four board games in a row, try a Play-together game or look out of the window.'))),
-      h('div', { class: 'filters mt' }, seg, jumpEl),
-      tilesEl,
+          h('li', null, h('b', null, 'Switch often. '), 'After three games of one thing, or four games on the iPad in a row, try a Play-together game or look out of the window.'))),
       h('details', { class: 'card mt' },
         h('summary', null, '📲 Save for offline'),
         h('div', { class: 'stack mt' },
@@ -45354,7 +45516,9 @@ body.wl-gwait .td-guide-bubble .btn.primary { display: none; }
     rulesBtn.classList.add('hidden');
     const toc = h('div', { class: 'manual-toc' });
     const body = h('div');
-    for (const [t, , ids] of GROUPS) {
+    const listed = new Set(GROUPS.flatMap((x) => x[2]));
+    const rest = TD.games.filter((g) => !listed.has(g.id)).map((g) => g.id);
+    for (const [t, , ids] of rest.length ? GROUPS.concat([['More', '', rest]]) : GROUPS) {
       const gs = ids.map(TD.get).filter(Boolean);
       if (!gs.length) continue;
       toc.appendChild(h('div', null, h('b', null, t), h('div', { class: 'row' },
@@ -45397,9 +45561,11 @@ body.wl-gwait .td-guide-bubble .btn.primary { display: none; }
     try {
       const ready = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(() => r(null), 8000))]);
       if (!pill.isConnected) return;
+      // A first install on a slow line can take longer than one wait: keep checking for a few minutes.
       if (!ready) {
-        pill.textContent = 'Not saved for offline yet. Open Train Day once with internet.';
+        pill.textContent = tries > 20 ? 'Not saved for offline yet. Open Train Day once with internet.' : 'Saving for offline…';
         pill.className = 'offline-pill warn';
+        if (tries <= 20) setTimeout(() => checkOffline(pill, tries + 1), 1500);
         return;
       }
       const keys = await caches.keys();
@@ -45447,6 +45613,164 @@ body.wl-gwait .td-guide-bubble .btn.primary { display: none; }
     document.body.appendChild(panel);
   }
 
+  // ---------- start-of-game goal hint ----------
+  // The first time a game's play screen appears in this app session, a light card shows the game's one-line goal
+  // (the rules' first <p class="goal">, or the paragraph under "Goal", or the blurb) with its picture. It ignores
+  // touches (pointer-events: none), so the first tap anywhere goes on to the game as usual and also hides the card.
+  // "Play screen": the first screen at mount (the setup card, or a game's own start card) has left the page.
+  // It waits while a pass cover, rules, a game-over card or a "Show me how" card is up, and while a game runs its own
+  // guided round (TD.guiding(true), data-guided on the game's root, or the older hidden <i class="td-guide"> marker).
+  // It is skipped when a TD.guide runs (the guide teaches the goal by doing).
+  const hinted = new Set();
+  let hintStop = null;
+  function goalOf(g) {
+    const t = document.createElement('template');
+    t.innerHTML = g.rules || '';
+    let p = t.content.querySelector('p.goal');
+    if (!p) {
+      const head = [...t.content.querySelectorAll('h3')].find((x) => /^\s*goal\s*$/i.test(x.textContent));
+      const n = head && head.nextElementSibling;
+      if (n && n.tagName === 'P') p = n;
+    }
+    return ((p && p.textContent) || g.blurb || '').replace(/\s+/g, ' ').trim();
+  }
+  function goalHint(g, root) {
+    if (hinted.has(g.id)) return;
+    const text = goalOf(g);
+    if (!text) return;
+    const BLOCK = '.pass-cover, .celebrate, .rules-panel, .td-guide-offer';
+    const guideLayer = () => document.querySelector('.td-guide:not([hidden])');
+    const ownGuided = () => root.hasAttribute('data-guided') || !!root.querySelector('[data-guided], .td-guide[hidden]') || (TD.guiding && TD.guiding());
+    const firstEl = () => root.querySelector('.setup') || [...root.children].find((x) => x.tagName !== 'STYLE' && x.tagName !== 'SCRIPT');
+    let first = firstEl();
+    const firstClass = first && first.className;
+    let card = null, timer = 0, stopped = false, waited = 0;
+    // A game that redraws its setup or start card (same class) is still on that screen.
+    const rootObs = new MutationObserver(() => {
+      if (!first || first.isConnected) return;
+      const nf = firstEl();
+      if (nf && (nf.classList.contains('setup') || nf.className === firstClass)) { first = nf; return; }
+      rootObs.disconnect(); later(700);
+    });
+    // While the card is up, anything that should not sit under it (an overlay, a guide, a game's own guided round)
+    // hides it again until that has gone.
+    const covered = () => !!(document.querySelector(BLOCK) || guideLayer() || ownGuided());
+    const recheck = () => { if (card && covered()) { hide(); later(500); } };
+    const bodyObs = new MutationObserver(recheck);
+    let watch = 0;
+    const later = (ms) => { clearTimeout(timer); timer = setTimeout(tryShow, ms); };
+    const stop = () => {
+      if (stopped) return;
+      stopped = true; clearTimeout(timer); clearInterval(watch); rootObs.disconnect(); bodyObs.disconnect(); hide();
+      document.removeEventListener('pointerdown', onTouch, true);
+      document.removeEventListener('keydown', onTouch, true);
+      if (hintStop === stop) hintStop = null;
+    };
+    const hide = () => {
+      if (!card) return;
+      // Gone at once: no fade, so it is never half-visible.
+      const c = card; card = null;
+      c.remove(); removeEventListener('resize', place);
+    };
+    // Where the card goes: in the biggest free band beside the board (above, below, left or right of it, under the
+    // header), so it covers no board. No band big enough: just under the header. Face to face (the game has a panel
+    // turned 180° for the far player): a second copy faces the far player, one in the top band and one in the bottom.
+    const boardRect = () => {
+      let best = null, area = 0;
+      root.querySelectorAll('svg, canvas, table, [class*="board"], [class*="grid"]').forEach((el) => {
+        if (el.closest('.td-hint') || (el.tagName === 'svg' && el.parentElement && el.parentElement.closest('svg'))) return;
+        const r = el.getBoundingClientRect();
+        if (r.width < 120 || r.height < 120 || r.height > innerHeight * 0.92) return;
+        const vis = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) * Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0));
+        if (vis > area) { area = vis; best = r; }
+      });
+      return best;
+    };
+    const faceToFace = () => [...root.querySelectorAll('*')].some((el) => {
+      const t = getComputedStyle(el).transform;
+      if (!t || t === 'none' || !el.offsetWidth) return false;
+      const m = /matrix\(([^,]+),\s*([^,]+),\s*([^,]+),\s*([^,]+)/.exec(t);
+      return m && +m[1] < -0.99 && +m[4] < -0.99;
+    });
+    function place() {
+      if (!card) return;
+      const W = innerWidth, H = innerHeight, gap = 10;
+      const top0 = (document.querySelector('.topbar') || { getBoundingClientRect: () => ({ bottom: 0 }) }).getBoundingClientRect().bottom + gap;
+      const bot0 = H - gap;
+      const kids = [...card.children];
+      const full = Math.min(460, W - 24);
+      const set = (el, x, y, w) => { el.style.width = Math.round(w) + 'px'; el.style.left = Math.round(x) + 'px'; el.style.top = Math.round(y) + 'px'; };
+      // Height of a card at width w, normal or compact (no picture, no "tap" line).
+      const hOf = (el, w, compact) => { el.classList.toggle('compact', compact); el.style.width = w + 'px'; return el.offsetHeight; };
+      const b = boardRect();
+      const clampY = (y, ch) => Math.max(top0, Math.min(y, bot0 - ch));
+      const topRoom = b ? b.top - gap - top0 : -1, botRoom = b ? bot0 - (b.bottom + gap) : -1;
+      const sides = b ? [{ k: 'right', x: b.right + gap, w: W - gap - (b.right + gap) }, { k: 'left', x: gap, w: b.left - 2 * gap }].filter((x) => x.w >= 200) : [];
+      // Put el in the band above (where = 'top') or below the board; false if it does not fit even compact.
+      const inBand = (el, where) => {
+        const room = where === 'top' ? topRoom : botRoom;
+        for (const compact of [false, true]) {
+          const ch = hOf(el, full, compact);
+          if (room >= ch) { set(el, (W - full) / 2, clampY(where === 'top' ? b.top - gap - ch : b.bottom + gap, ch), full); return true; }
+        }
+        return false;
+      };
+      const inSide = (el, side, align) => {
+        if (!side) return false;
+        const w = Math.min(460, side.w), ch = hOf(el, w, w < 320);
+        const y = align === 'top' ? top0 : align === 'bottom' ? bot0 - ch : b.top + (b.height - ch) / 2;
+        set(el, side.x + (side.w - w) / 2, clampY(y, ch), w);
+        return true;
+      };
+      const atEdge = (el, where) => { const ch = hOf(el, full, true); set(el, (W - full) / 2, where === 'top' ? top0 : bot0 - ch, full); };
+      if (!b) { hOf(kids[0], full, false); set(kids[0], (W - full) / 2, top0, full); if (kids[1]) atEdge(kids[1], 'bottom'); return; }
+      if (kids.length === 2) { // face to face: the far copy (turned) at the top or left, the near copy at the bottom or right
+        const left = sides.find((x) => x.k === 'left'), right = sides.find((x) => x.k === 'right');
+        if (!inBand(kids[0], 'top') && !inSide(kids[0], left || right, 'top')) atEdge(kids[0], 'top');
+        if (!inBand(kids[1], 'bottom') && !inSide(kids[1], right || left, 'bottom')) atEdge(kids[1], 'bottom');
+        return;
+      }
+      const order = botRoom >= topRoom ? ['bottom', 'top'] : ['top', 'bottom'];
+      // Prefer a band where the full card fits, then a side column, then a compact card in a band.
+      for (const where of order) { const ch = hOf(kids[0], full, false); if ((where === 'top' ? topRoom : botRoom) >= ch) return void inBand(kids[0], where); }
+      if (inSide(kids[0], sides.sort((p, q) => q.w - p.w)[0], 'middle')) return;
+      for (const where of order) if (inBand(kids[0], where)) return;
+      atEdge(kids[0], 'top');
+    }
+    // Is the game's own screen what people see? (Not a pass cover or a game's own full-screen overlay.)
+    const clear = () => {
+      if (document.querySelector(BLOCK) || ownGuided()) return false;
+      const el = document.elementFromPoint(innerWidth / 2, innerHeight * 0.45);
+      return !el || el === document.body || el === document.documentElement || app.contains(el);
+    };
+    function tryShow() {
+      if (stopped || !root.isConnected) return stop();
+      if (guideLayer()) { hinted.add(g.id); return stop(); }
+      if (!clear()) { waited += 500; return waited > 300000 ? stop() : later(500); }
+      hinted.add(g.id);
+      const one = (far) => h('div', { class: 'td-hint' + (far ? ' far' : ''), role: far ? null : 'status', 'aria-hidden': far ? 'true' : null },
+        h('div', { class: 'td-hint-in' },
+          h('div', { class: 'td-hint-pic', 'aria-hidden': 'true' }, g.icon || '🎯'),
+          h('div', { class: 'td-hint-txt' },
+            h('div', { class: 'td-hint-k' }, 'Goal'),
+            h('p', null, text),
+            h('div', { class: 'td-hint-tap' }, 'Tap anywhere to play'))));
+      card = h('div', { class: 'td-hint-wrap' }, faceToFace() ? [one(true), one(false)] : one(false));
+      document.body.appendChild(card);
+      place();
+      addEventListener('resize', place);
+      clearInterval(watch);
+      watch = setInterval(() => { if (!card) clearInterval(watch); else recheck(); }, 400);
+    }
+    function onTouch() { if (card) stop(); }
+    document.addEventListener('pointerdown', onTouch, true);
+    document.addEventListener('keydown', onTouch, true);
+    bodyObs.observe(document.body, { childList: true });
+    hintStop = stop;
+    if (first) rootObs.observe(root, { childList: true, subtree: true });
+    else later(700);
+  }
+
   function gamePage(id) {
     const g = TD.get(id);
     if (!g) { location.hash = '#/'; return; }
@@ -45459,6 +45783,7 @@ body.wl-gwait .td-guide-bubble .btn.primary { display: none; }
     try {
       const c = g.mount(root, { showRules: () => showRules(g), home: () => (location.hash = '#/') });
       cleanup = typeof c === 'function' ? c : null;
+      try { goalHint(g, root); } catch (e) { console.warn('goal hint', e); }
     } catch (e) {
       console.error(e);
       root.appendChild(h('div', { class: 'card' }, 'Something went wrong loading this game: ' + e.message));
@@ -45467,7 +45792,10 @@ body.wl-gwait .td-guide-bubble .btn.primary { display: none; }
 
   function route() {
     if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
-    document.querySelectorAll('.rules-panel, .pass-cover, .celebrate').forEach((n) => n.remove());
+    if (hintStop) hintStop();
+    if (TD.guideCancel) TD.guideCancel();
+    if (TD.guiding) TD.guiding(false);
+    document.querySelectorAll('.rules-panel, .pass-cover, .celebrate, .td-hint-wrap').forEach((n) => n.remove());
     current = null;
     TD.current = null;
     coachBtn.classList.add('hidden');

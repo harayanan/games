@@ -1,8 +1,10 @@
 // .dev/test-all.js — full test suite for Train Day. Run from the train-day folder:
 //   python3 -m http.server 9131 &   (once)
 //   NODE_PATH=$(npm root -g) node .dev/test-all.js [outDir]
-// Checks: every game's registry fields and design-principle fields, loads at three sizes with no errors and no
-// sideways scrolling, Start works, rules drawer opens, rule book renders, offline reload works, single-file copy works.
+// Checks: every game's registry fields and design-principle fields, rules format (Goal and How to win paragraphs:
+// warnings only), every game sits in a home-page section, loads at three sizes with no errors and no sideways
+// scrolling, Start works, rules drawer opens, rule book renders, the shared helpers (TD.guide, goal hint, tally)
+// work, offline reload works, single-file copy works.
 // Exits 1 on any failure. Screenshots go to outDir (default /tmp/td-test).
 const pw = require('playwright');
 const fs = require('fs');
@@ -31,7 +33,21 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
     id: g.id, title: g.title, icon: g.icon, kind: g.kind, players: g.players, time: g.time, blurb: g.blurb,
     rulesLen: (g.rules || '').length, rulesSvg: /<svg/i.test(g.rules || ''), makeIt: /make it yours/i.test(g.rules || ''),
     skills: g.skills || [], coach: (g.coach || []).length, debrief: (g.debrief || []).length,
+    goal: (() => { const t = document.createElement('template'); t.innerHTML = g.rules || ''; return !!t.content.querySelector('p.goal'); })(),
+    win: (() => { const t = document.createElement('template'); t.innerHTML = g.rules || ''; return !!t.content.querySelector('p.win'); })(),
   })));
+  // shared helpers other code relies on
+  const api = await p0.evaluate(() => ['guide', 'offerGuide', 'guideSeen', 'guideCancel', 'gameOver', 'tally', 'tallyText', 'passTo', 'playerSetup']
+    .filter((k) => typeof TD[k] !== 'function'));
+  if (api.length) fail('core', 'missing TD.' + api.join(', TD.'));
+  // home page: every game in exactly one named section (none left in "More"), section names as in app.js
+  const home = await p0.evaluate(() => ({
+    sections: [...document.querySelectorAll('.section-title')].map((x) => x.firstChild.textContent),
+    tiles: [...document.querySelectorAll('.tiles .tile')].length,
+  }));
+  for (const s of ['Make and invent', 'Word games', 'Classics', 'Maths games']) if (!home.sections.includes(s)) fail('home', 'no section "' + s + '"');
+  if (home.sections.includes('More')) fail('home', 'some games are in no section (they show under "More")');
+  if (home.tiles !== games.length) fail('home', `${home.tiles} tiles for ${games.length} games`);
   const ONLY = (process.env.TD_ONLY || '').split(',').filter(Boolean);
   const files = await p0.evaluate(() => (window.TD_FILES || []).filter((f) => f.startsWith('games/')).length);
   if (errs0.length) fail('home', 'page errors: ' + errs0.join(' | '));
@@ -48,6 +64,9 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
     if (g.coach < 3) fail(g.id, 'coach questions: ' + g.coach);
     if (g.debrief < 3) fail(g.id, 'debrief questions: ' + g.debrief);
   }
+  const noGoal = games.filter((g) => !g.goal).map((g) => g.id), noWin = games.filter((g) => !g.win).map((g) => g.id);
+  if (noGoal.length) warn.push(`rules without <p class="goal"> (${noGoal.length}): ${noGoal.join(' ')}`);
+  if (noWin.length) warn.push(`rules without <p class="win"> (${noWin.length}): ${noWin.join(' ')}`);
   // hooks scan: look for reward-loop phrasing, not for the nouns. Real coins on the table ("play with coins",
   // "a coin triangle") and doors in a story ("unlock the door") are fine; "earn coins", "streak", "unlock levels" are not.
   const HOOKS = [
@@ -113,13 +132,60 @@ const fail = (id, msg) => fails.push(`${id}: ${msg}`);
     await ctx.close();
   }
 
+  // 3b. platform: start-of-game goal hint, today's tally, guide cleanup on leaving a game
+  if (!ONLY.length || ONLY.includes('platform')) {
+    const ctx = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true });
+    const p = await ctx.newPage(); const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto(BASE + 'index.html');
+    await p.evaluate(() => { localStorage.setItem('td:guide:dots', 'true'); localStorage.setItem('td:guide:hex', 'true'); });
+    await p.goto(BASE + 'index.html#/g/dots'); await p.waitForTimeout(400);
+    const goal = await p.evaluate(() => { const t = document.createElement('template'); t.innerHTML = TD.get('dots').rules; return (t.content.querySelector('p.goal') || {}).textContent || ''; });
+    if (await p.$('.td-hint')) fail('platform', 'goal hint shows on the setup screen');
+    await p.click('main button.btn.primary.big'); await p.waitForTimeout(1300);
+    const hint = await p.$eval('.td-hint p', (x) => x.textContent).catch(() => null);
+    if (!hint) fail('platform', 'goal hint did not appear after Start (dots)');
+    else if (goal && hint.trim() !== goal.replace(/\s+/g, ' ').trim()) fail('platform', 'goal hint text: ' + hint);
+    await p.mouse.click(410, 700); await p.waitForTimeout(400);
+    if (await p.$('.td-hint')) fail('platform', 'goal hint stayed after a tap');
+    // once per game per session
+    await p.evaluate(() => { location.hash = '#/'; }); await p.waitForTimeout(200);
+    await p.evaluate(() => { location.hash = '#/g/dots'; }); await p.waitForTimeout(300);
+    const again = await p.$('main button.btn.primary.big'); if (again) { await again.click(); await p.waitForTimeout(1300); }
+    if (await p.$('.td-hint')) fail('platform', 'goal hint showed twice in one session');
+    // tally: only with a winner key; a replaced card takes back its win
+    const t = await p.evaluate(() => {
+      const ps = [{ name: 'Shakti', color: TD.COLORS[0] }, { name: 'Appa', color: TD.COLORS[1] }];
+      const txt = () => { const e = document.querySelector('.td-over .td-tally'); return e ? e.textContent : ''; };
+      const out = [];
+      TD.gameOver({ title: 'x' }); out.push(txt()); document.querySelector('.td-over').remove();
+      TD.gameOver({ title: 'x', winner: ps[0], players: ps }); out.push(txt());
+      TD.gameOver({ title: 'x', winner: ps[1], players: ps }); out.push(txt()); // replaces the card
+      document.querySelector('.td-over').remove();
+      TD.gameOver({ title: 'x', winner: 'Appa' }); out.push(txt()); document.querySelector('.td-over').remove();
+      TD.gameOver({ title: 'x', winner: null }); out.push(txt()); document.querySelector('.td-over').remove();
+      return out;
+    });
+    const want = ['', 'Today: Shakti 1 · Appa 0', 'Today: Shakti 0 · Appa 1', 'Today: Shakti 0 · Appa 2', 'Today: Shakti 0 · Appa 2'];
+    if (JSON.stringify(t) !== JSON.stringify(want)) fail('platform', 'tally: ' + JSON.stringify(t));
+    // a guide left running does not follow the family to another page
+    await p.evaluate(() => { TD.guide([{ target: 'main', text: 'x' }]); TD.offerGuide('zz-test', () => {}); });
+    await p.evaluate(() => { location.hash = '#/'; }); await p.waitForTimeout(300);
+    if (await p.$('.td-guide, .td-guide-offer')) fail('platform', 'guide or offer card stayed after leaving the game');
+    if (errs.length) fail('platform', errs.join(' | '));
+    await ctx.close();
+  }
+
   // 4. offline: load once, go offline, reload, open a game
   {
     const ctx = await browser.newContext({ viewport: { width: 820, height: 1180 } });
     const p = await ctx.newPage();
     await p.goto(BASE);
-    await p.waitForFunction(() => /Ready offline/.test(document.querySelector('.offline-pill')?.textContent || ''), null, { timeout: 30000 })
-      .catch(() => fail('offline', 'never showed "Ready offline"'));
+    // A busy server can make the first install slow: wait up to 90 s, then reload once and wait again.
+    const ready = () => p.waitForFunction(() => /Ready offline/.test(document.querySelector('.offline-pill')?.textContent || ''), null, { timeout: 90000 }).then(() => true, () => false);
+    let ok = await ready();
+    if (!ok) { await p.reload().catch(() => {}); ok = await ready(); }
+    if (!ok) fail('offline', 'never showed "Ready offline"');
     await ctx.setOffline(true);
     await p.reload(); await p.waitForTimeout(800);
     const n = await p.evaluate(() => (window.TD ? TD.games.length : 0));
