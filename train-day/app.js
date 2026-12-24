@@ -37,6 +37,7 @@
     ['Block and trap', 'Leave the other player with nowhere to go.', ['amazons', 'isolation', 'domineering', 'dots', 'popchain']],
     ['Race across', 'Get all your pieces home first.', ['halma', 'loa']],
     ['Secrets', 'Hidden ships and secret codes.', ['seabattle', 'codebreaker']],
+    ['Card table', 'Bring a pack of cards. The iPad keeps the chips and the bets.', ['poker']],
     ['Maths games', 'Each has a Medium and an Advanced level.', ['target', 'factorgrab', 'productfour', 'fifteen', 'pig', 'gridhunt', 'digitdash', 'numberline', 'showdown', 'takeaway']],
   ];
 
@@ -185,7 +186,9 @@
     const jumpEl = h('div', { class: 'jumps row mt', 'aria-label': 'Jump to a section' });
     const seg = h('div', { class: 'seg' });
     if (!['all', 'table', 'board', '3p', 'quick'].includes(filter)) filter = 'all';
-    const fits = (g) => filter === 'all' || (filter === '3p' ? /3/.test(g.players || '') : filter === 'quick' ? quick(g) : g.kind === filter);
+    // 'Good for 3': a players text such as '2–3', '1–3' or '2–10' whose range includes 3.
+    const fits3 = (txt) => { const m = String(txt || '').match(/^(\d+)(?:\s*[–-]\s*(\d+))?/); if (!m) return false; const lo = +m[1], hi = m[2] ? +m[2] : lo; return lo <= 3 && hi >= 3; };
+    const fits = (g) => filter === 'all' || (filter === '3p' ? fits3(g.players) : filter === 'quick' ? quick(g) : g.kind === filter);
     const drawTiles = () => {
       TD.clear(tilesEl);
       const listed = new Set();
