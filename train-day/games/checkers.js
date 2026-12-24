@@ -123,7 +123,17 @@
   const ENGINE = { startState, options, apply, status, replay, jumpsFrom, MAX_QUIET };
 
   // ======================= drawing =======================
+  // Board area 0..800 with seat 0's home row at the bottom, frame around it. The frame is the same from both
+  // ends; the squares, marks and pieces sit in one group that turns 180° when seat 1 is at the bottom.
   const SQ = 100, FR = 26;
+  // How the board faces the players. Stored in the setup and in each saved game.
+  const VIEWS = [
+    ['face', 'Face to face', 'Lay the iPad flat between you. Each side faces its player.'],
+    ['turn', 'Turn the board', 'The board turns after each move. Your pieces stay at the bottom.'],
+    ['one', 'One side', 'The board stays still. You pick who sits at the bottom.'],
+  ];
+  const VIEW_IDS = VIEWS.map((v) => v[0]);
+  const reducedMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   function ensureDefs() {
     if (document.getElementById('ck-defs')) return;
     const grads = TD.COLORS.map((col, i) =>
@@ -135,7 +145,7 @@
     d.innerHTML = `<svg width="0" height="0"><defs>${grads}
 <linearGradient id="ckSqL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e8cd"/><stop offset="1" stop-color="#ead6b1"/></linearGradient>
 <linearGradient id="ckSqD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6f4a2b"/><stop offset="1" stop-color="#553620"/></linearGradient>
-<linearGradient id="ckFrame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a5a33"/><stop offset=".5" stop-color="#6a4224"/><stop offset="1" stop-color="#4a2c14"/></linearGradient>
+<radialGradient id="ckFrame" cx=".5" cy=".5" r=".71"><stop offset=".62" stop-color="#7a4c2a"/><stop offset=".86" stop-color="#633d20"/><stop offset="1" stop-color="#4a2c14"/></radialGradient>
 <linearGradient id="ckGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe7a0"/><stop offset="1" stop-color="#d69a1c"/></linearGradient>
 <pattern id="ckGrain" width="160" height="40" patternUnits="userSpaceOnUse"><path d="M0 8 C40 2 80 14 160 6 M0 22 C50 16 100 30 160 20 M0 34 C40 30 110 40 160 33" stroke="#3b2410" stroke-opacity=".1" stroke-width="2" fill="none"/></pattern>
 </defs></svg>`;
@@ -199,67 +209,72 @@
   })();
 
   const RULES = `
-<h3>What you need</h3>
-<p>Two players and this iPad. Pass it across the table after each turn. Player 1 sits at the bottom of the board; the board never turns round.</p>
 <h3>Goal</h3>
-<p>Take all of the other player's pieces, or trap them so they cannot move.</p>
-<h3>Setting up</h3>
-<p>The app sets up the board. Each player has 12 round pieces on the dark squares of the three rows nearest them. Pieces only ever stand on dark squares.</p>
-${diagram(START_PIECES, { cap: 'The start. Orange (Player 1) moves up the board. Green moves down.' })}
+<p>Take all the other player's pieces, or leave them stuck.</p>
+<h3>Setup</h3>
+<p>The app sets up 12 pieces each on the dark squares. Player 1 starts at the bottom and goes first.</p>
+<p>The setup screen asks how you are sitting:</p>
+<ul>
+${VIEWS.map((v) => `<li><b>${v[1]}</b>: ${v[2].charAt(0).toLowerCase() + v[2].slice(1)}</li>`).join('\n')}
+</ul>
 <h3>On your turn</h3>
 <ol>
-<li>Pieces that can move have a yellow ring. Tap one.</li>
-<li>Yellow dots show where it can go. Tap a dot.</li>
-<li>If your piece jumped and can jump again, it must keep going. Tap the next dot.</li>
-<li>Pass the iPad. The coloured banner shows whose turn it is.</li>
+<li>Tap one of your pieces with a yellow ring.</li>
+<li>Tap a yellow dot to move it there.</li>
+<li>Can it jump again? Tap the next dot.</li>
+<li>Now it is the other player's turn. Their name lights up.</li>
 </ol>
-<p><b>Undo</b> takes back a whole turn, all the jumps of a multi-jump together.</p>
-<h3>Moving</h3>
-<p>A normal piece (called a <b>man</b>) moves one square diagonally forward, onto an empty dark square. Men never move backwards.</p>
-<h3>Jumping (capturing)</h3>
-<p>If the other player's piece is diagonally next to yours, and the square just behind it is empty, you can jump over it. The piece you jump over is taken off the board.</p>
+<h3>How to win</h3>
+<p>Take every enemy piece, or block them so they cannot move.</p>
+${diagram(START_PIECES, { cap: 'The start. Orange moves up the board. Green moves down.' })}
+<h3>How pieces move</h3>
 <ul>
-<li><b>You must jump</b> when you can. If more than one jump is possible, you choose which.</li>
-<li>After a jump, if the same piece can jump again, it must carry on. This is a <b>multi-jump</b>. It can change direction between jumps.</li>
+<li>A plain piece is called a <b>man</b>. It steps one square on the slant, forward.</li>
+<li><b>Jump</b>: hop over an enemy piece next to you. The square behind it must be empty. You take the piece you hop over.</li>
+<li>If you can jump, you must jump.</li>
+<li>After a jump, the same piece keeps jumping if it can.</li>
+<li>A man that reaches the far row becomes a <b>king</b>. It gets a gold crown. That ends your turn.</li>
+<li>A king moves and jumps backwards too.</li>
 </ul>
 <div class="rd-row">
-${diagram({ c3: 'a', d4: 'b' }, { cols: [1, 6], rows: [3, 7], rings: ['c3'], dots: ['e5'], arrows: [['c3', 'e5']], cap: 'Orange on c3 must jump the green piece on d4 and land on e5.' })}
-${diagram({ e5: 'a', d4: 'b', d6: 'b', f6: 'b' }, { cols: [1, 7], rows: [0, 6], marks: ['c3'], faded: ['d4'], dots: ['c7', 'g7'], cap: 'After jumping from c3 to e5, the piece can jump again: over d6 to c7, or over f6 to g7. It must pick one.' })}
+${diagram({ c3: 'a', d4: 'b' }, { cols: [1, 6], rows: [3, 7], rings: ['c3'], dots: ['e5'], arrows: [['c3', 'e5']], cap: 'Orange must jump green and land on e5.' })}
+${diagram({ d4: 'A' }, { cols: [1, 6], rows: [2, 7], dots: ['c5', 'e5', 'c3', 'e3'], cap: 'A king can step to all four corners.' })}
 </div>
-<h3>Kings</h3>
-<p>When a man reaches the far row, it is <b>crowned</b>: it becomes a <b>king</b> and gets a gold crown. Being crowned ends your turn, even in the middle of a jump.</p>
-<p>A king moves one square diagonally in any direction, forwards or backwards. It can also jump forwards or backwards.</p>
-${diagram({ d4: 'A' }, { cols: [1, 6], rows: [2, 7], dots: ['c5', 'e5', 'c3', 'e3'], cap: 'A king can go to any of the four diagonal squares next to it.' })}
-<h3>How to win</h3>
-<ul>
-<li>Take all of the other player's pieces, or</li>
-<li>leave them with no move on their turn (all their pieces are blocked).</li>
-<li>A player can also <b>resign</b> (give up), or both players can agree a <b>draw</b> (nobody wins).</li>
-<li>If 40 moves each go by with no jump and no new king, the game is a draw.</li>
-</ul>
+<hr>
 <h3>Example: a double jump</h3>
-<p>Green left a gap. Orange jumps twice in one turn and takes two pieces.</p>
-${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows: [0, 8], rings: ['b2'], dots: ['d4', 'f6'], arrows: [['b2', 'd4'], ['d4', 'f6']], xs: [], cap: 'Orange on b2 jumps c3 to land on d4, then jumps e5 to land on f6. Green on g7 is next to f6, but the square behind it (h8) is taken, so the jumps stop there.' })}
+<p>Green left a gap. Orange jumps twice in one turn.</p>
+${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows: [0, 8], rings: ['b2'], dots: ['d4', 'f6'], arrows: [['b2', 'd4'], ['d4', 'f6']], xs: [], cap: 'Orange jumps c3, then e5. It stops on f6, because h8 is full.' })}
+<p>A jumping piece may turn a corner between jumps. If two jumps are possible, you pick one.</p>
+${diagram({ e5: 'a', d4: 'b', d6: 'b', f6: 'b' }, { cols: [1, 7], rows: [0, 6], marks: ['c3'], faded: ['d4'], dots: ['c7', 'g7'], cap: 'After the first jump, this piece can go left or right.' })}
 <h3>Tips</h3>
 <ul>
-<li>Keep your back row full for as long as you can. Then the other player cannot get a king.</li>
-<li>Pieces on the side edges cannot be jumped. Pieces in the middle can do more.</li>
-<li>Before you move, look where the other player could jump next turn. Because jumping is a must, you can sometimes force them into a bad jump.</li>
-<li>Try to move in pairs: a piece with a friend behind it cannot be jumped from the front.</li>
+<li>Keep your back row full. Then the other player cannot get a king.</li>
+<li>A piece on the side edge cannot be jumped.</li>
+<li>Move in pairs. A piece with a friend behind it is safe from the front.</li>
+<li>Before you move, look where the other player could jump next.</li>
 </ul>
-<h3>Playing an adult vs a child</h3>
+<h3>Buttons on the screen</h3>
 <ul>
-<li>Use <b>Head start</b> on the setup screen: the adult starts with 1 to 4 pieces fewer, taken from their back row. Against a beginner, start with 3 fewer. Take one away from the head start each time the child wins.</li>
-<li>For first games, turn on <b>Captures optional</b>, so jumps are a choice and nobody is forced into a trap.</li>
-<li>The adult says out loud which pieces are in danger before each move.</li>
+<li><b>Show moves</b>: yellow rings and dots show what can move. Turn it off for a harder game.</li>
+<li><b>Undo</b>: takes back the whole last turn, all jumps together. The other player says yes first.</li>
+<li><b>Draw</b>: nobody wins, if you both agree. <b>Resign</b>: you give up.</li>
+<li>Face to face: each player has their own Undo, Draw and Resign buttons.</li>
+<li>40 moves each with no jump and no new king? Then it is a draw.</li>
 </ul>
-<h3>Fun fact</h3>
-<p>This game is called checkers in America and draughts in Britain. People have played it on a chessboard for hundreds of years. In other countries the board is bigger (10 by 10) and kings can fly across the board.</p>
+<h3>Setup choices</h3>
+<ul>
+<li><b>Give-away</b>: the opposite game. Lose all your pieces, or get stuck, and you win. Jumps are a must.</li>
+<li><b>Captures optional</b>: jumping is your choice. Good for first games.</li>
+</ul>
+<h3>Head start</h3>
+<p>Pick the stronger player under <b>Head start</b>. Then pick 1 to 4 fewer. They start with that many fewer pieces, from their back row. For a beginner, start with 3 fewer. Take one off after each win.</p>
 <h3>Make it yours</h3>
 <ul>
-<li><b>Give-away</b> (a setup option): the first player to lose all their pieces, or get stuck, wins. Jumps are a must, so the trick is to make the other player jump you. Does a full back row still help?</li>
-<li>Play one game with Captures optional and one with must-capture. Which do you like better, and why?</li>
-</ul>`;
+<li>Play one game with jumps a must and one with jumps optional. Which do you like better? Why?</li>
+<li>In Give-away, does a full back row still help? Try it and see.</li>
+</ul>
+<h3>Where it comes from</h3>
+<p>Americans call this game checkers. In Britain it is called draughts. People have played it for hundreds of years. In some countries the board is 10 by 10. Kings can fly across it.</p>`;
 
   const CSS = `
 .game-checkers .ck-game { display: grid; grid-template-columns: 100%; gap: 8px;
@@ -274,14 +289,16 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
   border-radius: 12px; background: var(--paper); border: 2px solid var(--line); font-weight: 800; transition: border-color .2s, box-shadow .2s; }
 .game-checkers .ck-strip.active { border-color: var(--pc); box-shadow: 0 3px 0 var(--pc); }
 .game-checkers .ck-strip .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.game-checkers .ck-strip .tray { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; padding-left: 4px; }
+.game-checkers .ck-strip .tray svg { width: 20px; height: 22px; flex: none; margin-right: -8px; }
+.game-checkers .ck-strip .tray b { margin-left: 12px; font-size: .9rem; color: var(--muted); }
 .game-checkers .ck-strip .info { margin-left: auto; font-size: .9rem; color: var(--muted); white-space: nowrap; display: flex; align-items: center; gap: 4px; }
 .game-checkers .ck-board { display: block; width: 100%; height: auto; touch-action: manipulation; filter: drop-shadow(0 6px 8px rgba(40,25,10,.28)); }
 .game-checkers .pc { transition: transform .24s cubic-bezier(.3,.7,.3,1); }
 .game-checkers .pc.lift { transition: none; }
 .game-checkers .gone { animation: ck-fade .4s ease-out forwards; }
-.game-checkers .ring { animation: ck-pulse 1.6s ease-in-out infinite; }
+/* Rings on the pieces that can move stay still: with 4 to 8 of them on the board, a pulse is busy, not helpful. */
 @keyframes ck-fade { from { opacity: 1; } to { opacity: 0; } }
-@keyframes ck-pulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
 .game-checkers .ck-status { grid-area: status; text-align: center; font-weight: 800; min-height: 2.7em; display: flex; flex-wrap: wrap;
   align-items: center; justify-content: center; gap: 8px; padding: 4px 8px; border-radius: 12px; line-height: 1.25; }
 .game-checkers .ck-status.alert { background: #fde3d8; color: #8a2d0e; }
@@ -295,6 +312,31 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
 .game-checkers .game-over { grid-area: over; }
 .game-checkers .ck-resume { max-width: 520px; margin: 0 auto 14px; }
 .game-checkers .ck-setopt { display: flex; flex-direction: column; gap: 6px; }
+.game-checkers .ck-views { margin: 2px 0 0; padding-left: 1.2em; font-size: .9rem; color: var(--muted); line-height: 1.35; }
+.game-checkers .ck-views li.on { color: var(--ink); }
+/* Face to face: each player has a panel on their own edge. The far one is turned to face its player. Panels
+   have a fixed height so the board never moves when the turn passes. */
+.game-checkers .ck-game.face { --ph: 188px; grid-template-areas: "ptop" "main" "pbot" "settings"; }
+.game-checkers .ck-game.face.side { grid-template-columns: minmax(200px, 1fr) auto minmax(200px, 1fr); column-gap: 16px;
+  grid-template-rows: auto 1fr auto auto; grid-template-areas: "ptop main ." ". main ." ". main settings" ". main pbot"; }
+.game-checkers .ck-panel { display: flex; flex-direction: column; gap: 6px; height: var(--ph); min-width: 0; }
+.game-checkers .ck-game.face.side .ck-panel { height: auto; }
+.game-checkers .ck-ptop { grid-area: ptop; align-self: start; transform: rotate(180deg); }
+.game-checkers .ck-pbot { grid-area: pbot; align-self: end; }
+.game-checkers .ck-line { font-weight: 800; text-align: center; min-height: 2.7em; display: flex; align-items: center; justify-content: center;
+  padding: 4px 8px; border-radius: 12px; line-height: 1.25; }
+.game-checkers .ck-line.alert { background: #fde3d8; color: #8a2d0e; }
+.game-checkers .ck-line.info { background: #fff6dd; color: #6b4a00; }
+.game-checkers .ck-line.wait { color: var(--muted); font-weight: 700; }
+.game-checkers .ck-row, .game-checkers .ck-settings, .game-checkers .ck-notes { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.game-checkers .ck-row { min-height: 46px; }
+.game-checkers .ck-settings { grid-area: settings; }
+.game-checkers .ck-row .btn, .game-checkers .ck-settings .btn { min-height: 46px; padding: 6px 12px; font-size: .95rem; }
+.game-checkers .ck-notes .chip { white-space: normal; text-align: center; }
+.game-checkers .ck-strip .yt { background: var(--pc); color: #fff; border-radius: 999px; padding: 2px 10px; font-size: .8rem; white-space: nowrap; flex: none; }
+.game-checkers .ck-game.face.side .ck-strip { flex-wrap: wrap; }
+main#app:has(> .game-checkers .ck-game.face.side) { max-width: none; }
+@media (max-width: 520px) { .game-checkers .ck-game.face { --ph: 196px; } .game-checkers .ck-line { font-size: .92rem; } }
 .rd-checkers { margin: 10px 0 14px; max-width: 280px; }
 .rd-checkers svg { width: 100%; height: auto; display: block; filter: drop-shadow(0 3px 4px rgba(40,25,10,.25)); }
 .rd-checkers figcaption { font-size: .88rem; color: var(--muted); margin-top: 6px; line-height: 1.35; }
@@ -337,34 +379,54 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
         document.head.appendChild(st);
       }
       ensureDefs();
-      let onResize = null;
-      const unbind = () => { if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
+      let onResize = null, stopSpin = null;
+      const unbind = () => {
+        if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
+        if (stopSpin) { stopSpin(); stopSpin = null; }
+      };
       let opts = Object.assign({ show: true, forced: true, give: false }, TD.store.get(OPTS, {}));
       const saveOpts = () => TD.store.set(OPTS, opts);
+      // How you are sitting: 'face' | 'turn' | 'one'; for 'one', which seat (0 = player 1) is at the bottom.
+      let viewPick = TD.store.get('checkers:view', 'face');
+      if (!VIEW_IDS.includes(viewPick)) viewPick = 'face';
+      let bottomPick = TD.store.get('checkers:bottom', 0) === 1 ? 1 : 0;
 
       function setup() {
         unbind();
         TD.clear(root);
         const saved = TD.store.get(SAVE, null);
         if (saved && Array.isArray(saved.players) && saved.players.length === 2 && Array.isArray(saved.log)) {
+          // Older saves have no view: use the choice below. Player 1 sat at the bottom then.
+          const resumeView = () => ({ view: VIEW_IDS.includes(saved.view) ? saved.view : viewPick, bottom: saved.bottom === 1 ? 1 : 0 });
           root.appendChild(h('div', { class: 'card ck-resume center' },
             h('h3', null, 'A game is still going'),
             h('p', { class: 'muted' }, (saved.give ? 'Give-away. ' : '') + saved.players[0].name + ' and ' + saved.players[1].name + ', ' + saved.log.length + ' steps played.'),
             h('div', { class: 'row center mt' },
-              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.first, saved.forced, saved.hc, saved.log, !!saved.give) }, 'Continue'),
+              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.first, saved.forced, saved.hc, saved.log, !!saved.give, resumeView()) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
         }
         let hc = Object.assign({ slot: -1, count: 1 }, TD.store.get('checkers:hc', {}));
         let liveNames = TD.names();
         const capSeg = h('div', { class: 'seg' }), whoSeg = h('div', { class: 'seg' }), cntSeg = h('div', { class: 'seg' });
-        const goalSeg = h('div', { class: 'seg' }), goalNote = h('p', { class: 'small muted' }), hcBox = h('div', { class: 'ck-setopt' }), capBox = h('div', { class: 'ck-setopt' });
+        const goalSeg = h('div', { class: 'seg' }), goalNote = h('p', { class: 'small muted' }), capNote = h('p', { class: 'small muted' }), hcNote = h('p', { class: 'small muted' }), hcBox = h('div', { class: 'ck-setopt' }), capBox = h('div', { class: 'ck-setopt' });
+        const viewSeg = h('div', { class: 'seg' }), viewList = h('ul', { class: 'ck-views' }), bottomSeg = h('div', { class: 'seg' });
         const draw = () => {
-          TD.clear(capSeg); TD.clear(whoSeg); TD.clear(cntSeg); TD.clear(goalSeg);
+          TD.clear(capSeg); TD.clear(whoSeg); TD.clear(cntSeg); TD.clear(goalSeg); TD.clear(viewSeg); TD.clear(viewList); TD.clear(bottomSeg);
+          VIEWS.forEach(([v, label, line]) => {
+            viewSeg.appendChild(h('button', { class: 'seg-btn' + (viewPick === v ? ' on' : ''),
+              onclick: () => { viewPick = v; TD.store.set('checkers:view', v); draw(); } }, label));
+            viewList.appendChild(h('li', { class: viewPick === v ? 'on' : '' }, h('b', null, label + ': '), line));
+          });
+          [0, 1].forEach((v) => bottomSeg.appendChild(h('button', {
+            class: 'seg-btn' + (bottomPick === v ? ' on' : ''), onclick: () => { bottomPick = v; TD.store.set('checkers:bottom', v); draw(); },
+          }, h('span', { class: 'dot', style: 'width:14px;height:14px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[v] }),
+          (liveNames[v] || 'Player ' + (v + 1)) + ' at the bottom')));
+          bottomSeg.classList.toggle('hidden', viewPick !== 'one');
           [[false, 'Normal'], [true, 'Give-away']].forEach(([v, label]) => goalSeg.appendChild(h('button', {
             class: 'seg-btn' + (opts.give === v ? ' on' : ''), onclick: () => { opts.give = v; saveOpts(); draw(); } }, label)));
           goalNote.textContent = opts.give
-            ? 'Upside down: lose all your pieces, or get stuck, and you win. Jumps are a must, so you can force the other player to take.'
-            : 'Take all the other pieces, or leave them with no move.';
+            ? 'Give-away: lose all your pieces, or get stuck, to win.'
+            : 'Normal: take all their pieces, or leave them stuck.';
           capBox.classList.toggle('hidden', opts.give);
           hcBox.classList.toggle('hidden', opts.give);
           [[true, 'Must capture'], [false, 'Captures optional']].forEach(([v, label]) => capSeg.appendChild(h('button', {
@@ -375,62 +437,87 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
           [[1, '1 fewer'], [2, '2 fewer'], [3, '3 fewer'], [4, '4 fewer']].forEach(([v, label]) => cntSeg.appendChild(h('button', {
             class: 'seg-btn' + (hc.count === v ? ' on' : ''), onclick: () => { hc.count = v; TD.store.set('checkers:hc', hc); draw(); } }, label)));
           cntSeg.classList.toggle('hidden', hc.slot < 0);
+          capNote.textContent = opts.forced ? 'Real rules: if you can jump, you must.' : 'Jumping is your choice. Easier for first games.';
+          hcNote.textContent = hc.slot < 0 ? 'The stronger player can start with fewer pieces.'
+            : (liveNames[hc.slot] || 'Player ' + (hc.slot + 1)) + ' starts with ' + hc.count + ' fewer, from the back row.';
         };
         draw();
         const extra = h('div', { class: 'ck-setopt' },
-          h('p', { class: 'small muted' }, 'Player 1 sits at the bottom and goes first. "Play again" swaps who goes first.'),
-          h('h3', null, 'How to win'), goalSeg, goalNote,
+          h('p', { class: 'small muted' }, 'Player 1 starts at the bottom and goes first. "Play again" swaps who goes first.'),
+          h('h3', null, 'How are you sitting?'), viewSeg, viewList, bottomSeg,
+          h('h3', { class: 'mt' }, 'How to win'), goalSeg, goalNote,
           capBox, hcBox);
         capBox.append(h('h3', { class: 'mt' }, 'Jumping'),
-          h('p', { class: 'small muted' }, 'Real rules: you must jump when you can. Beginners can make jumps optional.'),
-          capSeg);
+          capSeg, capNote);
         hcBox.append(h('h3', { class: 'mt' }, 'Head start'),
-          h('p', { class: 'small muted' }, 'The stronger player can start with fewer pieces, taken from their back row.'),
-          whoSeg, cntSeg);
+          whoSeg, cntSeg, hcNote);
         TD.playerSetup(root, { id: ID, min: 2, max: 2, extra, startLabel: 'Start' }, (ps) => {
           TD.store.del(SAVE);
-          play(ps, 0, opts.give || opts.forced, !opts.give && hc.slot >= 0 ? { slot: hc.slot, count: hc.count } : null, [], opts.give);
+          play(ps, 0, opts.give || opts.forced, !opts.give && hc.slot >= 0 ? { slot: hc.slot, count: hc.count } : null, [], opts.give,
+            { view: viewPick, bottom: viewPick === 'one' ? bottomPick : 0 });
         });
         root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); draw(); }));
       }
 
-      // players[0] sits at the bottom (seat 0). first = seat that moves first.
+      // players[0] starts at the bottom of the board (seat 0). first = seat that moves first.
       // hc = { slot, count }: the player with colour slot `slot` starts with `count` fewer pieces.
       // give = Give-away: the player who loses all their pieces, or is stuck, wins.
-      function play(players, first, forced, hc, startLog, give) {
+      // vw = { view, bottom }: 'face' (face to face), 'turn' (the board turns to the player to move) or 'one'
+      // (fixed, with seat `bottom` at the bottom of the screen).
+      function play(players, first, forced, hc, startLog, give, vw) {
         unbind();
         TD.clear(root);
+        window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         const hcSeat = !hc ? -1 : players[0].index === hc.slot ? 0 : players[1].index === hc.slot ? 1 : -1;
         const hcInfo = hcSeat >= 0 ? { seat: hcSeat, count: hc.count } : null;
         let { st, log } = ENGINE.replay(startLog, first, forced, hcInfo);
         let res = ENGINE.status(st, forced);
         let ended = null, sel = -1, note = '', ask = null, celebrated = false;
-        const save = () => TD.store.set(SAVE, { players, first, forced, hc: hc || null, log, give: !!give });
+        const view = VIEW_IDS.includes(vw && vw.view) ? vw.view : 'face';
+        const bottom = view === 'one' && vw && vw.bottom === 1 ? 1 : 0;
+        const face = view === 'face';
+        const save = () => TD.store.set(SAVE, { players, first, forced, hc: hc || null, log, give: !!give, view, bottom });
         const slot = (seat) => players[seat].index;
+
+        // Board angle on screen: 0 puts seat 0's home row at the bottom, 180 puts seat 1's there.
+        // rot is where the board is (or is turning to); shown is the angle drawn right now.
+        const wantRot = () => ((view === 'turn' ? st.turn : bottom) === 1 ? 180 : 0);
+        let rot = wantRot(), shown = rot, spinT = 0, spinRaf = 0, busyUntil = 0;
+        const topSeat = () => (rot ? 0 : 1);
+        // Face to face: the far player's crowns are turned to face them. The discs stay lit from the same side.
+        const crownAng = (seat) => (face && seat === topSeat() ? 180 : 0);
 
         const banner = TD.turnBanner();
         const NS = 'http://www.w3.org/2000/svg';
         const svg = document.createElementNS(NS, 'svg');
         svg.setAttribute('viewBox', `${-FR} ${-FR} ${800 + 2 * FR} ${800 + 2 * FR}`);
         svg.setAttribute('class', 'ck-board');
-        let base = `<rect x="${-FR}" y="${-FR}" width="${800 + 2 * FR}" height="${800 + 2 * FR}" rx="20" fill="url(#ckFrame)"/>` +
+        const frame = `<rect x="${-FR}" y="${-FR}" width="${800 + 2 * FR}" height="${800 + 2 * FR}" rx="20" fill="url(#ckFrame)"/>` +
           `<rect x="${-FR}" y="${-FR}" width="${800 + 2 * FR}" height="${800 + 2 * FR}" rx="20" fill="url(#ckGrain)"/>` +
           `<rect x="-4" y="-4" width="808" height="808" rx="3" fill="#2e1b0b" opacity=".6"/>`;
+        let base = '';
         for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++)
           base += `<rect x="${c * SQ}" y="${r * SQ}" width="${SQ}" height="${SQ}" fill="url(#${(r + c) % 2 ? 'ckSqD' : 'ckSqL'})"/>`;
         base += `<rect width="800" height="800" fill="url(#ckGrain)"/>`;
-        svg.innerHTML = `<g>${base}</g><g class="hl"></g><g class="pcs"></g><g class="mk"></g>`;
+        svg.innerHTML = `<g>${frame}</g><g class="ck-rot"><g>${base}</g><g class="hl"></g><g class="pcs"></g><g class="mk"></g></g>`;
+        const rotG = svg.querySelector('.ck-rot');
         const hl = svg.querySelector('.hl'), pcs = svg.querySelector('.pcs'), mk = svg.querySelector('.mk');
         const topStrip = h('div', { class: 'ck-strip' }), botStrip = h('div', { class: 'ck-strip' });
-        const main = h('div', { class: 'ck-main' }, topStrip, svg, botStrip);
+        const panelTop = h('div', { class: 'ck-panel ck-ptop' }), panelBot = h('div', { class: 'ck-panel ck-pbot' });
+        const main = h('div', { class: 'ck-main' }, face ? svg : [topStrip, svg, botStrip]);
         const statusEl = h('div', { class: 'ck-status' });
         const controls = h('div', { class: 'ck-controls' });
         const extraEl = h('div', { class: 'ck-extra' });
+        const settingsEl = h('div', { class: 'ck-settings' });
+        const again = () => { TD.store.del(SAVE); play(players, 1 - first, forced, hc, [], give, { view, bottom }); };
+        const change = () => { TD.store.del(SAVE); setup(); };
         const overBox = h('div', { class: 'game-over hidden' },
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => { TD.store.del(SAVE); play(players, 1 - first, forced, hc, [], give); } }, 'Play again'),
-            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
-        const game = h('div', { class: 'ck-game' }, banner, main, statusEl, controls, extraEl, overBox);
+            h('button', { class: 'btn primary big', onclick: again }, 'Play again'),
+            h('button', { class: 'btn ghost', onclick: change }, 'Change players')));
+        const game = face
+          ? h('div', { class: 'ck-game face', 'data-view': view }, panelTop, main, panelBot, settingsEl)
+          : h('div', { class: 'ck-game', 'data-view': view }, banner, main, statusEl, controls, extraEl, overBox);
         root.appendChild(game);
 
         svg.addEventListener('click', (e) => {
@@ -438,17 +525,32 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
           const m = svg.getScreenCTM(); if (!m) return;
           const p = pt.matrixTransform(m.inverse());
           if (p.x < 0 || p.y < 0 || p.x >= 800 || p.y >= 800) return;
-          tap(Math.floor(p.y / SQ) * 8 + Math.floor(p.x / SQ));
+          // The squares are drawn seat-0-at-the-bottom and turned with the board: undo the turn.
+          const x = rot ? 800 - p.x : p.x, y = rot ? 800 - p.y : p.y;
+          tap(Math.min(7, Math.floor(y / SQ)) * 8 + Math.min(7, Math.floor(x / SQ)));
         });
 
         function layout() {
           const side = window.innerWidth >= 900 && window.innerWidth > window.innerHeight * 1.15;
           game.classList.toggle('side', side);
-          const top = main.getBoundingClientRect().top + window.scrollY;
-          const strips = topStrip.offsetHeight + botStrip.offsetHeight + 12;
-          let availH = window.innerHeight - top - strips - 18;
-          if (!side) availH -= statusEl.offsetHeight + Math.max(50, controls.offsetHeight) + 22;
-          const availW = side ? root.clientWidth - 290 : root.clientWidth;
+          let availW, availH;
+          if (face) {
+            const top = game.getBoundingClientRect().top + window.scrollY;
+            if (side) {
+              availH = window.innerHeight - top - 18;
+              availW = game.clientWidth - 2 * 200 - 2 * 16;
+            } else {
+              const set = window.innerWidth < 600 ? 0 : settingsEl.offsetHeight + 8;
+              availH = window.innerHeight - top - panelTop.offsetHeight - panelBot.offsetHeight - set - 2 * 8 - 18;
+              availW = root.clientWidth;
+            }
+          } else {
+            const top = main.getBoundingClientRect().top + window.scrollY;
+            const strips = topStrip.offsetHeight + botStrip.offsetHeight + 12;
+            availH = window.innerHeight - top - strips - 18;
+            if (!side) availH -= statusEl.offsetHeight + Math.max(50, controls.offsetHeight) + 22;
+            availW = side ? root.clientWidth - 290 : root.clientWidth;
+          }
           main.style.width = Math.round(Math.max(260, Math.min(availW, availH, 760))) + 'px';
         }
 
@@ -460,17 +562,66 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
           const p = players[seat];
           TD.clear(el);
           el.style.setProperty('--pc', p.color);
-          el.classList.toggle('active', !isOver() && st.turn === seat);
+          const myTurn = !isOver() && st.turn === seat;
+          el.classList.toggle('active', myTurn);
           const k = kings(seat);
+          // Captured tray: the pieces this player has taken, as small discs in the other player's colour.
+          const n = st.caps[seat], disc = `<svg viewBox="-4 -4 108 116" aria-hidden="true">${pieceSVG(slot(1 - seat), false)}</svg>`;
+          const tray = h('span', { class: 'tray', 'aria-label': p.name + ' has taken ' + n, html: disc.repeat(n) + (n ? '<b>' + n + '</b>' : '') });
           el.append(h('span', { class: 'dot', style: 'background:' + p.color }), h('span', { class: 'nm' }, p.name),
-            h('span', { class: 'info' }, left(seat) + ' pieces' + (k ? ', ' + k + (k > 1 ? ' kings' : ' king') : '') + ' · took ' + st.caps[seat]));
+            ...(face && myTurn ? [h('span', { class: 'yt' }, 'Your turn')] : []), tray,
+            h('span', { class: 'info' }, left(seat) + ' left' + (k ? ', ' + k + (k > 1 ? ' kings' : ' king') : '')));
+        }
+        function paintStrips() {
+          if (face) return;
+          paintStrip(topStrip, topSeat());
+          paintStrip(botStrip, 1 - topSeat());
+        }
+
+        // Each piece turns back against the board group (data-a = its screen angle), so it stays upright.
+        const pieceG = (p, x, y, cls, extra) => {
+          const ca = crownAng(seatOf(p));
+          return `<g class="${cls}" style="transform:translate(${x}px,${y}px)"${extra || ''}><g class="pr" data-a="0" transform="rotate(${-shown} 50 50)">` +
+            pieceSVG(slot(seatOf(p)), false) + (isKing(p) ? `<g class="crown" transform="rotate(${ca} 50 50)">${CROWN}</g>` : '') + '</g></g>';
+        };
+        function setAngles(th) {
+          shown = th;
+          rotG.setAttribute('transform', `rotate(${th} 400 400)`);
+          svg.querySelectorAll('.pr').forEach((g) => g.setAttribute('transform', `rotate(${g.dataset.a - th} 50 50)`));
+        }
+        function haltSpin() { clearTimeout(spinT); cancelAnimationFrame(spinRaf); spinT = spinRaf = 0; }
+        stopSpin = haltSpin;
+        // "Turn the board": after `delay` ms (the move slides first) the board turns so the player to move has
+        // their pieces at the bottom. The pieces turn back as it goes, so crowns stay upright.
+        function turnBoard(delay) {
+          haltSpin();
+          const target = wantRot();
+          if (target === rot && shown === rot) { busyUntil = 0; return; }
+          const quick = reducedMotion();
+          busyUntil = performance.now() + delay + (quick ? 40 : 560);
+          spinT = setTimeout(() => {
+            spinT = 0;
+            rot = target;
+            paintStrips();
+            const from = shown, t0 = performance.now();
+            if (quick) { setAngles(target); busyUntil = 0; return; }
+            const frame = (now) => {
+              const k = Math.min(1, (now - t0) / 500), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(2 - 2 * k, 2) / 2;
+              setAngles(from + (target - from) * e);
+              if (k < 1) spinRaf = requestAnimationFrame(frame);
+              else { spinRaf = 0; busyUntil = 0; }
+            };
+            spinRaf = requestAnimationFrame(frame);
+          }, delay);
         }
 
         function paintBoard(anim) {
           const xy = (sq) => [(sq & 7) * SQ, (sq >> 3) * SQ];
+          rotG.setAttribute('transform', `rotate(${shown} 400 400)`);
           let H = '';
           const lp = st.chain >= 0 ? st.path : st.lastPath;
-          for (const q of lp) { const [x, y] = xy(q); H += `<rect x="${x}" y="${y}" width="${SQ}" height="${SQ}" fill="#f2b632" opacity=".32"/>`; }
+          // Last move: every square of the path gets a gold wash and a pale frame, easy to see on the dark squares.
+          for (const q of lp) { const [x, y] = xy(q); H += `<rect x="${x}" y="${y}" width="${SQ}" height="${SQ}" fill="#f2b632" opacity=".3"/><rect x="${x + 4}" y="${y + 4}" width="${SQ - 8}" height="${SQ - 8}" rx="6" fill="none" stroke="#fff1c4" stroke-width="5" opacity=".75"/>`; }
           if (sel >= 0) { const [x, y] = xy(sel); H += `<rect x="${x}" y="${y}" width="${SQ}" height="${SQ}" fill="#2a9d8f" opacity=".6"/>`; }
           hl.innerHTML = H;
           let P = '';
@@ -481,10 +632,10 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
             const [x, y] = xy(i);
             const from = anim && anim.to === i ? xy(anim.from) : null;
             const faded = st.jumped.includes(i);
-            const g = `<g class="pc${from ? ' lift' : ''}" style="transform:translate(${from ? from[0] : x}px,${from ? from[1] : y}px)"${faded ? ' opacity=".35"' : ''}>${pieceSVG(slot(seatOf(p)), isKing(p))}</g>`;
+            const g = pieceG(p, from ? from[0] : x, from ? from[1] : y, 'pc' + (from ? ' lift' : ''), ` data-sq="${i}"` + (faded ? ' opacity=".35"' : ''));
             if (from) moving.push([g, x, y]); else P += g;
           }
-          if (anim && anim.gone) for (const [q, p] of anim.gone) { const [x, y] = xy(q); P += `<g class="gone" style="transform:translate(${x}px,${y}px)" opacity=".35">${pieceSVG(slot(seatOf(p)), isKing(p))}</g>`; }
+          if (anim && anim.gone) for (const [q, p] of anim.gone) { const [x, y] = xy(q); P += pieceG(p, x, y, 'gone', ' opacity=".35"'); }
           P += moving.map((m) => m[0]).join('');
           pcs.innerHTML = P;
           if (moving.length) {
@@ -513,49 +664,119 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
           mk.innerHTML = M;
         }
 
+        // The message for the player to move, and its colour class.
+        function turnMsg() {
+          const p = players[st.turn];
+          let msg = note, cls = note ? 'info' : '';
+          if (!msg && res.chain) { msg = forced ? 'Your piece can jump again. Tap the next dot.' : 'Your piece can jump again. Tap a dot, or tap End my turn.'; cls = 'alert'; }
+          if (!msg && res.mustCapture) { msg = opts.show ? 'You must jump. Tap a ringed piece, then a dot.' : 'You must jump this turn. Find a piece that can.'; cls = 'alert'; }
+          if (!msg && st.quiet >= 60) { msg = 'No jump and no new king for ' + Math.floor(st.quiet / 2) + ' moves each. At 40 each, it is a draw.'; cls = 'info'; }
+          if (!msg) msg = (log.length ? '' : p.name + ' goes first. ') + (opts.show ? 'Tap a ringed piece, then tap a dot.' : 'Tap a piece, then tap where it should go.');
+          return { msg, cls };
+        }
+        function overInfo() {
+          const r = ended ? ended.reason : res.reason;
+          // In Give-away the player with no pieces or no move is the winner.
+          const win = ended ? ended.winner : give && res.winner != null ? 1 - res.winner : res.winner;
+          if (win != null && win >= 0) {
+            const w = players[win], l = players[1 - win];
+            return { win: w, title: w.name + ' wins!', color: w.color, sub: give
+              ? { none: w.name + ' has no pieces left. In Give-away that wins.', blocked: w.name + ' has no move left. In Give-away that wins.', resign: l.name + ' resigned.' }[r]
+              : { none: w.name + ' took every piece.', blocked: l.name + ' has no move left.', resign: l.name + ' resigned.' }[r] };
+          }
+          return { win: null, title: "It's a draw", color: '#7a8791', sub: r === 'quiet' ? '40 moves each with no jump and no new king.' : 'Both players agreed.' };
+        }
+
         function paint(anim) {
           const p = players[st.turn];
           paintBoard(anim);
-          paintStrip(topStrip, 1);
-          paintStrip(botStrip, 0);
+          paintStrips();
+          const over = isOver() ? overInfo() : null;
+          if (over) {
+            if (!celebrated) TD.gameOver({ title: over.title, sub: over.sub, color: over.color });
+            celebrated = true;
+            TD.store.del(SAVE);
+          }
+          if (face) {
+            paintPanel(panelTop, topSeat(), over);
+            paintPanel(panelBot, 1 - topSeat(), over);
+            TD.clear(settingsEl);
+            if (!over) settingsEl.append(showToggle());
+            return;
+          }
           TD.clear(statusEl);
           statusEl.className = 'ck-status';
-          if (isOver()) {
-            const r = ended ? ended.reason : res.reason;
-            // In Give-away the player with no pieces or no move is the winner.
-            const win = ended ? ended.winner : give && res.winner != null ? 1 - res.winner : res.winner;
-            let title, sub, color = '#7a8791';
-            if (win != null && win >= 0) {
-              const w = players[win], l = players[1 - win];
-              title = w.name + ' wins!'; color = w.color;
-              sub = give
-                ? { none: w.name + ' has no pieces left. In Give-away that wins.', blocked: w.name + ' has no move left. In Give-away that wins.', resign: l.name + ' resigned.' }[r]
-                : { none: w.name + ' took every piece.', blocked: l.name + ' has no move left.', resign: l.name + ' resigned.' }[r];
-              banner.set(w, title);
-            } else {
-              title = "It's a draw";
-              sub = r === 'quiet' ? '40 moves each with no jump and no new king.' : 'Both players agreed.';
-              banner.set(null, title + '.');
-            }
-            statusEl.textContent = sub;
+          if (over) {
+            banner.set(over.win, over.win ? over.title : over.title + '.');
+            statusEl.textContent = over.sub;
             statusEl.classList.add('info');
-            if (!celebrated) TD.gameOver({ title, sub, color });
-            celebrated = true;
             overBox.classList.remove('hidden');
-            TD.store.del(SAVE);
           } else {
             banner.set(p, p.name + "'s turn");
             banner.insertBefore(h('span', { style: 'display:flex', html: `<svg viewBox="0 0 100 100" width="30" height="30">${pieceSVG(slot(st.turn), false)}</svg>` }), banner.firstChild);
             overBox.classList.add('hidden');
-            let msg = note, cls = note ? 'info' : '';
-            if (!msg && res.chain) { msg = forced ? 'Keep jumping! Your piece can jump again.' : 'Your piece can jump again. Jump, or end your turn.'; cls = 'alert'; }
-            if (!msg && res.mustCapture) { msg = opts.show ? 'You must jump. The ringed pieces can jump.' : 'You must jump this turn. Which of your pieces can?'; cls = 'alert'; }
-            if (!msg && st.quiet >= 60) { msg = 'No jump and no new king for ' + Math.floor(st.quiet / 2) + ' moves each. At 40 each, the game is a draw.'; cls = 'info'; }
-            if (!msg) msg = (log.length ? '' : p.name + ' goes first. ') + (opts.show ? 'Tap a ringed piece, then tap a dot.' : 'Tap a piece, then tap where it should go.');
-            statusEl.textContent = msg;
-            if (cls) statusEl.classList.add(cls);
+            const t = turnMsg();
+            statusEl.textContent = t.msg;
+            if (t.cls) statusEl.classList.add(t.cls);
           }
           paintControls();
+        }
+
+        const showToggle = () => h('button', { class: 'btn ghost tog' + (opts.show ? ' on' : ''), 'aria-pressed': String(opts.show),
+          onclick: () => { opts.show = !opts.show; saveOpts(); paint(); } }, 'Show moves: ' + (opts.show ? 'on' : 'off'));
+        const chips = () => [
+          give ? h('span', { class: 'chip' }, 'Give-away: lose all your pieces to win') : null,
+          h('span', { class: 'chip' }, forced ? 'Jumps are a must' : 'Jumps are optional'),
+          hcInfo ? h('span', { class: 'chip' }, 'Head start: ' + players[hcInfo.seat].name + ' has ' + hcInfo.count + ' fewer') : null].filter(Boolean);
+        const askButtons = () => [
+          h('button', { class: 'btn primary', onclick: () => { const a = ask; ask = null; a.yes(); } }, ask.yesLabel),
+          h('button', { class: 'btn ghost', onclick: () => { ask = null; paint(); } }, ask.noLabel || 'No')];
+        const endTurnBtn = () => h('button', { class: 'btn sun', onclick: () => step({ stop: 1 }) }, 'End my turn');
+
+        // Face to face: the panel on this seat's edge. Its line faces that player; questions for them open here.
+        function paintPanel(el, seat, over) {
+          TD.clear(el);
+          const me = players[seat], opp = players[1 - seat];
+          const stripEl = h('div', { class: 'ck-strip' });
+          paintStrip(stripEl, seat);
+          const line = h('div', { class: 'ck-line' }), row = h('div', { class: 'ck-row' });
+          const mine = !over && ask && (ask.side != null ? ask.side : st.turn) === seat;
+          if (over) {
+            line.textContent = over.title + ' ' + over.sub;
+            line.classList.add('info');
+            if (el === panelBot) row.append(h('button', { class: 'btn primary', onclick: again }, 'Play again'),
+              h('button', { class: 'btn ghost', onclick: change }, 'Change players'));
+          } else if (mine) {
+            line.textContent = ask.text;
+            line.classList.add('info');
+            row.append(...askButtons());
+          } else {
+            if (st.turn === seat) {
+              const t = turnMsg();
+              line.textContent = t.msg;
+              if (t.cls) line.classList.add(t.cls);
+            } else {
+              line.textContent = 'Wait for ' + opp.name + "'s move.";
+              line.classList.add('wait');
+            }
+            // Undo sits with the player whose move it takes back; the other player is asked to agree.
+            if (log.length && undoSeat() === seat) row.append(h('button', { class: 'btn ghost', onclick: () => {
+              ask = { side: 1 - seat, text: me.name + ' wants to take back the last move. Is that OK?', yesLabel: 'Yes, take it back', yes: undo };
+              paint();
+            } }, '↩ Undo'));
+            if (st.turn === seat && res.chain && !forced) row.append(endTurnBtn());
+            row.append(h('button', { class: 'btn ghost', onclick: () => {
+              ask = { side: 1 - seat, text: me.name + ' offers a draw. Do you agree?', yesLabel: 'Yes, draw', noLabel: 'No, play on',
+                yes: () => { ended = { winner: null, reason: 'agreed' }; paint(); } };
+              paint();
+            } }, '½ Offer draw'));
+            row.append(h('button', { class: 'btn ghost', onclick: () => {
+              ask = { side: seat, text: me.name + ', do you want to give up this game?', yesLabel: 'Yes, I give up',
+                yes: () => { ended = { winner: 1 - seat, reason: 'resign' }; paint(); } };
+              paint();
+            } }, '🏳 Resign'));
+          }
+          el.append(stripEl, line, row, h('div', { class: 'ck-notes' }, chips()));
         }
 
         function paintControls() {
@@ -563,17 +784,15 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
           if (isOver()) return;
           if (ask) {
             controls.appendChild(h('span', { class: 'ck-ask' }, ask.text));
-            controls.appendChild(h('button', { class: 'btn primary', onclick: () => { const a = ask; ask = null; a.yes(); } }, ask.yesLabel));
-            controls.appendChild(h('button', { class: 'btn ghost', onclick: () => { ask = null; paint(); } }, 'No'));
+            controls.append(...askButtons());
             return;
           }
           controls.appendChild(h('button', { class: 'btn ghost', disabled: !log.length, onclick: () => {
-            ask = { text: 'Take back ' + undoWho() + "'s last move?", yesLabel: 'Yes, take it back', yes: undo };
+            ask = { text: 'Take back ' + players[undoSeat()].name + "'s last move?", yesLabel: 'Yes, take it back', yes: undo };
             paintControls();
           } }, '↩ Undo'));
-          if (res.chain && !forced) controls.appendChild(h('button', { class: 'btn sun', onclick: () => step({ stop: 1 }) }, 'End my turn'));
-          controls.appendChild(h('button', { class: 'btn ghost tog' + (opts.show ? ' on' : ''), 'aria-pressed': String(opts.show),
-            onclick: () => { opts.show = !opts.show; saveOpts(); paint(); } }, 'Show moves: ' + (opts.show ? 'on' : 'off')));
+          if (res.chain && !forced) controls.appendChild(endTurnBtn());
+          controls.appendChild(showToggle());
           extraEl.appendChild(h('button', { class: 'btn ghost', onclick: () => {
             ask = { text: 'Do both players agree to a draw?', yesLabel: 'Yes, draw', yes: () => { ended = { winner: null, reason: 'agreed' }; paint(); } };
             paintControls();
@@ -583,13 +802,11 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
             ask = { text: 'Does ' + who + ' give up this game?', yesLabel: 'Yes, ' + who + ' resigns', yes: () => { ended = { winner: 1 - s, reason: 'resign' }; paint(); } };
             paintControls();
           } }, '🏳 Resign'));
-          if (give) extraEl.appendChild(h('span', { class: 'chip' }, 'Give-away: lose all your pieces to win'));
-          extraEl.appendChild(h('span', { class: 'chip' }, forced ? 'Jumps are a must' : 'Jumps are optional'));
-          if (hcInfo) extraEl.appendChild(h('span', { class: 'chip' }, 'Head start: ' + players[hcInfo.seat].name + ' has ' + hcInfo.count + ' fewer'));
+          extraEl.append(...chips());
         }
 
         function tap(sq) {
-          if (isOver()) return;
+          if (isOver() || performance.now() < busyUntil) return;
           ask = null;
           const p = st.b[sq];
           if (sel >= 0) {
@@ -597,7 +814,7 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
             if (m) { step(m); return; }
           }
           if (st.chain >= 0) {
-            if (sq !== st.chain) { note = 'Your piece is in the middle of a jump. Tap a dot to keep jumping.'; TD.beep('bad'); }
+            if (sq !== st.chain) { note = 'Your piece is still jumping. Tap a dot to keep going.'; TD.beep('bad'); }
             sel = st.chain; paint(); return;
           }
           if (p && seatOf(p) === st.turn) {
@@ -606,14 +823,14 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
             if (n) { sel = sq; note = ''; TD.beep('tick'); }
             else {
               sel = -1;
-              note = res.mustCapture ? 'You must jump, and this piece cannot. Pick a ringed piece.' : 'That piece is blocked. Pick another one.';
+              note = res.mustCapture ? 'This piece cannot jump. Tap a piece that can.' : 'That piece is stuck. Tap another one.';
               TD.beep('bad');
             }
             paint();
             return;
           }
-          if (sel >= 0) { note = 'That square is not allowed. Men move diagonally forward onto a dark square.'; TD.beep('bad'); sel = -1; paint(); return; }
-          if (p) { note = 'That piece belongs to ' + players[seatOf(p)].name + '.'; TD.beep('bad'); paint(); }
+          if (sel >= 0) { note = 'It cannot go there. Tap your piece again, then a dot.'; TD.beep('bad'); sel = -1; paint(); return; }
+          if (p) { note = 'That is ' + players[seatOf(p)].name + "'s piece. Tap one of yours."; TD.beep('bad'); paint(); }
         }
 
         function step(m) {
@@ -621,7 +838,7 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
           st = ENGINE.apply(st, m);
           log.push(m.stop ? { stop: 1 } : { f: m.f, t: m.t });
           res = ENGINE.status(st, forced);
-          note = '';
+          note = ''; ask = null;
           const anim = { from: m.stop ? -1 : m.f, to: m.stop ? -1 : m.t };
           if (st.turn !== before.turn) {
             // The turn ended: jumped pieces leave the board with a fade.
@@ -632,6 +849,7 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
           const crowned = !m.stop && !isKing(before.b[m.f]) && isKing(st.b[m.t]);
           if (!res.over) TD.beep(m.cap != null || crowned ? 'good' : 'tick');
           paint(anim);
+          if (view === 'turn' && !isOver() && st.turn !== before.turn) turnBoard(m.stop ? 60 : 320);
         }
 
         // Undo takes back a whole turn: every jump of a multi-jump goes back together. In the middle of a
@@ -648,10 +866,8 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
           const n = log.length;
           return starts.filter((x) => x < n).pop() || 0;
         }
-        function undoWho() {
-          // whose move Undo takes back: the player in the middle of a jump, or the one who just moved
-          return st.chain >= 0 ? players[st.turn].name : players[1 - st.turn].name;
-        }
+        // whose move Undo takes back: the player in the middle of a jump, or the one who just moved
+        const undoSeat = () => (st.chain >= 0 ? st.turn : 1 - st.turn);
         function undo() {
           if (!log.length) return;
           const r = ENGINE.replay(log.slice(0, turnStart()), first, forced, hcInfo);
@@ -661,6 +877,7 @@ ${diagram({ b2: 'a', c3: 'b', e5: 'b', g7: 'b', h8: 'b' }, { cols: [0, 8], rows:
           save();
           TD.beep('tick');
           paint();
+          if (view === 'turn') turnBoard(0);
         }
 
         onResize = layout;

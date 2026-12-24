@@ -330,7 +330,7 @@
 <linearGradient id="chGB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#77808a"/><stop offset=".45" stop-color="#363e46"/><stop offset="1" stop-color="#14181c"/></linearGradient>
 <linearGradient id="chSqL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e7cb"/><stop offset="1" stop-color="#ead4ad"/></linearGradient>
 <linearGradient id="chSqD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#bf9162"/><stop offset="1" stop-color="#a7784b"/></linearGradient>
-<linearGradient id="chFrame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a4f2c"/><stop offset=".5" stop-color="#5e3a1f"/><stop offset="1" stop-color="#43280f"/></linearGradient>
+<radialGradient id="chFrame" cx=".5" cy=".5" r=".71"><stop offset=".62" stop-color="#6e4526"/><stop offset=".86" stop-color="#5a371c"/><stop offset="1" stop-color="#43280f"/></radialGradient>
 <radialGradient id="chCheck"><stop offset="0" stop-color="#ff5a3c" stop-opacity=".95"/><stop offset=".6" stop-color="#e4572e" stop-opacity=".55"/><stop offset="1" stop-color="#e4572e" stop-opacity="0"/></radialGradient>
 <pattern id="chGrain" width="160" height="40" patternUnits="userSpaceOnUse">
   <path d="M0 8 C40 2 80 14 160 6 M0 22 C50 16 100 30 160 20 M0 34 C40 30 110 40 160 33" stroke="#5a3a1c" stroke-opacity=".08" stroke-width="2" fill="none"/>
@@ -345,26 +345,37 @@
     document.body.appendChild(d);
   }
 
-  // Square drawing. Board area 0..800, frame around it.
+  // Square drawing. Board area 0..800 with white's home row at the bottom, frame around it. The frame is the
+  // same from both ends; the squares, marks, pieces and coordinates sit in one group that turns 180° when black
+  // is at the bottom of the screen.
   const SQ = 100, FR = 34;
-  function boardBase(flip) {
-    let s = `<rect x="${-FR}" y="${-FR}" width="${800 + 2 * FR}" height="${800 + 2 * FR}" rx="22" fill="url(#chFrame)"/>` +
+  function boardFrame() {
+    return `<rect x="${-FR}" y="${-FR}" width="${800 + 2 * FR}" height="${800 + 2 * FR}" rx="22" fill="url(#chFrame)"/>` +
       `<rect x="${-FR}" y="${-FR}" width="${800 + 2 * FR}" height="${800 + 2 * FR}" rx="22" fill="url(#chGrain)"/>` +
       `<rect x="-5" y="-5" width="810" height="810" rx="4" fill="#2e1b0b" opacity=".55"/>`;
+  }
+  function boardSquares() {
+    let s = '';
     for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
       const light = (r + c) % 2 === 0;
       s += `<rect x="${c * SQ}" y="${r * SQ}" width="${SQ}" height="${SQ}" fill="url(#${light ? 'chSqL' : 'chSqD'})"/>`;
     }
-    s += `<rect width="800" height="800" fill="url(#chGrain)"/>`;
-    for (let i = 0; i < 8; i++) {
-      const file = FILES[flip ? 7 - i : i], rank = flip ? i + 1 : 8 - i;
-      s += `<text x="${i * SQ + 50}" y="${800 + FR - 9}" text-anchor="middle" class="ch-coord">${file}</text>`;
-      s += `<text x="${-FR / 2}" y="${i * SQ + 58}" text-anchor="middle" class="ch-coord">${rank}</text>`;
-    }
-    return s;
+    return s + `<rect width="800" height="800" fill="url(#chGrain)"/>`;
   }
-  // display position of real square
-  const dpos = (sq, flip) => { const r = sq >> 3, c = sq & 7; return flip ? [7 - c, 7 - r] : [c, r]; };
+  // Coordinates on all four edges. Each label belongs to the player whose edge it is on: white reads the files
+  // under rank 1 and the ranks on the a-file side, black the files above rank 8 and the ranks on the h-file side.
+  const LABELS = [];
+  for (let i = 0; i < 8; i++) LABELS.push(
+    { t: FILES[i], x: i * SQ + 50, y: 800 + FR / 2, own: 'w' }, { t: FILES[i], x: i * SQ + 50, y: -FR / 2, own: 'b' },
+    { t: String(8 - i), x: -FR / 2, y: i * SQ + 50, own: 'w' }, { t: String(8 - i), x: 800 + FR / 2, y: i * SQ + 50, own: 'b' });
+  // How the board faces the players. Stored in the setup and in each saved game.
+  const VIEWS = [
+    ['face', 'Face to face', 'Lay the iPad flat between you. Each side faces its player.'],
+    ['turn', 'Turn the board', 'The board turns after each move. Your pieces stay at the bottom.'],
+    ['one', 'One side', 'The board stays still. You pick the colour at the bottom.'],
+  ];
+  const VIEW_IDS = VIEWS.map((v) => v[0]);
+  const reducedMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   // Small static diagram for the rules manual. pieces: {e4:'P', ...}; dots/rings/marks: square names.
   function diagram(pieces, o = {}) {
@@ -395,95 +406,99 @@
   function TD_esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
   const RULES = `
-<h3>What you need</h3>
-<p>Two players and this iPad. Pass it across the table after each move. The board never turns round.</p>
 <h3>Goal</h3>
-<p>Trap the other player's king so it cannot escape. This is called <b>checkmate</b>.</p>
-<h3>Setting up</h3>
-<p>The app sets up the board for you. White is at one end and Black at the other. Each side has 8 pawns, 2 rooks, 2 knights, 2 bishops, a queen and a king. White always moves first.</p>
-${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: 'r', a7: 'p', b7: 'p', c7: 'p', d7: 'p', e7: 'p', f7: 'p', g7: 'p', h7: 'p', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: 'P', g2: 'P', h2: 'P', a1: 'R', b1: 'N', c1: 'B', d1: 'Q', e1: 'K', f1: 'B', g1: 'N', h1: 'R' }, { cap: 'The start. The white queen sits on a light square, the black queen on a dark one.' })}
-<h3>How the pieces move</h3>
+<p>Trap the other king so it cannot escape. This is <b>checkmate</b>.</p>
+<h3>Setup</h3>
+<p>The app sets up the pieces. Player 1 plays white and goes first.</p>
+<p>The setup screen asks how you are sitting:</p>
 <ul>
-<li><b>King</b>: one square in any direction.</li>
-<li><b>Queen</b>: any number of squares in a straight line: up, down, sideways or diagonal.</li>
-<li><b>Rook</b>: any number of squares up, down or sideways.</li>
-<li><b>Bishop</b>: any number of squares diagonally. It stays on its colour all game.</li>
-<li><b>Knight</b>: an L shape: two squares one way, then one square to the side. It is the only piece that can jump over others.</li>
-<li><b>Pawn</b>: one square forward. On its very first move it may go two. It takes pieces one square diagonally forward.</li>
+${VIEWS.map((v) => `<li><b>${v[1]}</b>: ${v[2].charAt(0).toLowerCase() + v[2].slice(1)}</li>`).join('\n')}
 </ul>
-<div class="rd-row">
-${diagram({ d4: 'N' }, { cols: [1, 6], rows: [2, 7], dots: ['c6', 'e6', 'b5', 'f5', 'b3', 'f3', 'c2', 'e2'], cap: 'A knight in the middle can reach 8 squares.' })}
-${diagram({ e2: 'P', d3: 'n' }, { cols: [2, 7], rows: [3, 8], dots: ['e3', 'e4'], rings: ['d3'], cap: 'This pawn can go one or two squares, or take the knight.' })}
-</div>
-<p><b>Taking</b> (capturing): move onto a square with the other player's piece. That piece is out of the game. You never take your own pieces.</p>
 <h3>On your turn</h3>
 <ol>
-<li>Tap one of your pieces. Dots show where it can go. Rings show pieces it can take.</li>
-<li>Tap a dot or ring to move there. Tap a different piece of yours to change your mind.</li>
-<li>Pass the iPad. The coloured banner shows whose turn it is.</li>
+<li>Tap one of your pieces. Dots show where it can go.</li>
+<li>Tap a dot to move there. A ring means you take a piece.</li>
+<li>Changed your mind? Tap a different piece of yours.</li>
+<li>Now it is the other player's turn. Their name lights up.</li>
 </ol>
-<h3>Check</h3>
-<p>When a piece attacks the king, that is <b>check</b>. The king glows red. You must get out of check at once: move the king, block the attack, or take the attacker. The app only lets you make moves that are allowed.</p>
+<h3>How to win</h3>
+<p>Checkmate the other king. If nobody can, it is a draw.</p>
+${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: 'r', a7: 'p', b7: 'p', c7: 'p', d7: 'p', e7: 'p', f7: 'p', g7: 'p', h7: 'p', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: 'P', g2: 'P', h2: 'P', a1: 'R', b1: 'N', c1: 'B', d1: 'Q', e1: 'K', f1: 'B', g1: 'N', h1: 'R' }, { cap: 'The start. Each side has 8 pawns, 2 rooks, 2 knights, 2 bishops, a queen and a king.' })}
+<h3>How each piece moves</h3>
+<ul>
+<li><b>King</b> (cross on top): one step any way.</li>
+<li><b>Queen</b> (crown): as far as she likes, in any straight line.</li>
+<li><b>Rook</b> (the castle): as far as it likes, up, down or sideways.</li>
+<li><b>Bishop</b> (pointed hat): as far as it likes, only on the slant.</li>
+<li><b>Knight</b> (the horse): two steps, then one to the side. It jumps over pieces.</li>
+<li><b>Pawn</b>: one step forward, or two on its first move. It takes one step forward on the slant.</li>
+</ul>
+<div class="rd-row">
+${diagram({ d4: 'N' }, { cols: [1, 6], rows: [2, 7], dots: ['c6', 'e6', 'b5', 'f5', 'b3', 'f3', 'c2', 'e2'], cap: 'The knight can reach 8 squares from here.' })}
+${diagram({ e2: 'P', d3: 'n' }, { cols: [2, 7], rows: [3, 8], dots: ['e3', 'e4'], rings: ['d3'], cap: 'This pawn can go one or two steps, or take the knight.' })}
+</div>
+<p><b>Taking</b>: move onto the other player's piece. It leaves the board. It goes in the tray by your name.</p>
+<p><b>Check</b>: your king is under attack. It glows red. You must save it at once. Move the king, block the attack, or take the attacker.</p>
+<hr>
 <h3>Three special moves</h3>
 <ul>
-<li><b>Castling</b>: once a game, the king moves two squares towards a rook, and the rook jumps to the king's other side. Tap the king, then the square two steps away. You can only castle if the king and that rook have not moved, the squares between them are empty, and the king is not in check, does not pass through check and does not land in check.</li>
-<li><b>Promotion</b>: a pawn that reaches the far end turns into a queen, rook, bishop or knight. You choose. Most players pick a queen.</li>
-<li><b>En passant</b> ("in passing"): if a pawn moves two squares and lands beside your pawn, your pawn may take it as if it had moved one square. You must do it straight away, on your next move, or the chance is gone.</li>
+<li><b>Castling</b>: tap the king, then the square two steps toward a rook. The rook jumps over the king. You may do it once. The king and that rook must not have moved. The squares between them must be empty. The king may not be in check. It may not pass through or land in check.</li>
+<li><b>Promotion</b>: a pawn that reaches the far end changes. It becomes a queen, rook, bishop or knight. You pick. Most people pick a queen.</li>
+<li><b>En passant</b> (French for "in passing"): a pawn jumps two steps. It lands beside your pawn. Your pawn may take it, going on the slant behind it. Only on your very next move.</li>
 </ul>
 <div class="rd-row">
 ${diagram({ e1: 'K', h1: 'R' }, { cols: [3, 8], rows: [6, 8], cap: 'Before castling.' })}
-${diagram({ g1: 'K', f1: 'R' }, { cols: [3, 8], rows: [6, 8], marks: ['e1', 'h1'], cap: 'After: the king went from e1 to g1, the rook jumped from h1 to f1.' })}
-${diagram({ e5: 'P', d5: 'p' }, { cols: [2, 7], rows: [1, 4], marks: ['d7'], dots: ['d6'], rings: ['d5'], cap: 'Black just moved d7 to d5. White\'s pawn on e5 may take it by moving to d6.' })}
+${diagram({ g1: 'K', f1: 'R' }, { cols: [3, 8], rows: [6, 8], marks: ['e1', 'h1'], cap: 'After: the king went two steps. The rook jumped over.' })}
+${diagram({ e5: 'P', d5: 'p' }, { cols: [2, 7], rows: [1, 4], marks: ['d7'], dots: ['d6'], rings: ['d5'], cap: 'Black just jumped d7 to d5. White on e5 may take it by going to d6.' })}
 </div>
-<h3>How to win</h3>
-<ul>
-<li><b>Checkmate</b>: the king is in check and has no way out. That player loses.</li>
-<li>A player may also <b>resign</b> (give up) with the Resign button.</li>
-</ul>
-<h3>Draws</h3>
-<p>A <b>draw</b> means nobody wins. The app ends the game as a draw when:</p>
-<ul>
-<li><b>Stalemate</b>: the player to move is not in check but has no allowed move.</li>
-<li>Neither side has enough pieces left to checkmate (for example, king against king, or king and knight against king).</li>
-<li>The same position comes up five times, or 75 moves each pass with no pawn move and no capture.</li>
-</ul>
-<p>The <b>Claim draw</b> button appears when the same position has come up three times, or after 50 moves each with no pawn move and no capture. Tap it only if you want the draw. Both players can also agree a draw at any time.</p>
 <h3>Example: a quick checkmate</h3>
-<p>Black moved two pawns that guarded the king (f7 to f6 and g7 to g5). White's queen goes from d1 to h5.</p>
-${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: 'r', a7: 'p', b7: 'p', c7: 'p', d7: 'p', e7: 'p', h7: 'p', f6: 'p', g5: 'p', h5: 'Q', d4: 'P', e4: 'P', a2: 'P', b2: 'P', c2: 'P', f2: 'P', g2: 'P', h2: 'P', a1: 'R', b1: 'N', c1: 'B', e1: 'K', f1: 'B', g1: 'N', h1: 'R' }, { check: ['e8'], marks: ['d1', 'h5'], arrows: [['d1', 'h5']], cap: 'Check from h5, along the diagonal to e8. The king cannot step to f7 (the queen covers it). Nothing can block on g6 or f7, and nothing can take the queen. Checkmate.' })}
-<h3>Helpers on the screen</h3>
+<p>Black moved two pawns away from the king. The white queen slides to h5.</p>
+${diagram({ a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: 'r', a7: 'p', b7: 'p', c7: 'p', d7: 'p', e7: 'p', h7: 'p', f6: 'p', g5: 'p', h5: 'Q', d4: 'P', e4: 'P', a2: 'P', b2: 'P', c2: 'P', f2: 'P', g2: 'P', h2: 'P', a1: 'R', b1: 'N', c1: 'B', e1: 'K', f1: 'B', g1: 'N', h1: 'R' }, { check: ['e8'], marks: ['d1', 'h5'], arrows: [['d1', 'h5']], cap: 'The queen attacks the king on the slant. The king cannot step to f7. Nothing can block or take the queen. Checkmate.' })}
+<h3>Draws</h3>
+<p>A draw means nobody wins. The app calls a draw when:</p>
 <ul>
-<li><b>Show moves</b> (on to start): dots for where the chosen piece can go.</li>
-<li><b>Teaching mode</b>: if your move leaves one of your bigger pieces where it can be taken for free, the app stops you with a question: can the other player take something? Look for it yourself. Tap <b>Show me</b> only if you are stuck. You can still make the move.</li>
-<li><b>Undo</b> takes back the last move, after you both agree.</li>
-<li>The move list uses chess shorthand: K king, Q queen, R rook, B bishop, N knight, nothing for a pawn. "x" means a capture and "+" means check.</li>
+<li>The player to move cannot move, but is not in check. This is <b>stalemate</b>.</li>
+<li>Nobody has enough pieces left to checkmate. King against king is one example.</li>
+<li>The same position comes five times.</li>
+<li>75 moves each go by with no pawn move and no taking.</li>
+</ul>
+<p>Sometimes a <b>Claim draw</b> button shows up. This happens after 3 repeats, or 50 quiet moves each. Tap it only if you want a draw. You can also both agree a draw at any time.</p>
+<h3>Buttons on the screen</h3>
+<ul>
+<li><b>Show moves</b>: dots for the piece you tapped. It starts on.</li>
+<li><b>Teaching</b>: the app checks each move first. Does it leave a piece free to take? Then it asks you. Look first. Tap <b>Show me</b> only if stuck. You may still make the move.</li>
+<li><b>Undo</b> takes back the last move. The other player says yes first.</li>
+<li>The tray by each name shows what that player took. "+3" means 3 points ahead.</li>
+<li>Face to face: each player has their own Undo, Draw and Resign buttons.</li>
+<li>The move list uses short letters: K king, Q queen, R rook, B bishop, N knight. A pawn has no letter. "x" means took. "+" means check.</li>
 </ul>
 <h3>Tips</h3>
 <ul>
-<li>Move your middle pawns first, then bring out knights and bishops.</li>
+<li>Move your middle pawns first. Then bring out knights and bishops.</li>
 <li>Castle early to keep your king safe.</li>
-<li>Before every move, ask: "What is my opponent threatening?"</li>
-<li>Pieces are worth points: pawn 1, knight 3, bishop 3, rook 5, queen 9. Do not swap a big piece for a small one.</li>
+<li>Before every move, ask: "What is the other player trying to do?"</li>
+<li>Points: pawn 1, knight 3, bishop 3, rook 5, queen 9. Do not swap a big piece for a small one.</li>
 </ul>
 <h3>Your first game: Pawn battle</h3>
-<p>Pick <b>Pawn battle</b> on the setup screen. Each side has only a king and 8 pawns. The first player to get a pawn to the far end wins. Pawns move and take as usual, and en passant works too. Kings can help by stepping in front of pawns or taking them.</p>
+<p>Pick <b>Pawn battle</b> on the setup screen. Each side has a king and 8 pawns. The first pawn to reach the far end wins. Kings can help by blocking or taking pawns.</p>
 ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: 'P', g2: 'P', h2: 'P', a7: 'p', b7: 'p', c7: 'p', d7: 'p', e7: 'p', f7: 'p', g7: 'p', h7: 'p' }, { cap: 'The start of Pawn battle.' })}
-<p>Things to find out: what happens when two pawns meet head on? When is a pawn safe from being taken? Can you make a pawn that no other pawn can stop? A pawn battle takes about 10 minutes. Play two or three, then try the full game.</p>
-<h3>Playing an adult vs a child</h3>
+<p>Find out: what happens when two pawns meet head on? When is a pawn safe? Can you make a pawn nobody can stop? A pawn battle takes about 10 minutes. Play two or three. Then try the full game.</p>
+<h3>Head start</h3>
 <ul>
-<li>Use <b>Head start</b> on the setup screen and pick the stronger player. In the full game they play without a knight, a rook, the queen, the queen and a rook, or the queen and both rooks. In Pawn battle they start with one or two pawns fewer.</li>
-<li>For a beginner against an adult, start with the queen and both rooks off. When the child wins two games in a row, make the head start one step smaller.</li>
-<li>The child may use Undo; the adult may not.</li>
-<li>The adult says out loud what they are threatening before each move.</li>
+<li>On the setup screen, tap <b>Head start</b>. Pick the stronger player.</li>
+<li>Full game: they play without a knight, a rook or the queen. Or the queen and a rook, or the queen and both rooks.</li>
+<li>Pawn battle: they start with one or two pawns fewer.</li>
+<li>For a beginner, take off the queen and both rooks. After two wins in a row, make it one step smaller.</li>
+<li>The child may use Undo. The grown-up may not. The grown-up says out loud what they attack.</li>
 </ul>
-<h3>Fun fact</h3>
-<p>Chess grew out of a game from India called chaturanga, played about 1,500 years ago. Its pieces stood for parts of an army: foot soldiers, horses, elephants and chariots.</p>
 <h3>Make it yours</h3>
 <ul>
-<li><b>Pawn race</b>: play the full game, but the first player to get a pawn to the far end wins, even before checkmate. Does it change which pieces you move first? Check the far end by eye.</li>
-<li><b>Touch and move</b>: once you tap a piece, you must move that piece. Turn Show moves off. Real tournament players use this rule.</li>
+<li><b>Pawn race</b>: play with all the pieces. The first pawn to reach the far end wins. Does it change which pieces you move first? Check the far end by eye.</li>
+<li><b>Touch and move</b>: once you tap a piece, you must move it. Turn Show moves off. Real tournament players use this rule.</li>
 </ul>
-<p>Try your rule for one game, then decide together if it made the game better.</p>`;
+<p>Try your rule for one game. Then decide together if it made the game better.</p>
+<h3>Where it comes from</h3>
+<p>Chess grew out of a game from India called chaturanga. People played it about 1,500 years ago. Its pieces were an army: foot soldiers, horses, elephants and chariots.</p>`;
 
   const CSS = `
 .game-chess .ch-game { display: grid; grid-template-columns: 100%; gap: 8px;
@@ -534,6 +549,38 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
   display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: .85rem; font-weight: 800; color: var(--ink); }
 .game-chess .ch-resume { max-width: 520px; margin: 0 auto 14px; }
 .game-chess .ch-setopt { display: flex; flex-direction: column; gap: 6px; }
+.game-chess .ch-views { margin: 2px 0 0; padding-left: 1.2em; font-size: .9rem; color: var(--muted); line-height: 1.35; }
+.game-chess .ch-views li.on { color: var(--ink); }
+/* Face to face: each player has a panel on their own edge. The far one is turned to face its player. Panels
+   have a fixed height so the board never moves when the turn passes. */
+.game-chess .ch-game.face { --ph: 158px; grid-template-areas: "ptop" "main" "pbot" "settings" "moves"; }
+.game-chess .ch-game.face.notes { --ph: 188px; }
+.game-chess .ch-game.face.side { grid-template-columns: minmax(200px, 1fr) auto minmax(200px, 1fr); column-gap: 16px;
+  grid-template-rows: auto 1fr auto auto auto; grid-template-areas: "ptop main ." ". main ." ". main settings" ". main pbot" "moves moves moves"; }
+.game-chess .ch-panel { display: flex; flex-direction: column; gap: 6px; height: var(--ph); min-width: 0; }
+.game-chess .ch-game.face.side .ch-panel { height: auto; }
+.game-chess .ch-ptop { grid-area: ptop; align-self: start; transform: rotate(180deg); }
+.game-chess .ch-pbot { grid-area: pbot; align-self: end; }
+.game-chess .ch-line { font-weight: 800; text-align: center; min-height: 2.7em; display: flex; align-items: center; justify-content: center;
+  padding: 4px 8px; border-radius: 12px; line-height: 1.25; }
+.game-chess .ch-line.alert { background: #fde3d8; color: #8a2d0e; }
+.game-chess .ch-line.info { background: #fff6dd; color: #6b4a00; }
+.game-chess .ch-line.wait { color: var(--muted); font-weight: 700; }
+.game-chess .ch-row, .game-chess .ch-settings, .game-chess .ch-notes { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.game-chess .ch-row { min-height: 46px; }
+.game-chess .ch-settings { grid-area: settings; }
+.game-chess .ch-row .btn, .game-chess .ch-settings .btn { min-height: 46px; padding: 6px 12px; font-size: .95rem; }
+.game-chess .ch-notes .chip { white-space: normal; text-align: center; }
+.game-chess .ch-strip .yt { background: var(--pc); color: #fff; border-radius: 999px; padding: 2px 10px; font-size: .8rem; white-space: nowrap; }
+.game-chess .ch-game.side .ch-strip { flex-wrap: wrap; }
+main#app:has(> .game-chess .ch-game.face.side) { max-width: none; }
+@media (max-width: 520px) { .game-chess .ch-game.face { --ph: 166px; } .game-chess .ch-game.face.notes { --ph: 196px; }
+  .game-chess .ch-line { font-size: .92rem; } }
+/* The promotion picker opens on the promoting player's half of the board, facing them. */
+.game-chess .ch-promo.half { top: auto; height: 50%; gap: 8px; font-size: 1rem; }
+.game-chess .ch-promo.half.far { top: 0; bottom: auto; transform: rotate(180deg); }
+.game-chess .ch-promo.half button { width: 72px; height: 88px; }
+.game-chess .ch-promo.half .opts svg { width: 48px; height: 48px; }
 .rd-chess { margin: 10px 0 14px; max-width: 280px; }
 .rd-chess svg { width: 100%; height: auto; display: block; filter: drop-shadow(0 3px 4px rgba(40,25,10,.25)); }
 .rd-chess figcaption { font-size: .88rem; color: var(--muted); margin-top: 6px; line-height: 1.35; }
@@ -577,22 +624,32 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
         document.head.appendChild(st);
       }
       ensureDefs();
-      let onResize = null;
-      const unbind = () => { if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
+      let onResize = null, stopSpin = null;
+      const unbind = () => {
+        if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
+        if (stopSpin) { stopSpin(); stopSpin = null; }
+      };
       let opts = Object.assign({ show: true, teach: false }, TD.store.get(OPTS, {}));
       const saveOpts = () => TD.store.set(OPTS, opts);
+      // How you are sitting: 'face' | 'turn' | 'one'; for 'one', which colour is at the bottom.
+      let viewPick = TD.store.get('chess:view', 'face');
+      if (!VIEW_IDS.includes(viewPick)) viewPick = 'face';
+      let bottomPick = TD.store.get('chess:bottom', 'w') === 'b' ? 'b' : 'w';
 
       function setup() {
         unbind();
         TD.clear(root);
         const saved = TD.store.get(SAVE, null);
         if (saved && Array.isArray(saved.players) && saved.players.length === 2 && Array.isArray(saved.moves)) {
+          // Older saves have no view: use the choice below, and keep the player who sat at the bottom there.
+          const resumeView = () => ({ view: VIEW_IDS.includes(saved.view) ? saved.view : viewPick,
+            bottom: saved.bottom === 'b' || saved.bottom === 'w' ? saved.bottom : saved.players[1].index === 0 ? 'b' : 'w' });
           root.appendChild(h('div', { class: 'card ch-resume center' },
             h('h3', null, 'A game is still going'),
             h('p', { class: 'muted' }, (saved.hc && saved.hc.mode === 'pawns' ? 'Pawn battle. ' : '') + saved.players[0].name + ' (white) and ' + saved.players[1].name + ' (black), ' +
               Math.ceil(saved.moves.length / 2) + ' moves played.'),
             h('div', { class: 'row center mt' },
-              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.moves, saved.hc || null) }, 'Continue'),
+              h('button', { class: 'btn primary', onclick: () => play(saved.players, saved.moves, saved.hc || null, resumeView()) }, 'Continue'),
               h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'New game'))));
         }
         const teachSeg = h('div', { class: 'seg' });
@@ -603,6 +660,22 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
           }, label)));
         };
         drawSeg();
+        const viewSeg = h('div', { class: 'seg' }), viewList = h('ul', { class: 'ch-views' });
+        const bottomBox = h('div', { class: 'ch-setopt' }), bottomSeg = h('div', { class: 'seg' });
+        const drawView = () => {
+          TD.clear(viewSeg); TD.clear(viewList); TD.clear(bottomSeg);
+          VIEWS.forEach(([v, label, line]) => {
+            viewSeg.appendChild(h('button', { class: 'seg-btn' + (viewPick === v ? ' on' : ''),
+              onclick: () => { viewPick = v; TD.store.set('chess:view', v); drawView(); } }, label));
+            viewList.appendChild(h('li', { class: viewPick === v ? 'on' : '' }, h('b', null, label + ': '), line));
+          });
+          [['w', 'White at the bottom'], ['b', 'Black at the bottom']].forEach(([v, label]) => bottomSeg.appendChild(h('button', {
+            class: 'seg-btn' + (bottomPick === v ? ' on' : ''), onclick: () => { bottomPick = v; TD.store.set('chess:bottom', v); drawView(); },
+          }, label)));
+          bottomBox.classList.toggle('hidden', viewPick !== 'one');
+        };
+        bottomBox.append(bottomSeg);
+        drawView();
         // Game: the full game, or Pawn battle (a first game: kings and pawns, first pawn to the far end wins).
         // Head start: the chosen player (by colour slot) starts without some pieces.
         let hc = Object.assign({ slot: -1, piece: 'q', pawns: 'p1', mode: 'full' }, TD.store.get('chess:hc', {}));
@@ -617,8 +690,8 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
             class: 'seg-btn' + (hc.mode === v ? ' on' : ''), onclick: () => { hc.mode = v; keepHc(); drawHc(); },
           }, label)));
           modeNote.textContent = hc.mode === 'pawns'
-            ? 'Only kings and pawns. The first pawn to reach the far end wins. A quick game for learning how pawns move, block and take.'
-            : 'All the pieces. Checkmate wins.';
+            ? 'Kings and pawns only. First pawn to the far end wins. About 10 minutes.'
+            : 'All the pieces. Trap the king to win.';
           [[-1, 'Nobody'], [0, liveNames[0] || 'Player 1'], [1, liveNames[1] || 'Player 2']].forEach(([v, label]) => whoSeg.appendChild(h('button', {
             class: 'seg-btn' + (hc.slot === v ? ' on' : ''), onclick: () => { hc.slot = v; keepHc(); drawHc(); },
           }, v >= 0 ? h('span', { class: 'dot', style: 'width:14px;height:14px;margin-right:6px;vertical-align:-1px;background:' + TD.COLORS[v] }) : null, label)));
@@ -630,30 +703,35 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
             class: 'seg-btn' + (cur === v ? ' on' : ''), onclick: () => { if (pawnMode) hc.pawns = v; else hc.piece = v; keepHc(); drawHc(); },
           }, label)));
           pieceSeg.classList.toggle('hidden', hc.slot < 0);
-          hcNote.textContent = hc.slot < 0 ? 'The stronger player can start with fewer pieces.'
+          hcNote.textContent = hc.slot < 0 ? 'Pick the stronger player. They start with fewer pieces.'
             : (liveNames[hc.slot] || 'Player ' + (hc.slot + 1)) + ' plays without:';
         };
         drawHc();
         const extra = h('div', { class: 'ch-setopt' },
-          h('p', { class: 'small muted' }, 'Player 1 plays white and moves first. "Play again" swaps colours.'),
-          h('h3', null, 'Game'), modeSeg, modeNote,
+          h('p', { class: 'small muted' }, 'Player 1 plays white and goes first. Play again swaps colours. Stay in your seats: the board turns for you.'),
+          h('h3', null, 'How are you sitting?'), viewSeg, viewList, bottomBox,
+          h('h3', { class: 'mt' }, 'Game'), modeSeg, modeNote,
           h('h3', { class: 'mt' }, 'Teaching mode'),
-          h('p', { class: 'small muted' }, 'Before a move that leaves a piece where it can be taken for free, asks you to check first.'),
+          h('p', { class: 'small muted' }, 'On: the app asks "are you sure?" before you leave a piece free to take.'),
           teachSeg,
           h('h3', { class: 'mt' }, 'Head start'),
           whoSeg, hcNote, pieceSeg);
         TD.playerSetup(root, { id: ID, min: 2, max: 2, extra, startLabel: 'Start' }, (ps) => {
           TD.store.del(SAVE);
-          play(ps, [], { slot: hc.slot, piece: hc.mode === 'pawns' ? hc.pawns : hc.piece, mode: hc.mode });
+          play(ps, [], { slot: hc.slot, piece: hc.mode === 'pawns' ? hc.pawns : hc.piece, mode: hc.mode },
+            { view: viewPick, bottom: viewPick === 'one' ? bottomPick : 'w' });
         });
         root.querySelectorAll('.name-input').forEach((inp, i) => inp.addEventListener('input', () => { liveNames[i] = inp.value.trim(); drawHc(); }));
       }
 
       // players[0] plays white, players[1] plays black.
-      // hc: { slot, piece } — the player with colour slot `slot` starts without `piece`.
-      function play(players, startMoves, hc) {
+      // hc: { slot, piece, mode } — the player with colour slot `slot` starts without `piece`.
+      // vw: { view, bottom } — 'face' (face to face), 'turn' (the board turns to the player to move) or 'one'
+      // (fixed); bottom = the colour whose home row is at the bottom of the screen (face and one).
+      function play(players, startMoves, hc, vw) {
         unbind();
         TD.clear(root);
+        window.scrollTo(0, 0); // a long setup screen leaves the page scrolled; start every game at the top
         // hc: { slot, piece, mode } (older saves: { slot, piece } or null).
         const mode = hc && hc.mode === 'pawns' ? 'pawns' : 'full';
         const hcColor = !hc ? null : players[0].index === hc.slot ? 'w' : players[1].index === hc.slot ? 'b' : null;
@@ -662,32 +740,50 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
         let st = ENGINE.status(rec);
         let ended = null;          // { winner: 'w'|'b'|null, reason }
         let sel = -1, note = '', ask = null, promo = null, celebrated = false;
-        // Player 1 of the setup (colour slot 0) keeps the bottom end of the board.
-        const flip = players[1].index === 0;
+        const view = VIEW_IDS.includes(vw && vw.view) ? vw.view : 'face';
+        const bottom = vw && vw.bottom === 'b' ? 'b' : 'w';
+        const face = view === 'face';
         const seatOf = (c) => (c === 'w' ? 0 : 1);
-        const save = () => TD.store.set(SAVE, { players, moves: rec.moves, hc: hc || null });
+        const save = () => TD.store.set(SAVE, { players, moves: rec.moves, hc: hc || null, view, bottom });
+        const hasNotes = !!(hcInfo.color && HC_LABEL[hcInfo.piece]) || mode === 'pawns';
+
+        // Board angle on screen: 0 puts white's home row at the bottom, 180 puts black's there.
+        // rot is where the board is (or is turning to); shown is the angle drawn right now.
+        const wantRot = () => ((view === 'turn' ? rec.s.turn : bottom) === 'b' ? 180 : 0);
+        let rot = wantRot(), shown = rot, spinT = 0, spinRaf = 0, busyUntil = 0;
+        const topC = () => (rot ? 'w' : 'b'); // the colour whose home row is at the top of the screen
+        // Screen angle of a piece or coordinate of colour c. Face to face turns the far player's to face them.
+        const faceAng = (c) => (face && c === topC() ? 180 : 0);
 
         const banner = TD.turnBanner();
         const NS = 'http://www.w3.org/2000/svg';
         const svg = document.createElementNS(NS, 'svg');
         svg.setAttribute('viewBox', `${-FR} ${-FR} ${800 + 2 * FR} ${800 + 2 * FR}`);
         svg.setAttribute('class', 'ch-board');
-        svg.innerHTML = `<g>${boardBase(flip)}</g><g class="hl"></g><g class="pcs"></g><g class="mk"></g>`;
+        svg.innerHTML = `<g>${boardFrame()}</g><g class="ch-rot"><g>${boardSquares()}</g><g class="lb"></g><g class="hl"></g><g class="pcs"></g><g class="mk"></g></g>`;
+        const rotG = svg.querySelector('.ch-rot'), lb = svg.querySelector('.lb');
         const hl = svg.querySelector('.hl'), pcs = svg.querySelector('.pcs'), mk = svg.querySelector('.mk');
         const boardBox = h('div', { class: 'ch-boardbox' }, svg);
         const strip = (pos) => h('div', { class: 'ch-strip ch-' + pos });
         const topStrip = strip('top'), botStrip = strip('bot');
-        const main = h('div', { class: 'ch-main' }, topStrip, boardBox, botStrip);
+        const panelTop = h('div', { class: 'ch-panel ch-ptop' }), panelBot = h('div', { class: 'ch-panel ch-pbot' });
+        const main = h('div', { class: 'ch-main' }, face ? boardBox : [topStrip, boardBox, botStrip]);
         const statusEl = h('div', { class: 'ch-status' });
         const controls = h('div', { class: 'ch-controls' });
         const extraEl = h('div', { class: 'ch-extra' });
+        const settingsEl = h('div', { class: 'ch-settings' });
         const movesBox = h('details', { class: 'card ch-moves', open: TD.store.get('chess:movesOpen', false),
           ontoggle: (e) => TD.store.set('chess:movesOpen', e.target.open) });
+        // Play again swaps colours; everyone keeps their seat, so the colour at the bottom swaps too.
+        const again = () => { TD.store.del(SAVE); play([players[1], players[0]], [], hc, { view, bottom: other(bottom) }); };
+        const change = () => { TD.store.del(SAVE); setup(); };
         const overBox = h('div', { class: 'game-over hidden' },
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => { TD.store.del(SAVE); play([players[1], players[0]], [], hc); } }, 'Play again'),
-            h('button', { class: 'btn ghost', onclick: () => { TD.store.del(SAVE); setup(); } }, 'Change players')));
-        const game = h('div', { class: 'ch-game' }, banner, main, statusEl, controls, extraEl, overBox, movesBox);
+            h('button', { class: 'btn primary big', onclick: again }, 'Play again'),
+            h('button', { class: 'btn ghost', onclick: change }, 'Change players')));
+        const game = face
+          ? h('div', { class: 'ch-game face' + (hasNotes ? ' notes' : ''), 'data-view': view }, panelTop, main, panelBot, settingsEl, movesBox)
+          : h('div', { class: 'ch-game', 'data-view': view }, banner, main, statusEl, controls, extraEl, overBox, movesBox);
         root.appendChild(game);
 
         svg.addEventListener('click', (e) => {
@@ -695,18 +791,33 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
           const m = svg.getScreenCTM(); if (!m) return;
           const p = pt.matrixTransform(m.inverse());
           if (p.x < 0 || p.y < 0 || p.x >= 800 || p.y >= 800) return;
-          const dc = Math.floor(p.x / SQ), dr = Math.floor(p.y / SQ);
-          tap(flip ? (7 - dr) * 8 + (7 - dc) : dr * 8 + dc);
+          // The squares are drawn white-at-the-bottom and turned with the board: undo the turn.
+          const x = rot ? 800 - p.x : p.x, y = rot ? 800 - p.y : p.y;
+          tap(Math.min(7, Math.floor(y / SQ)) * 8 + Math.min(7, Math.floor(x / SQ)));
         });
 
         function layout() {
           const side = window.innerWidth >= 900 && window.innerWidth > window.innerHeight * 1.15;
           game.classList.toggle('side', side);
-          const top = main.getBoundingClientRect().top + window.scrollY - (window.scrollY > 0 ? 0 : 0);
-          const strips = topStrip.offsetHeight + botStrip.offsetHeight + 12;
-          let availH = window.innerHeight - top - strips - 18;
-          if (!side) availH -= statusEl.offsetHeight + Math.max(50, controls.offsetHeight) + 22;
-          const availW = side ? root.clientWidth - 290 : root.clientWidth;
+          let availW, availH;
+          if (face) {
+            const top = game.getBoundingClientRect().top + window.scrollY;
+            if (side) {
+              availH = window.innerHeight - top - 18;
+              availW = game.clientWidth - 2 * 200 - 2 * 16;
+            } else {
+              // On a phone the settings row may sit below the fold; on an iPad everything fits on one screen.
+              const set = window.innerWidth < 600 ? 0 : settingsEl.offsetHeight + 8;
+              availH = window.innerHeight - top - panelTop.offsetHeight - panelBot.offsetHeight - set - 2 * 8 - 18;
+              availW = root.clientWidth;
+            }
+          } else {
+            const top = main.getBoundingClientRect().top + window.scrollY;
+            const strips = topStrip.offsetHeight + botStrip.offsetHeight + 12;
+            availH = window.innerHeight - top - strips - 18;
+            if (!side) availH -= statusEl.offsetHeight + Math.max(50, controls.offsetHeight) + 22;
+            availW = side ? root.clientWidth - 290 : root.clientWidth;
+          }
           const S = Math.round(Math.max(260, Math.min(availW, availH, 760)));
           main.style.width = S + 'px';
         }
@@ -715,28 +826,75 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
           const seat = seatOf(c), p = players[seat];
           TD.clear(el);
           el.style.setProperty('--pc', p.color);
-          el.classList.toggle('active', !isOver() && rec.s.turn === c);
+          const myTurn = !isOver() && rec.s.turn === c;
+          el.classList.toggle('active', myTurn);
           const caps = rec.caps[c].slice().sort((a, b) => VAL[typeOf(b)] - VAL[typeOf(a)]);
           const mine = rec.caps[c].reduce((t, x) => t + VAL[typeOf(x)], 0);
           const theirs = rec.caps[other(c)].reduce((t, x) => t + VAL[typeOf(x)], 0);
           const capBox = h('div', { class: 'ch-caps', html: caps.map((x) => miniPiece(x, 24)).join('') });
           if (mine > theirs) capBox.appendChild(h('span', { class: 'lead' }, '+' + (mine - theirs)));
           el.append(h('span', { class: 'dot', style: 'background:' + p.color }), h('span', { class: 'nm' }, p.name),
-            h('span', { class: 'side-tag' }, c === 'w' ? 'white' : 'black'), capBox);
+            h('span', { class: 'side-tag' }, c === 'w' ? 'white' : 'black'), ...(face && myTurn ? [h('span', { class: 'yt' }, 'Your turn')] : []), capBox);
+        }
+        function paintStrips() {
+          if (face) return;
+          paintStrip(topStrip, topC());
+          paintStrip(botStrip, other(topC()));
         }
 
         const isOver = () => !!ended || st.over;
 
+        // Each piece and coordinate has its own turn (data-a = its screen angle) inside the board group.
+        const pieceG = (p, x, y, cls, extra) => {
+          const a = faceAng(colOf(p));
+          return `<g class="${cls}"${extra || ''} style="transform:translate(${x}px,${y}px)"><g class="pr" data-a="${a}" transform="rotate(${a - shown} 50 50)">` +
+            `<ellipse cx="52" cy="88" rx="27" ry="7" fill="#2b1a0a" opacity=".28"/>${pieceInner(p)}</g></g>`;
+        };
+        function setAngles(th) {
+          shown = th;
+          rotG.setAttribute('transform', `rotate(${th} 400 400)`);
+          svg.querySelectorAll('.pr').forEach((g) => g.setAttribute('transform', `rotate(${g.dataset.a - th} 50 50)`));
+          svg.querySelectorAll('.lr').forEach((g) => g.setAttribute('transform', `rotate(${g.dataset.a - th})`));
+        }
+        function haltSpin() { clearTimeout(spinT); cancelAnimationFrame(spinRaf); spinT = spinRaf = 0; }
+        stopSpin = haltSpin;
+        // "Turn the board": after `delay` ms (the move slides first) the board turns so the player to move has
+        // their pieces at the bottom. Pieces and coordinates turn back as it goes, so they stay upright.
+        function turnBoard(delay) {
+          haltSpin();
+          const target = wantRot();
+          if (target === rot && shown === rot) { busyUntil = 0; return; }
+          const quick = reducedMotion();
+          busyUntil = performance.now() + delay + (quick ? 40 : 560);
+          spinT = setTimeout(() => {
+            spinT = 0;
+            rot = target;
+            paintStrips();
+            const from = shown, t0 = performance.now();
+            if (quick) { setAngles(target); busyUntil = 0; return; }
+            const frame = (now) => {
+              const k = Math.min(1, (now - t0) / 500), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(2 - 2 * k, 2) / 2;
+              setAngles(from + (target - from) * e);
+              if (k < 1) spinRaf = requestAnimationFrame(frame);
+              else { spinRaf = 0; busyUntil = 0; }
+            };
+            spinRaf = requestAnimationFrame(frame);
+          }, delay);
+        }
+
         function paintBoard(anim) {
           const s = rec.s, last = rec.log[rec.log.length - 1];
-          const xy = (sq) => { const [c, r] = dpos(sq, flip); return [c * SQ, r * SQ]; };
+          const xy = (sq) => [(sq & 7) * SQ, (sq >> 3) * SQ];
+          rotG.setAttribute('transform', `rotate(${shown} 400 400)`);
+          lb.innerHTML = LABELS.map((l) => { const a = faceAng(l.own);
+            return `<g transform="translate(${l.x} ${l.y})"><text class="ch-coord lr" data-a="${a}" transform="rotate(${a - shown})" text-anchor="middle" y="7.5">${l.t}</text></g>`; }).join('');
           let H = '';
           if (last) for (const q of [last.from, last.to]) { const [x, y] = xy(q); H += `<rect x="${x}" y="${y}" width="${SQ}" height="${SQ}" fill="#f2b632" opacity=".42"/>`; }
           if (sel >= 0) { const [x, y] = xy(sel); H += `<rect class="sel-sq" x="${x}" y="${y}" width="${SQ}" height="${SQ}" fill="#2a9d8f" opacity=".55"/>`; }
           if (!isOver() && rec.check) { const [x, y] = xy(kingSq(s.b, s.turn)); H += `<circle cx="${x + 50}" cy="${y + 50}" r="52" fill="url(#chCheck)"/>`; }
-          if (ended && ended.winner && ended.reason !== 'resign') { /* nothing extra */ }
           hl.innerHTML = H;
-          let P = '', moving = [];
+          let P = '';
+          const moving = [];
           const animTo = new Map();
           if (anim) for (const [f, t] of anim.moves) animTo.set(t, f);
           for (let i = 0; i < 64; i++) {
@@ -744,11 +902,10 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
             if (!p) continue;
             const [x, y] = xy(i);
             const from = animTo.has(i) ? xy(animTo.get(i)) : null;
-            const g = `<g class="pc${from ? ' lift' : ''}" data-sq="${i}" style="transform:translate(${from ? from[0] : x}px,${from ? from[1] : y}px)">` +
-              `<ellipse cx="52" cy="88" rx="27" ry="7" fill="#2b1a0a" opacity=".28"/>${pieceInner(p)}</g>`;
+            const g = pieceG(p, from ? from[0] : x, from ? from[1] : y, 'pc' + (from ? ' lift' : ''), ` data-sq="${i}"`);
             if (from) moving.push([g, x, y]); else P += g;
           }
-          if (anim && anim.gone) { const [x, y] = xy(anim.gone.sq); P += `<g class="gone" style="transform:translate(${x}px,${y}px)">${pieceInner(anim.gone.p)}</g>`; }
+          if (anim && anim.gone) { const [x, y] = xy(anim.gone.sq); P += pieceG(anim.gone.p, x, y, 'gone'); }
           P += moving.map((m) => m[0]).join('');
           pcs.innerHTML = P;
           if (moving.length) {
@@ -786,60 +943,78 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
           return s + '.';
         }
 
+        // The message for the player to move, and its colour class.
+        function turnMsg() {
+          const c = rec.s.turn, p = players[seatOf(c)];
+          let msg = note;
+          if (!msg && rec.check) msg = 'Check! ' + p.name + ', tap a piece that can save your king.';
+          if (!msg && sel >= 0) msg = 'Now tap where your ' + NAME[typeOf(rec.s.b[sel])] + ' goes. Or tap another piece.';
+          if (!msg && rec.log.length) msg = describe(rec.log[rec.log.length - 1], other(c)) + ' ' + p.name + ', tap a piece.';
+          if (!msg) msg = mode === 'pawns' ? 'Get a pawn to the far end first. Tap a pawn, then tap where it goes.' : p.name + ', tap a piece, then tap where it goes.';
+          return { msg, cls: rec.check ? 'alert' : note ? 'info' : '' };
+        }
+        function overInfo() {
+          const r = ended ? ended.reason : st.reason;
+          const win = ended ? ended.winner : st.winner;
+          if (win) {
+            const w = players[seatOf(win)], l = players[seatOf(other(win))];
+            return { win: w, title: w.name + ' wins!', color: w.color,
+              sub: r === 'checkmate' ? 'Checkmate.' : r === 'race' ? w.name + "'s pawn reached the far end." : l.name + ' resigned.' };
+          }
+          const p = players[seatOf(rec.s.turn)];
+          return { win: null, title: "It's a draw", color: '#7a8791',
+            sub: { stalemate: 'Stalemate: ' + p.name + ' has no allowed move but is not in check.',
+              material: 'Neither side has enough pieces left to checkmate.',
+              fivefold: 'The same position came up five times.',
+              seventyfive: '75 moves each with no capture and no pawn move.',
+              threefold: 'The same position came up three times, and a draw was claimed.',
+              fifty: '50 moves each with no capture and no pawn move, and a draw was claimed.',
+              agreed: 'Both players agreed.' }[r] || '' };
+        }
+
         function paint(anim) {
           if (promo) { promo.remove(); promo = null; } // a choice box must never outlive the position it was made for
-          const s = rec.s, c = s.turn, p = players[seatOf(c)];
+          const c = rec.s.turn, p = players[seatOf(c)];
           paintBoard(anim);
-          paintStrip(flip ? botStrip : topStrip, 'b');
-          paintStrip(flip ? topStrip : botStrip, 'w');
-          TD.clear(statusEl);
-          statusEl.className = 'ch-status';
-          if (isOver()) {
-            let title, sub, color = '#7a8791';
-            const r = ended ? ended.reason : st.reason;
-            const win = ended ? ended.winner : st.winner;
-            if (win) {
-              const w = players[seatOf(win)], l = players[seatOf(other(win))];
-              title = w.name + ' wins!'; color = w.color;
-              sub = r === 'checkmate' ? 'Checkmate.' : r === 'race' ? w.name + "'s pawn reached the far end." : l.name + ' resigned.';
-              banner.set(w, title);
-            } else {
-              title = "It's a draw";
-              sub = { stalemate: 'Stalemate: ' + p.name + ' has no allowed move but is not in check.',
-                material: 'Neither side has enough pieces left to checkmate.',
-                fivefold: 'The same position came up five times.',
-                seventyfive: '75 moves each with no capture and no pawn move.',
-                threefold: 'The same position came up three times, and a draw was claimed.',
-                fifty: '50 moves each with no capture and no pawn move, and a draw was claimed.',
-                agreed: 'Both players agreed.' }[r] || '';
-              banner.set(null, title + '.');
-            }
-            statusEl.textContent = sub;
-            statusEl.classList.add('info');
-            if (!celebrated) TD.gameOver({ title, sub, color, questions: mode === 'pawns' ? TD.shuffle(PAWN_DEBRIEF).slice(0, 2) : undefined });
+          paintStrips();
+          const over = isOver() ? overInfo() : null;
+          if (over) {
+            if (!celebrated) TD.gameOver({ title: over.title, sub: over.sub, color: over.color, questions: mode === 'pawns' ? TD.shuffle(PAWN_DEBRIEF).slice(0, 2) : undefined });
             celebrated = true;
-            overBox.classList.remove('hidden');
             TD.store.del(SAVE);
-          } else {
-            banner.set(p, p.name + "'s turn");
-            banner.insertBefore(h('span', { html: miniPiece(c === 'w' ? 'K' : 'k', 28), style: 'display:flex' }), banner.firstChild);
-            overBox.classList.add('hidden');
-            let msg = note;
-            if (!msg && rec.check) msg = 'Check! ' + p.name + ', protect your king.';
-            if (!msg && rec.log.length) msg = describe(rec.log[rec.log.length - 1], other(c));
-            if (!msg) msg = mode === 'pawns' ? 'Pawn battle: get a pawn to the far end first. Tap a pawn, then tap where it should go.' : 'Tap a piece, then tap where it should go.';
-            statusEl.appendChild(h('span', null, msg));
-            if (rec.check || note) statusEl.classList.add(rec.check ? 'alert' : 'info');
-            if (st.claim) {
-              statusEl.classList.add('info');
-              statusEl.appendChild(h('span', { class: 'small' }, st.claim === 'threefold'
-                ? 'This position has come up three times.' : '50 moves each with no capture or pawn move.'));
-              statusEl.appendChild(h('button', { class: 'btn sun', onclick: () => { ended = { winner: null, reason: st.claim }; paint(); } }, 'Claim draw'));
-            }
           }
-          paintControls();
+          if (face) {
+            paintPanel(panelTop, topC(), over);
+            paintPanel(panelBot, other(topC()), over);
+            TD.clear(settingsEl);
+            if (!over) settingsEl.append(...toggles());
+          } else {
+            TD.clear(statusEl);
+            statusEl.className = 'ch-status';
+            if (over) {
+              banner.set(over.win, over.win ? over.title : over.title + '.');
+              statusEl.textContent = over.sub;
+              statusEl.classList.add('info');
+              overBox.classList.remove('hidden');
+            } else {
+              banner.set(p, p.name + "'s turn");
+              banner.insertBefore(h('span', { html: miniPiece(c === 'w' ? 'K' : 'k', 28), style: 'display:flex' }), banner.firstChild);
+              overBox.classList.add('hidden');
+              const t = turnMsg();
+              statusEl.appendChild(h('span', null, t.msg));
+              if (t.cls) statusEl.classList.add(t.cls);
+              if (st.claim) {
+                statusEl.classList.add('info');
+                statusEl.appendChild(h('span', { class: 'small' }, st.claim === 'threefold'
+                  ? 'This position has come up three times.' : '50 moves each with no capture or pawn move.'));
+                statusEl.appendChild(h('button', { class: 'btn sun', onclick: claimDraw }, 'Claim draw'));
+              }
+            }
+            paintControls();
+          }
           paintMoves();
         }
+        const claimDraw = () => { ended = { winner: null, reason: st.claim }; paint(); };
 
         function paintMoves() {
           TD.clear(movesBox);
@@ -850,14 +1025,76 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
           movesBox.appendChild(rec.sans.length ? ol : h('p', { class: 'small muted mt' }, 'No moves yet.'));
         }
 
+        const toggles = () => [
+          h('button', { class: 'btn ghost tog' + (opts.show ? ' on' : ''), 'aria-pressed': String(opts.show),
+            onclick: () => { opts.show = !opts.show; saveOpts(); paint(); } }, 'Show moves: ' + (opts.show ? 'on' : 'off')),
+          h('button', { class: 'btn ghost tog' + (opts.teach ? ' on' : ''), 'aria-pressed': String(opts.teach),
+            onclick: () => { opts.teach = !opts.teach; saveOpts(); paint(); } }, 'Teaching: ' + (opts.teach ? 'on' : 'off'))];
+        const chips = () => [
+          hcInfo.color && HC_LABEL[hcInfo.piece] ? h('span', { class: 'chip' }, 'Head start: ' + players[seatOf(hcInfo.color)].name + ' plays without ' + HC_LABEL[hcInfo.piece]) : null,
+          mode === 'pawns' ? h('span', { class: 'chip' }, 'Pawn battle: first pawn to the far end wins') : null];
+        const askButtons = () => {
+          const out = [
+            h('button', { class: 'btn primary', onclick: () => { const a = ask; ask = null; a.yes(); } }, ask.yesLabel),
+            h('button', { class: 'btn ghost', onclick: () => { const a = ask; ask = null; if (a.no) a.no(); paint(); } }, ask.noLabel || 'No')];
+          if (ask.more) out.push(h('button', { class: 'btn sun', onclick: () => ask.more() }, ask.moreLabel));
+          return out;
+        };
+
+        // Face to face: the panel on colour c's edge. Its line faces that player; questions for them open here.
+        function paintPanel(el, c, over) {
+          TD.clear(el);
+          const me = players[seatOf(c)], opp = players[seatOf(other(c))];
+          const stripEl = h('div', { class: 'ch-strip' });
+          paintStrip(stripEl, c);
+          const line = h('div', { class: 'ch-line' }), row = h('div', { class: 'ch-row' });
+          const mine = !over && ask && (ask.side || rec.s.turn) === c;
+          if (over) {
+            line.textContent = over.title + ' ' + over.sub;
+            line.classList.add('info');
+            if (el === panelBot) row.append(h('button', { class: 'btn primary', onclick: again }, 'Play again'),
+              h('button', { class: 'btn ghost', onclick: change }, 'Change players'));
+          } else if (mine) {
+            line.textContent = ask.text;
+            line.classList.add('info');
+            row.append(...askButtons());
+          } else {
+            if (rec.s.turn === c) {
+              const t = turnMsg();
+              line.textContent = t.msg;
+              if (t.cls) line.classList.add(t.cls);
+            } else {
+              line.textContent = 'Wait for ' + opp.name + "'s move.";
+              line.classList.add('wait');
+            }
+            // Undo sits with the player who just moved; the other player is asked to agree.
+            if (rec.moves.length && rec.s.turn !== c) row.append(h('button', { class: 'btn ghost', onclick: () => {
+              ask = { side: other(c), text: me.name + ' wants to take back the last move. Is that OK?', yesLabel: 'Yes, take it back', yes: undo };
+              paint();
+            } }, '↩ Undo'));
+            if (rec.s.turn === c && st.claim) row.append(h('button', { class: 'btn sun', onclick: claimDraw },
+              st.claim === 'threefold' ? 'Claim draw (3 repeats)' : 'Claim draw (50 moves)'));
+            row.append(h('button', { class: 'btn ghost', onclick: () => {
+              ask = { side: other(c), text: me.name + ' offers a draw. Do you agree?', yesLabel: 'Yes, draw', noLabel: 'No, play on',
+                yes: () => { ended = { winner: null, reason: 'agreed' }; paint(); } };
+              paint();
+            } }, '½ Offer draw'));
+            row.append(h('button', { class: 'btn ghost', onclick: () => {
+              ask = { side: c, text: me.name + ', do you want to give up this game?', yesLabel: 'Yes, I give up',
+                yes: () => { ended = { winner: other(c), reason: 'resign' }; TD.beep('done'); paint(); } };
+              paint();
+            } }, '🏳 Resign'));
+          }
+          el.append(stripEl, line, row);
+          if (hasNotes) el.append(h('div', { class: 'ch-notes' }, chips()));
+        }
+
         function paintControls() {
           TD.clear(controls); TD.clear(extraEl);
           if (isOver()) return;
           if (ask) {
             controls.appendChild(h('span', { class: 'ch-ask' }, ask.text));
-            controls.appendChild(h('button', { class: 'btn primary', onclick: () => { const a = ask; ask = null; a.yes(); } }, ask.yesLabel));
-            controls.appendChild(h('button', { class: 'btn ghost', onclick: () => { const a = ask; ask = null; if (a.no) a.no(); paint(); } }, ask.noLabel || 'No'));
-            if (ask.more) controls.appendChild(h('button', { class: 'btn sun', onclick: () => ask.more() }, ask.moreLabel));
+            controls.append(...askButtons());
             return;
           }
           controls.appendChild(h('button', { class: 'btn ghost', disabled: !rec.moves.length, onclick: () => {
@@ -865,10 +1102,7 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
             ask = { text: 'Take back ' + who + "'s last move?", yesLabel: 'Yes, take it back', yes: undo };
             paintControls();
           } }, '↩ Undo'));
-          controls.appendChild(h('button', { class: 'btn ghost tog' + (opts.show ? ' on' : ''), 'aria-pressed': String(opts.show),
-            onclick: () => { opts.show = !opts.show; saveOpts(); paint(); } }, 'Show moves: ' + (opts.show ? 'on' : 'off')));
-          controls.appendChild(h('button', { class: 'btn ghost tog' + (opts.teach ? ' on' : ''), 'aria-pressed': String(opts.teach),
-            onclick: () => { opts.teach = !opts.teach; saveOpts(); paint(); } }, 'Teaching: ' + (opts.teach ? 'on' : 'off')));
+          controls.append(...toggles());
           extraEl.appendChild(h('button', { class: 'btn ghost', onclick: () => {
             ask = { text: 'Do both players agree to a draw?', yesLabel: 'Yes, draw', yes: () => { ended = { winner: null, reason: 'agreed' }; paint(); } };
             paintControls();
@@ -878,12 +1112,11 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
             ask = { text: 'Does ' + who + ' give up this game?', yesLabel: 'Yes, ' + who + ' resigns', yes: () => { ended = { winner: other(c), reason: 'resign' }; TD.beep('done'); paint(); } };
             paintControls();
           } }, '🏳 Resign'));
-          if (hcInfo.color && HC_LABEL[hcInfo.piece]) extraEl.appendChild(h('span', { class: 'chip' }, 'Head start: ' + players[seatOf(hcInfo.color)].name + ' plays without ' + HC_LABEL[hcInfo.piece]));
-          if (mode === 'pawns') extraEl.appendChild(h('span', { class: 'chip' }, 'Pawn battle: first pawn to the far end wins'));
+          extraEl.append(...chips().filter(Boolean));
         }
 
         function tap(sq) {
-          if (isOver() || promo) return;
+          if (isOver() || promo || performance.now() < busyUntil) return;
           if (ask) { ask = null; }
           const p = rec.s.b[sq];
           if (sel >= 0) {
@@ -894,14 +1127,14 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
             if (sel === sq) { sel = -1; note = ''; paint(); return; }
             sel = sq;
             const n = rec.lg.filter((m) => m.from === sq).length;
-            note = n ? '' : rec.check ? 'That piece cannot stop the check. Find another move.' : 'That ' + NAME[typeOf(p)] + ' has no moves right now.';
+            note = n ? '' : rec.check ? 'That piece cannot save your king. Tap another piece.' : 'That ' + NAME[typeOf(p)] + ' cannot move now. Tap another piece.';
             TD.beep(n ? 'tick' : 'bad');
             paint();
             return;
           }
           if (sel >= 0) {
             TD.beep('bad');
-            note = rec.check ? 'That move does not get your king out of check.' : 'That ' + NAME[typeOf(rec.s.b[sel])] + ' cannot go there.';
+            note = (rec.check ? 'That move does not save your king.' : 'That ' + NAME[typeOf(rec.s.b[sel])] + ' cannot go there.') + ' Tap a piece, then a dot.';
             sel = -1;
             paint();
             return;
@@ -919,11 +1152,11 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
             const w = ENGINE.hangWarning(rec.s, m);
             if (w) {
               // Question first. The answer (which piece, ringed) only comes with a second tap.
-              const opp = players[seatOf(other(rec.s.turn))].name;
-              ask = { text: 'Stop and check: after this move, can ' + opp + ' take one of your pieces for free?',
+              const side = rec.s.turn, opp = players[seatOf(other(side))].name;
+              ask = { side, text: 'Stop and check: after this move, can ' + opp + ' take one of your pieces for free?',
                 target: m.to, yesLabel: 'Move anyway', noLabel: 'Think again', yes: () => commit(m), no: () => { sel = -1; },
                 moreLabel: 'Show me', more: () => {
-                  ask = { text: w.text, target: m.to, danger: w.squares, yesLabel: 'Yes, move', noLabel: 'No, think again', yes: () => commit(m), no: () => { sel = -1; } };
+                  ask = { side, text: w.text, target: m.to, danger: w.squares, yesLabel: 'Yes, move', noLabel: 'No, think again', yes: () => commit(m), no: () => { sel = -1; } };
                   paint();
                 } };
               paint();
@@ -933,8 +1166,10 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
           commit(m);
         }
         function showPromo(ms) {
-          const W = rec.s.turn === 'w';
-          promo = h('div', { class: 'ch-promo' }, h('div', null, 'Your pawn becomes a…'),
+          const c = rec.s.turn, W = c === 'w';
+          // Face to face: on the promoting player's half of the board, turned to face them.
+          const where = face ? (c === topC() ? ' half far' : ' half near') : '';
+          promo = h('div', { class: 'ch-promo' + where }, h('div', null, players[seatOf(c)].name + ', your pawn becomes a…'),
             h('div', { class: 'opts' }, ['q', 'r', 'b', 'n'].map((t) => h('button', {
               onclick: () => { promo.remove(); promo = null; checkThenCommit(ms.find((m) => m.promo === t)); },
             }, h('span', { html: miniPiece(W ? t.toUpperCase() : t, 60) }), NAME[t]))),
@@ -953,6 +1188,7 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
           save();
           if (!st.over) TD.beep(rec.check || m.cap ? 'good' : 'tick');
           paint(anim);
+          if (view === 'turn' && !isOver()) turnBoard(320);
         }
 
         function undo() {
@@ -963,6 +1199,7 @@ ${diagram({ e1: 'K', e8: 'k', a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: '
           save();
           TD.beep('tick');
           paint();
+          if (view === 'turn') turnBoard(0);
         }
 
         onResize = layout;

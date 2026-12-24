@@ -1,0 +1,1025 @@
+// games/tinytown.js — Tiny Town: a co-operative planning puzzle. Put every piece from the tray on the map so that
+// every rule card is true. Levels: Try a quick one → Starter 3×3 → Bigger 4×4 → Big 5×5 (tight tray) → Make your own
+// (pick a map, rule cards and a tray; the iPad searches for a town to prove it works; the others solve it).
+// Puzzles: 36 hand-picked ones (each checked by a full search) plus a generator. Saved in 'tinytown:state'.
+(function () {
+  'use strict';
+  const ID = 'tinytown';
+
+  // ---------- engine (no DOM): rules, checks, search ----------
+  const TTE = (() => {
+    const KINDS = ['house', 'tree', 'park', 'school', 'shop', 'road', 'well'];
+    const CODE = { h: 'house', t: 'tree', p: 'park', s: 'school', o: 'shop', r: 'road', w: 'well' };
+    const UNCODE = Object.fromEntries(Object.entries(CODE).map(([k, v]) => [v, k]));
+    const NAME = { house: ['house', 'houses'], tree: ['tree', 'trees'], park: ['park', 'parks'], school: ['school', 'schools'],
+      shop: ['shop', 'shops'], road: ['road', 'roads'], well: ['well', 'wells'] };
+    const nb = (i, n) => {
+      const r = Math.floor(i / n), c = i % n, out = [];
+      if (r > 0) out.push(i - n);
+      if (c > 0) out.push(i - 1);
+      if (c < n - 1) out.push(i + 1);
+      if (r < n - 1) out.push(i + n);
+      return out;
+    };
+    const dist = (i, j, n) => Math.abs(Math.floor(i / n) - Math.floor(j / n)) + Math.abs((i % n) - (j % n));
+    const onEdge = (i, n) => { const r = Math.floor(i / n), c = i % n; return r === 0 || c === 0 || r === n - 1 || c === n - 1; };
+    const within = (i, n, d) => { const out = []; for (let j = 0; j < n * n; j++) if (j !== i && dist(i, j, n) <= d) out.push(j); return out; };
+
+    // rule: { t:'touch'|'apart'|'near'|'edge'|'join', a, b, d, on }
+    function check(rule, g, n) {
+      const bad = [];
+      const N = n * n;
+      if (rule.t === 'touch') {
+        for (let i = 0; i < N; i++) if (g[i] === rule.a && !nb(i, n).some((j) => g[j] === rule.b)) bad.push(i);
+      } else if (rule.t === 'apart') {
+        for (let i = 0; i < N; i++) if (g[i] === rule.a && nb(i, n).some((j) => g[j] === rule.b)) {
+          bad.push(i);
+          nb(i, n).forEach((j) => { if (g[j] === rule.b && !bad.includes(j)) bad.push(j); });
+        }
+      } else if (rule.t === 'near') {
+        for (let i = 0; i < N; i++) if (g[i] === rule.a && !within(i, n, rule.d).some((j) => g[j] === rule.b)) bad.push(i);
+      } else if (rule.t === 'edge') {
+        for (let i = 0; i < N; i++) if (g[i] === rule.a && onEdge(i, n) !== !!rule.on) bad.push(i);
+      } else if (rule.t === 'join') {
+        const roads = []; for (let i = 0; i < N; i++) if (g[i] === 'road') roads.push(i);
+        if (roads.length > 1) {
+          // keep the biggest group of joined roads; the others break the rule
+          const seen = new Set(); let best = [];
+          const groups = [];
+          for (const s of roads) {
+            if (seen.has(s)) continue;
+            const grp = [], st = [s]; seen.add(s);
+            while (st.length) { const x = st.pop(); grp.push(x); nb(x, n).forEach((j) => { if (g[j] === 'road' && !seen.has(j)) { seen.add(j); st.push(j); } }); }
+            groups.push(grp); if (grp.length > best.length) best = grp;
+          }
+          groups.forEach((grp) => { if (grp !== best) bad.push(...grp); });
+        }
+      }
+      return { ok: bad.length === 0, bad };
+    }
+
+    // Wording. `one` = the town has exactly one piece of kind a (then "The school ..." reads better).
+    function text(rule, one) {
+      const A = NAME[rule.a] || [], B = NAME[rule.b] || [];
+      const art = (w) => (/^[aeiou]/.test(w) ? 'an ' : 'a ') + w;
+      if (rule.t === 'touch') {
+        if (rule.a === rule.b) return 'Every ' + A[0] + ' touches another ' + A[0];
+        return (one ? 'The ' + A[0] : 'Every ' + A[0]) + ' touches ' + art(B[0]);
+      }
+      if (rule.t === 'apart') {
+        if (rule.a === rule.b) return 'No two ' + A[1] + ' side by side';
+        return (one ? 'The ' + A[0] + ' does not touch ' : 'No ' + A[0] + ' touches ') + art(B[0]);
+      }
+      if (rule.t === 'near') return (one ? 'The ' + A[0] + ' is' : 'Every ' + A[0] + ' is') + ' at most ' + rule.d + ' steps from ' + art(B[0]);
+      if (rule.t === 'edge') return rule.on ? (one ? 'The ' + A[0] + ' is on the edge' : 'Every ' + A[0] + ' is on the edge')
+        : (one ? 'The ' + A[0] + ' is not on the edge' : 'No ' + A[0] + ' on the edge');
+      if (rule.t === 'join') return 'All the roads join up';
+      return '?';
+    }
+
+    // What a broken rule asks (a question first; Show me points at the pieces).
+    function question(rule, bad, one) {
+      const A = NAME[rule.a] || [];
+      const k = bad.length;
+      const a1 = k === 1 ? 'One ' + A[0] : k + ' ' + A[1];
+      if (rule.t === 'touch') return a1 + (k === 1 ? ' does not touch ' : ' do not touch ') + (rule.a === rule.b ? 'another ' + A[0] : 'a ' + NAME[rule.b][0]) + '. Can you find ' + (k === 1 ? 'it' : 'them') + '?';
+      if (rule.t === 'apart') return rule.a === rule.b ? 'Two ' + A[1] + ' are side by side. Which ones?' : 'A ' + A[0] + ' touches a ' + NAME[rule.b][0] + '. Where?';
+      if (rule.t === 'near') return a1 + ' ' + (k === 1 ? 'is' : 'are') + ' too far from a ' + NAME[rule.b][0] + '. Count the steps. Which one?';
+      if (rule.t === 'edge') return a1 + ' ' + (k === 1 ? 'is' : 'are') + (rule.on ? ' not on the edge' : ' on the edge') + '. Which?';
+      if (rule.t === 'join') return 'Some roads are not joined to the others. Which ones?';
+      return '';
+    }
+
+    // Does this rule talk about kinds that are in the town?
+    const kindsOf = (rule) => (rule.t === 'join' ? ['road'] : [rule.a, rule.b].filter(Boolean));
+
+    // ---- compact data: "4|h2 t2 s1|r5 r6|T.h.t A.o.o N.h.p.2 E.s.0 J"
+    function parse(str) {
+      const [ns, trayS, fixS, ruleS, nameS] = str.split('|');
+      const n = +ns, tray = {}, fixed = {};
+      (trayS || '').trim().split(/\s+/).filter(Boolean).forEach((x) => { tray[CODE[x[0]]] = +x.slice(1); });
+      (fixS || '').trim().split(/\s+/).filter(Boolean).forEach((x) => { fixed[+x.slice(1)] = CODE[x[0]]; });
+      const rules = (ruleS || '').trim().split(/\s+/).filter(Boolean).map((x) => {
+        const p = x.split('.');
+        if (p[0] === 'T') return { t: 'touch', a: CODE[p[1]], b: CODE[p[2]] };
+        if (p[0] === 'A') return { t: 'apart', a: CODE[p[1]], b: CODE[p[2]] };
+        if (p[0] === 'N') return { t: 'near', a: CODE[p[1]], b: CODE[p[2]], d: +p[3] };
+        if (p[0] === 'E') return { t: 'edge', a: CODE[p[1]], on: p[2] === '1' };
+        return { t: 'join' };
+      });
+      return { n, tray, fixed, rules, name: nameS || '' };
+    }
+    function stringify(pz) {
+      const tray = KINDS.filter((k) => pz.tray[k]).map((k) => UNCODE[k] + pz.tray[k]).join(' ');
+      const fix = Object.keys(pz.fixed).map((i) => UNCODE[pz.fixed[i]] + i).join(' ');
+      const rules = pz.rules.map((r) => r.t === 'touch' ? 'T.' + UNCODE[r.a] + '.' + UNCODE[r.b]
+        : r.t === 'apart' ? 'A.' + UNCODE[r.a] + '.' + UNCODE[r.b]
+          : r.t === 'near' ? 'N.' + UNCODE[r.a] + '.' + UNCODE[r.b] + '.' + r.d
+            : r.t === 'edge' ? 'E.' + UNCODE[r.a] + '.' + (r.on ? 1 : 0) : 'J').join(' ');
+      return pz.n + '|' + tray + '|' + fix + '|' + rules + (pz.name ? '|' + pz.name : '');
+    }
+
+    const countOf = (pz, k) => (pz.tray[k] || 0) + Object.values(pz.fixed).filter((x) => x === k).length;
+
+    // Search: fill the cells in order, each gets a tray piece or stays empty. Prune as soon as a rule must fail.
+    // opts: { cap (stop after this many towns), budget (nodes), random }
+    function solve(pz, opts) {
+      opts = opts || {};
+      const cap = opts.cap || 1, budget = opts.budget || 2e6;
+      const n = pz.n, N = n * n;
+      const g = new Array(N).fill(null);
+      const fixedSet = new Set(Object.keys(pz.fixed).map(Number));
+      fixedSet.forEach((i) => { g[i] = pz.fixed[i]; });
+      const left = Object.assign({}, pz.tray);
+      const free = []; for (let i = 0; i < N; i++) if (!fixedSet.has(i)) free.push(i);
+      const W = {}; // neighbourhoods
+      const nbr = []; for (let i = 0; i < N; i++) nbr.push(nb(i, n));
+      const rad = {}; for (const r of pz.rules) if (r.t === 'near' && !rad[r.d]) { rad[r.d] = []; for (let i = 0; i < N; i++) rad[r.d].push(within(i, n, r.d)); }
+      let pos = 0; // free[0..pos-1] decided
+      const decidedIdx = new Array(N).fill(false);
+      fixedSet.forEach((i) => { decidedIdx[i] = true; });
+      let nodes = 0, count = 0, first = null, out = false;
+      const towns = [];
+      function okAround(cells) {
+        for (const r of pz.rules) {
+          if (r.t === 'touch' || r.t === 'near') {
+            const area = r.t === 'touch' ? nbr : rad[r.d];
+            for (const x of cells) {
+              if (g[x] !== r.a || !decidedIdx[x]) continue;
+              let has = false, maybe = false;
+              for (const j of area[x]) {
+                if (g[j] === r.b && decidedIdx[j]) { has = true; break; }
+                if (!decidedIdx[j] && left[r.b] > 0) maybe = true;
+              }
+              if (!has && !maybe) return false;
+            }
+          } else if (r.t === 'apart') {
+            for (const x of cells) {
+              if (!decidedIdx[x]) continue;
+              if (g[x] === r.a) { for (const j of nbr[x]) if (decidedIdx[j] && g[j] === r.b) return false; }
+              if (g[x] === r.b) { for (const j of nbr[x]) if (decidedIdx[j] && g[j] === r.a) return false; }
+            }
+          } else if (r.t === 'edge') {
+            for (const x of cells) if (decidedIdx[x] && g[x] === r.a && onEdge(x, n) !== !!r.on) return false;
+          }
+        }
+        return true;
+      }
+      // cells whose verdict may have changed when cell i was decided
+      const touched = []; for (let i = 0; i < N; i++) { const s = new Set([i, ...nbr[i]]); Object.values(rad).forEach((R) => R[i].forEach((j) => s.add(j))); touched.push([...s]); }
+      // all fixed pieces must be fine with everything decided around them at the end; check at the leaf too
+      const allCells = []; for (let i = 0; i < N; i++) allCells.push(i);
+      function leafOk() {
+        for (const r of pz.rules) if (!check(r, g, n).ok) return false;
+        return true;
+      }
+      function rec() {
+        if (out) return;
+        if (++nodes > budget) { out = true; return; }
+        const remainPieces = Object.values(left).reduce((a, b) => a + b, 0);
+        if (remainPieces > free.length - pos) return;
+        if (pos === free.length) {
+          if (leafOk()) { count++; if (!first) first = g.slice(); if (opts.keep && towns.length < opts.keep) towns.push(g.slice()); if (count >= cap) out = true; }
+          return;
+        }
+        const i = free[pos];
+        let choices = Object.keys(left).filter((k) => left[k] > 0);
+        choices.push(null);
+        if (opts.random) choices = shuffle(choices);
+        for (const k of choices) {
+          if (k === null && remainPieces > free.length - pos - 1) continue;
+          g[i] = k; decidedIdx[i] = true; if (k) left[k]--; pos++;
+          if (okAround(touched[i])) rec();
+          pos--; if (k) left[k]++; g[i] = null; decidedIdx[i] = false;
+          if (out) return;
+        }
+      }
+      if (okAround(allCells)) rec();
+      return { count, first, nodes, exhausted: !(nodes > budget), towns };
+    }
+    function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+    // ---- generator ----
+    const POOL = [
+      { t: 'touch', a: 'house', b: 'tree' }, { t: 'touch', a: 'school', b: 'road' }, { t: 'apart', a: 'shop', b: 'shop' },
+      { t: 'near', a: 'house', b: 'park', d: 2 }, { t: 'touch', a: 'shop', b: 'road' }, { t: 'apart', a: 'house', b: 'house' },
+      { t: 'near', a: 'house', b: 'well', d: 2 }, { t: 'apart', a: 'tree', b: 'road' }, { t: 'touch', a: 'park', b: 'school' },
+      { t: 'edge', a: 'school', on: false }, { t: 'edge', a: 'tree', on: true }, { t: 'apart', a: 'shop', b: 'school' },
+      { t: 'touch', a: 'well', b: 'park' }, { t: 'near', a: 'school', b: 'house', d: 2 }, { t: 'join' }, { t: 'apart', a: 'well', b: 'road' },
+      { t: 'touch', a: 'house', b: 'road' }, { t: 'edge', a: 'house', on: true }, { t: 'apart', a: 'park', b: 'park' },
+    ];
+    const LEVELS = {
+      1: { n: 3, rules: 2, pieces: [3, 4], fixed: [0, 1], max: 12 },
+      2: { n: 4, rules: 3, pieces: [5, 6], fixed: [1, 2], max: 12 },
+      3: { n: 5, rules: 4, pieces: [7, 9], fixed: [1, 3], max: 10 },
+    };
+    const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+    function generate(level, tries) {
+      const L = LEVELS[level];
+      for (let t = 0; t < (tries || 400); t++) {
+        const rules = shuffle(POOL).slice(0, L.rules);
+        const need = new Set(); rules.forEach((r) => kindsOf(r).forEach((k) => need.add(k)));
+        const size = ri(L.pieces[0], L.pieces[1]);
+        if (need.size > size + 1) continue;
+        const tray = {}; need.forEach((k) => { tray[k] = 1; });
+        let total = need.size;
+        const pool = [...need, 'house', 'house', 'tree'];
+        while (total < size) { const k = pool[Math.floor(Math.random() * pool.length)]; tray[k] = (tray[k] || 0) + 1; total++; }
+        if (rules.some((r) => r.t === 'join') && (tray.road || 0) < 2) { tray.road = (tray.road || 0) + 1; }
+        // fixed pieces: take some tray roads/trees out and pin them
+        const fixed = {};
+        const nf = ri(L.fixed[0], L.fixed[1]);
+        for (let f = 0; f < nf; f++) {
+          const ks = Object.keys(tray).filter((k) => tray[k] > 0 && (k === 'road' || k === 'tree' || k === 'well' || k === 'park'));
+          if (!ks.length) break;
+          const k = ks[Math.floor(Math.random() * ks.length)];
+          let cell; do { cell = Math.floor(Math.random() * L.n * L.n); } while (fixed[cell]);
+          fixed[cell] = k; tray[k]--; if (!tray[k]) delete tray[k];
+        }
+        const pz = { n: L.n, tray, fixed, rules };
+        const s = solve(pz, { cap: L.max + 1, budget: 4e5 });
+        if (!s.exhausted || s.count < 1 || s.count > L.max) continue;
+        // every rule must matter: without it there are more towns
+        let matters = true;
+        for (let k = 0; k < rules.length && matters; k++) {
+          const s2 = solve(Object.assign({}, pz, { rules: rules.filter((_, j) => j !== k) }), { cap: s.count + 1, budget: 4e5 });
+          if (s2.count <= s.count && s2.exhausted) matters = false;
+        }
+        if (!matters) continue;
+        pz.count = s.count;
+        return pz;
+      }
+      return null;
+    }
+
+    return { KINDS, NAME, CODE, check, text, question, parse, stringify, solve, generate, countOf, kindsOf, nb, dist, onEdge, POOL, LEVELS };
+  })();
+
+  const SETS = {
+    1: [
+      "3|h2 t1 s1|r1|T.h.t T.s.r",
+      "3|h1 t1|w6|T.h.t N.h.w.2",
+      "3|h1 p1|t0|T.h.t N.h.p.2",
+      "3|p1 s1 w1|p2|T.p.s T.w.p",
+      "3|s1 o1|p2|A.o.s T.p.s",
+      "3|h2 t1 s1||T.h.t E.s.0",
+      "3|t1 r1|r8|A.t.r J",
+      "3|h2|p6|N.h.p.2 A.h.h",
+      "3|p1 s1|p0|A.p.p E.s.0",
+      "3|h3 r1||E.h.1 T.h.r",
+      "3|s2 o1|r1|T.s.r T.o.r",
+      "3|h1 s1|r2|T.h.r T.s.r",
+    ],
+    2: [
+      "4|h2 t1 o3|r5 r6 r9 r10|A.o.o T.o.r T.h.t",
+      "4|h3 t1 w1|w7|T.h.t E.t.1 N.h.w.2",
+      "4|h2 r1|p1 w12|N.h.w.2 A.w.r N.h.p.2",
+      "4|h3 s1|w3|N.s.h.2 N.h.w.2 A.h.h",
+      "4|p1 s2 o1|r8 w12|T.s.r A.o.s T.w.p",
+      "4|h1 s1 o1|r12 p13|T.p.s N.h.p.2 T.o.r",
+      "4|h4 t1|t7|E.h.1 A.h.h T.h.t",
+      "4|h2 t1 w1|p12|T.w.p N.h.p.2 T.h.t",
+      "4|h3 s1 r1|r0|E.s.0 J T.h.r",
+      "4|h2 s1 r1|r0|T.h.r T.s.r J",
+      "4|h2 s1|p7 t14|N.h.p.2 T.h.t T.p.s",
+      "4|h1 s3|r6|T.h.r T.s.r E.h.1",
+      "4|s1 o2|r13 t15|T.o.r E.s.0 T.s.r",
+    ],
+    3: [
+      "5|h4 t2 o3 p1|r2 r7 r12 r17 r22|A.o.o T.h.t N.h.p.2 T.o.r",
+      "5|h2 s1 w2|p7 t8 t9|E.h.1 T.p.s N.h.p.2 T.w.p",
+      "5|h2 p1 s1 w1|w4 p7 r15|E.s.0 T.w.p T.s.r T.h.r",
+      "5|h1 s2 r1|t13 p18 w24|N.h.w.2 T.s.r T.p.s T.h.t",
+      "5|h2 s2 o1|r11 r16 t20|T.s.r T.o.r T.h.t A.o.s",
+      "5|h2 t1 r1|t5 r18 p22|E.t.1 J N.h.p.2 T.h.t",
+      "5|h4 s2|p14|T.p.s E.h.1 N.h.p.2 N.s.h.2",
+      "5|h2 t1 o2|r11 w20|T.h.t A.t.r T.o.r N.h.w.2",
+      "5|h3 o2 r1|r1|T.o.r T.h.r A.h.h J",
+      "5|h3 t2 s1|p23 r24|N.h.p.2 T.s.r E.t.1 T.h.t",
+      "5|h1 s3|w16 t17 w22|N.h.w.2 E.s.0 E.h.1 N.s.h.2",
+    ],
+  };
+  const SPARE3 = ["5|h2 s3 r1|p3 t18|T.s.r T.h.t T.p.s E.h.1", "5|h2 s1 o1|t18 r20 p21|T.p.s N.h.p.2 T.h.t T.o.r", "5|h2 s1 r1|w4 r8 p9|N.h.w.2 J T.p.s T.h.r", "5|h3 s1 r1 w2|r0 t10 p21|T.p.s J T.h.r T.w.p", "5|h3 s1 r1 w1|p0 r7 t18|T.h.r N.h.p.2 T.s.r N.h.w.2", "5|h3 r1 w1|w1 r11 t23|T.h.r N.h.w.2 E.h.1 J", "5|h4 t1 s1 r1|r14 t23|T.h.t T.s.r N.s.h.2 T.h.r", "5|h2 p1 o2|w10 r20|N.h.w.2 T.o.r E.h.1 T.w.p", "5|h3 s1 w1|r1 r4|T.s.r N.h.w.2 T.h.r E.s.0", "5|h2 t1 s1|t0 r11 p21|T.p.s T.h.r T.h.t T.s.r", "5|h2 s2 o2|t6 r16|T.o.r N.s.h.2 T.h.r E.h.1", "5|h4 t2 s1|p15|A.h.h T.p.s N.h.p.2 T.h.t", "5|h2 s2|p9 p13 t19|E.h.1 E.s.0 T.p.s T.h.t", "5|h4 t2 w1|p18|N.h.p.2 T.h.t N.h.w.2 T.w.p", "5|h1 s1 o2|r19 t20 p22|T.p.s T.h.r T.o.r E.h.1", "5|h4 r2 w3|p11|T.h.r T.w.p J N.h.w.2", "5|s1 o2 r1 w1|p5 w10 r20|J T.p.s T.o.r T.w.p", "5|h4 s1 o1|r3 t13 w20|N.h.w.2 E.s.0 T.o.r T.s.r", "5|h3 s1 w1|r2 p15|N.h.p.2 T.s.r N.h.w.2 E.h.1", "5|h3 t1 s1|t21 p23|T.p.s T.h.t N.h.p.2 E.s.0", "5|h3 p1 s1|w0 t16 p17|A.h.h N.h.w.2 T.p.s E.s.0", "5|h3 s1 w1|p4 r8|T.h.r N.s.h.2 E.s.0 T.w.p", "5|h3 t2 s1|r0 r13 p19|T.h.t E.t.1 T.h.r T.p.s", "5|h3 s1 o3|p17 r21|E.h.1 N.h.p.2 T.o.r E.s.0", "5|h3 r1 w1|r17 t24|E.h.1 T.h.r N.h.w.2 A.h.h", "5|h2 s2|p7 t15 p21|N.s.h.2 N.h.p.2 T.h.t E.s.0", "5|h2 o1 r1|r3 t6 w17|J T.h.t N.h.w.2 T.o.r", "5|h3 s1 r2|t21|T.s.r E.s.0 T.h.t T.h.r", "5|h2 t1 o2|t4 r18|E.t.1 T.h.t T.h.r T.o.r", "5|h4 s1 r1|p1 t12 r16|J N.h.p.2 T.s.r T.p.s", "5|h3 t1 r1|r13 r19 t22|E.t.1 T.h.t J T.h.r", "5|h1 s1 o2|t2 r10 t17|E.s.0 T.h.t T.o.r T.s.r", "5|h2 t1 p1|t2 p17 w19|N.h.p.2 N.h.w.2 E.t.1 T.h.t", "5|h3 w1|p3 t18 t24|T.w.p A.h.h N.h.w.2 E.h.1", "5|s1 o2 w2|r2 p22|T.s.r E.s.0 T.w.p T.o.r"]; // more checked 5×5 puzzles, used when the generator is slow
+  const LEVELS = [
+    { lv: 1, id: 'a', icon: '🏡', title: 'Starter', size: '3×3', what: 'Small map, 2 rule cards.' },
+    { lv: 2, id: 'b', icon: '🏘️', title: 'Bigger', size: '4×4', what: 'Bigger map, 3 rule cards.' },
+    { lv: 3, id: 'c', icon: '🏙️', title: 'Big', size: '5×5', what: '4 rule cards and only just enough pieces.' },
+  ];
+  const ORDER = ['house', 'tree', 'park', 'school', 'shop', 'road', 'well'];
+  const LABEL = { house: 'House', tree: 'Tree', park: 'Park', school: 'School', shop: 'Shop', road: 'Road', well: 'Well' };
+  const QUICK = '3|h1 t1 s1|r4|T.h.t T.s.r';
+
+  // ---------- piece pictures (100×100 cell units) ----------
+  function piece(k, roadNb) {
+    switch (k) {
+      case 'house': return `<g><rect x="27" y="46" width="46" height="38" rx="3" fill="#f6d7a7" stroke="#6b4a2a" stroke-width="3"/>
+        <path d="M18 50 50 20 82 50z" fill="#e4572e" stroke="#8a2d0e" stroke-width="3" stroke-linejoin="round"/>
+        <rect x="44" y="62" width="13" height="22" rx="2" fill="#7a4b2a"/><rect x="31" y="54" width="10" height="10" rx="1.5" fill="#bfe3f2" stroke="#6b4a2a" stroke-width="2"/>
+        <rect x="60" y="54" width="10" height="10" rx="1.5" fill="#bfe3f2" stroke="#6b4a2a" stroke-width="2"/></g>`;
+      case 'tree': return `<g><rect x="45" y="56" width="10" height="28" rx="3" fill="#8a5a33"/>
+        <circle cx="50" cy="42" r="24" fill="#2f9e5b" stroke="#1d6b3b" stroke-width="3"/><circle cx="40" cy="36" r="9" fill="#55c07c"/><circle cx="60" cy="48" r="5" fill="#55c07c"/></g>`;
+      case 'park': return `<g><rect x="14" y="14" width="72" height="72" rx="14" fill="#a6dc8c" stroke="#4f9a3a" stroke-width="3"/>
+        <path d="M30 62h40M32 54h36" stroke="#8a5a33" stroke-width="5" stroke-linecap="round"/><path d="M36 62v10M64 62v10" stroke="#8a5a33" stroke-width="4"/>
+        <circle cx="28" cy="30" r="5" fill="#f2b632"/><circle cx="44" cy="26" r="5" fill="#e4572e"/><circle cx="70" cy="32" r="5" fill="#7b5ea7"/><circle cx="58" cy="24" r="4" fill="#fff"/></g>`;
+      case 'school': return `<g><rect x="16" y="44" width="68" height="40" rx="3" fill="#f2e3c6" stroke="#6b4a2a" stroke-width="3"/>
+        <path d="M38 44 50 26 62 44z" fill="#2a9d8f" stroke="#17675d" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M50 26V12" stroke="#23303a" stroke-width="3"/><path d="M50 12h14l-4 5 4 5H50z" fill="#f2b632"/>
+        <rect x="44" y="64" width="12" height="20" fill="#2a9d8f"/><rect x="22" y="54" width="12" height="10" fill="#bfe3f2" stroke="#6b4a2a" stroke-width="2"/><rect x="66" y="54" width="12" height="10" fill="#bfe3f2" stroke="#6b4a2a" stroke-width="2"/></g>`;
+      case 'shop': return `<g><rect x="20" y="40" width="60" height="44" rx="3" fill="#fff6e8" stroke="#6b4a2a" stroke-width="3"/>
+        <path d="M16 40h68l-6 14H22z" fill="#7b5ea7" stroke="#4d3870" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M30 40l-2 14M44 40v14M57 40v14M70 40l2 14" stroke="#fff" stroke-width="5"/>
+        <rect x="28" y="60" width="20" height="16" fill="#bfe3f2" stroke="#6b4a2a" stroke-width="2"/><rect x="56" y="60" width="14" height="24" fill="#7a4b2a"/>
+        <circle cx="38" cy="30" r="0"/></g>`;
+      case 'well': return `<g><path d="M30 34V60M70 34V60" stroke="#6b4a2a" stroke-width="5"/><path d="M22 36 50 18 78 36z" fill="#b0563a" stroke="#6b2f1d" stroke-width="3" stroke-linejoin="round"/>
+        <ellipse cx="50" cy="70" rx="28" ry="14" fill="#9aa5ab" stroke="#4d5960" stroke-width="3"/><ellipse cx="50" cy="66" rx="20" ry="8" fill="#3a86ff"/>
+        <path d="M24 70v8a26 12 0 0 0 52 0v-8" fill="#9aa5ab" stroke="#4d5960" stroke-width="3"/></g>`;
+      case 'road': {
+        const n = roadNb || {};
+        let s = `<rect x="30" y="30" width="40" height="40" fill="#6c757d"/>`;
+        if (n.u) s += `<rect x="30" y="0" width="40" height="32" fill="#6c757d"/><path d="M50 4v22" stroke="#f6f1e7" stroke-width="3" stroke-dasharray="7 6"/>`;
+        if (n.d) s += `<rect x="30" y="68" width="40" height="32" fill="#6c757d"/><path d="M50 74v22" stroke="#f6f1e7" stroke-width="3" stroke-dasharray="7 6"/>`;
+        if (n.l) s += `<rect x="0" y="30" width="32" height="40" fill="#6c757d"/><path d="M4 50h22" stroke="#f6f1e7" stroke-width="3" stroke-dasharray="7 6"/>`;
+        if (n.r) s += `<rect x="68" y="30" width="32" height="40" fill="#6c757d"/><path d="M74 50h22" stroke="#f6f1e7" stroke-width="3" stroke-dasharray="7 6"/>`;
+        if (!n.u && !n.d && !n.l && !n.r) s = `<rect x="14" y="30" width="72" height="40" rx="8" fill="#6c757d"/><path d="M22 50h56" stroke="#f6f1e7" stroke-width="3" stroke-dasharray="7 6"/>`;
+        return '<g>' + s + '</g>';
+      }
+    }
+    return '';
+  }
+  const pieceSvg = (k, size) => `<svg viewBox="0 0 100 100" width="${size || 40}" height="${size || 40}" aria-hidden="true">${piece(k)}</svg>`;
+
+  // A rule card's little picture: the two pieces with a sign between them.
+  function ruleIcon(rule) {
+    const sign = { touch: '+', apart: '✕', near: '≤2', edge: rule.on ? '▭' : '◻', join: '⇆' }[rule.t];
+    if (rule.t === 'join') return pieceSvg('road', 26) + '<b>' + sign + '</b>' + pieceSvg('road', 26);
+    if (rule.t === 'edge') return pieceSvg(rule.a, 26) + '<b>' + (rule.on ? 'edge' : 'middle') + '</b>';
+    return pieceSvg(rule.a, 26) + '<b>' + sign + '</b>' + pieceSvg(rule.b, 26);
+  }
+
+  // ---------- rule book picture: a finished 3×3 town and its two ticked rule cards ----------
+  const RULES_SVG = (() => {
+    const town = [['house', 'road', 'school'], ['tree', 'house', null], [null, null, null]];
+    let cells = '';
+    town.forEach((row, r) => row.forEach((k, c) => {
+      cells += `<rect x="${c * 50 + 2}" y="${r * 50 + 2}" width="46" height="46" rx="6" fill="#cfe8b6" stroke="#9cc98a" stroke-width="1.5"/>`;
+      if (k) cells += `<g transform="translate(${c * 50 + 2} ${r * 50 + 2}) scale(.46)">${piece(k, k === 'road' ? {} : null)}</g>`;
+    }));
+    const card = (y, text) => `<g transform="translate(176 ${y})"><rect width="150" height="44" rx="10" fill="#fffdf6" stroke="#23303a" stroke-width="2"/>
+      <text x="10" y="18" font-size="11" font-weight="800" fill="#23303a">${text[0]}</text><text x="10" y="33" font-size="11" font-weight="800" fill="#23303a">${text[1]}</text>
+      <circle cx="132" cy="22" r="11" fill="#2a9d8f"/><path d="M126 22l4 4 8-8" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></g>`;
+    return `<svg class="rd-tinytown" viewBox="0 0 330 156" width="330" style="max-width:100%;height:auto;display:block;margin:10px auto" role="img" aria-label="A finished 3 by 3 town: two houses touch the tree, the school touches the road. Both rule cards have a tick.">
+      <rect x="0" y="0" width="154" height="154" rx="10" fill="#e3f1d4"/>${cells}
+      ${card(14, ['Every house', 'touches a tree'])}${card(70, ['The school', 'touches a road'])}
+    </svg>`;
+  })();
+
+  TD.register({
+    id: ID,
+    title: 'Tiny Town',
+    icon: '🏘️',
+    kind: 'board',
+    coop: true,
+    players: '1–3',
+    time: '10–30 min',
+    blurb: 'Plan a tiny town together. Place houses, trees, shops and roads so every rule card is true.',
+    skills: ['logic', 'teamwork', 'creativity'],
+    coach: [
+      'Which rule card is the hardest? Place those pieces first.',
+      'Where can the school NOT go? Cross those squares out in your head.',
+      'Count the trees and the houses. Can one tree help two houses?',
+      'Before you place it: say which rule this piece helps.',
+      'Is there a piece that could break two rules at once?',
+      'Look at the corners and edges. Which pieces fit there?',
+    ],
+    debrief: [
+      'Which rule card made you think the hardest?',
+      'Did someone move a piece another player placed? Why?',
+      'What did you place first, and why that piece?',
+      'If you made a puzzle for the others, which rule would you use to make it tricky?',
+      'Was there a moment when one piece fixed a lot of things?',
+    ],
+    rules: `
+    <h3>Goal</h3>
+    <p class="goal">Put every piece on the map so every rule card is true.</p>
+    <h3>Setting up</h3>
+    <p>Everyone looks at the same map. Read the rule cards out loud first.</p>
+    <h3>On your turn</h3>
+    <ol>
+      <li>Tap a piece in the tray.</li>
+      <li>Tap a square on the map to place it.</li>
+      <li>Say why you put it there.</li>
+      <li>Tap a placed piece to pick it up again. That is your turn too.</li>
+    </ol>
+    <h3>How to win</h3>
+    <p class="win">The tray is empty and every rule card has a tick.</p>
+    <h3>Picture</h3>
+    ${RULES_SVG}
+    <p class="small">Both houses touch the tree. The school touches the road. Every card has a tick.</p>
+    <hr>
+    <h3>Words on the rule cards</h3>
+    <ul>
+      <li><b>Touches</b> means side by side. Corners do not count.</li>
+      <li><b>Steps</b> means moves from square to square, side by side. No slanted steps.</li>
+      <li><b>The edge</b> means the squares around the outside of the map.</li>
+      <li>A piece with a 📌 pin was already there. You cannot move it.</li>
+    </ul>
+    <h3>When a rule is broken</h3>
+    <p>Its card turns orange. Tap the card. The iPad asks you to find the piece. Still stuck? Tap <b>Show me</b>.</p>
+    <h3>The levels</h3>
+    <ul>
+      <li><b>Starter</b>: a 3×3 map and 2 rule cards.</li>
+      <li><b>Bigger</b>: a 4×4 map and 3 rule cards.</li>
+      <li><b>Big</b>: a 5×5 map, 4 rule cards, and a tray with only just enough pieces.</li>
+      <li><b>Make your own</b>: pick the map, the cards and the tray. The iPad checks there is a way. Then the others solve it.</li>
+    </ul>
+    <h3>Tips</h3>
+    <ul>
+      <li>Start with the piece that has the fewest places it can go.</li>
+      <li>One tree can touch two or three houses at once.</li>
+      <li>Leave a little room. Empty squares are allowed.</li>
+    </ul>
+    <h3>Head start</h3>
+    <p>Grown-ups place their pieces without talking. The child must say why for every piece.</p>
+    <h3>Make it yours</h3>
+    <ul>
+      <li>Draw a 4×4 grid on paper and make up a new rule card, like "every shop is next to a house". Try it with paper pieces.</li>
+      <li>In Make your own, find a puzzle with only one answer. Fewer ways means a harder puzzle.</li>
+    </ul>
+    <h3>Where it comes from</h3>
+    <p>Town planners really do this. They decide where schools, parks and roads go, so people can walk to what they need.</p>`,
+
+    mount(root) {
+      const { h } = TD;
+      injectCss();
+      const KEY = ID + ':state';
+      let S = TD.store.get(KEY, null);
+      if (!S || S.v !== 1) S = { v: 1, players: null, turns: true, solved: {}, mine: [], cur: null };
+      const save = () => TD.store.set(KEY, S);
+      const players = () => S.players || TD.names().slice(0, TD.store.get('count:' + ID, 3)).map((name, i) => ({ name, color: TD.COLORS[i], index: i }));
+      let G = null; // guided first round
+      let P = null; // the puzzle on screen: { id, title, pz, grid, fixed:Set, hist:[], turn, sel, ask, showBad }
+      const top = () => window.scrollTo(0, 0);
+
+      root.addEventListener('click', (e) => {
+        if (!G || !G.step) return;
+        if (e.target.closest('.tt-guide')) return;
+        const t = G.step.target && G.step.target();
+        if (!t || !t.contains(e.target)) { e.stopPropagation(); e.preventDefault(); return; }
+        setTimeout(() => guideNext(), 0);
+      }, true);
+
+      // ---------- home ----------
+      function home() {
+        G = null; P = null;
+        TD.clear(root); top();
+        const ps = players();
+        root.appendChild(h('div', { class: 'card center tt-home' },
+          h('div', { class: 'tt-hero', html: heroSvg() }),
+          h('p', { class: 'tt-goal' }, 'Build a tiny town where every rule card is true.'),
+          h('button', { class: 'btn sun big tt-quick', onclick: quickOne }, '▶ Try a quick one'),
+          h('p', { class: 'muted small mt' }, 'One minute. The iPad shows you each tap.')));
+        if (S.cur) {
+          root.appendChild(h('div', { class: 'card tt-resume row between' },
+            h('div', null, h('b', null, 'Carry on: '), S.cur.title),
+            h('div', { class: 'row' },
+              h('button', { class: 'btn primary', onclick: () => openPuzzle(S.cur.id, S.cur.title, S.cur.s, S.cur) }, 'Continue'),
+              h('button', { class: 'btn ghost', onclick: () => { S.cur = null; save(); home(); } }, 'Drop it'))));
+        }
+        const lv = h('div', { class: 'tt-levels' });
+        LEVELS.forEach((L, i) => {
+          const done = SETS[L.lv].filter((_, j) => S.solved[L.id + (j + 1)]).length;
+          lv.appendChild(h('button', { class: 'tt-level', onclick: () => levelView(L) },
+            h('span', { class: 'tt-lv-n' }, String(i + 1)), h('span', { class: 'tt-lv-ic' }, L.icon),
+            h('span', { class: 'tt-lv-tx' }, h('b', null, L.title + ' · ' + L.size), h('span', null, L.what)),
+            h('span', { class: 'tt-lv-done' }, done + ' of ' + SETS[L.lv].length)));
+        });
+        lv.appendChild(h('button', { class: 'tt-level', onclick: makeView },
+          h('span', { class: 'tt-lv-n' }, '4'), h('span', { class: 'tt-lv-ic' }, '📐'),
+          h('span', { class: 'tt-lv-tx' }, h('b', null, 'Make your own'), h('span', null, 'Pick the map, the rule cards and the pieces. The others solve it.')),
+          h('span', { class: 'tt-lv-done' }, (S.mine || []).length + ' made')));
+        root.appendChild(lv);
+        root.appendChild(h('div', { class: 'card tt-players' },
+          h('div', { class: 'row between' },
+            h('div', null, h('b', null, 'Players: '), ps.map((p) => h('span', { class: 'tt-pchip', style: '--pc:' + p.color }, p.name))),
+            h('button', { class: 'btn ghost', onclick: changePlayers }, 'Change')),
+          ps.length > 1 ? h('label', { class: 'tt-check' }, h('input', { type: 'checkbox', checked: S.turns, onchange: (e) => { S.turns = e.target.checked; save(); } }),
+            ' Take turns: one piece each, and say why') : null));
+        root.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost big', onclick: finish }, '🏁 We\'re done')));
+      }
+      function heroSvg() {
+        const t = [['tree', 'house', 'road'], ['house', 'park', 'road'], ['shop', 'road', 'road']];
+        let s = '<svg viewBox="0 0 156 156" width="150" height="150" aria-hidden="true"><rect width="156" height="156" rx="12" fill="#e3f1d4"/>';
+        t.forEach((row, r) => row.forEach((k, c) => {
+          s += `<rect x="${c * 50 + 4}" y="${r * 50 + 4}" width="48" height="48" rx="6" fill="#cfe8b6"/>`;
+          const nb = { u: r > 0 && t[r - 1][c] === 'road', d: r < 2 && t[r + 1][c] === 'road', l: c > 0 && t[r][c - 1] === 'road', r: c < 2 && t[r][c + 1] === 'road' };
+          s += `<g transform="translate(${c * 50 + 4} ${r * 50 + 4}) scale(.48)">${piece(k, nb)}</g>`;
+        }));
+        return s + '</svg>';
+      }
+      function changePlayers() {
+        TD.clear(root);
+        TD.playerSetup(root, { id: ID, min: 1, max: 3, title: 'Who is building?', startLabel: 'Save' }, (ps) => { S.players = ps; save(); home(); });
+      }
+      function finish() {
+        const n = Object.keys(S.solved).length;
+        TD.gameOver({ title: n ? 'A busy day of building' : 'See you next time',
+          sub: 'Towns finished: ' + n + '. Puzzles you made: ' + (S.mine || []).length + '.', color: '#2a9d8f' });
+      }
+
+      // ---------- level list ----------
+      function levelView(L) {
+        G = null;
+        TD.clear(root); top();
+        root.appendChild(h('div', { class: 'row between mb' },
+          h('button', { class: 'btn ghost', onclick: home }, '‹ Levels'),
+          h('h2', { class: 'tt-h' }, L.icon + ' ' + L.title + ' · ' + L.size)));
+        root.appendChild(h('p', { class: 'tt-goal' }, L.what));
+        const grid = h('div', { class: 'tt-pgrid' });
+        SETS[L.lv].forEach((s, j) => {
+          const id = L.id + (j + 1), pz = TTE.parse(s);
+          grid.appendChild(h('button', { class: 'tt-pz' + (S.solved[id] ? ' done' : ''), onclick: () => openPuzzle(id, L.title + ' ' + (j + 1), s) },
+            h('b', null, (S.solved[id] ? '✓ ' : '') + (j + 1)),
+            h('span', { class: 'tt-pz-tray', html: ORDER.filter((k) => pz.tray[k]).map((k) => pieceSvg(k, 22) + '<i>' + pz.tray[k] + '</i>').join('') })));
+        });
+        root.appendChild(grid);
+        root.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn primary big', onclick: (e) => newPuzzle(L, e.currentTarget) }, '🎲 A new puzzle')));
+        root.appendChild(h('p', { class: 'muted small center' }, 'Easier ones first. The iPad can also make a new one; it checks there is a way.'));
+      }
+      function newPuzzle(L, btn) {
+        btn.disabled = true; btn.textContent = 'Making a puzzle…';
+        setTimeout(() => {
+          let pz = null;
+          const t0 = Date.now();
+          while (!pz && Date.now() - t0 < (L.lv === 3 ? 1500 : 3000)) pz = TTE.generate(L.lv, L.lv === 3 ? 6 : 40);
+          const s = pz ? TTE.stringify(pz) : TD.pick(SPARE3);
+          openPuzzle('gen', 'New ' + L.size + ' puzzle', s);
+        }, 30);
+      }
+
+      // ---------- guided first round ----------
+      function quickOne() {
+        const cell = (i) => () => root.querySelector('.tt-cell[data-i="' + i + '"]');
+        const tray = (k) => () => root.querySelector('.tt-tray [data-k="' + k + '"]');
+        G = { i: -1, steps: [
+          { text: 'Rule 1 says every house touches a tree. Tap the house.', target: tray('house') },
+          { text: 'Tap the glowing square to put it there.', target: cell(0) },
+          { text: 'Rule 1 is not true yet: the house has no tree. Tap the tree.', target: tray('tree') },
+          { text: 'Put it next to the house.', target: cell(1) },
+          { text: 'Rule 1 has a tick. Now the school must touch the road. Tap the school.', target: tray('school') },
+          { text: 'Put it next to the road.', target: cell(5) },
+        ] };
+        openPuzzle('quick', 'Your first town', QUICK, null, true);
+        guideNext();
+      }
+      function guideNext() { if (!G) return; G.i++; G.step = G.steps[G.i] || null; paintGuide(); }
+      function paintGuide() {
+        root.querySelectorAll('.tt-glow').forEach((n) => n.classList.remove('tt-glow'));
+        const bar = root.querySelector('.tt-guide');
+        if (!G) { if (bar) bar.remove(); return; }
+        if (!bar) return;
+        TD.clear(bar);
+        if (G.step) {
+          bar.appendChild(h('span', { class: 'tt-guide-n' }, (G.i + 1) + '/' + G.steps.length));
+          bar.appendChild(h('span', { class: 'tt-guide-t' }, G.step.text));
+          bar.appendChild(h('button', { class: 'btn ghost', onclick: () => { G = null; paintGuide(); } }, 'Skip'));
+          const t = G.step.target && G.step.target();
+          if (t) t.classList.add('tt-glow');
+        } else {
+          bar.appendChild(h('span', { class: 'tt-guide-t' }, '✓ Every card has a tick. That is a tiny town.'));
+          bar.appendChild(h('button', { class: 'btn primary', onclick: () => { G = null; levelView(LEVELS[0]); } }, 'Starter puzzles ›'));
+        }
+      }
+
+      // ---------- playing a puzzle ----------
+      function openPuzzle(id, title, s, saved, noSave) {
+        const pz = TTE.parse(s);
+        const N = pz.n * pz.n;
+        const grid = new Array(N).fill(null);
+        Object.keys(pz.fixed).forEach((i) => { grid[i] = pz.fixed[i]; });
+        P = { id, title, s, pz, grid, fixed: new Set(Object.keys(pz.fixed).map(Number)), hist: [], turn: 0, sel: null, ask: null, showBad: null, noSave, done: false, last: null };
+        if (saved && saved.grid && saved.grid.length === N) { P.grid = saved.grid.slice(); P.hist = saved.hist || []; P.turn = saved.turn || 0; }
+        P.sel = firstLeft();
+        persist();
+        draw();
+      }
+      function persist() {
+        if (!P || P.noSave) return;
+        S.cur = P.done ? null : { id: P.id, title: P.title, s: P.s, grid: P.grid, hist: P.hist.slice(-40), turn: P.turn };
+        save();
+      }
+      const left = (k) => (P.pz.tray[k] || 0) - P.grid.filter((x, i) => x === k && !P.fixed.has(i)).length;
+      const firstLeft = () => ORDER.find((k) => left(k) > 0) || null;
+      const trayEmpty = () => ORDER.every((k) => left(k) <= 0);
+      const turnPlayer = () => { const ps = players(); return ps[P.turn % ps.length]; };
+      const turnsOn = () => S.turns && players().length > 1 && !G;
+      function ruleStates() {
+        return P.pz.rules.map((r) => {
+          const c = TTE.check(r, P.grid, P.pz.n);
+          const kinds = TTE.kindsOf(r);
+          const waiting = kinds.some((k) => left(k) > 0);
+          // A missing tree or road can still come from the tray, so that card waits instead of turning orange.
+          const helper = (r.t === 'touch' || r.t === 'near') ? left(r.b) > 0 : r.t === 'join' ? left('road') > 0 : false;
+          const state = c.bad.length ? (helper ? 'wait' : 'bad') : waiting ? 'wait' : 'ok';
+          return { r, bad: state === 'bad' ? c.bad : [], state, one: TTE.countOf(P.pz, r.a) === 1 };
+        });
+      }
+
+      function draw() {
+        TD.clear(root);
+        const pz = P.pz, ps = players();
+        const head = h('div', { class: 'tt-head' },
+          h('button', { class: 'btn ghost', onclick: () => (P.id === 'mine' || P.id.startsWith('m') ? makeView() : home()) }, '‹'),
+          h('div', { class: 'tt-head-t' }, h('b', null, P.title), h('span', { class: 'small muted' }, pz.n + '×' + pz.n + ' map · ' + pz.rules.length + ' rule cards')),
+          turnsOn() && !P.done ? h('span', { class: 'tt-turnchip', style: '--pc:' + turnPlayer().color }, turnPlayer().name + '’s turn') : null);
+        root.appendChild(head);
+        if (G) root.appendChild(h('div', { class: 'tt-guide' }));
+        const states = ruleStates();
+        const cards = h('div', { class: 'tt-cards' }, states.map((st, i) => h('button', {
+          class: 'tt-card ' + st.state + (P.ask === i ? ' on' : ''),
+          onclick: () => { P.ask = st.state === 'bad' ? i : null; P.showBad = null; draw(); },
+        }, h('span', { class: 'tt-card-ic', html: ruleIcon(st.r) }),
+        h('span', { class: 'tt-card-t' }, TTE.text(st.r, st.one)),
+        h('span', { class: 'tt-badge' }, st.state === 'ok' ? '✓' : st.state === 'bad' ? '!' : '…'))));
+        const board = h('div', { class: 'tt-board' }, boardSvg(states));
+        const side = h('div', { class: 'tt-side' });
+        side.appendChild(cards);
+        side.appendChild(h('div', { class: 'tt-status' + (P.done ? ' good' : P.ask != null ? ' ask' : '') }, statusText(states)));
+        if (P.ask != null && !P.done) {
+          const st = states[P.ask];
+          side.appendChild(h('div', { class: 'row' },
+            h('button', { class: 'btn sun', onclick: () => { P.showBad = st.bad.slice(); draw(); } }, '👀 Show me'),
+            h('button', { class: 'btn ghost', onclick: () => { P.ask = null; P.showBad = null; draw(); } }, 'OK')));
+        }
+        if (!P.done) side.appendChild(trayEl());
+        side.appendChild(controls());
+        root.appendChild(h('div', { class: 'tt-lay' }, board, side));
+        paintGuide();
+      }
+      function statusText(states) {
+        if (P.done) return '✓ Every rule card is true and the tray is empty. A finished town!';
+        if (P.ask != null) { const st = states[P.ask]; return TTE.question(st.r, st.bad, st.one); }
+        const who = turnsOn() ? turnPlayer().name + ': ' : '';
+        const stuck = trayEmpty() ? 'The tray is empty, but a card is orange. Tap it. ' : '';
+        if (P.last && turnsOn()) return P.last + ' ' + stuck + who + 'your turn. Place or pick up one piece.';
+        if (stuck) return who + stuck + 'Which piece must move?';
+        if (P.sel) return who + 'tap a square for the ' + LABEL[P.sel].toLowerCase() + '. Say why there.';
+        return who + 'tap a piece in the tray.';
+      }
+      function boardSvg(states) {
+        const n = P.pz.n, C = 100, pad = 10, V = n * C + 2 * pad;
+        const badSet = new Set(P.showBad || []);
+        const wrap = h('div', { class: 'tt-svgwrap' });
+        let s = `<svg class="tt-svg" viewBox="0 0 ${V} ${V}" role="img" aria-label="Town map">
+          <defs><filter id="tt-sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="3" stdDeviation="2" flood-opacity=".25"/></filter></defs>
+          <rect width="${V}" height="${V}" rx="18" fill="#bfdca8"/>`;
+        for (let i = 0; i < n * n; i++) {
+          const r = Math.floor(i / n), c = i % n, x = pad + c * C, y = pad + r * C;
+          s += `<g class="tt-cell${P.grid[i] ? ' full' : ''}${P.fixed.has(i) ? ' fixed' : ''}" data-i="${i}" transform="translate(${x} ${y})">
+            <rect x="3" y="3" width="${C - 6}" height="${C - 6}" rx="10" fill="${(r + c) % 2 ? '#d5ecc0' : '#cde7b6'}" stroke="#a9cf92" stroke-width="2"/>`;
+          if (P.grid[i]) {
+            const k = P.grid[i];
+            const nb = k === 'road' ? { u: r > 0 && P.grid[i - n] === 'road', d: r < n - 1 && P.grid[i + n] === 'road', l: c > 0 && P.grid[i - 1] === 'road', r: c < n - 1 && P.grid[i + 1] === 'road' } : null;
+            s += `<g filter="url(#tt-sh)" class="tt-piece${P.lastCell === i ? ' pop' : ''}">${piece(k, nb)}</g>`;
+            if (P.fixed.has(i)) s += `<text x="84" y="22" font-size="18" text-anchor="middle">📌</text>`;
+          }
+          if (badSet.has(i)) s += `<rect class="tt-bad" x="6" y="6" width="${C - 12}" height="${C - 12}" rx="10"/>`;
+          s += `<rect class="tt-hit" width="${C}" height="${C}" fill="transparent"/></g>`;
+        }
+        s += '</svg>';
+        wrap.innerHTML = s;
+        wrap.querySelectorAll('.tt-cell').forEach((g) => g.addEventListener('click', () => cellTap(+g.dataset.i)));
+        return wrap;
+      }
+      function trayEl() {
+        const t = h('div', { class: 'tt-tray' });
+        ORDER.filter((k) => P.pz.tray[k]).forEach((k) => {
+          const n = left(k);
+          t.appendChild(h('button', { class: 'tt-tp' + (P.sel === k ? ' on' : ''), 'data-k': k, disabled: n <= 0, onclick: () => { P.sel = k; P.ask = null; P.showBad = null; draw(); } },
+            h('span', { html: pieceSvg(k, 40) }), h('span', { class: 'tt-tp-w' }, LABEL[k]), h('b', { class: 'tt-tp-n' }, '×' + n)));
+        });
+        return t;
+      }
+      function controls() {
+        const row = h('div', { class: 'row tt-ctrl' });
+        if (P.done) {
+          const nxt = nextOf(P.id);
+          if (nxt) row.appendChild(h('button', { class: 'btn primary big', onclick: () => openPuzzle(nxt.id, nxt.title, nxt.s) }, 'Next puzzle ›'));
+          row.appendChild(h('button', { class: 'btn ghost', onclick: () => (P.id.startsWith('m') ? makeView() : home()) }, P.id.startsWith('m') ? 'Back to Make your own' : 'Back to the levels'));
+          return row;
+        }
+        row.appendChild(h('button', { class: 'btn ghost', disabled: !P.hist.length, onclick: undo }, '↶ Undo'));
+        row.appendChild(h('button', { class: 'btn ghost', disabled: !P.hist.length, onclick: (e) => {
+          const b = e.currentTarget;
+          if (b.dataset.sure) { P.hist.push({ grid: P.grid.slice(), turn: P.turn }); P.grid = P.grid.map((x, i) => (P.fixed.has(i) ? x : null)); P.ask = null; P.showBad = null; P.last = null; P.sel = firstLeft(); persist(); draw(); }
+          else { b.dataset.sure = '1'; b.textContent = 'Sure? Clear the map'; }
+        } }, 'Start over'));
+        return row;
+      }
+      function nextOf(id) {
+        const m = /^([abc])(\d+)$/.exec(id);
+        if (!m) return null;
+        const L = LEVELS.find((x) => x.id === m[1]);
+        const j = +m[2];
+        if (j < SETS[L.lv].length) return { id: L.id + (j + 1), title: L.title + ' ' + (j + 1), s: SETS[L.lv][j] };
+        const L2 = LEVELS[LEVELS.indexOf(L) + 1];
+        return L2 ? { id: L2.id + '1', title: L2.title + ' 1', s: SETS[L2.lv][0] } : null;
+      }
+      function cellTap(i) {
+        if (P.done) return;
+        if (P.fixed.has(i)) { setStatus('This piece has a 📌 pin. It stays where it is.'); return; }
+        const who = turnPlayer().name;
+        if (P.grid[i]) {
+          // pick it up
+          const k = P.grid[i];
+          P.hist.push({ grid: P.grid.slice(), turn: P.turn });
+          P.grid[i] = null; P.sel = k; TD.beep('tick');
+          P.last = who + ' picked up a ' + LABEL[k].toLowerCase() + '.';
+          afterMove(i);
+          return;
+        }
+        if (!P.sel || left(P.sel) <= 0) { setStatus('First tap a piece in the tray.'); return; }
+        P.hist.push({ grid: P.grid.slice(), turn: P.turn });
+        const k = P.sel;
+        P.grid[i] = k; TD.beep('tick');
+        P.last = who + ' placed a ' + LABEL[k].toLowerCase() + '. ' + who + ', say why!';
+        if (left(k) <= 0) P.sel = firstLeft();
+        afterMove(i);
+      }
+      function afterMove(i) {
+        P.ask = null; P.showBad = null; P.lastCell = i;
+        if (turnsOn()) P.turn++;
+        const states = ruleStates();
+        if (trayEmpty() && states.every((s) => s.state === 'ok')) {
+          P.done = true; P.last = null;
+          if (P.id !== 'quick') S.solved[P.id] = true;
+          TD.beep('good');
+          if (!G) TD.celebrate('Town finished', 'Every rule card is true.', '#2a9d8f');
+        }
+        persist();
+        draw();
+      }
+      function undo() {
+        const o = P.hist.pop();
+        if (!o) return;
+        P.grid = o.grid; P.turn = o.turn; P.ask = null; P.showBad = null; P.last = null; P.done = false; P.lastCell = null;
+        if (!P.sel || left(P.sel) <= 0) P.sel = firstLeft();
+        persist(); draw();
+      }
+      function setStatus(t) { const el = root.querySelector('.tt-status'); if (el) { el.textContent = t; el.className = 'tt-status ask'; } }
+
+      // ---------- make your own ----------
+      let M = null; // { n, rules: [], tray: {}, fixed: {}, pinKind, result }
+      function makeView() {
+        G = null; P = null;
+        if (!M) M = TD.store.get(ID + ':make', null) || { n: 4, rules: [], tray: { house: 2, tree: 1 }, fixed: {}, pinKind: 'road' };
+        M.result = null;
+        drawMake();
+      }
+      const saveMake = () => TD.store.set(ID + ':make', { n: M.n, rules: M.rules, tray: M.tray, fixed: M.fixed, pinKind: M.pinKind });
+      function drawMake() {
+        TD.clear(root); top();
+        root.appendChild(h('div', { class: 'row between mb' },
+          h('button', { class: 'btn ghost', onclick: home }, '‹ Levels'),
+          h('h2', { class: 'tt-h' }, '📐 Make your own')));
+        root.appendChild(h('p', { class: 'tt-goal' }, 'Make a town puzzle. The iPad checks there is a way. Then the others solve it.'));
+        // 1 map size
+        const c1 = h('div', { class: 'card' }, h('h3', null, '1. Pick the map'),
+          h('div', { class: 'seg' }, [3, 4, 5].map((n) => h('button', { class: 'seg-btn' + (M.n === n ? ' on' : ''), onclick: () => { M.n = n; M.fixed = {}; M.result = null; saveMake(); drawMake(); } }, n + '×' + n))));
+        root.appendChild(c1);
+        // 2 rule cards
+        const c2 = h('div', { class: 'card' }, h('h3', null, '2. Pick 1 to 4 rule cards'));
+        const chosen = h('div', { class: 'tt-mk-rules' });
+        M.rules.forEach((r, i) => chosen.appendChild(h('div', { class: 'tt-card ok' },
+          h('span', { class: 'tt-card-ic', html: ruleIcon(r) }), h('span', { class: 'tt-card-t' }, TTE.text(r, false)),
+          h('button', { class: 'btn ghost tt-x', 'aria-label': 'Remove this card', onclick: () => { M.rules.splice(i, 1); M.result = null; saveMake(); drawMake(); } }, '✕'))));
+        if (!M.rules.length) chosen.appendChild(h('p', { class: 'muted' }, 'No cards yet.'));
+        c2.appendChild(chosen);
+        if (M.rules.length < 4) {
+          const ideas = TD.shuffle(TTE.POOL.filter((r) => !M.rules.some((x) => JSON.stringify(x) === JSON.stringify(r)))).slice(0, 3);
+          c2.appendChild(h('p', { class: 'small muted mt' }, 'Tap one of these three:'));
+          c2.appendChild(h('div', { class: 'tt-mk-ideas' }, ideas.map((r) => h('button', { class: 'tt-card wait', onclick: () => { M.rules.push(r); M.result = null; saveMake(); drawMake(); } },
+            h('span', { class: 'tt-card-ic', html: ruleIcon(r) }), h('span', { class: 'tt-card-t' }, TTE.text(r, false)), h('span', { class: 'tt-badge' }, '+')))));
+          c2.appendChild(builder());
+        }
+        root.appendChild(c2);
+        // 3 tray
+        const c3 = h('div', { class: 'card' }, h('h3', null, '3. Fill the tray'), h('p', { class: 'small muted' }, 'The others must place all of these.'));
+        const tr = h('div', { class: 'tt-mk-tray' });
+        ORDER.forEach((k) => tr.appendChild(h('div', { class: 'tt-mk-t' },
+          h('span', { html: pieceSvg(k, 34) }), h('span', null, LABEL[k]),
+          h('button', { class: 'btn ghost', disabled: !M.tray[k], 'aria-label': 'One fewer ' + k, onclick: () => { M.tray[k] = (M.tray[k] || 0) - 1; if (!M.tray[k]) delete M.tray[k]; M.result = null; saveMake(); drawMake(); } }, '−'),
+          h('b', null, String(M.tray[k] || 0)),
+          h('button', { class: 'btn ghost', disabled: (M.tray[k] || 0) >= 6, 'aria-label': 'One more ' + k, onclick: () => { M.tray[k] = (M.tray[k] || 0) + 1; M.result = null; saveMake(); drawMake(); } }, '+'))));
+        c3.appendChild(tr);
+        root.appendChild(c3);
+        // 4 pins
+        const c4 = h('div', { class: 'card' }, h('h3', null, '4. Pin pieces on the map (if you like)'),
+          h('p', { class: 'small muted' }, 'Pinned pieces stay put. A road down the middle makes a good start.'),
+          h('div', { class: 'seg' }, ORDER.map((k) => h('button', { class: 'seg-btn' + (M.pinKind === k ? ' on' : ''), onclick: () => { M.pinKind = k; saveMake(); drawMake(); } }, LABEL[k]))));
+        const n = M.n, mini = h('div', { class: 'tt-mk-map', style: 'grid-template-columns:repeat(' + n + ',1fr)' });
+        for (let i = 0; i < n * n; i++) mini.appendChild(h('button', { class: 'tt-mk-cell', 'aria-label': 'Square ' + (i + 1), html: M.fixed[i] ? pieceSvg(M.fixed[i], 44) : '', onclick: () => {
+          if (M.fixed[i] === M.pinKind) delete M.fixed[i]; else M.fixed[i] = M.pinKind;
+          M.result = null; saveMake(); drawMake();
+        } }));
+        c4.appendChild(mini);
+        root.appendChild(c4);
+        // 5 check
+        const c5 = h('div', { class: 'card center' }, h('h3', null, '5. Check it'));
+        const pcs = Object.values(M.tray).reduce((a, b) => a + b, 0);
+        const btn = h('button', { class: 'btn primary big', disabled: !M.rules.length || !pcs, onclick: () => runCheck(btn) }, '🔍 Does it have a way?');
+        c5.appendChild(btn);
+        if (M.result) c5.appendChild(resultEl());
+        root.appendChild(c5);
+        if ((S.mine || []).length) {
+          const c6 = h('div', { class: 'card' }, h('h3', null, '🗂️ Our puzzles'));
+          S.mine.slice().reverse().forEach((m) => c6.appendChild(h('div', { class: 'row between tt-mine' },
+            h('span', null, h('b', null, m.title), h('span', { class: 'small muted' }, ' · ' + m.hint + (S.solved[m.id] ? ' · ✓ solved' : ''))),
+            h('div', { class: 'row' },
+              h('button', { class: 'btn primary', onclick: () => openPuzzle(m.id, m.title, m.s) }, 'Play'),
+              h('button', { class: 'btn ghost', 'aria-label': 'Delete ' + m.title, onclick: (e) => {
+                const b = e.currentTarget;
+                if (b.dataset.sure) { S.mine = S.mine.filter((x) => x.id !== m.id); save(); drawMake(); } else { b.dataset.sure = '1'; b.textContent = 'Sure?'; }
+              } }, '🗑')))));
+          root.appendChild(c6);
+        }
+      }
+      // Fill-in-the-blank rule maker: "Every ___ [touches] a ___".
+      function builder() {
+        const st = M.b || (M.b = { t: 'touch', a: 'house', b: 'park' });
+        const kinds = (cur, set) => h('select', { class: 'field tt-sel', onchange: (e) => { set(e.target.value); } }, ORDER.map((k) => h('option', { value: k, selected: k === cur }, LABEL[k].toLowerCase())));
+        const types = [['touch', 'touches a'], ['apart', 'does not touch a'], ['near', 'is at most 2 steps from a'], ['edgeOn', 'is on the edge'], ['edgeOff', 'is not on the edge']];
+        const cur = st.t === 'edge' ? (st.on ? 'edgeOn' : 'edgeOff') : st.t;
+        const row = h('div', { class: 'tt-build' },
+          h('span', null, 'Or write one: Every'),
+          kinds(st.a, (v) => { st.a = v; }),
+          h('select', { class: 'field tt-sel', onchange: (e) => { const v = e.target.value; if (v.startsWith('edge')) { st.t = 'edge'; st.on = v === 'edgeOn'; } else { st.t = v; } drawMake(); } },
+            types.map(([v, l]) => h('option', { value: v, selected: v === cur }, l))),
+          st.t !== 'edge' ? kinds(st.b, (v) => { st.b = v; }) : null,
+          h('button', { class: 'btn', onclick: () => {
+            const r = st.t === 'edge' ? { t: 'edge', a: st.a, on: !!st.on } : st.t === 'near' ? { t: 'near', a: st.a, b: st.b, d: 2 } : { t: st.t, a: st.a, b: st.b };
+            if (!M.rules.some((x) => JSON.stringify(x) === JSON.stringify(r))) M.rules.push(r);
+            M.result = null; saveMake(); drawMake();
+          } }, 'Add card'));
+        return row;
+      }
+      function makePz() { return { n: M.n, tray: Object.assign({}, M.tray), fixed: Object.assign({}, M.fixed), rules: M.rules.slice() }; }
+      function runCheck(btn) {
+        btn.disabled = true; btn.textContent = 'Searching…';
+        setTimeout(() => {
+          const pz = makePz();
+          const pcs = Object.values(pz.tray).reduce((a, b) => a + b, 0);
+          const free = pz.n * pz.n - Object.keys(pz.fixed).length;
+          let res;
+          if (pcs > free) res = { count: 0, exhausted: true, tooMany: true };
+          else res = TTE.solve(pz, { cap: 40, budget: 1200000, keep: 1 });
+          M.result = res;
+          drawMake();
+          const el = root.querySelector('.tt-mk-result');
+          if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }, 40);
+      }
+      function resultEl() {
+        const r = M.result;
+        if (r.count > 0) {
+          const hint = r.count >= 40 ? 'Lots of ways: easy' : r.count > 8 ? 'Some ways: medium' : r.count > 1 ? 'Only ' + r.count + ' ways: hard' : 'Only one way: very hard';
+          const box = h('div', { class: 'tt-mk-result good' },
+            h('p', null, h('b', null, '✓ The iPad found a way. '), hint + '.'),
+            h('details', null, h('summary', null, 'Maker only: peek at one answer'), h('div', { class: 'tt-peek', html: miniTown(r.first, M.n) })),
+            players().length > 1 ? h('div', { class: 'row center mt' }, h('b', null, 'Made by:'),
+              h('div', { class: 'seg' }, players().map((pl, i) => h('button', { class: 'seg-btn' + ((S.maker || 0) === i ? ' on' : ''), onclick: () => { S.maker = i; save(); drawMake(); } }, pl.name)))) : null,
+            h('div', { class: 'row center mt' }, h('button', { class: 'btn sun big', onclick: () => handOver(hint) }, 'Give it to the others ›')));
+          return box;
+        }
+        if (!r.exhausted) return h('div', { class: 'tt-mk-result bad' }, h('p', null, h('b', null, 'Too big to check. '), 'Try a smaller map, fewer pieces, or one card fewer.'));
+        return h('div', { class: 'tt-mk-result bad' }, h('p', null, h('b', null, '✗ There is no way. '),
+          r.tooMany ? 'There are more pieces than squares.' : 'Change one thing: fewer pieces, one card fewer, a bigger map, or move a pin.'));
+      }
+      function miniTown(g, n) {
+        let s = `<svg viewBox="0 0 ${n * 50} ${n * 50}" width="${n * 40}" aria-label="One answer">`;
+        g.forEach((k, i) => {
+          const r = Math.floor(i / n), c = i % n;
+          s += `<rect x="${c * 50 + 1}" y="${r * 50 + 1}" width="48" height="48" rx="6" fill="#cfe8b6"/>`;
+          if (k) s += `<g transform="translate(${c * 50} ${r * 50}) scale(.5)">${piece(k, k === 'road' ? { u: r > 0 && g[i - n] === 'road', d: r < n - 1 && g[i + n] === 'road', l: c > 0 && g[i - 1] === 'road', r: c < n - 1 && g[i + 1] === 'road' } : null)}</g>`;
+        });
+        return s + '</svg>';
+      }
+      function handOver(hint) {
+        const ps = players();
+        const mi = Math.min(S.maker || 0, ps.length - 1);
+        const id = 'm' + Date.now().toString(36);
+        const title = ps[mi].name + '’s town';
+        const s = TTE.stringify(makePz());
+        S.mine = (S.mine || []).concat([{ id, title, s, hint, by: mi }]).slice(-20);
+        save();
+        openPuzzle(id, title, s);
+        P.turn = mi + 1; // the maker sits out first
+        persist(); draw();
+      }
+
+      home();
+      return () => { G = null; };
+    },
+  });
+
+  function injectCss() {
+    if (document.getElementById('css-' + ID)) return;
+    const css = `
+.game-tinytown .tt-home { max-width: 640px; margin: 0 auto 14px; }
+.game-tinytown .tt-hero svg { display: block; margin: 0 auto 6px; }
+.game-tinytown .tt-goal { font-size: 1.2rem; font-weight: 800; margin: 4px 0 12px; }
+.game-tinytown .tt-quick { animation: tt-pulse 1.8s ease-in-out infinite; }
+@keyframes tt-pulse { 0%,100% { box-shadow: 0 3px 0 #b9860f, 0 0 0 0 rgba(242,182,50,.55); } 50% { box-shadow: 0 3px 0 #b9860f, 0 0 0 10px rgba(242,182,50,0); } }
+.game-tinytown .tt-resume { max-width: 640px; margin: 0 auto 14px; }
+.game-tinytown .tt-levels { display: grid; gap: 10px; max-width: 640px; margin: 0 auto; }
+.game-tinytown .tt-level { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; min-height: 72px; border-radius: 16px; border: 2px solid var(--line); background: #fff; box-shadow: 0 3px 0 var(--line); color: var(--ink); }
+.game-tinytown .tt-lv-n { width: 30px; height: 30px; border-radius: 50%; background: var(--rail); color: #fff; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.game-tinytown .tt-lv-ic { font-size: 1.8rem; flex: none; }
+.game-tinytown .tt-lv-tx { flex: 1; display: flex; flex-direction: column; }
+.game-tinytown .tt-lv-tx b { font-size: 1.15rem; }
+.game-tinytown .tt-lv-tx span { color: var(--muted); font-size: .92rem; }
+.game-tinytown .tt-lv-done { font-weight: 800; color: var(--leaf); font-size: .9rem; white-space: nowrap; }
+.game-tinytown .tt-players { max-width: 640px; margin: 14px auto 0; }
+.game-tinytown .tt-pchip { display: inline-block; border-radius: 999px; padding: 2px 10px; margin: 2px 4px 2px 0; color: #fff; font-weight: 800; background: var(--pc); font-size: .9rem; }
+.game-tinytown .tt-check { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-weight: 700; min-height: 44px; }
+.game-tinytown .tt-check input { width: 24px; height: 24px; flex: none; }
+.game-tinytown .tt-h { margin: 0; }
+.game-tinytown .tt-pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.game-tinytown .tt-pz { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px; min-height: 84px; border-radius: 16px; border: 2px solid var(--line); background: #fff; box-shadow: 0 3px 0 var(--line); color: var(--ink); }
+.game-tinytown .tt-pz b { font-size: 1.3rem; }
+.game-tinytown .tt-pz.done { border-color: #9ed3c9; background: #f2fbf8; }
+.game-tinytown .tt-pz-tray { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; }
+.game-tinytown .tt-pz-tray i { font-style: normal; font-weight: 800; font-size: .8rem; margin-right: 4px; color: var(--muted); }
+.game-tinytown .tt-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.game-tinytown .tt-head > .btn { min-width: 48px; padding: 8px 12px; }
+.game-tinytown .tt-head-t { flex: 1; display: flex; flex-direction: column; line-height: 1.25; }
+.game-tinytown .tt-head-t b { font-size: 1.15rem; }
+.game-tinytown .tt-turnchip { background: var(--pc); color: #fff; border-radius: 12px; padding: 6px 12px; font-weight: 800; white-space: nowrap; }
+.game-tinytown .tt-guide { display: flex; align-items: center; gap: 10px; background: #fff3cf; border: 2px solid #e0b94a; border-radius: 14px; padding: 8px 10px 8px 14px; margin-bottom: 8px; min-height: 60px; font-weight: 800; font-size: 1.08rem; }
+.game-tinytown .tt-guide-n { background: #e0b94a; color: #3b2a00; border-radius: 8px; padding: 2px 8px; font-size: .85rem; }
+.game-tinytown .tt-guide-t { flex: 1; }
+.game-tinytown .tt-lay { display: flex; flex-direction: column; gap: 10px; }
+.game-tinytown .tt-board { display: flex; justify-content: center; }
+.game-tinytown .tt-svg { width: min(92vw, 46vh, 560px); height: auto; display: block; touch-action: manipulation; }
+@media (orientation: landscape) and (min-width: 900px) {
+  .game-tinytown .tt-lay { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: start; }
+  .game-tinytown .tt-svg { width: min(50vw, calc(100vh - 160px), 620px); }
+}
+.game-tinytown .tt-cell { cursor: pointer; }
+.game-tinytown .tt-cell.fixed > rect:first-child { fill: #c3dcae; }
+.game-tinytown .tt-piece.pop { animation: tt-pop .3s ease-out; transform-origin: 50px 50px; }
+@keyframes tt-pop { from { transform: scale(.6); opacity: .4; } to { transform: none; opacity: 1; } }
+.game-tinytown .tt-bad { fill: none; stroke: #e4572e; stroke-width: 7; stroke-dasharray: 14 8; animation: tt-blink 1s ease-in-out infinite; }
+@keyframes tt-blink { 50% { opacity: .35; } }
+.game-tinytown .tt-cell.tt-glow > rect:first-child { stroke: #f2b632; stroke-width: 8; animation: tt-blink 1s ease-in-out infinite; }
+.game-tinytown .tt-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.game-tinytown .tt-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
+.game-tinytown .tt-card { display: flex; align-items: center; gap: 8px; text-align: left; padding: 8px 10px; min-height: 58px; border-radius: 14px; border: 3px solid var(--line); background: #fffdf6; color: var(--ink); font-weight: 800; font-size: 1rem; line-height: 1.25; box-shadow: 0 3px 0 var(--line); }
+.game-tinytown .tt-card-ic { display: inline-flex; align-items: center; gap: 1px; flex: none; }
+.game-tinytown .tt-card-ic b { font-size: .8rem; color: var(--muted); padding: 0 2px; }
+.game-tinytown .tt-card-t { flex: 1; }
+.game-tinytown .tt-badge { width: 30px; height: 30px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; background: #ece4d5; color: var(--muted); }
+.game-tinytown .tt-card.ok { border-color: #8fcfc3; background: #effaf6; box-shadow: 0 3px 0 #8fcfc3; }
+.game-tinytown .tt-card.ok .tt-badge { background: var(--leaf); color: #fff; }
+.game-tinytown .tt-card.bad { border-color: #f0a07f; background: #fff1ea; box-shadow: 0 3px 0 #f0a07f; }
+.game-tinytown .tt-card.bad .tt-badge { background: var(--coral); color: #fff; }
+.game-tinytown .tt-card.on { outline: 4px solid var(--coral); }
+.game-tinytown .tt-status { min-height: 3.1em; font-weight: 800; font-size: 1.05rem; line-height: 1.35; padding: 6px 12px; border-radius: 12px; background: #fff; border: 2px solid var(--line); display: flex; align-items: center; }
+.game-tinytown .tt-status.good { background: #e3f4ef; border-color: #9ed3c9; color: #14584f; }
+.game-tinytown .tt-status.ask { background: #fff8e3; border-color: #e7cf8a; }
+.game-tinytown .tt-tray { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; background: #fff; border: 2px solid var(--line); border-radius: 14px; }
+.game-tinytown .tt-tp { display: flex; flex-direction: column; align-items: center; width: 76px; min-height: 84px; padding: 4px; border-radius: 14px; border: 3px solid var(--line); background: #f6fbf1; color: var(--ink); box-shadow: 0 3px 0 var(--line); position: relative; }
+.game-tinytown .tt-tp.on { border-color: var(--rail); background: #e6f0f3; box-shadow: 0 3px 0 var(--rail); }
+.game-tinytown .tt-tp:disabled { opacity: .35; }
+.game-tinytown .tt-tp-w { font-size: .78rem; font-weight: 800; }
+.game-tinytown .tt-tp-n { position: absolute; top: 2px; right: 6px; font-size: .9rem; }
+.game-tinytown .tt-tp.tt-glow, .game-tinytown .tt-glow { animation: tt-glow 1.1s ease-in-out infinite; }
+@keyframes tt-glow { 0%,100% { box-shadow: 0 0 0 3px #f2b632, 0 0 14px 4px rgba(242,182,50,.8); } 50% { box-shadow: 0 0 0 6px #f2b632, 0 0 22px 8px rgba(242,182,50,.45); } }
+.game-tinytown .tt-ctrl .btn { min-height: 48px; }
+.game-tinytown .tt-mk-rules, .game-tinytown .tt-mk-ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.game-tinytown .tt-x { min-height: 40px; padding: 4px 10px; }
+.game-tinytown .tt-build { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; font-weight: 800; }
+.game-tinytown .tt-sel { width: auto; flex: 0 1 auto; min-height: 46px; padding: 4px 8px; }
+.game-tinytown .tt-mk-tray { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 14px; }
+.game-tinytown .tt-mk-t { display: flex; align-items: center; gap: 8px; font-weight: 800; }
+.game-tinytown .tt-mk-t > span:nth-child(2) { flex: 1; }
+.game-tinytown .tt-mk-t .btn { min-height: 44px; min-width: 44px; padding: 4px 10px; }
+.game-tinytown .tt-mk-t b { min-width: 22px; text-align: center; }
+.game-tinytown .tt-mk-map { display: grid; gap: 4px; max-width: 320px; margin: 10px auto 0; }
+.game-tinytown .tt-mk-cell { aspect-ratio: 1; min-height: 44px; border-radius: 8px; border: 2px solid #a9cf92; background: #cde7b6; display: flex; align-items: center; justify-content: center; padding: 0; }
+.game-tinytown .tt-mk-cell svg { width: 80%; height: 80%; }
+.game-tinytown .tt-mk-result { margin-top: 12px; border-radius: 14px; padding: 12px; }
+.game-tinytown .tt-mk-result.good { background: #e3f4ef; }
+.game-tinytown .tt-mk-result.bad { background: #fdeae3; }
+.game-tinytown .tt-peek { display: flex; justify-content: center; margin-top: 8px; }
+.game-tinytown .tt-mine + .tt-mine { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+@media (max-width: 520px) {
+  .game-tinytown .tt-svg { width: min(92vw, 42vh); }
+  .game-tinytown .tt-tp { width: 62px; min-height: 74px; }
+  .game-tinytown .tt-tp svg { width: 32px; height: 32px; }
+  .game-tinytown .tt-card { font-size: .92rem; min-height: 50px; }
+  .game-tinytown .tt-cards { grid-template-columns: 1fr; gap: 6px; }
+  .game-tinytown .tt-status { font-size: .95rem; }
+}`;
+    document.head.appendChild(TD.h('style', { id: 'css-' + ID }, css));
+  }
+})();

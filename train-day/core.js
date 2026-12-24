@@ -391,6 +391,92 @@
     if (done && document.activeElement && document.activeElement !== document.body) done.focus({ preventScroll: true });
   };
 
+  // ---------- guided first turn ----------
+  // TD.guide(steps, opts) → Promise<boolean> (true if finished, false if skipped).
+  // steps: [{ target: selector | Element | () => Element, text: 'Tap the glowing square.',
+  //           next: false (default: wait for a tap on the target) | true (show a Next button instead),
+  //           wait: ms to pause after the tap before the next step (default 450, lets the game repaint) }]
+  // Everything except the target is dimmed and blocked; the target glows and stays tappable, so the game's own
+  // click handler runs. A Skip button is always visible. Targets are looked up again for every step, so games may
+  // repaint freely. opts: { id } marks the guide as seen (TD.guideSeen(id)).
+  TD.guideSeen = (id) => !!TD.store.get('guide:' + id, false);
+  TD.guide = function (steps, opts) {
+    opts = opts || {};
+    const { h } = TD;
+    return new Promise((resolve) => {
+      let i = -1, done = false, raf = 0, curEl = null;
+      const layer = h('div', { class: 'td-guide' });
+      const blocks = [0, 1, 2, 3].map(() => h('div', { class: 'td-guide-dim' }));
+      const ring = h('div', { class: 'td-guide-ring' });
+      const bubble = h('div', { class: 'td-guide-bubble', role: 'status' });
+      const skip = h('button', { class: 'btn ghost td-guide-skip' }, 'Skip');
+      blocks.forEach((b) => layer.appendChild(b));
+      layer.appendChild(ring); layer.appendChild(bubble); layer.appendChild(skip);
+      document.body.appendChild(layer);
+      const find = (t) => (typeof t === 'function' ? t() : typeof t === 'string' ? document.querySelector(t) : t);
+      const finish = (ok) => {
+        if (done) return; done = true;
+        cancelAnimationFrame(raf); document.removeEventListener('click', onClick, true);
+        layer.remove(); if (opts.id) TD.store.set('guide:' + opts.id, true); resolve(ok);
+      };
+      skip.onclick = (e) => { e.stopPropagation(); finish(false); };
+      const place = () => {
+        if (done) return;
+        const st = steps[i];
+        if (st && st.target) {
+          const el = find(st.target);
+          if (el !== curEl) curEl = el;
+        }
+        const r = curEl && curEl.isConnected ? curEl.getBoundingClientRect() : null;
+        const W = innerWidth, H = innerHeight, pad = 6;
+        if (r) {
+          const x0 = Math.max(0, r.left - pad), y0 = Math.max(0, r.top - pad), x1 = Math.min(W, r.right + pad), y1 = Math.min(H, r.bottom + pad);
+          const set = (b, l, t, w, hh) => { b.style.left = l + 'px'; b.style.top = t + 'px'; b.style.width = Math.max(0, w) + 'px'; b.style.height = Math.max(0, hh) + 'px'; };
+          set(blocks[0], 0, 0, W, y0); set(blocks[1], 0, y1, W, H - y1); set(blocks[2], 0, y0, x0, y1 - y0); set(blocks[3], x1, y0, W - x1, y1 - y0);
+          ring.style.display = ''; Object.assign(ring.style, { left: x0 + 'px', top: y0 + 'px', width: (x1 - x0) + 'px', height: (y1 - y0) + 'px' });
+          const below = y1 + 140 < H;
+          bubble.style.top = (below ? y1 + 12 : Math.max(8, y0 - 12 - bubble.offsetHeight)) + 'px';
+        } else {
+          blocks.forEach((b, k) => { b.style.left = '0px'; b.style.top = k ? '0px' : '0px'; b.style.width = k ? '0px' : W + 'px'; b.style.height = k ? '0px' : H + 'px'; });
+          ring.style.display = 'none';
+          bubble.style.top = Math.round(H * 0.35) + 'px';
+        }
+        raf = requestAnimationFrame(place);
+      };
+      const show = () => {
+        i++;
+        if (i >= steps.length) return finish(true);
+        const st = steps[i];
+        curEl = st.target ? find(st.target) : null;
+        if (curEl && curEl.scrollIntoView) curEl.scrollIntoView({ block: 'nearest', behavior: 'instant' in document.documentElement.style ? 'instant' : 'auto' });
+        TD.clear(bubble);
+        bubble.appendChild(h('p', null, st.text));
+        if (st.next || !st.target) bubble.appendChild(h('button', { class: 'btn primary', onclick: (e) => { e.stopPropagation(); show(); } }, i === steps.length - 1 ? 'Got it' : 'Next'));
+        bubble.appendChild(h('div', { class: 'td-guide-count' }, (i + 1) + ' of ' + steps.length));
+      };
+      // Taps on the target pass through to the game; we only watch them to move on.
+      function onClick(e) {
+        const st = steps[i];
+        if (!st || st.next || !st.target || !curEl) return;
+        if (curEl.contains(e.target)) setTimeout(show, st.wait == null ? 450 : st.wait);
+      }
+      document.addEventListener('click', onClick, true);
+      show(); place();
+    });
+  };
+  // A small "Show me how?" card for a game's first play. Calls run() if they say yes.
+  TD.offerGuide = function (id, run, label) {
+    if (TD.guideSeen(id)) return;
+    const { h } = TD;
+    const card = h('div', { class: 'td-guide-offer card' },
+      h('p', null, label || 'First time? Want a quick guided turn?'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn primary', onclick: () => { card.remove(); run(); } }, 'Show me how'),
+        h('button', { class: 'btn ghost', onclick: () => { card.remove(); TD.store.set('guide:' + id, true); } }, 'Skip')));
+    document.body.appendChild(card);
+    return card;
+  };
+
   // Escape text for innerHTML use.
   TD.esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 })();
