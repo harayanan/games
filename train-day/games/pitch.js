@@ -67,13 +67,13 @@ TD.register({
       <div class="rdp-votes">
         <div><b>Votes after one problem</b></div>
         <div>🔧 Most likely to work: Shakti 2 votes. Shakti gets the medal.</div>
-        <div>😂 Funniest: Shakti 1, Appa 1, Amma 1. A tie, so no medal.</div>
+        <div>😂 Funniest: Shakti 1, Appa 1, Amma 1. Shared by everyone, so no medal.</div>
         <div>Points: Shakti 6 · Appa 5 · Amma 4</div>
       </div>
     </div>
     <hr>
     <h3>Medals</h3>
-    <p>A medal goes to whoever gets the most votes for an award. A tie gets no medal. The votes still count as points.</p>
+    <p>A medal goes to whoever gets the most votes for an award. If everyone gets the same, the award is shared and nobody gets the medal. The votes still count as points.</p>
     <h3>Twist cards</h3>
     <p>A twist is one extra rule for every invention this round. For example: “It must not need electricity.”</p>
     <h3>Two players</h3>
@@ -175,6 +175,17 @@ TD.register({
 .game-pitch .pitch-award { padding: 12px 14px; }
 .game-pitch .pitch-res.split .pitch-who { opacity: .8; }
 .game-pitch .pitch-res .row { gap: 8px; justify-content: flex-end; }
+.game-pitch .pc-shared { font-weight: 800; color: var(--ink); background: #f4f0e8; border-radius: 999px; padding: 4px 12px; font-size: .95rem; }
+.game-pitch .pitch-tally tr.td-fx-glow { outline-offset: -2px; }
+.game-pitch .pc-inv-row { display: flex; align-items: center; gap: 10px; max-width: 520px; margin-left: auto; margin-right: auto; }
+.game-pitch .pc-inv-row .name-input { flex: 1; }
+.game-pitch .pc-allin { background: var(--sun); border: 3px solid var(--ink); border-radius: 24px; box-shadow: 0 6px 0 var(--ink); padding: 24px 18px; text-align: center; max-width: 640px; margin: 0 auto; }
+.game-pitch .pc-allin h2 { font-size: clamp(1.8rem, 5vw, 2.6rem); }
+.game-pitch .pc-allin > p { font-weight: 700; font-size: 1.15rem; }
+.game-pitch .pc-allin-e { font-size: 4rem; line-height: 1.1; }
+.game-pitch .pc-allin .card h3 { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; }
+.game-pitch .pc-allin .row .pitch-pick { min-width: 110px; }
+.game-pitch .pc-guess { font-weight: 700; }
 @media (max-width: 520px) { .game-pitch .pitch-res { flex-wrap: wrap; } .game-pitch .pitch-res .aw { flex-basis: 100%; } .game-pitch .pitch-res > :last-child { margin-left: 48px; } .game-pitch .pitch-res .row { justify-content: flex-start; } }
 .game-pitch .pitch-toggle { width: 100%; min-height: 56px; text-align: left; padding: 10px 14px; border-radius: 14px; border: 2px solid var(--line); background: #fff; font-weight: 800; font-size: 1.05rem; }
 .game-pitch .pitch-toggle + .pitch-toggle { margin-top: 8px; }
@@ -383,8 +394,21 @@ TD.register({
     const pause = (ms) => (fxOn() && window.gsap ? new Promise((res) => window.gsap.to({}, { duration: ms / 1000, onComplete: res })) : Promise.resolve());
     const medal = (a, small) => h('span', { class: 'pc-medal' + (small ? ' sm' : ''), style: '--mc:' + a.c, title: a.label }, h('i', null, a.icon));
     const awardById = (id) => AWARDS.find((a) => a.id === id);
-    let timers = [];
-    const stopTimers = () => { timers.forEach((t) => t.stop()); timers = []; };
+    let timers = [], ivs = [];
+    const stopTimers = () => { timers.forEach((t) => t.stop()); timers = []; ivs.forEach((f) => f()); ivs = []; };
+    // The round in progress is saved with its phase (problem, twist, invention names, time left), so leaving the
+    // page during a round and coming back reopens it where it was.
+    const readLeft = (t) => {
+      const m = /^(\d+):(\d\d)$/.exec(((t && t.querySelector('.timer-digits')) || {}).textContent || '');
+      return m ? +m[1] * 60 + +m[2] : null;
+    };
+    const keepCur = (o) => { if (!G) return; G.cur = Object.assign({}, G.cur || {}, o); save(); };
+    // Saves the time left on t every 2 s and when the screen closes.
+    const watchLeft = (t) => {
+      const put = () => { const l = readLeft(t); if (l != null && G && G.cur) { G.cur.left = l; save(); } };
+      const iv = setInterval(put, 2000);
+      ivs.push(() => { clearInterval(iv); put(); });
+    };
     const mkTimer = (opts) => { const t = TD.timer(opts); timers.push(t); return t; };
 
     let sketchMin = TD.store.get('pitch:sketch', 5);
@@ -407,11 +431,14 @@ TD.register({
       stopTimers();
       TD.clear(root);
       const saved = TD.store.get('pitch:game', null);
-      if (saved && saved.round > 1) {
+      const mid = saved && saved.cur && saved.cur.problem;
+      if (saved && (saved.round > 1 || mid)) {
         root.appendChild(h('div', { class: 'card center mb' },
-          h('p', null, 'You have a game going: ' + saved.players.map((p) => p.name).join(', ') + ', ' + (saved.round - 1) + ' problem' + (saved.round === 2 ? '' : 's') + ' done.'),
+          h('p', null, 'You have a game going: ' + saved.players.map((p) => p.name).join(', ')
+            + (saved.round > 1 ? ', ' + (saved.round - 1) + ' problem' + (saved.round === 2 ? '' : 's') + ' done.' : '.')
+            + (mid ? ' You were in the middle of problem ' + saved.round + '.' : '')),
           h('div', { class: 'row center mt' },
-            h('button', { class: 'btn sun', onclick: () => { G = saved; newRound(); } }, 'Carry on'),
+            h('button', { class: 'btn sun', onclick: () => { G = saved; if (mid) resumeCur(); else newRound(); } }, 'Carry on'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del('pitch:game'); setup(); } }, 'Start fresh'))));
       }
       const extra = h('div', { class: 'stack' },
@@ -431,6 +458,7 @@ TD.register({
     }
 
     const who = (p) => h('span', { class: 'pitch-who' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name);
+    const invOf = (p) => (G && G.cur && G.cur.inv && G.cur.inv[p.index]) || '';
     const stepLabel = (t) => h('div', { class: 'pitch-step' }, 'Problem ' + G.round + ' · ' + t);
 
     function problemCard(pr, opts) {
@@ -451,9 +479,11 @@ TD.register({
     function newRound() {
       stopTimers();
       TD.clear(root);
+      if (G && G.cur) { G.cur = null; save(); }
       let problem = deck.next();
       curTwist = useTwist ? twistDeck.next() : null;
-      const card = problemCard(problem);
+      // The face-down card holds no text: the problem is written on just before it turns over.
+      const card = problemCard(null);
       root.appendChild(stepLabel('The problem'));
       root.appendChild(card);
       const twistText = h('span', null, curTwist || '');
@@ -469,7 +499,7 @@ TD.register({
         } }, '🔄 Different problem'),
         curTwist ? h('button', { class: 'btn ghost', onclick: () => { curTwist = twistDeck.next(); twistText.textContent = curTwist; TD.beep('tick'); } }, '🌀 Different twist') : null));
       drawBtn.onclick = () => {
-        card.classList.add('up'); drawBtn.parentNode.classList.add('hidden'); after.classList.remove('hidden'); TD.beep('good');
+        card.set(problem); card.classList.add('up'); drawBtn.parentNode.classList.add('hidden'); after.classList.remove('hidden'); TD.beep('good');
         if (twistBox) setTimeout(() => twistBox.classList.remove('hidden'), 600);
       };
       card.onclick = () => { if (!card.classList.contains('up')) drawBtn.onclick(); };
@@ -484,14 +514,25 @@ TD.register({
       ], 'pc-sketch');
     }
 
-    function sketch(problem) {
+    function resumeCur() {
+      const c = G.cur;
+      curTwist = c.twist || null;
+      if (c.phase === 'pitch') pitchTurn(c.problem, c.k || 0);
+      else if (c.phase === 'vote') vote(c.problem);
+      else sketch(c.problem, c.left);
+    }
+
+    function sketch(problem, leftSaved) {
       stopTimers();
       TD.clear(root);
+      const secs = leftSaved > 0 ? leftSaved : sketchMin * 60;
+      keepCur({ phase: 'sketch', problem, twist: curTwist, left: secs, inv: (G.cur && G.cur.inv) || {} });
       root.appendChild(stepLabel('Sketch'));
       root.appendChild(miniProblem(problem));
       root.appendChild(h('p', { class: 'center mt mb' }, 'Everyone draws an invention on paper. Give it a name. Add labels and arrows.'));
-      const t = mkTimer({ seconds: sketchMin * 60, label: 'Sketch time' });
+      const t = mkTimer({ seconds: secs, label: leftSaved > 0 ? 'Sketch time (time left)' : 'Sketch time' });
       root.appendChild(t);
+      watchLeft(t);
       const coachList = TD.get('pitch').coach;
       let ci = TD.rand(coachList.length);
       const cq = h('span', null, coachList[ci]);
@@ -499,11 +540,12 @@ TD.register({
         h('div', { style: 'flex:1 1 200px' }, h('b', { class: 'small muted' }, 'Thinking cap'), h('br'), cq),
         h('button', { class: 'btn ghost', onclick: () => { ci = (ci + 1) % coachList.length; cq.textContent = coachList[ci]; } }, 'Another')));
       root.appendChild(h('div', { class: 'row center mt' },
-        h('button', { class: 'btn primary big', onclick: () => pitchTurn(problem, 0) }, 'Ready to pitch ›')));
-      t.start();
+        h('button', { class: 'btn primary big pc-ready', onclick: () => pitchTurn(problem, 0) }, 'Ready to pitch ›')));
+      // A fresh sketch time starts at once; after a break (resume) it waits for Start.
+      if (!(leftSaved > 0)) t.start();
       tour.part('pc-sketch', [
         { target: () => root.querySelector('.timer'), text: 'Everyone draws an invention on paper. Give it a name and labels. The clock is running.', next: true },
-        { target: () => root.querySelector('.timer').parentNode.querySelector('.row.center.mt:last-child .btn.primary'), text: 'Then tap here. Each inventor shows their sketch for one minute. Your go.', next: true },
+        { target: () => root.querySelector('.pc-ready'), text: 'Then tap here. Each inventor shows their sketch for one minute. Your go.', next: true },
       ]);
     }
 
@@ -512,13 +554,22 @@ TD.register({
       TD.clear(root);
       const n = G.players.length;
       const p = G.players[(G.first + k) % n];
+      keepCur({ phase: 'pitch', problem, twist: curTwist, k, inv: (G.cur && G.cur.inv) || {} });
       root.appendChild(stepLabel('Pitch ' + (k + 1) + ' of ' + n));
+      // The problem and the twist stay in view, so listeners can hold the pitch to them.
+      root.appendChild(miniProblem(problem));
       const banner = TD.turnBanner();
+      banner.classList.add('mt');
       banner.set(p, p.name + ' pitches');
       root.appendChild(banner);
       root.appendChild(h('p', { class: 'center mb' }, 'Show your sketch. Say what it is, how it works and who would use it.'));
+      // The minute starts with the screen, like the sketch time: the pitcher is holding a sketch, not the iPad.
       const t = mkTimer({ seconds: 60, label: 'One minute', small: true });
       root.appendChild(t);
+      // Optional: the invention's name, so the ballot can say "Appa · Soap Glove".
+      const nm = h('input', { class: 'name-input pc-inv', maxLength: 24, placeholder: 'Invention name (optional), like Soap Glove', 'aria-label': p.name + '’s invention name', value: G.cur.inv[p.index] || '' });
+      nm.addEventListener('input', () => { G.cur.inv[p.index] = nm.value.trim(); save(); });
+      root.appendChild(h('label', { class: 'pc-inv-row mt' }, h('span', { class: 'dot', style: 'background:' + p.color }), nm));
       const qs = TD.shuffle(LISTENER_QS).slice(0, curTwist ? 3 : 4).concat(curTwist ? ['How does it follow the twist?'] : []);
       root.appendChild(h('div', { class: 'card mt' },
         h('h3', null, '🙋 Listeners, you can ask'),
@@ -527,10 +578,12 @@ TD.register({
       root.appendChild(h('div', { class: 'row center mt' },
         h('button', { class: 'btn primary big', onclick: () => (last ? vote(problem) : pitchTurn(problem, k + 1)) },
           last ? 'Time to vote ›' : 'Next pitch: ' + G.players[(G.first + k + 1) % n].name + ' ›')));
+      t.start();
     }
 
     async function vote(problem) {
       stopTimers();
+      keepCur({ phase: 'vote', problem, twist: curTwist });
       const n = G.players.length;
       const votes = []; // { voter, award, to }
       for (let k = 0; k < n; k++) {
@@ -544,11 +597,39 @@ TD.register({
         picks.forEach((x) => votes.push(x));
         TD.beep('good');
       }
-      if (voting === 'secret') {
+      // Secret votes end on a gather-round card (not a pass cover): everyone looks now. One guess first.
+      const guess = voting === 'secret' && root.isConnected ? await allIn() : null;
+      if (!root.isConnected) return;
+      results(problem, votes, guess);
+    }
+
+    // "All the votes are in": put the iPad in the middle, guess who won Funniest, then show the awards.
+    function allIn() {
+      return new Promise((resolve) => {
         TD.clear(root);
-        await TD.passTo(null, 'All the votes are in. Put the iPad where everyone can see it.');
-      }
-      results(problem, votes);
+        const a = awardById('funny');
+        let pick = null;
+        const go = h('button', { class: 'btn primary big', onclick: () => resolve(pick) }, 'Show the awards');
+        const chips = h('div', { class: 'row center' });
+        const draw = () => {
+          TD.clear(chips);
+          G.players.forEach((p) => chips.appendChild(h('button', {
+            class: 'pitch-pick' + (pick === p.index ? ' on' : ''), style: '--pc:' + p.color + ';flex:0 1 160px',
+            onclick: () => { pick = pick === p.index ? null : p.index; draw(); },
+          }, p.name)));
+        };
+        draw();
+        root.appendChild(h('div', { class: 'pc-allin' },
+          h('div', { class: 'pc-allin-e' }, '🏅'),
+          h('h2', null, 'All the votes are in'),
+          h('p', null, 'Put the iPad in the middle, where everyone can see it.'),
+          h('div', { class: 'card mt' },
+            h('h3', { class: 'center' }, medal(a), 'Before you look: who won ' + a.label + '?'),
+            h('p', { class: 'small muted center' }, 'Say your guess out loud. Tap one name for the table, or skip.'),
+            chips),
+          h('div', { class: 'row center mt' }, go)));
+        sfx('chime');
+      });
     }
 
     function ballot(vi, k, problem) {
@@ -569,7 +650,7 @@ TD.register({
           // Two players: choose the 3 awards that best fit the other invention.
           const other = others[0];
           const chosen = new Set();
-          root.appendChild(h('p', { class: 'center mb' }, 'Pick the 3 awards that fit ', h('b', null, other.name + "'s"), ' invention best.'));
+          root.appendChild(h('p', { class: 'center mb' }, 'Pick the 3 awards that fit ', h('b', null, other.name + "'s"), ' invention' + (invOf(other) ? ', the ' + invOf(other) + ',' : '') + ' best.'));
           why = h('p', { class: 'small center', style: 'min-height:1.4em;margin:6px 0 0;font-weight:700;color:#8a2d0e' });
           const draw = () => {
             TD.clear(list);
@@ -606,7 +687,7 @@ TD.register({
                   const on = list.querySelectorAll('.pitch-award')[AWARDS.indexOf(a)].querySelector('.pitch-pick.on');
                   if (on && TD.fx) TD.fx.pop(on, { scale: 1.1, sound: 'tap' });
                 },
-              }, o.name))))));
+              }, o.name + (invOf(o) ? ' · ' + invOf(o) : '')))))));
             const left = AWARDS.filter((a) => choice[a.id] == null).length;
             done.disabled = left > 0;
             done.textContent = left ? left + ' award' + (left > 1 ? 's' : '') + ' left' : 'Done';
@@ -621,7 +702,7 @@ TD.register({
       });
     }
 
-    function results(problem, votes) {
+    function results(problem, votes, guess) {
       TD.clear(root);
       const n = G.players.length;
       const before = G.tally.slice();
@@ -635,9 +716,11 @@ TD.register({
         winners.forEach((p) => G.badges[p.index].push(a.id));
         return { a, winners, best, top, split: top.length > 1 };
       });
-      G.history.push({ problem: problem[1], round });
+      const inv = (G.cur && G.cur.inv) || {};
+      G.history.push({ problem: problem[1], round, inv });
       G.round++;
       G.first = (G.first + 1) % n;
+      G.cur = null;
       save();
 
       root.appendChild(h('div', { class: 'pitch-step' }, 'Problem ' + (G.round - 1) + ' · Awards'));
@@ -647,10 +730,17 @@ TD.register({
       rows.forEach(({ a, winners, best, top, split }) => awardsCard.appendChild(h('div', { class: 'pitch-res' + (winners.length ? '' : ' split') },
         h('span', { class: 'aw' }, medal(a), a.label),
         winners.length ? h('span', { class: 'row' }, winners.map(who), h('span', { class: 'muted small' }, best + ' vote' + (best > 1 ? 's' : '')))
-          : split && top.length === n ? h('span', { class: 'muted small' }, 'Everyone tied, ' + best + ' each: no medal')
+          : split && top.length === n ? h('span', { class: 'pc-shared' }, '🤝 Shared by everyone, ' + best + ' vote' + (best > 1 ? 's' : '') + ' each')
           : split ? h('span', { class: 'row' }, top.map(who), h('span', { class: 'muted small' }, 'tied, ' + best + ' each: no medal'))
             : h('span', { class: 'muted small' }, 'No votes'))));
       root.appendChild(awardsCard);
+      if (guess != null) {
+        const fr = rows.find((r) => r.a.id === 'funny');
+        const gp = G.players[guess];
+        const right = fr.top.some((p) => p.index === guess) && fr.best > 0;
+        awardsCard.appendChild(h('p', { class: 'small center mt pc-guess' }, 'Your guess for Funniest: ', h('b', { style: 'color:' + gp.color }, gp.name), '. ',
+          right ? (fr.top.length === G.players.length && G.players.length > 2 ? 'Everyone shared it this time.' : fr.top.length > 1 ? 'Right, ' + gp.name + ' shared it.' : 'Right.') : (fr.best ? 'It went to ' + fr.top.map((p) => p.name).join(' and ') + '. What made that one funnier?' : 'Nobody picked Funniest this time.')));
+      }
       root.appendChild(h('div', { class: 'card mt' }, h('h3', null, '🔧 Build on it'),
         h('p', null, 'Pass your sketch to the ' + (n === 2 ? 'other inventor' : 'left') + '. Add one thing that makes that invention better, then say what you added and why.'),
         h('p', { class: 'small muted' }, 'Inventors build on each other’s ideas. Which addition would the first inventor keep?')));
@@ -664,14 +754,18 @@ TD.register({
       const nums = Array.from(root.querySelectorAll('.pitch-tally td[data-i]'));
       if (fxOn()) resRows.forEach((r) => { r.style.opacity = '0'; });
       if (fxOn()) nums.forEach((td) => { td.textContent = String(before[+td.dataset.i]); });
-      TD.fx.sequence([
-        ...resRows.map((r, k) => () => pause(k ? 110 : 0).then(() => {
-          r.style.opacity = '';
-          const won = !r.classList.contains('split');
-          return Promise.all([TD.fx.land(r, { sound: won ? 'place' : null }), won ? TD.fx.pop(r.querySelector('.pc-medal'), { scale: 1.25 }) : null]);
-        })),
-        () => Promise.all(nums.map((td) => TD.fx.count(td, before[+td.dataset.i], G.tally[+td.dataset.i]))),
-      ]);
+      // Rows start 0.18 s apart and overlap, so all five land within about 1.2 s. The card clips them while they slide.
+      const gl = awardsCard.querySelector('.pc-guess');
+      if (fxOn()) { awardsCard.style.overflow = 'hidden'; if (gl) gl.style.opacity = '0'; }
+      Promise.all(resRows.map((r, k) => pause(k * 180).then(() => {
+        r.style.opacity = '';
+        const won = !r.classList.contains('split');
+        return Promise.all([TD.fx.land(r, { sound: won ? 'place' : null }), won ? TD.fx.pop(r.querySelector('.pc-medal'), { scale: 1.25 }) : null]);
+      }))).then(() => {
+        awardsCard.style.overflow = '';
+        if (gl) { gl.style.opacity = ''; TD.fx.pop(gl, { scale: 1.08 }); }
+        return Promise.all(nums.map((td) => TD.fx.count(td, before[+td.dataset.i], G.tally[+td.dataset.i])));
+      });
     }
 
     function tallyCard(title) {
@@ -711,7 +805,7 @@ TD.register({
       TD.store.del('pitch:game');
       // Two players give each other three awards, so nobody wins: no tally. With three, the top row lights up first.
       if (duo) { TD.gameOver({ title: 'Two inventors, ' + played * 2 + ' inventions', sub: 'Which medal are you proudest of?', color: '#c9911a' }); return; }
-      const rowsEl = Array.from(root.querySelectorAll('.pitch-tally tr .pitch-who')).slice(0, winners.length);
+      const rowsEl = Array.from(root.querySelectorAll('.pitch-tally tr')).slice(0, winners.length);
       if (TD.fx && rowsEl.length) { TD.fx.glowLine(rowsEl, winners.length === 1 ? winners[0].color : null, { sound: 'win-soft' }); if (winners.length === 1) TD.fx.burst(rowsEl[0], winners[0].color); }
       const here = rowsEl[0];
       const sub = 'Votes: ' + G.players.slice().sort((a, b) => G.tally[b.index] - G.tally[a.index]).map((p) => p.name + ' ' + G.tally[p.index]).join(' · ') + '. One point for each vote.';
@@ -722,6 +816,12 @@ TD.register({
         btns.forEach((x) => { x.disabled = false; });
         if (here && !here.isConnected) return;
         TD.gameOver({ title: msg + '!', sub, color: winners[0].color, winner: winners.length === 1 ? winners[0] : winners, players });
+        // The winner's row glow belongs to the end moment: clear it when the end card closes.
+        const card = document.querySelector('.celebrate.td-over');
+        if (card && window.MutationObserver) {
+          const mo = new MutationObserver(() => { if (!card.isConnected) { mo.disconnect(); if (TD.fx) TD.fx.unglow(root); } });
+          mo.observe(document.body, { childList: true });
+        }
       });
     }
 

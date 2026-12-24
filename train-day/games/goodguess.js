@@ -777,13 +777,37 @@
   .game-goodguess .gg-watch { text-align:center; background:var(--paper); border:2px solid var(--line); border-radius:var(--radius); padding:14px; }
   .game-goodguess .gg-watch .d { font-size:4rem; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.1; margin-bottom:10px; }
   .game-goodguess .gg-final { max-width:520px; margin:0 auto; }
+  /* The reader, on the card everyone looks at, big enough to read from across the table. */
+  .game-goodguess .gg-rd { background:var(--pc); color:#fff; border-radius:999px; padding:4px 14px; font-size:1.15rem; letter-spacing:0; text-transform:none; box-shadow:0 2px 0 rgba(0,0,0,.25); }
+  .game-goodguess .gg-in .u.echo { color:var(--ink); font-weight:800; }
+  .game-goodguess .gg-count { display:flex; align-items:center; justify-content:center; gap:14px; margin:12px auto 0; }
+  .game-goodguess .gg-count .plus { min-width:150px; min-height:96px; font-size:2.2rem; }
+  .game-goodguess .gg-count .minus { min-width:60px; min-height:60px; font-size:1.2rem; }
+  .game-goodguess .gg-count .n { font-size:3rem; font-weight:800; min-width:80px; text-align:center; font-variant-numeric:tabular-nums; }
+  .game-goodguess .gg-fix { display:block; margin:10px auto 0; }
+  .game-goodguess .gg-tools { display:grid; gap:12px; }
+  .game-goodguess .gg-tally .gg-count { margin-top:0; }
+  @media (min-width:760px) { .game-goodguess .gg-tools:has(.gg-tally):has(.timer) { grid-template-columns:1fr 1fr; align-items:center; } }
+  @media (min-width:760px) and (max-height:900px) {
+    .game-goodguess .gg-tools + .gg-step, .game-goodguess .gg-tally + .gg-step { margin:8px 0 6px; }
+    .game-goodguess .gg-real { padding:6px 12px; }
+    .game-goodguess .gg-real input { min-height:44px; font-size:1.8rem; padding:0; }
+  }
+  .game-goodguess .gg-recap { text-align:left; margin:12px 0; }
+  .game-goodguess .gg-recap summary { font-weight:800; cursor:pointer; min-height:44px; display:flex; align-items:center; justify-content:center; }
+  .game-goodguess .gg-recap ol { padding-left:22px; margin:6px 0 0; }
+  .game-goodguess .gg-recap li { padding:5px 0; border-top:1px solid var(--line); font-size:.95rem; }
+  .game-goodguess .gg-recap .a { font-weight:800; }
+  .game-goodguess .gg-best { background:#fff8e3; border:2px dashed #d9b14a; border-radius:14px; padding:8px 12px; font-weight:700; margin:10px 0; }
   .game-goodguess .gg-final .pscore { opacity:1; margin-bottom:8px; }
   @media (max-width:520px) {
-    .game-goodguess .gg-inputs { grid-template-columns:1fr; gap:8px; }
-    .game-goodguess .gg-in { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:8px; padding:6px 10px; }
-    .game-goodguess .gg-in label { margin:0; min-width:64px; }
-    .game-goodguess .gg-in input { font-size:1.8rem; min-height:48px; }
-    .game-goodguess .gg-in .u { grid-column:1 / -1; margin-top:0; }
+    .game-goodguess .gg-inputs { grid-template-columns:repeat(auto-fit, minmax(0, 1fr)); gap:6px; }
+    .game-goodguess .gg-in { padding:6px 6px 4px; border-width:2px; }
+    .game-goodguess .gg-in label { margin:0 0 2px; font-size:.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:center; }
+    .game-goodguess .gg-in input { font-size:1.45rem; min-height:46px; }
+    .game-goodguess .gg-in .u { margin-top:2px; font-size:.75rem; line-height:1.15; overflow-wrap:anywhere; }
+    .game-goodguess .gg-real { max-width:none; }
+    .game-goodguess .gg-rd { font-size:1rem; }
     .game-goodguess .gg-answer .big { font-size:2.1rem; }
     .game-goodguess .gg-res { grid-template-columns:repeat(auto-fit, minmax(96px, 1fr)); gap:6px; }
     .game-goodguess .gg-res > div { padding:6px 8px; border-width:2px; }
@@ -830,7 +854,7 @@
         <li>Everyone writes a number on paper. Keep it hidden.</li>
         <li>Show your papers. Type each guess into the iPad.</li>
         <li>Tap <b>Show the answer</b>. The star is the answer. The dots are your guesses.</li>
-        <li>Say how you guessed. Then tap <b>Next question</b>.</li>
+        <li>Say how you guessed. Then tap <b>Show the method</b>, then <b>Next question</b>.</li>
       </ol>
       <h3>How to win</h3>
       <p class="win">Closest guess: 2 points. Within 10% of the answer: 1 more point. Most points at the end wins.</p>
@@ -855,10 +879,11 @@
       <h3>What does 10% mean?</h3>
       <p>10% is one tenth. For an answer of 200, one tenth is 20. So any guess from 180 to 220 gets the extra point. For a year, the iPad tells you how close counts.</p>
       <h3>"Check it yourselves" questions</h3>
-      <p>Some questions are about things outside the window, like poles going past. The iPad does not know the answer. Guess first. Then use the timer, count together, and type the real number.</p>
+      <p>Some questions are about things outside the window, like poles going past. The iPad does not know the answer. Guess first. Then start the timer and count together. Whoever holds the iPad taps <b>+1</b> for each one someone calls out.</p>
       <h3>Tips</h3>
       <ul>
         <li>Stuck? Tap <b>Stuck?</b> for a thinking question.</li>
+        <li>Typed a number wrong? Tap <b>Fix a typing slip</b>. Use it only to match the paper.</li>
         <li>Break a big question into small parts. Heartbeats in a day: beats in a minute, times 60, times 24.</li>
         <li>Compare with something you know. A door is about 2 metres tall.</li>
         <li>Say your thinking out loud after the answer.</li>
@@ -1002,7 +1027,8 @@
         return bar;
       }
 
-      function ask(item) {
+      // pre: { guesses, real } when "Fix a guess" brings a question back with the numbers already typed.
+      function ask(item, pre) {
         stopTimers();
         TD.clear(root);
         window.scrollTo(0, 0);
@@ -1010,8 +1036,11 @@
         root.appendChild(header(game.asked % game.players.length));
         root.appendChild(h('div', { class: 'gg-top' },
           h('span', { class: 'chip' }, 'Question ' + (game.asked + 1) + ' of ' + game.n),
-          h('span', { class: 'gg-reader', style: '--pc:' + reader.color }, h('b', null, reader.name), ' reads it out')));
-        root.appendChild(qcard(item, item.u ? 'Answer in ' + item.u : null, 'deal'));
+          pre ? h('span', { class: 'chip' }, '✏️ Fixing a guess') : null));
+        const card = qcard(item, item.u ? 'Answer in ' + item.u : null, pre ? '' : 'deal');
+        const band = card.querySelector('.gg-band');
+        if (band) band.appendChild(h('span', { class: 'gg-rd', style: '--pc:' + reader.color }, '📣 ' + reader.name + ' reads'));
+        root.appendChild(card);
         const stuck = h('div', { class: 'gg-stuck hidden' });
         root.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: () => {
           stuck.textContent = '🧢 ' + TD.pick(COACH.filter((c) => c !== stuck.dataset.last));
@@ -1021,33 +1050,44 @@
         root.appendChild(stuck);
         root.appendChild(h('div', { class: 'gg-step' }, '✏️ Everyone writes a guess on paper. Then type them in.'));
 
-        const inputs = game.players.map((p) => {
+        const inputs = game.players.map((p, i) => {
           const inp = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', 'aria-label': p.name + "'s guess", placeholder: '?' });
-          return { p, inp };
+          if (pre && pre.guesses && pre.guesses[i] != null) inp.value = String(pre.guesses[i]);
+          // Under the box, the number as the iPad reads it, with commas: 45000 shows "= 45,000 km".
+          const u = h('div', { class: 'u' }, item.u || '');
+          const echo = () => {
+            const v = parse(inp.value);
+            const show = v != null && !item.year && (Math.abs(v) >= 1000 || String(inp.value).trim() !== String(v));
+            u.textContent = show ? '= ' + fmt(v) + (item.u ? ' ' + item.u : '') : (item.u || '');
+            u.classList.toggle('echo', show);
+          };
+          inp.addEventListener('input', echo);
+          echo();
+          return { p, inp, u };
         });
         const go = h('button', { class: 'btn primary big wide mt', disabled: true },
           item.check ? 'Now count it together' : 'Show the answer');
         const check = () => { go.disabled = !inputs.every((x) => parse(x.inp.value) != null); };
         inputs.forEach((x) => x.inp.addEventListener('input', check));
-        root.appendChild(h('div', { class: 'gg-inputs' }, inputs.map(({ p, inp }) =>
-          h('div', { class: 'gg-in', style: '--pc:' + p.color }, h('label', null, p.name), inp,
-            item.u ? h('div', { class: 'u' }, item.u) : null))));
+        root.appendChild(h('div', { class: 'gg-inputs' }, inputs.map(({ p, inp, u }) =>
+          h('div', { class: 'gg-in', style: '--pc:' + p.color }, h('label', null, p.name), inp, item.u || !item.year ? u : null))));
+        check();
         go.onclick = () => {
           const guesses = inputs.map((x) => parse(x.inp.value));
           TD.beep('tick');
-          if (item.check) countStep(item, guesses); else reveal(item, guesses, item.a);
+          if (item.check) countStep(item, guesses, pre && pre.real); else reveal(item, guesses, item.a);
         };
         root.appendChild(go);
         root.appendChild(h('div', { class: 'row center mt' },
           h('button', { class: 'btn ghost', onclick: () => { TD.beep('tick'); nextQuestion(); } }, 'Skip this question')));
         tour.start([
-          { target: () => root.querySelector('.gg-top'), text: reader.name + ' reads the question out loud.', next: true },
+          { target: () => root.querySelector('.gg-card'), text: reader.name + ' reads the question out loud. The name on the card says who reads.', next: true },
           { target: () => root.querySelector('.gg-inputs'), text: 'Everyone writes a guess on paper first. Then type each guess in its box.', next: true },
           { target: () => root.querySelector('.gg-inputs + .btn.primary'), text: 'Then tap here. Closest guess: 2 points. Within 10%: 1 more. Your go.', next: true },
         ], 'gg-reveal');
       }
 
-      function countStep(item, guesses) {
+      function countStep(item, guesses, preReal) {
         stopTimers();
         TD.clear(root);
         window.scrollTo(0, 0);
@@ -1056,12 +1096,28 @@
         root.appendChild(h('p', { class: 'center muted small mt' }, 'Guesses: ' + game.players.map((p, i) => p.name + ' ' + fmt(guesses[i])).join(' · ')));
 
         const real = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', 'aria-label': 'Real number', placeholder: '?' });
+        if (preReal != null) real.value = String(preReal);
+        // Clock and tally side by side on an iPad, so "Show who was closest" stays on screen.
+        const tools = h('div', { class: 'gg-tools mt' });
+        root.appendChild(tools);
         if (item.timer) {
           const t = TD.timer({ seconds: item.timer, label: 'Count until the time runs out', onDone: () => real.focus() });
           timers.add(t.stop);
-          root.appendChild(h('div', { class: 'mt' }, t));
+          tools.appendChild(t);
         } else if (item.watch) {
-          root.appendChild(h('div', { class: 'mt' }, stopwatch((secs) => { real.value = String(secs); check(); })));
+          tools.appendChild(stopwatch((secs) => { real.value = String(secs); check(); }));
+        }
+        if (!item.watch) {
+          // A tally the iPad keeps while everyone looks out: whoever holds it taps +1 for each one called out.
+          let n = parse(real.value) || 0;
+          const num = h('span', { class: 'n', 'aria-live': 'polite' }, String(n));
+          const set = (v) => { n = Math.max(0, v); num.textContent = String(n); real.value = String(n); check(); };
+          tools.appendChild(h('div', { class: 'gg-tally' }, h('div', { class: 'gg-count' },
+            h('button', { class: 'btn ghost minus', 'aria-label': 'Take one off', onclick: () => set(n - 1) }, '−1'),
+            num,
+            h('button', { class: 'btn primary plus', 'aria-label': 'Add one', onclick: () => { set(n + 1); TD.beep('tick'); if (TD.fx) TD.fx.pop(num, { scale: 1.12 }); } }, '+1')),
+            h('p', { class: 'center muted small' }, 'Tap +1 for each one someone calls out. Or type the number below.')));
+          real.addEventListener('input', () => { const v = parse(real.value); if (v != null) { n = v; num.textContent = String(v); } });
         }
         const go = h('button', { class: 'btn primary big wide mt', disabled: true }, 'Show who was closest');
         const check = () => { go.disabled = parse(real.value) == null; };
@@ -1071,6 +1127,7 @@
           item.u ? h('div', { class: 'u' }, item.u) : null));
         go.onclick = () => { stopTimers(); reveal(item, guesses, parse(real.value)); };
         root.appendChild(go);
+        check();
       }
 
       function stopwatch(onStop) {
@@ -1122,18 +1179,30 @@
         const order = guesses.map((g, i) => ({ g, i, x: X(g) })).sort((p, q2) => p.x - q2.x);
         let lastX = -1e9, row = 0, maxRow = 0;
         order.forEach((o) => {
-          row = o.x - lastX < 110 ? row + 1 : 0;
+          row = o.x - lastX < 130 ? row + 1 : 0;
           maxRow = Math.max(maxRow, row);
           lastX = o.x;
           const p = game.players[o.i];
           el('circle', { cx: o.x, cy: Y, r: 13, fill: p.color, stroke: '#fff', 'stroke-width': 3, 'data-i': o.i });
           const ty = Y + 40 + row * 24;
           if (row) el('line', { x1: o.x, y1: Y + 14, x2: o.x, y2: ty - 16, stroke: p.color, 'stroke-width': 2 });
-          el('text', { x: Math.min(R + 20, Math.max(L - 20, o.x)), y: ty, 'text-anchor': o.x < L + 30 ? 'start' : o.x > R - 30 ? 'end' : 'middle', 'font-size': 18, 'font-weight': 800, fill: p.color }, p.name);
+          const label = p.name + ' ' + fmt(o.g, item.year), lw = label.length * 10.5; // bold 18px ≈ 10.5px a character
+          const anchor = o.x - lw / 2 < 4 ? 'start' : o.x + lw / 2 > W - 4 ? 'end' : 'middle';
+          el('text', { x: anchor === 'start' ? Math.max(4, o.x - 14) : anchor === 'end' ? Math.min(W - 4, o.x + 14) : o.x, y: ty, 'text-anchor': anchor, 'font-size': 18, 'font-weight': 800, fill: p.color }, label);
         });
+        if (useLog) {
+          // "≈" breaks between neighbours: the gaps on a stretched line are not to scale.
+          const xs = vals.map(X).sort((m, n) => m - n);
+          for (let k = 1; k < xs.length; k++) {
+            if (xs[k] - xs[k - 1] < 44) continue;
+            const mx = (xs[k] + xs[k - 1]) / 2;
+            el('rect', { x: mx - 9, y: Y - 9, width: 18, height: 18, fill: '#fffdf8' });
+            el('text', { x: mx, y: Y + 7, 'text-anchor': 'middle', 'font-size': 20, 'font-weight': 800, fill: '#8a7a5c' }, '≈');
+          }
+        }
         const H = Y + 40 + maxRow * 24 + (useLog ? 30 : 14);
         svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-        if (useLog) el('text', { x: W / 2, y: H - 6, 'text-anchor': 'middle', 'font-size': 13, fill: '#66707a' }, 'Stretched scale: the guesses were very far apart');
+        if (useLog) el('text', { x: W / 2, y: H - 6, 'text-anchor': 'middle', 'font-size': 13, fill: '#66707a' }, '≈ means not to scale: the guesses were very far apart');
         return svg;
       }
 
@@ -1149,6 +1218,8 @@
         pts.forEach((p, i) => { game.scores[i] += p; });
         game.asked++;
         game.cur = null;
+        // A short record for the end screen: the question, the answer and the closest guess.
+        game.log = (game.log || []).concat([{ q: item.q, a: answer, u: item.u || '', year: !!item.year, about: !!item.about, g: guesses, best: diffs.map((d, i) => (d === best ? i : -1)).filter((i) => i >= 0) }]);
         save();
 
         // The answer appears on the same page, under the question card. The guesses slide from their boxes to
@@ -1185,7 +1256,11 @@
         // "How" and "Wonder" sit side by side on an iPad, so Next question stays near the fold.
         const notes = h('div', { class: 'gg-notes' + (item.w ? ' two' : '') });
         if (item.how) {
-          notes.appendChild(h('div', { class: 'reveal' }, h('h3', null, '🧮 How could you work it out?'), h('p', null, item.how)));
+          // Questions first: everyone says how they guessed, then the worked method is one tap away.
+          const method = h('p', { class: 'hidden' }, item.how);
+          const more = h('button', { class: 'btn ghost', onclick: () => { method.classList.remove('hidden'); more.remove(); if (TD.fx) TD.fx.pop(method, { scale: 1.03 }); } }, '🧮 Show the method');
+          notes.appendChild(h('div', { class: 'reveal' }, h('h3', null, '🗣️ How did you guess?'),
+            h('p', null, 'Each player says how they made their guess. Then look at one way to work it out.'), more, method));
         } else {
           notes.appendChild(h('div', { class: 'reveal' }, h('h3', null, '🧮 How did you guess?'),
             h('p', null, 'Each player says how they made their guess. Did anyone count something small first and multiply?')));
@@ -1195,6 +1270,17 @@
         const last = game.asked >= game.n;
         root.appendChild(h('button', { class: 'btn primary big wide mt', onclick: () => { if (TD.fx) TD.fx.skip(); if (last) finish(); else nextQuestion(); } },
           last ? 'See the final scores' : 'Next question'));
+        // A typing slip (4500 for 450) can be put right, as long as the number on paper says so.
+        root.appendChild(h('button', { class: 'btn ghost gg-fix', onclick: () => {
+          if (TD.fx) TD.fx.skip();
+          pts.forEach((v, i) => { game.scores[i] -= v; });
+          game.asked--;
+          game.cur = item.q;
+          if (game.log && game.log.length) game.log = game.log.slice(0, -1);
+          save();
+          ask(item, { guesses, real: item.check ? answer : null });
+        } }, '✏️ Fix a typing slip'));
+        root.appendChild(h('p', { class: 'center muted small' }, 'Only if the iPad shows a different number from the one on paper.'));
         window.scrollTo(0, y0);
         const closest = diffs.map((d, i) => (d === best ? i : -1)).filter((i) => i >= 0);
         const dots = Array.from(line.querySelectorAll('circle'));
@@ -1204,7 +1290,7 @@
         const cards = Array.from(resBox.children);
         // The dots land with td-fx, not the CSS drop: a ring drawn while a CSS transform is running sits off-centre.
         if (TD.fx) dots.forEach((d) => { d.style.animation = 'none'; });
-        TD.fx && TD.fx.sequence([
+        const shown = TD.fx ? TD.fx.sequence([
           [() => (flag ? TD.fx.land(flag) : null), ...dots.map((d) => () => TD.fx.land(d)),
             ...cards.map((c, i) => () => (boxes[i] ? TD.fx.move(c, null, { from: boxes[i], duration: 0.42 }) : TD.fx.land(c)))],
           () => {
@@ -1215,11 +1301,16 @@
               rollScores(bar, before, game.scores),
             ]);
           },
-        ]);
-        tour.part('gg-reveal', [
-          { target: () => root.querySelector('.gg-line'), text: 'The star is the answer. Each dot is a guess, in that player\'s colour.', next: true },
-          { target: () => root.querySelector('.gg-res'), text: 'Here is why each player got points.', next: true },
-        ]);
+        ]) : Promise.resolve();
+        // The guide waits until the answer and the dots have landed, so it points at a finished picture.
+        const here = line;
+        shown.then(() => {
+          if (!here.isConnected) return;
+          tour.part('gg-reveal', [
+            { target: () => root.querySelector('.gg-line'), text: 'The star is the answer. Each dot is a guess, in that player\'s colour.', next: true },
+            { target: () => root.querySelector('.gg-res'), text: 'Here is why each player got points.', next: true },
+          ]);
+        });
       }
 
       // Roll the scorebar numbers that changed, with a small pop on each changed cell.
@@ -1247,6 +1338,7 @@
           h('h2', null, msg + '!'),
           h('p', { class: 'muted mb' }, game.n + ' questions answered.'),
           ranked.map(({ p, s }) => h('div', { class: 'pscore', style: '--pc:' + p.color }, h('span', null, p.name), h('b', null, String(s)))),
+          recap(),
           h('div', { class: 'row center' },
             h('button', { class: 'btn primary big', onclick: () => start(game.players.slice(1).concat(game.players[0])) }, 'Play again'),
             h('button', { class: 'btn ghost', onclick: setup }, 'Change settings'))));
@@ -1259,6 +1351,26 @@
           TD.gameOver({ title: msg + '!', sub: 'Points: ' + ranked.map(({ p, s }) => p.name + ' ' + s).join(' · ') + '. ' + game.n + ' questions.', color: winners[0].color,
             winner: winners.length === 1 ? winners[0] : winners, players: game.players });
         });
+      }
+
+      // The end screen's look back: every question with its answer and the closest guess, plus the closest guess of the
+      // game by how far off it was as a share of the answer (years are left out: 1% of a year number means little).
+      function recap() {
+        const log = game.log || [];
+        if (!log.length) return null;
+        let top = null;
+        log.forEach((r) => {
+          if (r.year || !r.a) return;
+          r.g.forEach((g, i) => { const e = Math.abs(g - r.a) / Math.abs(r.a); if (!top || e < top.e) top = { e, i, g, r }; });
+        });
+        const pc = (e) => (e === 0 ? 'exactly right' : e < 0.01 ? 'less than 1% off' : Math.round(e * 100) + '% off');
+        return h('div', null,
+          top && top.e <= 0.5 ? h('p', { class: 'gg-best' }, '🎯 Closest guess of the game: ', h('b', { style: 'color:' + game.players[top.i].color }, game.players[top.i].name),
+            ', ' + fmt(top.g) + ' for ' + fmt(top.r.a) + (top.r.u ? ' ' + top.r.u : '') + ' (' + pc(top.e) + ').') : null,
+          h('details', { class: 'gg-recap' }, h('summary', null, '📋 Look back at the questions'),
+            h('ol', null, log.map((r) => h('li', null, r.q + ' ',
+              h('span', { class: 'a' }, (r.about ? 'about ' : '') + fmt(r.a, r.year) + (r.u && !r.year ? ' ' + r.u : '')), '. Closest: ',
+              r.best.map((i, k) => [k ? ', ' : null, h('b', { style: 'color:' + game.players[i].color }, game.players[i].name + ' ' + fmt(r.g[i], r.year))]))))));
       }
 
       // Resume a game in progress, if there is one.

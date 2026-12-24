@@ -137,8 +137,18 @@
     ['draw', 'Drawings made only from circles.', 'a snowman, a bunch of grapes, a target', 'a house, a star, a smiley face'],
     ['draw', 'Drawings with something inside a shape.', 'a face, a house with a window, a target', 'a plain circle, a single line'],
     ['draw', 'Drawings with an even number of straight lines.', 'a square (4), a cross (2), a letter E (4)', 'a triangle (3), a letter H (3), one line'],
+    // rules about the train and the trip: one of these is always dealt, so the Rule Maker can use what is around her
+    ['train', 'Things you can see in this carriage.', 'a seat, a window, a bag', 'a camel, the sea, a bed'],
+    ['train', 'Things outside the window that are moving.', 'a car, a bird, a tractor', 'a house, a rock, a station'],
+    ['train', 'Things on the train made of metal.', 'the door handle, the rails, a coin', 'a seat cushion, a ticket, a bag'],
+    ['train', 'Station names with more than six letters.', 'Casablanca, Marrakech, Kenitra', 'Fes, Rabat, Asilah'],
+    ['train', 'Things you would pack for a train trip.', 'a book, water, a sandwich', 'a sofa, a fridge, a horse'],
+    ['train', 'Things that make a sound on a train.', 'the doors, the brakes, an announcement', 'a window, a ticket, a seat'],
+    ['train', 'Things outside the window that are green.', 'a field, a tree, a cactus', 'the sky, a road, a white house'],
+    ['train', 'Things on the train that you can open.', 'a door, a bag, a bottle', 'a seat, the floor, a light'],
   ].map(([type, text, yes, no]) => ({ type, text, yes, no }));
-  const TYPES = { num: ['🔢', 'Numbers', '#2a6f97'], word: ['🔤', 'Words', '#2a9d8f'], thing: ['🧺', 'Things', '#d07a12'], draw: ['✏️', 'Drawings', '#7b5ea7'] };
+  const TYPES = { num: ['🔢', 'Numbers', '#2a6f97'], word: ['🔤', 'Words', '#2a9d8f'], thing: ['🧺', 'Things', '#d07a12'], draw: ['✏️', 'Drawings', '#7b5ea7'], train: ['🚆', 'On this train', '#1f4e5f'] };
+  const DEALT = ['num', 'word', 'thing', 'draw']; // three of these, plus one train card
 
   const clamp = (n) => Math.max(0, Math.min(100, n));
   function mutate(t) {
@@ -207,7 +217,7 @@
       <h3>When the iPad has the rule</h3>
       <ol>
         <li>Look at the example. These three numbers fit the rule.</li>
-        <li>Tap three numbers of your own, from 0 to 100.</li>
+        <li>Tap three numbers of your own, from 0 to 100. After a one-digit number, tap <b>Next number</b>.</li>
         <li>Say your idea. Will your numbers fit? Tap <b>I think ✅</b> or <b>I think ❌</b>.</li>
         <li>The iPad says ✅ fits or ❌ doesn't fit. 😮 means a surprise: your idea is wrong somewhere.</li>
         <li>Then the next player has a turn.</li>
@@ -215,12 +225,12 @@
       <h3>When a person has the rule</h3>
       <ol>
         <li>Pass the iPad to the <b>Rule Maker</b>. They pick a secret rule.</li>
-        <li>Everyone else says a number or a word, or draws something.</li>
-        <li>The Rule Maker says "fits" or "doesn't fit". They tap ✅ or ❌.</li>
+        <li>Everyone else says a number or a word, or draws something. Write each test on paper.</li>
+        <li>The Rule Maker says "fits" or "doesn't fit". They tap ✅ or ❌. Write ✅ or ❌ next to the test.</li>
         <li>Think you know? Say the rule out loud.</li>
       </ol>
       <h3>How to win</h3>
-      <p class="win">Say the rule out loud, then tap <b>Show the rule</b>. Together: crack it in few tests. Race: first right scores 1 point. Person mode: the guesser scores 2, the Rule Maker 1.</p>
+      <p class="win">Together: say the rule out loud, then tap <b>Show the rule</b>. Crack it in few tests. Race: get all four right in <b>Check my idea</b> to score 1 point. Person mode: the guesser scores 2, the Rule Maker 1.</p>
       ${DIAGRAM}
       <p class="small">The example is 2, 4, 6. Shakti thinks "add 2". She tests 1, 2, 50 and expects ❌. It gets ✅. A surprise. So the rule is not "add 2". Maybe it is "the numbers go up"?</p>
       <hr style="border:0;border-top:2px solid #e4dccd;margin:20px 0">
@@ -231,10 +241,11 @@
         <li>Change one number at a time.</li>
         <li>Try odd ones: 0, 100, or the same number twice.</li>
         <li>Not sure? Tap <b>Check my idea</b>. Say if four sets fit. All four right means you are probably right. It counts as one test.</li>
+        <li><b>Show the rule</b> needs two taps, so a slip does not give the rule away.</li>
         <li>Tap 🧢 for a thinking question to ask out loud.</li>
       </ul>
       <h3>Playing an adult vs a child</h3>
-      <p>In Race, a grown-up must get all four right in <b>Check my idea</b> first. A child can say the rule any time. In Together, the child picks the level.</p>
+      <p>In Race, choose a <b>Head start</b> player at the start. Their check scores with 3 of 4 right. Everyone else needs all 4. In Together, the child picks the level.</p>
       <h3>Make it yours</h3>
       <ul>
         <li>Make a rule about the players: "things Appa would like".</li>
@@ -363,17 +374,33 @@
 .game-secretrule .sr-strip span { font-size:1.15rem; animation: sr-pop .25s ease-out; }
 .game-secretrule .sr-results li { padding:6px 0; border-top:1px solid var(--line); list-style:none; }
 .game-secretrule .sr-results { padding:0; }
+.game-secretrule .sr-pad .k-zero { grid-column: span 2; }
+.game-secretrule .sr-pad .k-next { grid-column: 1 / -1; font-size:1.1rem; background:#e7f1f4; border-color:var(--rail); color:var(--rail-dark, #163a47); box-shadow:0 3px 0 var(--rail); }
+.game-secretrule .sr-pad .k-next:disabled { opacity:.45; }
+.game-secretrule .sr-say { min-height:2.6em; display:flex; align-items:center; justify-content:center; line-height:1.25; }
+.game-secretrule .sr-say.hint { color:#8a4b00; font-weight:800; }
+.game-secretrule .btn.armed { background:#23303a !important; color:#fff !important; border-color:#23303a !important; box-shadow:0 3px 0 #000 !important; }
+.game-secretrule .sr-strip span i { font-style:normal; font-size:.72rem; font-weight:800; color:var(--muted); margin-right:1px; vertical-align:2px; }
+.game-secretrule .sr-ptimer .btn.ghost { display:none; }
+.game-secretrule .sr-sheet { position:fixed; inset:0; z-index:90; background:rgba(20,30,38,.35); display:flex; align-items:flex-end; justify-content:center; }
+.game-secretrule .sr-sheet-in { background:var(--paper); width:min(100%, 640px); border-radius:22px 22px 0 0; padding:18px 18px calc(18px + env(safe-area-inset-bottom)); text-align:center; box-shadow:0 -6px 20px rgba(0,0,0,.18); }
+.game-secretrule .sr-sheet-in h2 { margin:0 0 4px; }
 @keyframes sr-deal { from { transform:translateY(-24px) rotate(-3deg); opacity:0; } to { transform:none; opacity:1; } }
 @keyframes sr-pop { from { transform:scale(.9); opacity:0; } to { transform:none; opacity:1; } }
 @keyframes sr-flip { from { transform:perspective(700px) rotateY(80deg); opacity:.2; } to { transform:none; opacity:1; } }
 /* iPad landscape: keep the keypad and both predict buttons above the fold */
 @media (min-width: 760px) and (max-height: 900px) {
-  .game-secretrule .sr-pad .btn { min-height:48px; }
-  .game-secretrule .sr-slot { height:58px; }
-  .game-secretrule .sr-slots { margin:6px 0 10px; }
-  .game-secretrule .sr-clue { padding:10px 14px 12px; }
-  .game-secretrule .sr-clue .sr-tiles { margin-top:4px; }
-  .game-secretrule .sr-predict .btn.big { min-height:54px; }
+  .game-secretrule .sr-pad { gap:6px; margin-bottom:6px; }
+  .game-secretrule .sr-slots { margin:2px 0 6px; }
+  .game-secretrule .sr-entry { padding-top:6px; padding-bottom:8px; }
+  .game-secretrule .sr-log { max-height:250px; }
+  .game-secretrule .sr-say { min-height:1.4em; }
+  .game-secretrule .sr-clue .sr-tile { height:42px; }
+  .game-secretrule .sr-slot { height:48px; }
+  .game-secretrule .sr-pad .btn { min-height:44px; }
+  .game-secretrule .sr-predict .btn.big { min-height:46px; }
+  .game-secretrule .sr-clue { padding:6px 14px 8px; }
+  .game-secretrule .sr-clue .sr-tiles { margin-top:2px; }
 }
 @media (prefers-reduced-motion: reduce) { .game-secretrule * { animation:none !important; transition:none !important; } }
 @media (max-width: 520px) {
@@ -385,6 +412,21 @@
   .game-secretrule .sr-clue .sr-tiles { margin-top:4px; }
   .game-secretrule .sr-result { padding:8px; }
   .game-secretrule .sr-slots { margin:6px 0 10px; }
+  /* The example stays in view as a slim strip under the header while the page scrolls to the result. */
+  .game-secretrule .sr-layout.ipad { display:block; }
+  .game-secretrule .sr-layout.ipad > .stack { display:contents; }
+  .game-secretrule .sr-layout.ipad > .stack + .stack > :first-child { margin-top:12px; }
+  .game-secretrule .sr-layout.ipad .sr-clue { position:sticky; top:calc(64px + env(safe-area-inset-top)); z-index:5; padding:5px 10px; border-radius:14px; animation:none; }
+  .game-secretrule .sr-layout.ipad .sr-clue .lbl { display:none; }
+  .game-secretrule .sr-layout.ipad .sr-clue .sr-tiles { margin-top:0; gap:6px; }
+  .game-secretrule .sr-layout.ipad .sr-clue .sr-tile { min-width:42px; height:34px; font-size:1.15rem; box-shadow:0 2px 0 #c9b994; }
+  .game-secretrule .sr-layout.ipad .sr-clue .sr-badge { width:30px; height:30px; font-size:1rem; }
+  /* Person mode: a one-line clock (digits and bar), so the answer buttons stay on screen. */
+  .game-secretrule .sr-ptimer { display:flex; align-items:center; gap:10px; padding:6px 12px; }
+  .game-secretrule .sr-ptimer .timer-label, .game-secretrule .sr-ptimer .row { display:none; }
+  .game-secretrule .sr-ptimer .timer-digits { font-size:1.7rem; margin:0; }
+  .game-secretrule .sr-ptimer .timer-bar { flex:1; margin:0; }
+  .game-secretrule .sr-tally .btn { min-height:92px; }
 }
 .rd-secretrule { display:block; width:100%; max-width:380px; height:auto; margin:10px auto; background:#fffdf8; border:2px solid #e4dccd; border-radius:14px; }
 `));
@@ -397,7 +439,21 @@
       let style = TD.store.get('secretrule:style', 'coop');
       let rounds = TD.store.get('secretrule:rounds', 3);
       let makerTurns = TD.store.get('secretrule:makerTurns', 1);
+      let head = TD.store.get('secretrule:head', -1); // Race head start: a player's seat (player.index), or -1
       const SAVE = 'secretrule:save';
+      // Two taps for an action that ends a rule: the first swaps the label to `sure` for ms, the second acts.
+      // Same shape as the planned shared TD.confirmTap, so it can be swapped for it later.
+      const confirmTap = (btn, sure, act, ms = 3000) => {
+        const label = btn.textContent;
+        let armed = 0;
+        const disarm = () => { clearTimeout(armed); armed = 0; btn.textContent = label; btn.classList.remove('armed'); };
+        btn.addEventListener('click', (e) => {
+          if (armed) { disarm(); act(e); return; }
+          btn.textContent = sure; btn.classList.add('armed'); TD.beep('tick');
+          armed = setTimeout(() => { if (btn.isConnected) disarm(); else armed = 0; }, ms);
+        });
+        return btn;
+      };
 
       const extra = h('div', { class: 'stack' });
       const seg = (opts, cur, set) => h('div', { class: 'seg' }, opts.map(([v, label]) =>
@@ -411,7 +467,12 @@
             seg(LEVELS, level, (v) => { level = v; TD.store.set('secretrule:level', v); })));
           extra.appendChild(h('div', null, h('h3', null, 'How to play'),
             seg([['coop', '🤝 Together'], ['race', '🏁 Race']], style, (v) => { style = v; TD.store.set('secretrule:style', v); }),
-            h('p', { class: 'small muted mt' }, style === 'coop' ? 'Work as a team. Count how many tests the family needs.' : 'Take turns testing. First to say the rule correctly scores a point.')));
+            h('p', { class: 'small muted mt' }, style === 'coop' ? 'Work as a team. Count how many tests the family needs.' : 'Take turns testing. Get all four right in Check my idea to score a point.')));
+          if (style === 'race') {
+            extra.appendChild(h('div', null, h('h3', null, 'Head start'),
+              seg([[-1, 'Nobody']].concat(TD.names().map((n, i) => [i, n])), head, (v) => { head = v; TD.store.set('secretrule:head', v); }),
+              h('p', { class: 'small muted mt' }, head >= 0 ? TD.names()[head] + ' scores with 3 of 4 right. Everyone else needs 4.' : 'Everyone needs all 4 right in Check my idea.')));
+          }
           extra.appendChild(h('div', null, h('h3', null, 'Number of rules'),
             seg([[3, '3 rules'], [5, '5 rules']], rounds, (v) => { rounds = v; TD.store.set('secretrule:rounds', v); })));
         } else {
@@ -459,13 +520,13 @@
       // Saved after every step (SAVE key): { mode:'ipad', players, level, style, rounds, scores, round, results, R }
       // with R.rule stored as the rule's id.
       function startIpad(players, saved) {
-        if (saved) { level = saved.level; style = saved.style; rounds = saved.rounds; }
+        if (saved) { level = saved.level; style = saved.style; rounds = saved.rounds; if (saved.head != null) head = saved.head; }
         const lvName = LEVELS.find((x) => x[0] === level)[1];
         const deck = TD.deck('secretrule-' + level, RULES.filter((x) => x.lv === level));
         const G = saved
           ? { scores: saved.scores, round: saved.round, results: saved.results, R: Object.assign({}, saved.R, { rule: RULES.find((x) => x.id === saved.R.rule), fresh: false }) }
           : { scores: players.map(() => 0), round: 0, results: [], R: null };
-        const save = () => TD.store.set(SAVE, { mode: 'ipad', players, level, style, rounds, scores: G.scores, round: G.round, results: G.results,
+        const save = () => TD.store.set(SAVE, { mode: 'ipad', players, level, style, rounds, head, scores: G.scores, round: G.round, results: G.results,
           R: Object.assign({}, G.R, { rule: G.R.rule.id, fresh: false }) });
         let entryEl = null;
 
@@ -482,7 +543,8 @@
           TD.clear(root);
           if (style === 'race') { const sb = TD.scorebar(players); sb.update(G.scores, R.revealed ? -1 : R.turn); root.appendChild(sb); }
           const banner = TD.turnBanner();
-          banner.set(R.revealed ? null : p, R.revealed ? 'The rule is out' : R.check ? p.name + ' is checking an idea' : p.name + "'s turn to test");
+          const scorer = R.revealed && R.judged != null && R.judged >= 0 && style === 'race' ? players[R.judged] : null;
+          banner.set(R.revealed ? scorer : p, R.revealed ? (scorer ? scorer.name + ' cracked it' : 'The rule is out') : R.check ? p.name + ' is checking an idea' : p.name + "'s turn to test");
           root.appendChild(banner);
           root.appendChild(h('div', { class: 'sr-top' },
             h('span', { class: 'chip' }, '🔍 Rule ' + (G.round + 1) + ' of ' + rounds + ' · ' + lvName),
@@ -506,26 +568,56 @@
           if (!R.revealed) right.appendChild(h('div', { class: 'sr-tip' }, h('span', { class: 'i' }, '💡'), h('span', null, tip())));
           right.appendChild(logEl());
           if (!R.revealed && !R.check) {
+            // Show the rule ends the rule for everyone, so it takes two taps. In Race it is the give-up: no point.
+            const show = h('button', { class: 'btn sun' }, '🔓 Show the rule');
+            confirmTap(show, style === 'race' ? 'Sure? Nobody scores' : 'Sure? Tap again to show it', () => {
+              R.revealed = true; TD.beep('good');
+              if (style === 'race') judge(-1); else draw();
+            });
             right.appendChild(h('div', { class: 'sr-actions' },
-              h('button', { class: 'btn ghost', onclick: startCheck }, '🔎 Check my idea'),
-              h('button', { class: 'btn sun', onclick: () => { R.revealed = true; TD.beep('good'); draw(); } }, '🔓 Show the rule')));
-            right.appendChild(h('p', { class: 'small muted center' }, 'Know the rule? Say it out loud, then tap Show the rule.'));
+              h('button', { class: 'btn ghost', onclick: startCheck }, '🔎 Check my idea'), show));
+            right.appendChild(h('p', { class: 'small muted center' }, style === 'race'
+              ? 'Know the rule? Say it out loud, then tap Check my idea. All four right scores a point.'
+              : 'Know the rule? Say it out loud, then tap Show the rule.'));
           }
-          root.appendChild(h('div', { class: 'sr-layout' }, left, right));
+          // On a phone the example sticks under the header as a slim strip (see the CSS for .sr-layout.ipad).
+          root.appendChild(h('div', { class: 'sr-layout ipad' }, left, right));
+          if (R.revealed && !R.glowed) {
+            // The surprises light up one by one: they are the evidence for "Which surprise taught you the most?"
+            R.glowed = true;
+            const sur = Array.from(root.querySelectorAll('.sr-log .sr-row.sur')).reverse();
+            if (sur.length && TD.fx) TD.fx.glowLine(sur, '#d9a52a', { total: 0.3 * sur.length });
+          }
           if (!R.revealed && !R.check) {
-            // The guided turn types a first test for her, so the predict buttons work straight away.
-            let typed = false;
+            // The guided turn asks her to type a first test herself, so she learns the Next number key.
+            const eg = G.R.example.join() === '5,3,1' ? [6, 4, 2] : [5, 3, 1];
+            let t0 = -1;
             tour.start([
               { target: () => root.querySelector('.sr-clue'), text: 'This set fits the secret rule. What could the rule be? Say an idea out loud.', next: true },
-              { target: () => {
-                if (!typed && G.R.entry.some((v) => v === '')) { typed = true; G.R.entry = G.R.example.join() === '1,2,3' ? ['10', '20', '30'] : ['1', '2', '3']; G.R.slot = 0; redrawEntry(); }
-                typed = true;
-                return root.querySelector('.sr-predict');
-              }, text: 'To test an idea, tap three numbers. Here is one: ' + (G.R.example.join() === '1,2,3' ? '10, 20, 30' : '1, 2, 3') + '. Will it fit? Tap what you think.' },
+              { target: () => root.querySelector('.sr-entry'), text: 'To test an idea, type three numbers. Try ' + eg[0] + ', then tap Next number. Then ' + eg[1] + ', Next number, and ' + eg[2] + '.',
+                until: () => { if (t0 < 0) t0 = G.R.tests; return G.R.entry.every((v) => v !== '') || G.R.tests > t0; } },
+              { target: () => root.querySelector('.sr-predict'), text: 'Will your set fit the rule? Tap what you think.', until: () => G.R.tests > t0 },
               { target: () => root.querySelector('.sr-result') || root.querySelector('.sr-log'), text: 'The iPad says if it fits. A surprise means your idea needs to change.', next: true },
-              { target: () => root.querySelector('.sr-actions'), text: 'Think you know the rule? Say it out loud. Then check your idea, or show the rule. Your go.', next: true },
+              { target: () => root.querySelector('.sr-actions'), text: style === 'race'
+                ? 'Think you know the rule? Say it out loud, then check your idea. All four right scores a point. Your go.'
+                : 'Think you know the rule? Say it out loud. Then check your idea, or show the rule. Your go.', next: true },
             ]);
           }
+        }
+
+        // Settle who scores this rule. who = player position, or -1 for nobody.
+        function judge(who, right) {
+          const R = G.R;
+          R.judged = who;
+          if (right != null) R.right = right;
+          const cracked = who >= 0;
+          const before = G.scores.slice();
+          if (style === 'race' && cracked) G.scores[who]++;
+          G.results.push({ text: R.rule.text, tests: R.tests, cracked, by: who });
+          sfx(cracked ? 'chime' : 'tap');
+          draw();
+          const sb = root.querySelector('.scorebar');
+          if (sb) { sb.update(before, -1); rollScores(sb, before, G.scores); }
         }
 
         const TIPS = [
@@ -553,7 +645,7 @@
           const R = G.R;
           const box = h('div', { class: 'sr-log', 'aria-label': 'Test log' });
           const rows = R.log.slice().reverse();
-          rows.forEach((x, i) => box.appendChild(h('div', { class: 'sr-row ' + (x.fit ? 'yes' : 'no') + (i === 0 && R.fresh ? ' new' : '') },
+          rows.forEach((x, i) => box.appendChild(h('div', { class: 'sr-row ' + (x.fit ? 'yes' : 'no') + (i === 0 && R.fresh ? ' new' : '') + (x.pred != null && x.pred !== x.fit ? ' sur' : '') },
             h('span', { class: 'who', style: 'background:' + (x.who >= 0 ? players[x.who].color : '#ccc') }),
             h('span', { class: 'n' }, fmtSet(x.t)),
             x.kind === 'check' ? h('span', { class: 'k' }, '🔎 check') : null,
@@ -571,14 +663,20 @@
             h('button', { class: 'sr-slot' + (v !== '' ? ' filled' : '') + (i === R.slot ? ' on' : ''), 'aria-label': 'Number ' + (i + 1), onclick: () => { R.slot = i; redrawEntry(); } }, v === '' ? '' : v)));
           const pad = h('div', { class: 'sr-pad' });
           [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach((d) => pad.appendChild(h('button', { class: 'btn ghost', onclick: () => typeDigit(d) }, String(d))));
+          pad.appendChild(h('button', { class: 'btn ghost k-zero', onclick: () => typeDigit(0) }, '0'));
           pad.appendChild(h('button', { class: 'btn ghost', 'aria-label': 'Delete', onclick: back }, '⌫'));
-          pad.appendChild(h('button', { class: 'btn ghost', onclick: () => typeDigit(0) }, '0'));
-          pad.appendChild(h('button', { class: 'btn ghost k-sm', onclick: () => { R.slot = (R.slot + 1) % 3; redrawEntry(); } }, 'Next ›'));
+          // A number box never fills itself from the next digit's tap: after 5, the next tap could make 53.
+          // So "Next number" is a full-width key, and the line above the boxes says when to use it.
+          const cur = R.entry[R.slot];
+          pad.appendChild(h('button', { class: 'btn k-next', disabled: R.slot >= 2, onclick: () => { if (R.slot < 2) { R.slot++; TD.beep('tick'); redrawEntry(); } } }, 'Next number ›'));
           const full = R.entry.every((v) => v !== '');
+          const waiting = cur !== '' && R.slot < 2 && Number(cur) * 10 <= 100;
           return h('div', { class: 'card sr-entry' },
-            h('div', { class: 'small muted' }, p.name + ': tap three numbers from 0 to 100'),
+            h('div', { class: 'small sr-say' + (waiting ? ' hint' : ' muted') }, waiting
+              ? 'Just ' + cur + '? Tap Next number.' + (cur === '0' ? '' : cur === '10' ? ' For 100, tap 0.' : ' For ' + cur + '3, tap 3.')
+              : full ? p.name + ': tap a box to change a number.' : p.name + ': tap three numbers from 0 to 100'),
             slots, pad,
-            h('div', { class: 'small', style: 'font-weight:800;margin-bottom:6px' }, 'Will it fit? Tap what you think:'),
+            h('div', { class: 'small', style: 'font-weight:800;margin-bottom:6px' }, full ? 'Will it fit? Tap what you think:' : 'Fill all three boxes. Then tap what you think:'),
             h('div', { class: 'sr-predict' },
               h('button', { class: 'btn big yes', disabled: !full, onclick: () => doTest(true) }, 'I think ✅'),
               h('button', { class: 'btn big no', disabled: !full, onclick: () => doTest(false) }, 'I think ❌')));
@@ -628,7 +726,9 @@
 
         function startCheck() {
           const R = G.R;
-          R.check = { items: challenge(R.rule), i: 0, right: 0, answered: null, by: R.turn };
+          // In Race the Head start player scores with 3 of 4 right; everyone else needs all 4.
+          const need = style === 'race' && head >= 0 && players[R.turn].index === head ? 3 : 4;
+          R.check = { items: challenge(R.rule), i: 0, right: 0, answered: null, by: R.turn, need };
           R.tests++; // a check counts as one test
           draw();
         }
@@ -636,15 +736,22 @@
           const R = G.R, C = R.check, p = players[C.by];
           const wrap = h('div', { class: 'card sr-check center' });
           if (C.i >= C.items.length) {
-            const all = C.right === C.items.length;
-            wrap.appendChild(h('h2', null, all ? '🎯 ' + C.right + ' out of ' + C.items.length : C.right + ' out of ' + C.items.length));
+            const need = Math.min(C.need || C.items.length, C.items.length);
+            const all = C.right >= need;
+            const race = style === 'race';
+            wrap.appendChild(h('h2', null, (all ? '🎯 ' : '') + C.right + ' out of ' + C.items.length));
+            if (all && need < C.items.length) wrap.appendChild(h('p', { class: 'small muted' }, 'Head start: ' + need + ' right is enough for ' + p.name + '.'));
             wrap.appendChild(h('p', null, all
-              ? 'Your idea worked on every set. Say it out loud, then tap Show the rule.'
-              : 'Your idea needs a change. The four sets are now in the log to help you.' + (style === 'race' ? ' Your turn is over.' : '')));
+              ? (race ? 'Your idea works. Say it out loud, then tap Show the rule to score your point.' : 'Your idea worked on every set. Say it out loud, then tap Show the rule.')
+              : 'Your idea needs a change. The four sets are now in the log to help you.' + (race ? ' Your turn is over.' : '')));
             wrap.appendChild(h('div', { class: 'row center mt' },
-              all ? h('button', { class: 'btn sun big', onclick: () => { R.check = null; R.revealed = true; TD.beep('good'); draw(); } }, '🔓 Show the rule') : null,
+              all ? h('button', { class: 'btn sun big', onclick: () => {
+                R.check = null; R.revealed = true; TD.beep('good');
+                // Race: the check is the proof, so the checker scores at once. Together: the table still says if they had it.
+                if (race) judge(C.by, C.right); else draw();
+              } }, race ? '🔓 Show the rule and score' : '🔓 Show the rule') : null,
               h('button', { class: 'btn ' + (all ? 'ghost' : 'primary big'), onclick: () => {
-                if (!all && style === 'race') R.turn = (C.by + 1) % players.length;
+                if (!all && race) R.turn = (C.by + 1) % players.length;
                 R.check = null; draw();
               } }, all ? 'Keep testing' : 'Back to testing')));
             return wrap;
@@ -682,23 +789,22 @@
           const wrap = h('div', { class: 'stack' });
           wrap.appendChild(h('div', { class: 'sr-rulecard' }, h('span', { class: 'tag' }, 'The rule was'), R.rule.text));
           const sur = R.log.filter((x) => x.kind === 'test' && x.pred != null && x.pred !== x.fit).length;
-          wrap.appendChild(h('p', { class: 'center muted' }, 'You used ' + R.tests + (R.tests === 1 ? ' test' : ' tests') + ' and had ' + sur + (sur === 1 ? ' surprise.' : ' surprises.') + ' Which surprise taught you the most?'));
+          wrap.appendChild(h('p', { class: 'center muted' }, 'You used ' + R.tests + (R.tests === 1 ? ' test' : ' tests') + ' and had ' + sur + (sur === 1 ? ' surprise.' : ' surprises.') + (sur ? ' They light up in the log. Which surprise taught you the most?' : ' Which test taught you the most?')));
           if (R.judged == null) {
+            // Together only: Race settles the point by Check my idea (or nobody, after a give-up).
+            // (A Race game saved by an older version can reach here: it keeps the old "who said it?" picker.)
             wrap.appendChild(h('h3', { class: 'center' }, style === 'race' ? 'Who said it correctly?' : 'Did you get it?'));
-            const btns = h('div', { class: 'row center' });
-            if (style === 'race') {
-              players.forEach((p, i) => btns.appendChild(h('button', { class: 'btn', style: 'border-color:' + p.color + ';box-shadow:0 3px 0 ' + p.color, onclick: () => judge(i) }, p.name)));
-              btns.appendChild(h('button', { class: 'btn ghost', onclick: () => judge(-1) }, 'Nobody'));
-            } else {
-              btns.appendChild(h('button', { class: 'btn primary big', onclick: () => judge(1) }, '🙌 We got it'));
-              btns.appendChild(h('button', { class: 'btn ghost big', onclick: () => judge(-1) }, 'Not this time'));
-            }
-            wrap.appendChild(btns);
+            wrap.appendChild(style === 'race'
+              ? h('div', { class: 'row center' }, players.map((p, i) => h('button', { class: 'btn', style: 'border-color:' + p.color + ';box-shadow:0 3px 0 ' + p.color, onclick: () => judge(i) }, p.name)),
+                h('button', { class: 'btn ghost', onclick: () => judge(-1) }, 'Nobody'))
+              : h('div', { class: 'row center' },
+                h('button', { class: 'btn primary big', onclick: () => judge(1) }, '🙌 We got it'),
+                h('button', { class: 'btn ghost big', onclick: () => judge(-1) }, 'Not this time')));
             wrap.appendChild(h('p', { class: 'small muted center' }, 'Close counts if you said the same idea in other words.'));
           } else {
             const msg = R.judged >= 0
-              ? (style === 'race' ? players[R.judged].name + ' cracked it. +1 point.' : 'Cracked in ' + R.tests + (R.tests === 1 ? ' test.' : ' tests.'))
-              : 'This one stays a mystery. Look back at the log: which test would have helped?';
+              ? (style === 'race' ? players[R.judged].name + ' cracked it' + (R.right != null ? ' with ' + R.right + ' of 4 right' : '') + '. +1 point.' : 'Cracked in ' + R.tests + (R.tests === 1 ? ' test.' : ' tests.'))
+              : (style === 'race' ? 'Nobody scores this rule. ' : 'This one stays a mystery. ') + 'Look back at the log: which test would have helped?';
             wrap.appendChild(h('p', { class: 'center', style: 'font-weight:800;font-size:1.15rem' }, msg));
             const last = G.round + 1 >= rounds;
             wrap.appendChild(h('div', { class: 'row center' }, h('button', { class: 'btn primary big', onclick: () => {
@@ -707,17 +813,6 @@
             } }, last ? 'See results' : 'Next rule ›')));
           }
           return wrap;
-          function judge(who) {
-            R.judged = who;
-            const cracked = who >= 0;
-            const before = G.scores.slice();
-            if (style === 'race' && cracked) G.scores[who]++;
-            G.results.push({ text: R.rule.text, tests: R.tests, cracked, by: who });
-            sfx(cracked ? 'chime' : 'tap');
-            draw();
-            const sb = root.querySelector('.scorebar');
-            if (sb) { sb.update(before, -1); rollScores(sb, before, G.scores); }
-          }
         }
 
         function over() {
@@ -742,7 +837,7 @@
             const total = G.results.reduce((s, x) => s + x.tests, 0);
             card.appendChild(h('p', { class: 'muted' }, 'Total tests: ' + total + '.'));
             // Together mode is cooperative: no winner, so no tally.
-            TD.gameOver({ title: cracked.length ? msg + '!' : msg, sub: cracked.length ? 'Total tests: ' + total + ' 🧪' : 'Hidden rules are hard. Next time, test sets you think will get ❌.' });
+            TD.gameOver({ coop: true, title: cracked.length ? msg + '!' : msg, sub: cracked.length ? 'Total tests: ' + total + ' 🧪' : 'Hidden rules are hard. Next time, test sets you think will get ❌.' });
           }
           card.appendChild(list);
           card.appendChild(overButtons(players, startIpad));
@@ -787,7 +882,7 @@
         function pick(maker) {
           TD.clear(root);
           const b = TD.turnBanner(); b.set(maker, 'Secret: only ' + maker.name + ' looks'); root.appendChild(b);
-          const kinds = TD.shuffle(Object.keys(TYPES)).slice(0, 3);
+          const kinds = TD.shuffle(DEALT.slice()).slice(0, 3).concat('train');
           const cards = kinds.map((k) => decks[k].next());
           const grid = h('div', { class: 'sr-ideas' }, cards.map((c) => ideaCard(c, () => confirm(maker, c))));
           const own = h('input', { class: 'field', placeholder: 'Type your rule (only you see it)', maxLength: 80 });
@@ -840,7 +935,8 @@
             fitsN.textContent = R.marks.filter((x) => x).length;
             noN.textContent = R.marks.filter((x) => !x).length;
             TD.clear(strip);
-            R.marks.forEach((x) => strip.appendChild(h('span', { style: 'display:inline-block' }, x ? '✅' : '❌')));
+            // Numbered, so the marks line up with the list of tests on paper.
+            R.marks.forEach((x, i) => strip.appendChild(h('span', { style: 'display:inline-block' }, h('i', null, String(i + 1)), x ? '✅' : '❌')));
             status.textContent = R.marks.length ? 'Tests so far: ' + R.marks.length : 'No tests yet.';
             save({ rule, marks: R.marks });
           };
@@ -862,10 +958,12 @@
             if (last && fxOn()) TD.fx.capture(last, null, { remove: true, sound: 'tap' }).then(paint); else paint();
           };
           timer = TD.timer({ seconds: 300, label: 'Time to crack it', small: true, onDone: () => { status.textContent = "Time's up. One last guess each, then show the rule."; } });
+          timer.classList.add('sr-ptimer'); // no Reset (it would hand out extra time); one line on a phone
+          const show = confirmTap(h('button', { class: 'btn ghost' }, '🔓 Show the rule'), 'Sure? Tap again to show it', () => reveal(maker, rule, R, -1));
           root.appendChild(h('div', { class: 'sr-layout' },
             h('div', { class: 'stack' },
               h('div', { class: 'sr-clue' }, h('div', { class: 'lbl' }, icon + ' How to test'),
-                h('p', { style: 'margin-top:6px;font-weight:700' }, 'Say a number or a word, or draw something. ' + maker.name + ' says "fits" or "doesn\'t fit" and taps a button.')),
+                h('p', { style: 'margin-top:6px;font-weight:700' }, 'Guessers: say a number or a word, or draw something. Write each test on paper under ✅ fits or ❌ doesn\'t fit. ' + maker.name + ' taps the answer here.')),
               h('div', { class: 'sr-tally' },
                 h('button', { class: 'btn yes', onclick: (e) => mark(true, e) }, h('b', null, fitsN), '✅ Fits'),
                 h('button', { class: 'btn no', onclick: (e) => mark(false, e) }, h('b', null, noN), "❌ Doesn't fit")),
@@ -873,11 +971,10 @@
               h('div', { class: 'row center' }, h('button', { class: 'btn ghost', onclick: takeBack }, '↶ Take back'))),
             h('div', { class: 'stack' },
               timer,
-              h('div', { class: 'sr-tip' }, h('span', { class: 'i' }, '💡'), h('span', null, 'Try something you think will NOT fit. That tells you more.')),
               h('div', { class: 'sr-actions' },
-                h('button', { class: 'btn primary', onclick: () => who(maker, rule, R) }, '🙋 Someone guessed it'),
-                h('button', { class: 'btn ghost', onclick: () => reveal(maker, rule, R, -1) }, '🔓 Show the rule')),
-              h('button', { class: 'btn ghost wide', onclick: () => peek(maker, rule) }, '👀 Rule Maker: peek at the rule'))));
+                h('button', { class: 'btn primary', onclick: () => who(maker, rule, R) }, '🙋 Someone guessed it'), show),
+              h('button', { class: 'btn ghost wide', onclick: () => peek(maker, rule) }, '👀 Rule Maker: peek at the rule'),
+              h('div', { class: 'sr-tip' }, h('span', { class: 'i' }, '💡'), h('span', null, 'Try something you think will NOT fit. That tells you more.')))));
           paint();
           tour.part('sr-play', [
             { target: () => root.querySelector('.sr-clue'), text: 'The others take turns: say a number or a word, or draw something.', next: true },
@@ -896,13 +993,14 @@
         }
 
         function who(maker, rule, R) {
+          // Nothing is secret here, so it is a sheet over the game, not a pass cover.
           const others = players.filter((p) => p !== maker);
-          const cov = h('div', { class: 'pass-cover', style: '--pc:#1f4e5f' },
-            h('div', { class: 'pass-in' }, h('div', { class: 'pass-emoji' }, '🙋'), h('h2', null, 'Who guessed it?'),
-              h('p', null, maker.name + ', did they say your rule (or the same idea in other words)?'),
-              h('div', { class: 'row center' }, others.map((p) => h('button', { class: 'btn big', style: 'background:' + p.color + ';color:#fff;border-color:#fff', onclick: () => { cov.remove(); reveal(maker, rule, R, players.indexOf(p)); } }, p.name))),
-              h('button', { class: 'btn', onclick: () => cov.remove() }, 'Not yet, keep going')));
-          document.body.appendChild(cov);
+          const sheet = h('div', { class: 'sr-sheet', onclick: (e) => { if (e.target === sheet) sheet.remove(); } },
+            h('div', { class: 'sr-sheet-in stack' }, h('h2', null, '🙋 Who named it?'),
+              h('p', null, maker.name + ', did they say your rule, or the same idea in other words?'),
+              h('div', { class: 'row center' }, others.map((p) => h('button', { class: 'btn big', style: 'background:' + p.color + ';color:#fff;border-color:' + p.color, onclick: () => { sheet.remove(); reveal(maker, rule, R, players.indexOf(p)); } }, p.name))),
+              h('button', { class: 'btn ghost', onclick: () => sheet.remove() }, 'Not yet, keep going')));
+          root.appendChild(sheet);
         }
 
         function reveal(maker, rule, R, guesser) {
@@ -910,7 +1008,7 @@
           const before = G.scores.slice();
           if (guesser >= 0) { G.scores[guesser] += 2; G.scores[players.indexOf(maker)] += 1; sfx('chime'); }
           TD.clear(root);
-          header(null, guesser >= 0 ? players[guesser].name + ' cracked it' : 'The rule is out');
+          header(guesser >= 0 ? players[guesser] : null, guesser >= 0 ? players[guesser].name + ' cracked it' : 'The rule is out');
           const sb = root.querySelector('.scorebar');
           if (sb) { sb.update(before, -1); rollScores(sb, before, G.scores); }
           const n = R.marks.length;

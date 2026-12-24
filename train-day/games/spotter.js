@@ -120,6 +120,50 @@
     ['🌈', 'Rainbow', 3, 'Where is the Sun? You only see a rainbow with the Sun behind you. Check.'], ['☁️', 'Cloud shaped like an animal', 3, 'Does everyone see the same animal in it? What does each person see?'], ['🏟️', 'Stadium', 3, 'What sport do you think is played there? How many people might fit inside?'], ['⛲', 'Fountain', 3, 'Where do you think the fountain\'s water comes from?'],
     ['🐿️', 'Squirrel', 3, 'Where do you think squirrels keep food for the winter?'], ['🛶', 'Canoe or kayak', 3, 'Would you like to paddle here? Where would you go?'], ['🚂', 'Steam train', 3, 'Why do you think some old steam trains still run today?'], ['🎅', 'Someone dressed as Father Christmas', 3, 'Why do you think they are dressed up? Where could they be going?'],
   ];
+  // What to look for, for squares that are hard to picture before you have seen one. Keyed by label, so cards
+  // saved in earlier versions get them too. Shown in the "Who spotted?" sheet and when a square is held down.
+  const LOOK = {
+    'Square minaret': 'A tall square tower beside a mosque, often with a little roof on top.',
+    'Stork\'s nest': 'A big round heap of sticks on top of a pole, a pylon or a tower.',
+    'White egret': 'A small white bird with a long neck, often walking beside cows.',
+    'Olive trees': 'Short trees with grey-green leaves, planted in neat rows.',
+    'Orange trees': 'Round, dark green trees with orange dots in them.',
+    'Cactus hedge': 'A row of flat, spiky green pads along the edge of a field.',
+    'Eucalyptus trees': 'Tall trees with thin grey-green leaves and peeling bark, often in a long line.',
+    'Young green wheat': 'A field of short, bright green grass growing in rows.',
+    'Metal rods on a roof': 'Steel bars sticking up from the top of a flat roof.',
+    'Small city taxi': 'A small car painted all over in one bright colour, with a sign on its roof.',
+    'Someone in a djellaba': 'A long robe down to the feet, with a pointed hood.',
+    'Sign with Arabic writing': 'Curly, joined-up letters. They are read from right to left.',
+    'Green-tiled roof': 'A sloping roof of shiny green tiles, often on a mosque.',
+    'Bou Regreg river at Rabat': 'A wide river between Rabat and Salé, with small rowing boats on it.',
+    'Mohammed VI Tower': 'A very tall glass tower near Rabat, shaped a bit like a rocket.',
+    'Al Boraq fast train': 'A white and grey train with a long pointed nose and two floors.',
+    'Tifinagh letters': 'Letters made of circles, crosses and lines, often on signs next to Arabic.',
+    'Three-wheeled motorbike': 'A motorbike with a small cart behind it on two back wheels.',
+    'Fruit pickers': 'People on ladders or under trees, filling baskets or sheets with fruit.',
+    'Red earth': 'Fields and hills where the soil is red-brown, not grey or yellow.',
+    'Red walls of Marrakesh': 'Long pink-red walls of earth with square towers.',
+    'Bird of prey': 'A brown bird with wide wings, circling slowly or hovering in one spot.',
+    'Plastic greenhouses': 'Long, low tunnels of white or clear plastic in a field.',
+    'Water canal': 'A straight, narrow channel of water, often with concrete sides.',
+    'Water tower': 'A big tank high up on legs or on a tower, above the houses.',
+    'Long goods train': 'A long train of wagons with no windows and no people.',
+    'Phosphate train': 'A very long train of open wagons full of grey-white rock.',
+    'Cork oak tree': 'An oak tree whose trunk is bare and red-brown where the bark was peeled.',
+    'Old city wall': 'A thick wall of brown or red earth with towers and big gates.',
+    'Weekly market with tents': 'Lots of tents and stalls in an open field, with crowds, cars and donkeys.',
+    'Snow on the High Atlas': 'White tops on the far mountains to the south, near Marrakesh.',
+    'Electricity pylon': 'A tall metal tower that holds up power cables.',
+    'Church tower or spire': 'A tall tower on a church. A spire is a pointed top.',
+    'Wind turbine': 'A tall white pole with three long blades that turn.',
+    'Solar panels': 'Flat, dark blue or black panels on a roof or in a field.',
+    'Vineyard': 'Rows of short, twisty plants tied to wires.',
+    'Level crossing': 'A place where a road crosses the railway, with barriers and lights.',
+  };
+  const lookOf = (cell) => (cell && (cell.look || LOOK[cell.l])) || '';
+  // Her own square (one per card): a word and one of these pictures.
+  const OWN_EMOJI = ['🐦', '🐐', '🌳', '🌸', '🏠', '🕌', '🚗', '🚲', '🧱', '🎈', '⭐', '❓'];
   const MIX = { 4: [7, 6, 3], 5: [10, 9, 5] };
   // Spotter challenges: guess a number about the world outside, then count it together. [text, minutes or 0, count text]
   // Race: the closest guess earns a wild stamp. Team: agree a range (highest at most 2 x lowest + 1); inside it earns one.
@@ -216,17 +260,44 @@
   .game-spotter .sp-cell .tier { position:absolute; top:3px; right:5px; font-size:max(8px, calc(100cqw / var(--n) * .09)); color:#c89a1d; letter-spacing:-1px; }
   .game-spotter .sp-cell.free { background:radial-gradient(circle at 50% 40%, #fff3c4, #f2b632); }
   .game-spotter .sp-cell.marked { background:linear-gradient(180deg, color-mix(in srgb, var(--mc) 16%, white), color-mix(in srgb, var(--mc) 28%, white)); }
-  .game-spotter .sp-cell.marked .e { opacity:.55; }
-  .game-spotter .sp-stamp { position:absolute; top:7%; left:24%; width:52%; aspect-ratio:1; border-radius:50%; border:4px solid var(--mc); color:var(--mc);
-    display:flex; align-items:center; justify-content:center; font-size:calc(100cqw / var(--n) * .3); font-weight:900;
-    transform:rotate(-14deg); background:color-mix(in srgb, var(--mc) 12%, transparent); pointer-events:none; }
+  .game-spotter .sp-cell.marked .e { opacity:.7; }
+  .game-spotter .sp-cell { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+  .game-spotter .sp-cell.own { outline:3px dotted var(--ink); outline-offset:-5px; }
+  .game-spotter .sp-cell .fin { position:absolute; bottom:3px; left:50%; transform:translateX(-50%); background:#3b2a00; color:#fff; font-size:max(10px, calc(100cqw / var(--n) * .1));
+    font-weight:800; border-radius:99px; padding:1px 6px; white-space:nowrap; z-index:2; }
+  .game-spotter .sp-grid.wild .sp-cell.marked, .game-spotter .sp-grid.wild .sp-cell.free { opacity:.45; }
+  .game-spotter .sp-face { background:rgba(255,255,255,.18); color:#fff; border:2px solid rgba(255,255,255,.6); border-radius:99px; min-height:44px; padding:2px 12px;
+    font-weight:800; font-size:.85rem; margin-left:auto; margin-right:8px; position:relative; }
+  .game-spotter .sp-face::after { content:''; position:absolute; inset:-6px -2px; }
+  .game-spotter .sp-ticket { transition:transform .45s cubic-bezier(.3,.8,.3,1); }
+  .game-spotter .sp-ticket.faced { transform:rotate(180deg); }
+  .game-spotter .sp-look { background:#eef6f8; border-radius:12px; padding:8px 12px; font-weight:600; }
+  .game-spotter .sp-guesses { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-top:10px; }
+  .game-spotter .sp-guesses label { display:flex; flex-direction:column; gap:4px; font-weight:800; color:var(--pc, var(--ink)); }
+  .game-spotter .sp-guesses input { font-size:1.4rem; font-weight:800; text-align:center; min-height:52px; border:3px solid var(--pc, var(--line)); border-radius:12px; width:100%; }
+  .game-spotter .sp-locked { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:8px 0; }
+  .game-spotter .sp-locked span { border:2px solid var(--pc, var(--line)); border-radius:99px; padding:4px 12px; font-weight:800; background:#fff; }
+  .game-spotter .sp-real { display:flex; gap:10px; align-items:end; justify-content:center; flex-wrap:wrap; margin-top:10px; }
+  .game-spotter .sp-real label { display:flex; flex-direction:column; gap:4px; font-weight:800; }
+  .game-spotter .sp-real input { font-size:1.4rem; font-weight:800; text-align:center; min-height:52px; width:120px; border:3px solid var(--ink); border-radius:12px; }
+  .game-spotter .sp-msg { min-height:1.4em; text-align:center; font-weight:700; color:#8a2d0e; margin-top:6px; }
+  .game-spotter .sp-day { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; max-height:30vh; overflow:auto; text-align:left; }
+  .game-spotter .sp-day span { border:2px solid var(--mc, var(--line)); border-radius:99px; padding:3px 10px; font-weight:700; font-size:.92rem; background:#fff; }
+  .game-spotter .sp-own-e { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; }
+  .game-spotter .sp-own-e button { font-size:1.7rem; min-height:52px; border-radius:12px; border:2px solid var(--line); background:#fff; }
+  .game-spotter .sp-own-e button.on { border:3px solid var(--rail); background:#e7f1f3; }
+  .game-spotter .sp-stamp { position:absolute; top:4%; left:4%; width:40%; aspect-ratio:1; border-radius:50%; border:3px solid var(--mc); color:#fff;
+    display:flex; align-items:center; justify-content:center; font-size:calc(100cqw / var(--n) * .2); font-weight:900;
+    transform:rotate(-14deg); background:color-mix(in srgb, var(--mc) 85%, black); box-shadow:0 2px 3px rgba(0,0,0,.25); pointer-events:none; z-index:2; }
   .game-spotter .sp-stamp.new { animation:sp-stamp .35s cubic-bezier(.2,1.6,.4,1); }
   @keyframes sp-stamp { from { transform:rotate(-14deg) scale(2.2); opacity:0; } to { transform:rotate(-14deg) scale(1); opacity:1; } }
   .game-spotter .sp-cell.inline { box-shadow:0 0 0 3px #f2b632, 0 0 14px 2px rgba(242,182,50,.9); }
   .game-spotter .sp-wonder { max-width:640px; margin:8px auto 0; display:flex; gap:12px; align-items:center; text-align:left;
-    background:linear-gradient(135deg, #eef6f8, #f4effb); border:2px solid #c9d9e4; border-radius:16px; padding:10px 14px; animation:sp-up .3s ease-out; }
+    background:linear-gradient(135deg, #eef6f8, #f4effb); border:2px solid #c9d9e4; border-radius:16px; padding:10px 14px; }
+  .game-spotter .sp-wonder.new { animation:sp-fade .35s ease-out; }
+  @keyframes sp-fade { from { opacity:0; } to { opacity:1; } }
   .game-spotter .sp-wonder .we { font-size:2.2rem; line-height:1; }
-  .game-spotter .sp-status { text-align:center; font-weight:800; margin:14px 0 6px; }
+  .game-spotter .sp-status { text-align:center; font-weight:800; margin:14px 0 6px; min-height:2.7em; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; }
   .game-spotter .sp-sheet { position:fixed; inset:0; z-index:95; background:rgba(20,30,38,.45); display:flex; align-items:flex-end; justify-content:center; }
   .game-spotter .sp-sheet-in { background:#fff; width:min(560px, 100%); border-radius:22px 22px 0 0; padding:20px 18px calc(22px + env(safe-area-inset-bottom));
     display:flex; flex-direction:column; gap:12px; text-align:center; animation:sp-up .22s ease-out; }
@@ -243,10 +314,14 @@
   .game-spotter .sp-chal .clock { font-size:1.6rem; font-weight:800; font-variant-numeric:tabular-nums; text-align:center; margin:6px 0; }
   .game-spotter .sp-chal .sp-who .btn:not(.on) { background:#fff; color:var(--ink); border:3px solid var(--pc); box-shadow:0 3px 0 color-mix(in srgb, var(--pc) 40%, white); }
   .game-spotter .sp-chal .sp-who .btn.on { opacity:1; outline:3px solid var(--ink); outline-offset:2px; }
-  .game-spotter .sp-cell.wildable { animation:sp-glow 1.4s ease-in-out infinite; }
+  .game-spotter .sp-cell.wildable { animation:sp-glow 2.4s ease-in-out infinite; box-shadow:0 0 0 2px #f2b632; }
+  @media (prefers-reduced-motion: reduce) { .game-spotter .sp-cell.wildable { animation:none; box-shadow:0 0 0 3px #f2b632; } .game-spotter .sp-ticket { transition:none; } }
   @keyframes sp-glow { 50% { box-shadow:0 0 0 3px #f2b632, 0 0 12px rgba(242,182,50,.8); } }
   .rd-spotter { display:block; width:100%; max-width:340px; height:auto; margin:10px auto; }
-  @media (max-width:520px) { .game-spotter .sp-tab { min-height:48px; font-size:.95rem; } }
+  @media (max-width:520px) { .game-spotter .sp-tab { min-height:48px; font-size:.95rem; }
+    .game-spotter .sp-cell { padding:2px; gap:1px; }
+    .game-spotter .sp-cell .e { font-size:calc(100cqw / var(--n) * .28); }
+    .game-spotter .sp-cell .l { font-size:max(11.5px, calc(100cqw / var(--n) * .115)); line-height:1.05; overflow-wrap:anywhere; hyphens:auto; letter-spacing:-.01em; } }
   @media (min-width:900px) and (orientation:landscape) {
     .game-spotter .sp-play { display:grid; grid-template-columns:auto minmax(300px, 1fr); gap:22px; align-items:start; }
     .game-spotter .sp-play .sp-ticket { width:min(600px, calc(100vh - 210px)); margin:0; }
@@ -296,7 +371,7 @@
       <ol>
         <li>Point at it and say it: "Stork, there!"</li>
         <li>Someone else must see it too. If not, it does not count.</li>
-        <li>Tap the square. In Race, tap your name at the top first.</li>
+        <li>Tap the square. Tap who spotted it. In Race, the iPad asks whose card it goes on.</li>
         <li>The square gets a stamp in your colour.</li>
         <li>Read the Wonder question out loud. Talk about it.</li>
       </ol>
@@ -325,6 +400,8 @@
         <li>Near the end of the ride, tap <b>Finish for today</b>.</li>
         <li>No full card in Race? The most lines wins. Then the most stamps.</li>
         <li>Tapped the wrong square? Tap it again to take the stamp off.</li>
+        <li>Not sure what a square looks like? Hold it down.</li>
+        <li><b>↻ Turn</b> on the card turns it round for the person across the table.</li>
       </ul>
       <h3>Choosing the route</h3>
       <p><b>Morocco train</b> has things you can see between Fes and Marrakesh. <b>Any journey</b> works on other trips. A saved card keeps its squares.</p>
@@ -338,7 +415,7 @@
         <li>Storks love the flat, wet farmland round Kenitra.</li>
       </ul>
       <h3>Spotter challenges</h3>
-      <p>Tap <b>Challenge</b> for a guessing job. Everyone guesses first. Then you count out of the window.</p>
+      <p>Tap <b>Challenge</b> for a guessing job. Everyone guesses first and types the guess in. Then you count out of the window, type the real count, and the iPad checks.</p>
       <ul>
         <li><b>Race:</b> say your guesses out loud. The closest guess earns a <b>wild stamp</b>. Equally close? Both earn one.</li>
         <li><b>Team:</b> agree a lowest and a highest number. Double the lowest and add one. The highest can't be more than that.</li>
@@ -353,7 +430,7 @@
       <ul>
         <li>In Team, whoever spots the most squares chooses the next game.</li>
         <li>Draw your own 4 by 4 card on paper. Score a point for each square you see.</li>
-        <li>Add a Morocco square of your own, like "a stork flying". Is the game better?</li>
+        <li>Tap <b>✏️ Add your own square</b> to swap one square for something you choose, like "a stork flying". One per card. Is the game better?</li>
       </ul>
       <h3>Fun facts</h3>
       <ul>
@@ -418,6 +495,9 @@
         return decks[r] || (decks[r] = TD.deck(r === 'any' ? 'spotter:challenge' : 'spotter:challenge:' + r, routeOf(st).challenges));
       };
       let wildMode = false, chIv = null;
+      let ownMode = false;  // choosing a square to swap for her own thing
+      let showFin = false;  // wild mode: "Which finish a line?" was tapped
+      let pressT = 0, pressed = false; // a held square shows what to look for
       const WILD = -3, WILD_C = '#c9911a';
       const stamped = (m) => m >= 0 || m === WILD;
       const slot = () => (st.mode === 'race' ? st.tab : 0);
@@ -541,13 +621,15 @@
             const c = st.cards[i];
             const got = c.marks.filter(stamped).length;
             return h('button', { class: 'sp-tab' + (i === st.tab ? ' on' : ''), style: '--pc:' + p.color,
-              onclick: () => { st.tab = i; wildMode = false; save(); TD.beep('tick'); play(); } },
+              onclick: () => { st.tab = i; wildMode = false; ownMode = false; save(); TD.beep('tick'); play(); } },
               p.name, h('small', null, got + ' spotted' + (c.lines.length ? ' · ' + c.lines.length + ' line' + (c.lines.length > 1 ? 's' : '') : '')));
           })));
         }
         root.appendChild(h('p', { class: 'sp-rule' }, '👉 Point and say it. Someone else has to see it too.'));
 
-        const grid = h('div', { class: 'sp-grid', style: '--n:' + st.size });
+        const grid = h('div', { class: 'sp-grid' + (wildMode || ownMode ? ' wild' : ''), style: '--n:' + st.size });
+        // Wild mode, after "Which finish a line?": empty squares that would complete a line get a small tag.
+        const finishes = (i) => allLines(st.size).some((ln) => ln.includes(i) && ln.every((k) => k === i || card.marks[k] !== -1));
         const inLine = new Set();
         card.lines.forEach((k) => k.split(',').forEach((i) => inLine.add(+i)));
         card.cells.forEach((cell, i) => {
@@ -559,37 +641,59 @@
           const m = card.marks[i];
           const mc = m >= 0 ? st.players[m].color : m === WILD ? WILD_C : null;
           const btn = h('button', {
-            class: 'sp-cell' + (stamped(m) ? ' marked' : '') + (inLine.has(i) ? ' inline' : '') + (wildMode && m === -1 ? ' wildable' : ''),
+            class: 'sp-cell' + (stamped(m) ? ' marked' : '') + (inLine.has(i) ? ' inline' : '') + ((wildMode || ownMode) && m === -1 ? ' wildable' : '') + (cell.own ? ' own' : ''),
             style: mc ? '--mc:' + mc : null,
             'aria-label': cell.l + (m >= 0 ? ', spotted' : m === WILD ? ', wild stamp' : ''),
-            onclick: () => tap(i),
+            onclick: () => { if (pressed) { pressed = false; return; } tap(i); },
           },
           cell.t > 1 ? h('span', { class: 'tier' }, cell.t === 3 ? '★★' : '★') : null,
           h('span', { class: 'e' }, cell.e), h('span', { class: 'l' }, cell.l),
-          stamped(m) ? h('span', { class: 'sp-stamp' + (i === play.justMarked ? ' new' : '') }, m === WILD ? '★' : '✓') : null);
+          stamped(m) ? h('span', { class: 'sp-stamp' + (i === play.justMarked ? ' new' : '') }, m === WILD ? '★' : '✓') : null,
+          wildMode && showFin && m === -1 && finishes(i) ? h('span', { class: 'fin' }, '→ line') : null);
+          // Hold a square to see what to look for.
+          let sx = 0, sy = 0;
+          const clear = () => { clearTimeout(pressT); pressT = 0; };
+          btn.addEventListener('pointerdown', (e) => {
+            clear(); pressed = false; sx = e.clientX; sy = e.clientY;
+            pressT = setTimeout(() => { pressT = 0; pressed = true; lookSheet(cell); }, 550);
+          });
+          btn.addEventListener('pointermove', (e) => { if (pressT && Math.hypot(e.clientX - sx, e.clientY - sy) > 12) clear(); });
+          ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => btn.addEventListener(t, clear));
+          btn.addEventListener('contextmenu', (e) => e.preventDefault());
           grid.appendChild(btn);
         });
+        const freshStamp = play.justMarked >= 0;
         play.justMarked = -1;
 
         const got = card.marks.filter(stamped).length;
         const total = card.cells.filter(Boolean).length;
         // The card is the hero. In iPad landscape the status, challenge and buttons sit beside it instead of below the fold.
         const side = h('div', { class: 'sp-side' });
-        root.appendChild(h('div', { class: 'sp-play' }, h('div', { class: 'sp-ticket', style: '--pc:' + color },
+        // "↻ Face me" turns this card round for the person across the table; remembered per card owner by name.
+        const faceKey = owner ? owner.name : 'team';
+        const faced = !!(st.face && st.face[faceKey]);
+        const ticket = h('div', { class: 'sp-ticket' + (faced ? ' faced' : ''), style: '--pc:' + color },
           h('div', { class: 'sp-head' }, h('span', null, '🔭 ' + (owner ? owner.name + "'s card" : 'Team card')),
+            h('button', { class: 'sp-face', 'aria-label': 'Turn the card round', onclick: () => {
+              st.face = Object.assign({}, st.face, { [faceKey]: !(st.face && st.face[faceKey]) }); save();
+              ticket.classList.toggle('faced', !!st.face[faceKey]); sfx('tap');
+            } }, '↻ Turn'),
             h('span', null, '✓ ' + got + ' of ' + total)),
-          grid), side));
+          grid);
+        root.appendChild(h('div', { class: 'sp-play' }, ticket, side));
 
         let status;
-        if (wildMode) status = '⭐ Tap an empty square for your wild stamp. Which is hardest to see? Which finishes a line?';
+        if (ownMode) status = '✏️ Tap an empty square to swap it for your own thing.';
+        else if (wildMode) status = '⭐ Tap an empty square for your wild stamp. Which is hardest to see? Which finishes a line?';
         else if (flash) status = flash;
         else if (card.full) status = '🎉 Full card! ' + (multi ? (st.dayWinner === owner.name ? owner.name + ' wins the day.' : st.dayWinner + ' was first to a full card.') : 'Every square spotted.');
         else if (card.lines.length) status = '⭐ Lines: ' + card.lines.length + '. Keep going for a full card.';
         else status = 'Fill a row, a column or a diagonal to make a line.';
         flash = null;
-        side.appendChild(h('div', { class: 'sp-status' }, status));
+        side.appendChild(h('div', { class: 'sp-status' }, status,
+          wildMode && !showFin ? h('button', { class: 'btn ghost', onclick: () => { showFin = true; TD.beep('tick'); play(); } }, 'Which finish a line?') : null));
         if (st.wonder && st.wonder.card === (multi ? st.tab : 0)) {
-          side.appendChild(h('div', { class: 'sp-wonder' }, h('span', { class: 'we' }, st.wonder.e),
+          side.appendChild(h('div', { class: 'sp-wonder' + (freshStamp ? ' new' : '') }, h('span', { class: 'we' }, st.wonder.e),
             h('div', null, h('b', null, '🔭 Wonder: '), st.wonder.w)));
         }
         if (!multi) {
@@ -600,15 +704,17 @@
         if (st.ch) side.appendChild(challengePanel());
         const w = wildLeft();
         side.appendChild(h('div', { class: 'row center mt sp-btns' },
-          w && !card.full ? h('button', { class: 'btn sun sp-wildbtn', onclick: () => { wildMode = !wildMode; TD.beep('tick'); play(); } },
+          w && !card.full && !ownMode ? h('button', { class: 'btn sun sp-wildbtn', onclick: () => { wildMode = !wildMode; showFin = false; TD.beep('tick'); play(); } },
             wildMode ? 'Cancel wild stamp' : '⭐ Use a wild stamp (' + w + ')') : null,
+          !card.own && !card.full && !wildMode ? h('button', { class: 'btn ghost sp-ownbtn', onclick: () => { ownMode = !ownMode; TD.beep('tick'); play(); } },
+            ownMode ? 'Cancel' : '✏️ Add your own square') : null,
           st.ch ? null : h('button', { class: 'btn primary', onclick: newChallenge }, '🎯 Challenge'),
           h('button', { class: w ? 'btn ghost' : 'btn sun', onclick: finishDay }, 'Finish for today'),
           h('button', { class: 'btn ghost', onclick: askNew }, 'New cards')));
         tour.start([
           multi ? { target: () => root.querySelector('.sp-tabs'), text: 'Everyone has a card. Tap a name to show that card.', next: true } : null,
           { target: () => root.querySelector('.sp-ticket'), text: 'Look out of the window for the things on this card.', next: true },
-          { target: () => root.querySelector('.sp-cell:not(.marked):not(.free)'), text: 'See one? Point and say it. Someone else must see it too. Then tap it.', next: true },
+          { target: () => root.querySelector('.sp-cell:not(.marked):not(.free)'), text: 'See one? Point and say it. Someone else must see it too. Then tap it. Not sure what it looks like? Hold the square down.', next: true },
           { target: () => root.querySelector('.sp-status'), text: 'Fill a row, a column or a diagonal to make a line.', next: true },
           { target: () => root.querySelector('.sp-btns'), text: 'Challenge is a counting game. Finish for today ends the game. Your cards stay saved. Your go.', next: true },
         ].filter(Boolean));
@@ -623,20 +729,24 @@
         const el = root.querySelector('.sp-chal');
         if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       }
-      function endChallenge(winners) {
+      function endChallenge(winners, msg) {
         if (chIv) { clearInterval(chIv); chIv = null; }
         if (!st.wild) st.wild = Array(st.cards.length).fill(0);
         winners.forEach((k) => { st.wild[k] = (st.wild[k] || 0) + 1; });
         st.ch = null; save();
         if (winners.length) {
           const names = st.mode === 'race' ? winners.map((k) => st.players[k].name).join(' and ') : 'The team';
-          flash = '⭐ ' + names + (winners.length > 1 || st.mode !== 'race' ? ' earn' : ' earns') + ' a wild stamp. Put it on any empty square. Choose carefully.';
-        }
+          flash = (msg ? msg + ' ' : '') + '⭐ ' + names + (winners.length > 1 && st.mode === 'race' ? ' earn' : ' earns') + ' a wild stamp. Put it on any empty square. Choose carefully.';
+        } else if (msg) flash = msg;
         play();
         // The wild stamp arrives on its button, where it will be used.
         const wb = root.querySelector('.sp-wildbtn');
         if (winners.length && wb && TD.fx) TD.fx.pop(wb, { scale: 1.15, sound: 'chime' });
       }
+      // Round 6: guesses are typed into the iPad before the count, so nobody has to remember them, and the iPad names
+      // the closest. c.g = one guess per player (Race); c.lo / c.hi = the team's range. Challenges saved by older
+      // versions (no c.g or c.lo) still end with the old "who was closest?" buttons.
+      const num = (v) => { const n = parseInt(String(v == null ? '' : v).replace(/[^0-9]/g, ''), 10); return Number.isFinite(n) ? n : null; };
       function challengePanel() {
         if (chIv) { clearInterval(chIv); chIv = null; }
         const c = st.ch;
@@ -644,33 +754,92 @@
         const [q, mins, countText] = list[c.i] || list[0];
         const race = st.mode === 'race';
         const box = h('div', { class: 'sp-chal' }, h('h3', null, '🎯 Spotter challenge'), h('div', { class: 'q' }, q));
+        const field = (val, label, color, onIn) => {
+          const inp = h('input', { type: 'text', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 5, autocomplete: 'off', value: val == null ? '' : String(val), 'aria-label': label });
+          inp.addEventListener('input', () => { inp.value = inp.value.replace(/[^0-9]/g, ''); onIn(num(inp.value)); });
+          return h('label', { style: color ? '--pc:' + color : null }, label, inp);
+        };
         if (c.phase === 'guess') {
-          box.appendChild(h('p', { class: 'small mt' }, race
-            ? 'Everyone says a guess out loud before you count. Write the guesses down so nobody can change theirs.'
-            : 'Agree a range together: a lowest and a highest number. Double the lowest and add one: the highest can be no more than that. Write it down.'));
-          box.appendChild(h('div', { class: 'row center mt' },
-            h('button', { class: 'btn primary', onclick: () => {
-              c.phase = 'count'; if (mins) c.end = Date.now() + mins * 60000; save(); TD.beep('good'); play();
-            } }, mins ? 'Guesses made: start the ' + mins + '-minute count' : 'Guesses made: count now'),
-            h('button', { class: 'btn ghost', onclick: () => endChallenge([]) }, 'Skip')));
+          const msg = h('div', { class: 'sp-msg', role: 'status' });
+          const go = h('button', { class: 'btn primary' }, mins ? 'Guesses locked: start the ' + mins + '-minute count' : 'Guesses locked: count now');
+          let check;
+          if (race) {
+            if (!c.g) c.g = st.players.map(() => null);
+            box.appendChild(h('p', { class: 'small mt' }, 'Everyone says a guess out loud, then types it here. Nobody can change a guess once the count starts.'));
+            box.appendChild(h('div', { class: 'sp-guesses' }, st.players.map((p, k) => field(c.g[k], p.name, p.color, (n) => { c.g[k] = n; save(); check(); }))));
+            check = () => { const miss = st.players.filter((_, k) => c.g[k] == null); msg.textContent = miss.length ? 'Waiting for ' + miss.map((p) => p.name).join(' and ') + '.' : ''; go.disabled = !!miss.length; };
+          } else {
+            box.appendChild(h('p', { class: 'small mt' }, 'Agree a range together: a lowest and a highest number. Double the lowest and add one: the highest can be no more than that.'));
+            box.appendChild(h('div', { class: 'sp-guesses' },
+              field(c.lo, 'Lowest', null, (n) => { c.lo = n; save(); check(); }),
+              field(c.hi, 'Highest', null, (n) => { c.hi = n; save(); check(); })));
+            check = () => {
+              let t = '';
+              if (c.lo == null || c.hi == null) t = c.lo != null ? 'With ' + c.lo + ' as the lowest, the highest can be up to ' + (2 * c.lo + 1) + '.' : '';
+              else if (c.hi < c.lo) t = 'The highest must be at least the lowest.';
+              else if (c.hi > 2 * c.lo + 1) t = 'Too wide. With ' + c.lo + ' as the lowest, the highest can be up to ' + (2 * c.lo + 1) + '.';
+              msg.textContent = t;
+              go.disabled = !(c.lo != null && c.hi != null && c.hi >= c.lo && c.hi <= 2 * c.lo + 1);
+            };
+          }
+          go.onclick = () => { if (go.disabled) return; c.phase = 'count'; if (mins) c.end = Date.now() + mins * 60000; save(); TD.beep('good'); play(); };
+          check();
+          box.appendChild(msg);
+          box.appendChild(h('div', { class: 'row center mt' }, go, h('button', { class: 'btn ghost', onclick: () => endChallenge([]) }, 'Skip')));
           return box;
         }
+        const typed = race ? Array.isArray(c.g) && c.g.every((x) => x != null) : c.lo != null && c.hi != null;
+        if (typed) box.appendChild(h('div', { class: 'sp-locked' }, race
+          ? st.players.map((p, k) => h('span', { style: '--pc:' + p.color }, p.name + ': ' + c.g[k]))
+          : h('span', null, 'Your range: ' + c.lo + ' to ' + c.hi)));
+        // The real count is asked for when the time is up, or at once for challenges with no clock.
+        const checkBox = h('div');
+        const showCheck = () => {
+          if (!typed || checkBox.firstChild) return;
+          let real = null;
+          const ok = h('button', { class: 'btn primary', disabled: true }, 'Check');
+          checkBox.appendChild(h('div', { class: 'sp-real' }, field(null, 'Real count', null, (n) => { real = n; ok.disabled = n == null; }), ok));
+          ok.onclick = () => {
+            if (real == null) return;
+            if (race) {
+              const d = c.g.map((x) => Math.abs(x - real));
+              const min = Math.min(...d);
+              const win = d.map((x, k) => (x === min ? k : -1)).filter((k) => k >= 0);
+              const who = win.map((k) => st.players[k].name + ' (' + c.g[k] + ')').join(' and ');
+              endChallenge(win, 'Real count: ' + real + '. Closest: ' + who + '.');
+            } else if (real >= c.lo && real <= c.hi) endChallenge([0], 'Real count: ' + real + '. Inside your range of ' + c.lo + ' to ' + c.hi + '.');
+            else endChallenge([], 'Real count: ' + real + '. Your range was ' + c.lo + ' to ' + c.hi + '. Not this time: try a better range next challenge.');
+          };
+        };
         if (mins) {
           const clock = h('div', { class: 'clock' });
           const tick = () => {
             const left = Math.max(0, Math.round((c.end - Date.now()) / 1000));
             clock.textContent = left ? '⏱️ ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' left' : '⏱️ Time is up. Stop counting.';
             if (!left && !c.rang) { c.rang = true; save(); TD.beep('done'); }
-            if (!left && chIv) { clearInterval(chIv); chIv = null; }
+            if (!left) { if (chIv) { clearInterval(chIv); chIv = null; } showCheck(); if (early) early.remove(); }
           };
+          const early = typed ? h('button', { class: 'btn ghost', onclick: () => { early.remove(); showCheck(); } }, 'We have counted') : null;
+          box.appendChild(clock);
+          box.appendChild(h('p', { class: 'small' }, countText || 'Count together. Point and say each one out loud, so everyone agrees on the number.'));
+          if (early) box.appendChild(h('div', { class: 'row center' }, early));
+          box.appendChild(checkBox);
           tick();
           if (Date.now() < c.end) chIv = setInterval(tick, 1000);
-          box.appendChild(clock);
+        } else {
+          box.appendChild(h('p', { class: 'small' }, countText || 'Count together. Point and say each one out loud, so everyone agrees on the number.'));
+          box.appendChild(checkBox);
+          showCheck();
         }
-        box.appendChild(h('p', { class: 'small' }, countText || 'Count together. Point and say each one out loud, so everyone agrees on the number.'));
+        if (typed) {
+          box.appendChild(h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: () => endChallenge([]) }, 'Skip')));
+          return box;
+        }
+        // A challenge saved by an older version: the guesses were on paper, so the table picks the closest.
         if (race) {
           const pick = h('div', { class: 'sp-who mt' });
           const give = h('button', { class: 'btn primary' });
+          if (!Array.isArray(c.picks)) c.picks = [];
           const draw = () => {
             TD.clear(pick);
             st.players.forEach((p, k) => pick.appendChild(h('button', {
@@ -694,9 +863,46 @@
         return box;
       }
 
+      // Hold a square: what to look for. A tap on the backdrop just after the hold (the finger lifting) is ignored.
+      function lookSheet(cell) {
+        if (!cell) return;
+        const t0 = Date.now();
+        const s = h('div', { class: 'sp-sheet', onclick: (e) => { if (e.target === s && Date.now() - t0 > 600) s.remove(); } },
+          h('div', { class: 'sp-sheet-in' }, h('div', { class: 'big-e' }, cell.e), h('h2', null, cell.l),
+            h('p', { class: 'sp-look' }, lookOf(cell) || 'Point and say it when you see one. Someone else has to see it too.'),
+            h('button', { class: 'btn primary big', onclick: () => s.remove() }, 'OK')));
+        root.appendChild(s);
+        sfx('tap');
+      }
+
+      // Her own square: swap one empty square per card for something she chooses.
+      function ownSheet(i) {
+        const card = st.cards[st.mode === 'race' ? st.tab : 0];
+        let e = OWN_EMOJI[0];
+        const inp = h('input', { class: 'field', type: 'text', maxlength: 26, placeholder: 'a stork flying', 'aria-label': 'Your square' });
+        const pics = h('div', { class: 'sp-own-e' });
+        const drawPics = () => { TD.clear(pics); OWN_EMOJI.forEach((x) => pics.appendChild(h('button', { class: x === e ? 'on' : '', 'aria-label': 'Picture ' + x, onclick: () => { e = x; drawPics(); } }, x))); };
+        drawPics();
+        const ok = h('button', { class: 'btn primary big', onclick: () => {
+          const l = inp.value.trim();
+          if (!l) { inp.focus(); if (TD.fx) TD.fx.shake(inp); return; }
+          card.cells[i] = { e, l, t: 1, w: 'This is your own square. Why did you choose it? Is it easier or harder to find than the others?', own: true };
+          card.own = true; ownMode = false; save(); s.remove();
+          play();
+          const cellEl = root.querySelector('.sp-grid') && root.querySelector('.sp-grid').children[i];
+          if (cellEl && TD.fx) TD.fx.pop(cellEl, { scale: 1.12, sound: 'place' });
+        } }, 'Put it on the card');
+        const s = sheet(h('h2', null, 'Your own square'),
+          h('p', { class: 'muted' }, 'Swap "' + card.cells[i].l + '" for something you think you will see. One per card.'),
+          inp, pics, h('div', { class: 'row center' }, ok, h('button', { class: 'btn ghost big', onclick: () => s.remove() }, 'Cancel')));
+        setTimeout(() => inp.focus(), 50);
+      }
+
       function mark(i, who, from) {
         const card = st.cards[st.mode === 'race' ? st.tab : 0];
         card.marks[i] = who.index;
+        if (!card.times) card.times = {};
+        card.times[i] = Date.now();
         const cell = card.cells[i];
         st.wonder = cell.w ? { e: cell.e, w: cell.w, card: st.mode === 'race' ? st.tab : 0 } : null;
         save();
@@ -706,14 +912,53 @@
         showStamp(i, ev, who.color, who.name, from);
       }
 
+      // The sheet that asks before a stamp goes on: who spotted it (Team), or whose card it goes on (Race).
+      function spottedSheet(i) {
+        const multi = st.mode === 'race';
+        const card = st.cards[multi ? st.tab : 0];
+        const cell = card.cells[i];
+        const look = lookOf(cell);
+        if (!multi) {
+          const s = sheet(h('div', { class: 'big-e' }, cell.e), h('h2', null, 'Who spotted "' + cell.l + '"?'),
+            look ? h('p', { class: 'sp-look' }, '👀 ' + look) : null,
+            h('p', { class: 'muted' }, 'Did someone else see it too?'),
+            h('div', { class: 'sp-who' }, st.players.map((p) =>
+              h('button', { class: 'btn big', style: '--pc:' + p.color, onclick: (e) => { const from = fxOn() ? TD.fx.where(e.currentTarget) : null; s.remove(); mark(i, p, from); } }, p.name))),
+            h('button', { class: 'btn ghost', onclick: () => s.remove() }, 'Cancel'));
+          return;
+        }
+        const owner = st.players[st.tab];
+        // Other cards with the same square still empty: "It was Appa" puts the stamp on Appa's card instead.
+        const others = st.players.map((p, k) => {
+          if (k === st.tab) return null;
+          const j = st.cards[k].cells.findIndex((x) => x && x.l === cell.l);
+          return j >= 0 && st.cards[k].marks[j] === -1 ? { p, k, j } : null;
+        }).filter(Boolean);
+        const s = sheet(h('div', { class: 'big-e' }, cell.e),
+          h('h2', null, 'Stamp "' + cell.l + '" on ', h('span', { style: 'color:' + owner.color }, owner.name + '’s'), ' card?'),
+          look ? h('p', { class: 'sp-look' }, '👀 ' + look) : null,
+          h('p', { class: 'muted' }, 'Did someone else see it too?'),
+          h('div', { class: 'sp-who' }, h('button', { class: 'btn big', style: '--pc:' + owner.color,
+            onclick: (e) => { const from = fxOn() ? TD.fx.where(e.currentTarget) : null; s.remove(); mark(i, owner, from); } }, '✓ Yes, ' + owner.name + ' saw it')),
+          others.length ? h('div', { class: 'sp-who' }, others.map((o) => h('button', { class: 'btn', style: '--pc:' + o.p.color,
+            onclick: () => { s.remove(); st.tab = o.k; wildMode = false; ownMode = false; save(); mark(o.j, o.p, null); } }, 'It was ' + o.p.name + ': stamp ' + o.p.name + '’s card'))) : null,
+          h('button', { class: 'btn ghost', onclick: () => s.remove() }, 'Cancel'));
+      }
+
       function tap(i) {
         const multi = st.mode === 'race';
         const card = st.cards[multi ? st.tab : 0];
         const cell = card.cells[i];
+        if (ownMode) {
+          if (card.marks[i] === -1) ownSheet(i); else if (TD.fx) TD.fx.shake(root.querySelector('.sp-grid').children[i], { sound: 'nope' });
+          return;
+        }
         if (wildMode && card.marks[i] === -1 && wildLeft()) {
-          wildMode = false;
+          wildMode = false; showFin = false;
           st.wild[slot()]--;
           card.marks[i] = WILD;
+          if (!card.times) card.times = {};
+          card.times[i] = Date.now();
           save();
           play.justMarked = i;
           const owner = multi ? st.players[st.tab] : null;
@@ -730,6 +975,7 @@
               h('button', { class: 'btn primary big', onclick: () => {
                 if (card.marks[i] === WILD) { if (!st.wild) st.wild = Array(st.cards.length).fill(0); st.wild[slot()]++; }
                 card.marks[i] = -1;
+                if (card.times) delete card.times[i];
                 // A removed stamp can break lines; recount them.
                 card.lines = card.lines.filter((k) => k.split(',').every((x) => card.marks[+x] !== -1));
                 if (card.full && st.mode === 'race' && st.dayWinner === st.players[st.tab].name) st.dayWinner = null;
@@ -743,12 +989,7 @@
               h('button', { class: 'btn ghost big', onclick: () => s.remove() }, 'Keep it')));
           return;
         }
-        if (multi) { mark(i, st.players[st.tab]); return; }
-        const s = sheet(h('div', { class: 'big-e' }, cell.e), h('h2', null, 'Who spotted "' + cell.l + '"?'),
-          h('p', { class: 'muted' }, 'Did someone else see it too?'),
-          h('div', { class: 'sp-who' }, st.players.map((p) =>
-            h('button', { class: 'btn big', style: '--pc:' + p.color, onclick: (e) => { const from = fxOn() ? TD.fx.where(e.currentTarget) : null; s.remove(); mark(i, p, from); } }, p.name))),
-          h('button', { class: 'btn ghost', onclick: () => s.remove() }, 'Cancel'));
+        spottedSheet(i);
       }
 
       // The train has arrived (or you have had enough): end with the Talk-about-it card even if no card is full.
@@ -770,7 +1011,18 @@
           sub = 'Your team spotted ' + spotted(c0) + ' of ' + total + ' squares' + (c0.lines.length ? ' and made ' + c0.lines.length + ' line' + (c0.lines.length > 1 ? 's' : '') : '') + '. '
             + 'Spotted: ' + st.players.map((p) => p.name + ' ' + c0.marks.filter((m) => m === p.index).length).join(' · ') + '.';
         }
+        // The day in order: every stamp with the time it went on (stamps from older versions have no time).
+        const fmtT = (t) => { const d = new Date(t); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
+        const day = [];
+        st.cards.forEach((c) => Object.keys(c.times || {}).forEach((k) => {
+          const m = c.marks[+k], cell = c.cells[+k];
+          if (!cell || !stamped(m)) return;
+          day.push({ t: c.times[k], e: cell.e, l: cell.l, mc: m >= 0 ? st.players[m].color : WILD_C });
+        }));
+        day.sort((a, b) => a.t - b.t);
         const s = sheet(h('div', { class: 'big-e' }, '🔭'), h('h2', null, 'Finish for today?'),
+          day.length ? h('div', null, h('p', { class: 'small' }, h('b', null, 'Your day: '), 'what was the turning point?'),
+            h('div', { class: 'sp-day' }, day.map((x) => h('span', { style: '--mc:' + x.mc }, fmtT(x.t) + ' ' + x.e + ' ' + x.l)))) : null,
           h('p', { class: 'muted' }, 'You will see the result and two questions to talk about. Your cards stay saved.'),
           h('div', { class: 'row center' },
             // Team play is cooperative: no winner, so no tally. Race passes the winner for today's tally.
@@ -782,12 +1034,12 @@
         const s = sheet(h('div', { class: 'big-e' }, '🔭'), h('h2', null, 'Start new cards?'),
           h('p', { class: 'muted' }, 'The cards you have now will be cleared.'),
           h('div', { class: 'row center' },
-            h('button', { class: 'btn primary big', onclick: () => { s.remove(); if (chIv) { clearInterval(chIv); chIv = null; } wildMode = false; TD.store.del(KEY); st = null; setup(); } }, 'Yes, new cards'),
+            h('button', { class: 'btn primary big', onclick: () => { s.remove(); if (chIv) { clearInterval(chIv); chIv = null; } wildMode = false; ownMode = false; TD.store.del(KEY); st = null; setup(); } }, 'Yes, new cards'),
             h('button', { class: 'btn ghost big', onclick: () => s.remove() }, 'Keep playing')));
       }
 
       if (st && st.cards && st.players) play(); else setup();
-      return () => { if (chIv) clearInterval(chIv); timeouts.forEach(clearTimeout); extras.forEach((x) => x.remove()); tour.stop(); };
+      return () => { if (chIv) clearInterval(chIv); clearTimeout(pressT); timeouts.forEach(clearTimeout); extras.forEach((x) => x.remove()); tour.stop(); };
     },
   });
 })();

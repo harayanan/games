@@ -66,12 +66,14 @@ TD.register({
     <hr>
     <h3>Guess first</h3>
     <p>Turn on <b>🔮 Guess first</b> for a harder game. Before someone answers, the others guess out loud. Who was closest? Why did you guess that?</p>
+    <p>Tap the name of the closest guesser under the card. At the end you see the best guessers.</p>
     <h3>More buttons</h3>
     <ul>
       <li><b>Dig deeper</b> gives a follow-up question for a good answer.</li>
       <li>The <b>categories</b> at the top pick a kind of question. <b>Mix</b> uses all of them.</li>
       <li>Tap the heart to keep a question. Find it under <b>Favourites</b>.</li>
-      <li><b>Ask a parent</b> cards are for the grown-ups to answer.</li>
+      <li><b>Ask a parent</b> cards are for the grown-ups to answer. The youngest asks. Tap the name on the card to change who asks.</li>
+      <li><b>↻ Turn card</b> turns the card round for the person across the table.</li>
       <li>Tap <b>Back</b> to see the card before.</li>
       <li>Done? Tap <b>We’re done talking</b>.</li>
     </ul>
@@ -118,6 +120,7 @@ TD.register({
     const { h } = TD;
     if (!document.getElementById('css-talk')) {
       document.head.appendChild(h('style', { id: 'css-talk' }, `
+.game-talk { overflow-x: clip; }
 .game-talk .talk-cats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .game-talk .talk-cat { --cc: var(--rail); border: 2px solid color-mix(in srgb, var(--cc) 35%, white); background: var(--paper); border-radius: 999px; padding: 8px 14px; min-height: 44px; font-weight: 800; font-size: .95rem; }
 .game-talk .talk-cat.on { background: var(--cc); border-color: var(--cc); color: #fff; box-shadow: 0 3px 0 color-mix(in srgb, var(--cc) 70%, black); }
@@ -130,8 +133,23 @@ TD.register({
 .game-talk .talk-deck::after { transform: rotate(-1.5deg) translate(3px, 3px); opacity: .8; }
 .game-talk .tk-qcard { --cc: var(--rail); position: relative; z-index: 1; background: #fff; border: 3px solid var(--ink); border-radius: 24px; box-shadow: 0 6px 0 var(--ink);
   min-height: 300px; display: flex; flex-direction: column; overflow: hidden; transform-origin: 50% 50%; }
-.game-talk .talk-band { background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 88%, white), var(--cc)); color: #fff; padding: 12px 70px 12px 18px; display: flex; align-items: center; gap: 12px; }
-.game-talk .talk-band .tag { font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: .9rem; }
+.game-talk .talk-band { background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 88%, white), var(--cc)); color: #fff; padding: 12px 70px 12px 14px; display: flex; align-items: center; gap: 12px; }
+.game-talk .talk-band .tag { font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: .78rem; opacity: .92; }
+.game-talk .tk-btxt { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.game-talk .tk-who { --pc: #888; display: inline-flex; align-items: center; gap: 8px; border: 2px solid #fff; border-radius: 999px; padding: 4px 14px 4px 6px; min-height: 40px;
+  background: color-mix(in srgb, var(--pc) 80%, black); color: #fff; font-weight: 800; font-size: 1.15rem; line-height: 1.15; text-align: left; box-shadow: 0 2px 0 rgba(0,0,0,.18); }
+.game-talk .tk-who .dot { width: 22px; height: 22px; border-radius: 50%; background: var(--pc); box-shadow: 0 0 0 2px #fff; flex: none; }
+.game-talk button.tk-who { cursor: pointer; }
+.game-talk .tk-top { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-bottom: 8px; }
+.game-talk .tk-top .btn { min-height: 44px; padding: 6px 14px; font-size: .95rem; }
+.game-talk .talk-deck { transition: transform .45s cubic-bezier(.3,.8,.3,1); }
+.game-talk .talk-deck.tk-turned { transform: rotate(180deg); }
+.game-talk .tk-best { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 18px; font-weight: 800; }
+.game-talk .tk-best .btn { --pc: #888; min-height: 44px; padding: 6px 14px; border: 3px solid var(--pc); background: #fff; color: var(--ink); box-shadow: 0 3px 0 color-mix(in srgb, var(--pc) 40%, white); }
+.game-talk .tk-best .btn.on { background: color-mix(in srgb, var(--pc) 80%, black); color: #fff; box-shadow: 0 3px 0 color-mix(in srgb, var(--pc) 60%, black); }
+.game-talk .tk-short { display: none; }
+@media (max-width: 420px) { .game-talk .tk-long { display: none; } .game-talk .tk-short { display: inline; } }
+@media (prefers-reduced-motion: reduce) { .game-talk .talk-deck { transition: none; } }
 .game-talk .talk-emoji { width: 52px; height: 52px; border-radius: 50%; background: rgba(255,255,255,.95); display: flex; align-items: center; justify-content: center; font-size: 1.8rem; box-shadow: inset 0 -3px 0 rgba(0,0,0,.08), 0 2px 4px rgba(0,0,0,.15); flex: none; }
 .game-talk .talk-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 22px 22px 26px; gap: 12px;
   background: radial-gradient(circle at 85% 110%, color-mix(in srgb, var(--cc) 12%, white) 0 30%, transparent 31%), radial-gradient(circle at 8% 100%, color-mix(in srgb, var(--cc) 8%, white) 0 18%, transparent 19%); }
@@ -149,7 +167,7 @@ TD.register({
 .game-talk .talk-anim { animation: talk-deal .42s cubic-bezier(.2,.8,.3,1); }
 @keyframes talk-deal { 0% { transform: translate(40px, -18px) rotateY(-70deg) rotate(6deg); opacity: .2; } 100% { transform: none; opacity: 1; } }
 .rd-talk svg { width: 100%; max-width: 420px; height: auto; display: block; margin: 8px auto; }
-@media (min-width: 700px) { .game-talk .tk-qcard { min-height: min(44vh, 460px); } .game-talk .talk-q { font-size: 2.1rem; max-width: 30ch; } .game-talk .talk-body { padding: 28px 34px 32px; gap: 16px; } .game-talk .talk-body .sub { font-size: 1.08rem; } }
+@media (min-width: 700px) { .game-talk .tk-qcard { min-height: min(38vh, 420px); } .game-talk .talk-q { font-size: 2.1rem; max-width: 30ch; } .game-talk .talk-body { padding: 28px 34px 32px; gap: 16px; } .game-talk .talk-body .sub { font-size: 1.08rem; } }
 @media (min-width: 700px) and (max-height: 860px) { .game-talk .tk-qcard { min-height: 300px; } }
 @media (max-width: 520px) { .game-talk .talk-cats { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px 12px; padding: 2px 16px 6px; -webkit-overflow-scrolling: touch; } .game-talk .talk-cat { flex: none; } .game-talk .talk-q { font-size: 1.35rem; } .game-talk .tk-qcard { min-height: 250px; } .game-talk .talk-emoji { width: 44px; height: 44px; font-size: 1.5rem; } }
 `));
@@ -466,11 +484,26 @@ TD.register({
       draw();
       return s;
     };
+    // Round 6: the current card, who answers first, the best guessers and this session's hearts are saved in
+    // 'talk:state', so leaving and coming back reopens the same card ("Continue" on the setup screen).
+    const STATE = 'talk:state';
+    const loadState = () => {
+      const s = TD.store.get(STATE, null);
+      return s && Array.isArray(s.players) && s.players.length >= 2 && s.card && s.card.q ? s : null;
+    };
     const setup = () => {
       TD.clear(root);
+      const saved = loadState();
+      if (saved) {
+        root.appendChild(h('div', { class: 'card stack mb' },
+          h('h3', null, 'Carry on talking?'),
+          h('p', { class: 'small' }, saved.players.map((p) => p.name).join(', ') + ' · ' + saved.seen + ' question' + (saved.seen === 1 ? '' : 's') + ' so far'),
+          h('div', { class: 'row' }, h('button', { class: 'btn primary big', onclick: () => play(saved.players, saved) }, 'Continue'))));
+      }
       const extra = h('div', { class: 'stack' }, h('h3', null, 'How to play'), guessSeg(),
-        h('p', { class: 'muted small' }, 'Guess first: before someone answers, the others guess what they will say.'));
-      TD.playerSetup(root, { id: 'talk', min: 2, max: 3, extra, startLabel: 'Draw a question' }, play);
+        h('p', { class: 'muted small' }, 'Guess first: before someone answers, the others guess what they will say.'),
+        h('p', { class: 'muted small' }, 'Ask a parent cards: the youngest asks. You can change who asks on the card.'));
+      TD.playerSetup(root, { id: 'talk', min: 2, max: 3, extra, startLabel: 'Draw a question' }, (ps) => { TD.store.del(STATE); play(ps); });
       root.appendChild(tour.button());
     };
 
@@ -478,8 +511,9 @@ TD.register({
     // and Back brings the old card back from the left. With reduced motion the card just changes.
     const fxOn = () => !!(TD.fx && !TD.fx.still() && window.gsap);
     const sfx = (n) => { if (TD.sound) TD.sound(n); };
-    function play(players) {
+    function play(players, resume) {
       TD.clear(root);
+      window.scrollTo(0, 0);
       let cat = TD.store.get('talk:cat', 'all');
       if (cat !== 'all' && cat !== 'favs' && !CATS[cat]) cat = 'all';
       let first = TD.store.get('talk:first', 0) % players.length;
@@ -487,20 +521,46 @@ TD.register({
       const history = [];
       let favPos = 0;
       let seen = 0;
+      // Guess first: one "closest guess" per card, counted per name. Hearts tapped in this session, for the end card.
+      let best = {};
+      let savedNow = [];
+      // Ask-a-parent cards: the youngest asks. Stored by name; first choice is a player called Shakti, else seat 1.
+      const askerOf = () => {
+        const nm = TD.store.get('talk:asker', null);
+        return players.find((p) => p.name === nm) || players.find((p) => p.name === 'Shakti') || players[0];
+      };
+      if (resume) {
+        cat = resume.cat && (resume.cat === 'all' || resume.cat === 'favs' || CATS[resume.cat]) ? resume.cat : cat;
+        first = (resume.first || 0) % players.length;
+        seen = resume.seen || 0;
+        best = resume.best || {};
+        savedNow = resume.saved || [];
+      }
+      const saveState = () => {
+        if (!card) return;
+        const cur = history[history.length - 1];
+        TD.store.set(STATE, { players, cat, first, card, seen, best, saved: savedNow, closest: (cur && cur.closest) || null });
+      };
 
       const catsEl = h('div', { class: 'talk-cats' });
-      const firstEl = h('div', { class: 'talk-first' });
       const qEl = h('div', { class: 'talk-q' });
       const tagEl = h('span', { class: 'tag' });
       const emojiEl = h('span', { class: 'talk-emoji' });
+      // Who answers first (or who asks) sits in the card's band, in that person's colour.
+      let whoEl = h('span', { class: 'tk-who' });
       const subEl = h('div', { class: 'sub' });
       const digEl = h('div', { class: 'talk-dig hidden' });
       let digPool = [];
       const heart = h('button', { class: 'talk-heart', 'aria-label': 'Save to favourites', onclick: () => toggleFav() });
-      const promptEl = h('div', { class: 'tk-qcard' }, heart, h('div', { class: 'talk-band' }, emojiEl, tagEl), h('div', { class: 'talk-body' }, qEl, subEl, digEl));
+      const bandTxt = h('div', { class: 'tk-btxt' }, whoEl, tagEl);
+      const promptEl = h('div', { class: 'tk-qcard' }, heart, h('div', { class: 'talk-band' }, emojiEl, bandTxt), h('div', { class: 'talk-body' }, qEl, subEl, digEl));
       const deckEl = h('div', { class: 'talk-deck' }, promptEl);
+      const bestEl = h('div', { class: 'tk-best hidden' });
       const backBtn = h('button', { class: 'btn ghost big', onclick: () => back() }, '‹ Back');
-      const nextBtn = h('button', { class: 'btn primary big', onclick: () => next() }, 'Next question');
+      const nextBtn = h('button', { class: 'btn primary big', onclick: () => next() }, h('span', { class: 'tk-long' }, 'Next question'), h('span', { class: 'tk-short' }, 'Next'));
+      const turnBtn = h('button', { class: 'btn ghost tk-turn', 'aria-label': 'Turn the card round for the person across the table', onclick: () => {
+        deckEl.classList.toggle('tk-turned'); sfx('tap');
+      } }, '↻ Turn card');
       const favList = h('div');
       const favCard = h('details', { class: 'card mt' }, h('summary', null, '❤️ Favourites'), favList);
 
@@ -514,37 +574,68 @@ TD.register({
         }, label)));
       };
 
+      // The people who guess on this card: everyone but the answerer, or the asker on an Ask-a-parent card.
+      const guessers = (c) => (CATS[c.cat].parent ? [askerOf()] : players.filter((_, i) => i !== first));
+      function drawBest() {
+        TD.clear(bestEl);
+        const cur = history[history.length - 1];
+        if (!guess || !card || !cur) { bestEl.classList.add('hidden'); return; }
+        bestEl.classList.remove('hidden');
+        const gs = guessers(card);
+        bestEl.appendChild(h('span', null, gs.length > 1 ? 'Closest guess:' : 'Good guess?'));
+        gs.forEach((p) => bestEl.appendChild(h('button', {
+          class: 'btn' + (cur.closest === p.name ? ' on' : ''), style: '--pc:' + p.color,
+          'aria-pressed': cur.closest === p.name ? 'true' : 'false',
+          onclick: (e) => {
+            const btn = e.currentTarget;
+            if (cur.closest) best[cur.closest] = Math.max(0, (best[cur.closest] || 0) - 1);
+            if (cur.closest === p.name) cur.closest = null;
+            else { cur.closest = p.name; best[p.name] = (best[p.name] || 0) + 1; }
+            saveState(); drawBest();
+            const nb = bestEl.querySelector('.btn.on');
+            if (nb && TD.fx) TD.fx.pop(nb, { scale: 1.15, sound: 'pop' }); else if (!nb) sfx('tap');
+            void btn;
+          },
+        }, (cur.closest === p.name ? '💗 ' : '') + p.name + (best[p.name] ? ' · ' + best[p.name] : ''))));
+      }
+
       function show(c, animate) {
         card = c;
+        deckEl.classList.remove('tk-turned');
         if (!c) {
           tagEl.textContent = 'Favourites'; emojiEl.textContent = '❤️';
           deckEl.style.setProperty('--cc', '#b5487a'); promptEl.style.setProperty('--cc', '#b5487a');
           qEl.textContent = 'No favourites yet.';
           subEl.textContent = 'Tap the heart on a question you like to keep it here.';
           heart.classList.add('hidden');
-          firstEl.classList.add('hidden');
+          whoEl.classList.add('hidden');
+          drawBest();
           return;
         }
         const meta = CATS[c.cat];
         heart.classList.remove('hidden');
-        firstEl.classList.remove('hidden');
+        whoEl.classList.remove('hidden');
         tagEl.textContent = meta.label;
         emojiEl.textContent = meta.icon;
         deckEl.style.setProperty('--cc', meta.color); promptEl.style.setProperty('--cc', meta.color);
         qEl.textContent = c.q;
         const p = players[first];
+        const asker = askerOf();
         if (guess) subEl.textContent = meta.parent
-          ? players[0].name + ': before each grown-up answers, guess what they will say.'
+          ? asker.name + ': before each grown-up answers, guess what they will say.'
           : 'Before ' + p.name + ' answers, everyone else guesses what ' + p.name + ' will say. Then ' + p.name + ' answers. Who was closest?';
         else subEl.textContent = meta.parent ? 'Grown-ups answer this one. Each of them, in turn.' : 'Then everyone else answers too.';
         digEl.classList.add('hidden'); digPool = [];
-        TD.clear(firstEl);
-        if (meta.parent) {
-          firstEl.appendChild(h('span', null, '🗣️ ' + players[0].name + ' asks the grown-ups'));
-        } else {
-          firstEl.appendChild(h('span', { class: 'dot', style: 'background:' + p.color }));
-          firstEl.appendChild(h('span', null, p.name + ' answers first'));
-        }
+        // The name in the band: a plain label, or on Ask-a-parent cards a button that changes who asks.
+        const who = meta.parent
+          ? h('button', { class: 'tk-who', style: '--pc:' + asker.color, 'aria-label': asker.name + ' asks the grown-ups. Tap to change who asks.', onclick: () => {
+            const k = players.indexOf(askerOf());
+            TD.store.set('talk:asker', players[(k + 1) % players.length].name);
+            sfx('tap'); show(card, false); saveState();
+          } }, h('span', { class: 'dot' }), '🗣️ ' + asker.name + ' asks')
+          : h('span', { class: 'tk-who', style: '--pc:' + p.color }, h('span', { class: 'dot' }), p.name + ' answers first');
+        whoEl.replaceWith(who);
+        whoEl = who;
         paintHeart();
         if (animate === 'back') {
           promptEl.classList.remove('talk-anim');
@@ -552,6 +643,8 @@ TD.register({
             { x: 0, rotation: 0, opacity: 1, duration: 0.36, ease: 'power2.out', clearProps: 'transform,opacity' });
         } else if (animate) { promptEl.classList.remove('talk-anim'); void promptEl.offsetWidth; promptEl.classList.add('talk-anim'); }
         backBtn.disabled = history.length < 2;
+        drawBest();
+        saveState();
       }
       // A copy of the card on screen slides off to the left and fades: it has been read.
       function discard() {
@@ -577,6 +670,8 @@ TD.register({
           c = list[favPos % list.length]; favPos++;
         } else {
           c = deckFor(cat).next();
+          // The first card of a session names someone who answers, so the guide's first line is true.
+          if (!history.length && cat === 'all') for (let k = 0; k < 12 && CATS[c.cat].parent; k++) c = deckFor(cat).next();
         }
         if (card && !catChanged) { first = (first + 1) % players.length; TD.store.set('talk:first', first); }
         history.push({ c, first });
@@ -605,11 +700,12 @@ TD.register({
       function toggleFav(q) {
         q = q || (card && card.q);
         if (!q) return;
-        if (isFav(q)) favs = favs.filter((x) => x !== q);
-        else { favs.push(q); if (TD.fx) TD.fx.pop(heart, { scale: 1.3, sound: 'pop' }); }
+        if (isFav(q)) { favs = favs.filter((x) => x !== q); savedNow = savedNow.filter((x) => x !== q); }
+        else { favs.push(q); if (savedNow.indexOf(q) < 0) savedNow.push(q); if (TD.fx) TD.fx.pop(heart, { scale: 1.3, sound: 'pop' }); }
         saveFavs();
         paintHeart();
         drawFavs();
+        saveState();
       }
 
       function drawFavs() {
@@ -623,9 +719,23 @@ TD.register({
           h('button', { class: 'btn ghost', 'aria-label': 'Remove', onclick: () => toggleFav(x.q) }, '✕'))));
       }
 
+      // The end card names what the family kept and who guessed best: the end has something to look back at.
+      function finish() {
+        const parts = ['You talked about ' + seen + ' question' + (seen === 1 ? '' : 's') + '.'];
+        const bg = Object.entries(best).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+        if (bg.length) parts.push('Best guessers: ' + bg.map(([nm, n]) => nm + ' ' + n).join(', ') + '.');
+        if (savedNow.length) parts.push('You saved: ' + savedNow.slice(0, 3).map((q) => '“' + q + '”').join(' ')
+          + (savedNow.length > 3 ? ' and ' + (savedNow.length - 3) + ' more.' : ''));
+        TD.store.del(STATE);
+        TD.gameOver({ title: 'Thanks for talking', sub: parts.join(' '), color: '#2a9d8f' });
+      }
+
+      root.appendChild(h('div', { class: 'tk-top' },
+        h('button', { class: 'btn ghost', onclick: setup }, 'Change players'),
+        h('button', { class: 'btn sun tk-done', onclick: finish }, "We're done talking")));
       root.appendChild(catsEl);
-      root.appendChild(firstEl);
       root.appendChild(deckEl);
+      root.appendChild(bestEl);
       root.appendChild(h('div', { class: 'talk-actions' }, backBtn, nextBtn));
       root.appendChild(h('div', { class: 'row center mt' },
         h('button', { class: 'btn ghost tk-dig', onclick: () => {
@@ -635,16 +745,17 @@ TD.register({
           digEl.classList.remove('hidden');
           if (TD.fx) TD.fx.land(digEl, { sound: 'tap' });
         } }, '🔁 Dig deeper'),
+        turnBtn,
         guessSeg(() => { if (card) show(card, false); })));
       root.appendChild(favCard);
-      root.appendChild(h('div', { class: 'row center mt' },
-        h('button', { class: 'btn sun', onclick: () => TD.gameOver({ title: 'Thanks for talking', sub: 'You talked about ' + seen + ' question' + (seen === 1 ? '' : 's') + '.', color: '#2a9d8f' }) }, "We're done talking"),
-        h('button', { class: 'btn ghost', onclick: setup }, 'Change players')));
       drawCats();
       drawFavs();
-      next(true);
+      if (resume) {
+        history.push({ c: resume.card, first, closest: resume.closest || null });
+        show(resume.card, true);
+      } else next(true);
       tour.start([
-        { target: () => root.querySelector('.tk-qcard'), text: 'Read the question out loud. The name above it says who answers first.', next: true },
+        { target: () => root.querySelector('.tk-qcard'), text: 'Read the question out loud. The name on the card says who answers first.', next: true },
         { target: () => root.querySelector('.tk-dig'), text: 'Tap Dig deeper for a follow-up question.' },
         { target: () => root.querySelector('.talk-heart'), text: 'Like this question? Tap the heart to keep it.', next: true },
         { target: () => nextBtn, text: 'When everyone has answered, tap Next question. Your go.', next: true },

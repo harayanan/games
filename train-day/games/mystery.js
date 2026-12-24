@@ -569,6 +569,22 @@
 .game-mystery .md-cluelist details[open] summary::after { content: '▴'; }
 .game-mystery .md-cluelist details > div { padding: 0 14px 14px; }
 .game-mystery .md-hunch { background: #fff8e3; border: 2px dashed #d9b14a; border-radius: 12px; padding: 10px 14px; }
+.game-mystery .md-hunch-card { background: #fff8e3; border: 3px dashed #d9b14a; border-radius: 18px; padding: 16px 18px; margin-top: 14px; }
+.game-mystery .md-hunch-card h3 { font-size: 1.3rem; }
+.game-mystery .md-hunch-card p { font-size: 1.1rem; line-height: 1.5; }
+.game-mystery .md-count { border: 0; background: none; font: inherit; color: var(--muted); padding: 0; }
+.game-mystery button.md-count { min-height: 44px; padding: 4px 12px; border-radius: 99px; background: #fff3d6; color: #6b4a00; font-weight: 800; border: 2px solid #e0c98a; }
+.game-mystery .md-pz { scroll-margin-top: 84px; }
+.game-mystery .md-cols .md-right .md-pz { scroll-margin-top: 8px; }
+.game-mystery .md-mapwrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.game-mystery .md-wheel-svg { touch-action: none; cursor: grab; }
+@media (min-width: 521px) and (max-width: 900px) { .game-mystery .md-clues { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1000px) {
+  .game-mystery .md-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+  .game-mystery .md-cols > .md-right { position: sticky; top: 76px; max-height: calc(100vh - 86px); overflow-y: auto; padding: 0 4px 8px; overscroll-behavior: contain; }
+  .game-mystery .md-cols > .md-right > :first-child { margin-top: 12px; }
+  .game-mystery .md-cols .md-clues { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .game-mystery .md-tell { border: 3px solid var(--rail); box-shadow: 0 5px 0 var(--rail); }
 .game-mystery .md-modal { position: fixed; inset: 0; z-index: 95; background: rgba(20,30,38,.55); display: flex; align-items: center; justify-content: center; padding: 20px; }
 .game-mystery .md-modal .card { max-width: 440px; width: 100%; }
@@ -581,6 +597,8 @@
   .game-mystery .md-alibi { grid-template-columns: 1fr; gap: 4px; }
   .game-mystery .md-alibi .md-opt { padding: 6px 8px; font-size: .88rem; }
   .game-mystery .md-opts.col { grid-template-columns: 1fr; }
+  .game-mystery .md-opt { min-width: 48px; }
+  .game-mystery .md-mapwrap .md-map { min-width: 560px; }
 }
 /* rules manual diagrams */
 .rd-mystery { max-width: 100%; }
@@ -618,6 +636,7 @@ ${['W', 'D', 'U', 'W'].map((c, i) => {
 <defs><marker id="rdArr" viewBox="0 0 10 10" refX="5" refY="8" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 0 L5 10z" fill="#e4572e"/></marker></defs>
 </svg>
 <p>W goes back to V, U, then <b>T</b>. D goes back to C, B, then <b>A</b>.</p>
+<p>In the game, turn the inner ring of the code wheel with a finger, or with the Turn buttons.</p>
 <p>Going back from A, you wrap round to Z. So C becomes Z.</p>
 <h3>Example: a timeline</h3>
 <p>A timeline is a line that shows when things happened, in order.</p>
@@ -638,7 +657,9 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
 <h3>Hints</h3>
 <p>Stuck? Tap <b>Hint</b> for a question. <b>Bigger hint</b> tells you more. <b>Show answer</b> needs a grown-up.</p>
 <h3>Secret hunches</h3>
-<p>After chapters 2 and 3, each detective writes who they suspect. Fold it. Open them all at the end.</p>
+<p>After chapters 2 and 3, each detective writes who they suspect. Fold it. Tap <b>We have folded our hunches</b> to open the next chapter. Open them all at the end.</p>
+<h3>The ending</h3>
+<p>A wrong accusation? Mr Hart tells you a little more each time. A right one? First tell the whole story out loud. Then read how the clues fit, and tap <b>Close the case</b>.</p>
 <h3>Tips</h3>
 <ul>
 <li>Write every time you find in your notebook. Many clues are about <b>when</b>.</li>
@@ -737,8 +758,11 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
       const fresh = () => ({ v: 1, view: 'title', ch: 1, rev: [], solved: {}, hints: {}, shown: {}, map: {}, alibi: {}, acc: {}, wheel: 0, done: false, told: false });
       let st = Object.assign(fresh(), TD.store.get(KEY, null) || {});
       const save = () => TD.store.set(KEY, st);
-      const kid = TD.names()[0] || 'Shakti';
-      const reader = (r) => 'Reader: ' + (r === 'k' ? kid : 'a parent');
+      const names = TD.names();
+      const kid = names[0] || 'Shakti';
+      // Parent parts alternate between the two saved grown-up names (Appa, Amma), so nobody has to sort it out.
+      const grown = [names[1] || 'Appa', names[2] || 'Amma'];
+      const reader = (r, k) => 'Reader: ' + (r === 'k' ? kid : grown[(k || 0) % 2]);
       const unlocked = (n) => n === 1 || !!st.solved['p' + (n - 1)];
       const started = () => st.rev.length > 0;
 
@@ -772,8 +796,11 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         return bar;
       }
 
-      const scene = (parts) => parts.map(([r, ps]) => h('div', { class: 'md-part ' + r },
-        h('div', { class: 'md-reader' }, reader(r)), ps.map((p) => h('p', { html: p }))));
+      const scene = (parts) => {
+        let pn = 0;
+        return parts.map(([r, ps]) => h('div', { class: 'md-part ' + r },
+          h('div', { class: 'md-reader' }, reader(r, r === 'k' ? 0 : pn++)), ps.map((p) => h('p', { html: p }))));
+      };
 
       // ---------- title
       function title() {
@@ -884,7 +911,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
             const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
             const paint = () => {
               wsvg.innerHTML = wheelSVG(st.wheel);
-              label.textContent = 'Outer ring: code letter. Inner ring: real letter. Now D means ' + A[(3 - st.wheel + 26) % 26] + '.';
+              label.textContent = 'Outer ring: code letter. Inner ring: real letter. Now D means ' + A[(3 - st.wheel + 26) % 26] + '. Turn the inner ring with a finger or the buttons.';
             };
             const turn = (d) => {
               st.wheel = (st.wheel + d + 26) % 26; save(); paint();
@@ -893,6 +920,43 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
               if (ring && fxOn() && window.gsap) window.gsap.fromTo(ring, { rotation: -d * 360 / 26, svgOrigin: '160 160' }, { rotation: 0, svgOrigin: '160 160', duration: 0.24, ease: 'power2.out' });
             };
             paint();
+            // Drag the inner ring round with a finger: it follows the finger, clicks once per letter and snaps to the
+            // nearest letter when let go. The Turn buttons stay for anyone who prefers them.
+            const STEP = 360 / 26;
+            let drag = null;
+            const angleAt = (e) => {
+              const r = wsvg.querySelector('svg').getBoundingClientRect();
+              return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
+            };
+            const inRing = (e) => {
+              const r = wsvg.querySelector('svg').getBoundingClientRect();
+              const d = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) * 320 / r.width;
+              return d > 52 && d < 120;
+            };
+            wsvg.addEventListener('pointerdown', (e) => {
+              if (!inRing(e)) return;
+              drag = { a0: angleAt(e), last: 0, id: e.pointerId };
+              try { wsvg.setPointerCapture(e.pointerId); } catch (x) { /* older Safari */ }
+              e.preventDefault();
+            });
+            wsvg.addEventListener('pointermove', (e) => {
+              if (!drag || e.pointerId !== drag.id) return;
+              let d = angleAt(e) - drag.a0;
+              d = ((d + 540) % 360) - 180;
+              drag.d = d;
+              const ring = wsvg.querySelector('.md-wi');
+              if (ring) ring.setAttribute('transform', 'rotate(' + d.toFixed(1) + ' 160 160)');
+              const steps = Math.round(d / STEP);
+              if (steps !== drag.last) { drag.last = steps; sfx('wood-click'); }
+            });
+            const endDrag = (e) => {
+              if (!drag || e.pointerId !== drag.id) return;
+              const steps = Math.round((drag.d || 0) / STEP);
+              drag = null;
+              st.wheel = (st.wheel + steps + 26 * 4) % 26; save(); paint();
+            };
+            wsvg.addEventListener('pointerup', endDrag);
+            wsvg.addEventListener('pointercancel', endDrag);
             box.appendChild(h('div', { class: 'md-wheel' }, wsvg, label,
               h('div', { class: 'row center' },
                 h('button', { class: 'btn', 'aria-label': 'Turn wheel back', onclick: () => turn(-1) }, '◀ Turn'),
@@ -912,7 +976,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
           box.appendChild(h('div', { class: 'md-inrow' }, inp, pz.unit ? h('b', null, pz.unit) : null,
             h('button', { class: 'btn primary', onclick: check }, 'Check')));
         } else if (pz.type === 'map') {
-          const preview = h('div', { class: 'mb' });
+          const preview = h('div', { class: 'mb md-mapwrap' });
           const paintMap = () => {
             const names = { 3: 'Chef Bell' };
             for (const k in st.map) { const f = MAP_NAMES.find((x) => x[0] === st.map[k]); if (f) names[k] = f[1]; }
@@ -1004,10 +1068,25 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
             h('div', { class: 'md-stamp' }, 'SOLVED'),
             h('p', null, h('b', null, 'Answer: '), pz.answer),
             h('p', { class: 'mt' }, pz.solved),
-            st.shown[pz.id] ? h('p', { class: 'small muted' }, 'You saw the answer this time. Can you explain to each other why it is right?') : null,
-            chap.hunch ? h('div', { class: 'md-hunch mt' }, h('b', null, '🤫 Secret hunch'), h('div', null, chap.hunch)) : null,
-            h('div', { class: 'row mt' }, h('button', { class: 'btn primary big', onclick: () => go('ch', next) },
-              next === 5 ? 'Go to the accusation ⚖️' : 'Chapter ' + next + ': ' + CH[next - 1].title + ' ▶'))));
+            st.shown[pz.id] ? h('p', { class: 'small muted' }, 'You saw the answer this time. Can you explain to each other why it is right?') : null));
+          // The secret hunch is its own moment: write, fold, then the next chapter opens. Saves from before this
+          // step count as folded once a later puzzle is solved.
+          const folded = !chap.hunch || (st.folded && st.folded[chNo]) || !!st.solved['p' + next] || st.done;
+          const nextBtn = h('div', { class: 'row mt' }, h('button', { class: 'btn primary big', onclick: () => go('ch', next) },
+            next === 5 ? 'Go to the accusation ⚖️' : 'Chapter ' + next + ': ' + CH[next - 1].title + ' ▶'));
+          if (chap.hunch) {
+            const hc = h('div', { class: 'md-hunch-card' }, h('h3', null, '🤫 Secret hunch'), h('p', null, chap.hunch));
+            holder.appendChild(hc);
+            if (!folded) {
+              hc.appendChild(h('div', { class: 'row mt' }, h('button', { class: 'btn sun big md-fold', onclick: (e) => {
+                st.folded = Object.assign({}, st.folded, { [chNo]: true }); save();
+                e.currentTarget.parentNode.replaceWith(nextBtn);
+                if (TD.fx) TD.fx.land(nextBtn, { sound: 'page' });
+              } }, '✓ We have folded our hunches')));
+              return;
+            }
+          }
+          holder.appendChild(nextBtn);
           return;
         }
         if (found < chap.clues.length) {
@@ -1030,17 +1109,29 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
         root.appendChild(h('div', { class: 'md-chhead' },
           h('div', { class: 'md-ticket' }, h('small', null, 'CHAPTER'), h('b', null, String(n))),
           h('div', null, h('div', { class: 'small', style: 'opacity:.8' }, 'Chapter ' + n + ' of 4'), h('h2', null, chap.title))));
-        scene(chap.scene).forEach((e) => root.appendChild(e));
+        // Wide screens: story and clues on the left, notebook and puzzle beside them on the right.
+        const left = h('div', { class: 'md-left' }), right = h('div', { class: 'md-right' });
+        root.appendChild(h('div', { class: 'md-cols' }, left, right));
+        scene(chap.scene).forEach((e) => left.appendChild(e));
         const count = h('span', { class: 'muted small' });
-        const paintCount = () => { count.textContent = chap.clues.filter((c) => st.rev.includes(c.id)).length + ' of ' + chap.clues.length + ' found'; };
+        // Once every clue is open, the count line points to the puzzle and takes you there.
+        const paintCount = () => {
+          const got = chap.clues.filter((c) => st.rev.includes(c.id)).length, all = chap.clues.length;
+          TD.clear(count);
+          if (got < all || st.solved[chap.puzzle.id]) { count.textContent = got + ' of ' + all + ' found'; return; }
+          count.appendChild(h('button', { class: 'md-count', onclick: () => {
+            const pzEl = root.querySelector('.md-pz');
+            if (pzEl && pzEl.scrollIntoView) pzEl.scrollIntoView({ block: 'start', behavior: fxOn() ? 'smooth' : 'auto' });
+          } }, all + ' of ' + all + ' found · go to the puzzle ↓'));
+        };
         paintCount();
-        root.appendChild(h('div', { class: 'md-sec' }, h('h3', null, '🗂️ Clues'), count));
+        left.appendChild(h('div', { class: 'md-sec' }, h('h3', null, '🗂️ Clues'), count));
         const holder = h('div');
         const grid = h('div', { class: 'md-clues' });
         chap.clues.forEach((c) => grid.appendChild(clueCard(c, () => { paintCount(); puzzlePanel(chap, n, holder); })));
-        root.appendChild(grid);
-        root.appendChild(h('div', { class: 'md-nb' }, h('h3', null, '📓 Case notebook'), h('p', { html: chap.notebook })));
-        root.appendChild(holder);
+        left.appendChild(grid);
+        right.appendChild(h('div', { class: 'md-nb' }, h('h3', null, '📓 Case notebook'), h('p', { html: chap.notebook })));
+        right.appendChild(holder);
         puzzlePanel(chap, n, holder);
         tour.start([
           { target: () => root.querySelector('.md-part'), text: 'Take turns reading out loud. The label says who reads each part.', next: true },
@@ -1088,17 +1179,21 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
               pause(900).then(() => {
                 closing = false;
                 if (!card.isConnected) return;
+                // The end card waits until the detectives have told the story and read how the clues fit.
                 go('end');
-                TD.gameOver({ title: 'Case closed', sub: 'The Blue Book is back with Chef Bell.', color: '#1f4e5f' });
               });
               return;
             }
             nope(btn);
             fb.className = 'md-fb bad';
             TD.clear(fb);
-            const n = ACC.groups.length;
-            fb.appendChild(h('div', null, (n - wrong.length) + ' of your ' + n + ' answers match the clues. Mr Hart frowns. “Not quite, detectives.”'));
-            wrong.forEach((g) => fb.appendChild(h('div', { class: 'mt' }, h('b', null, g.q + ' '), g.opts.find((o) => o[0] === st.acc[g.key])[2])));
+            // Help in steps, not a score: first try, check everything; second, which question; third, why.
+            st.accTries = (st.accTries || 0) + 1; save();
+            const one = wrong.length === 1;
+            fb.appendChild(h('div', null, 'Mr Hart frowns. “Not quite, detectives.” ' + (one ? 'One of your answers does not' : 'Some of your answers do not')
+              + ' match the clues.' + (st.accTries === 1 ? ' Check each one against your notebook.' : '')));
+            if (st.accTries === 2) wrong.forEach((g) => fb.appendChild(h('div', { class: 'mt' }, 'Look again at: ', h('b', null, g.q))));
+            if (st.accTries >= 3) wrong.forEach((g) => fb.appendChild(h('div', { class: 'mt' }, h('b', null, g.q + ' '), g.opts.find((o) => o[0] === st.acc[g.key])[2])));
             void fb.offsetWidth;
             fb.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
           },
@@ -1138,6 +1233,7 @@ ${[['20:00', 20], ['21:00', 147], ['22:00', 273], ['23:00', 400]].map(([t, x]) =
           h('p', null, 'Puzzles you cracked yourselves: ' + (4 - shown) + ' of 4. Hints you asked for: ' + hints + '.'),
           h('p', { class: 'small', style: 'opacity:.85' }, 'Now open your secret hunches from chapters 2 and 3. Who suspected Ivy first? What made anyone suspect someone else? And can you decode the professor’s last note?')));
         root.appendChild(h('div', { class: 'row center mt' },
+          h('button', { class: 'btn primary big md-close', onclick: () => TD.gameOver({ title: 'Case closed', sub: 'The Blue Book is back with Chef Bell. Open your hunches and talk it over.', color: '#1f4e5f' }) }, '✓ Close the case'),
           h('button', { class: 'btn', onclick: () => go('clues') }, '🗂️ Look at all the clues'),
           h('button', { class: 'btn ghost', onclick: startOver }, 'Play the case again')));
       }

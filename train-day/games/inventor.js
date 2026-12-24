@@ -46,9 +46,9 @@
     <ol>
       <li><b>See your kit.</b> Tap Deal. The cards show what you play with, and one odd rule.</li>
       <li><b>Pick the goal.</b> Tap one way to win.</li>
-      <li><b>Write 3 rules.</b> Fill in the gaps: how to start, your turn, how to win.</li>
+      <li><b>Write 3 rules.</b> Fill in the gaps: how to start, your turn, how to win. Or write them on paper and tick the box.</li>
       <li><b>Play it once.</b> Read the rules out loud. Play one whole game.</li>
-      <li><b>Fix one thing.</b> Tap what went wrong. Change one rule. Save your game.</li>
+      <li><b>Fix one thing.</b> Tap what went wrong. Change that rule. Save your game.</li>
     </ol>
     <h3>How it ends</h3>
     <p class="win">Nobody wins. You end up with a new game that has your name on it.</p>
@@ -182,6 +182,8 @@
   .game-inventor .inv-fan-c { width: 84px; height: 116px; margin: 0 -6px; border-radius: 12px; border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--ink);
     background: repeating-linear-gradient(45deg, var(--kc) 0 10px, color-mix(in srgb, var(--kc) 80%, white) 10px 20px); color: #fff;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+  .game-inventor .inv-fan-flag { align-self: center; margin-left: 18px; border: 3px dashed var(--kc); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; align-items: center; color: var(--kc); background: #fff; }
+  .game-inventor .inv-fan-flag span { font-size: 1.6rem; } .game-inventor .inv-fan-flag b { font-size: .62rem; letter-spacing: .08em; } .game-inventor .inv-fan-flag small { font-size: .7rem; font-weight: 700; color: var(--muted); }
   .game-inventor .inv-fan-c span { font-size: 2rem; filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)); }
   .game-inventor .inv-fan-c b { font-size: .62rem; letter-spacing: .08em; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
   .game-inventor .inv-check .box { width: 28px; height: 28px; border-radius: 8px; border: 3px solid var(--rail); flex: none; display: flex; align-items: center; justify-content: center; font-size: 1rem; color: #fff; }
@@ -205,6 +207,24 @@
   .game-inventor .inv-book h3 { margin-top: 18px; color: var(--rail); border-bottom: 2px solid var(--line); padding-bottom: 4px; }
   .game-inventor .inv-book p { white-space: pre-wrap; margin-top: 6px; }
   .game-inventor .inv-book .note { background: #fff3cf; border-radius: 12px; padding: 12px 14px; margin-top: 18px; font-style: italic; }
+  .game-inventor .inv-opts { gap: 10px; align-items: stretch; }
+  .game-inventor .inv-opts .inv-check { width: auto; flex: 1 1 280px; max-width: 460px; }
+  .game-inventor .inv-optional::after { content: ' (optional)'; color: var(--muted); font-weight: 600; font-size: .9rem; }
+  .game-inventor .inv-fixme { background: #fff8e3; border: 2px solid #e0c98a; border-radius: 12px; padding: 10px 12px; }
+  .game-inventor .inv-tally { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 8px; }
+  .game-inventor .inv-tally-p { display: flex; align-items: center; gap: 8px; border: 3px solid var(--pc); border-radius: 14px; padding: 6px 10px; background: #fff; }
+  .game-inventor .inv-tally-p span { font-weight: 800; min-width: 52px; }
+  .game-inventor .inv-tally-p b { font-size: 1.6rem; min-width: 36px; text-align: center; font-variant-numeric: tabular-nums; }
+  .game-inventor .inv-tally-p .btn { min-width: 48px; min-height: 48px; padding: 0; font-size: 1.4rem; }
+  .game-inventor .inv-tally-p .btn:not(.ghost) { background: var(--pc); color: #fff; border-color: var(--pc); }
+  .game-inventor .inv-bookkit { justify-content: center; margin: 4px 0 0; }
+  /* Turned with no rotating animation: halfway round, a tall card is wider than the screen and phones zoom out. */
+  .game-inventor .inv-book.inv-turned { transform: rotate(180deg); animation: inv-fade .35s ease-out; }
+  @keyframes inv-fade { from { opacity: 0; } to { opacity: 1; } }
+  .game-inventor .inv-book.inv-sheet { font-size: 1.25rem; }
+  .game-inventor .inv-book.inv-sheet h1 { font-size: 2.8rem; }
+  .game-inventor .inv-book.inv-sheet h3 { font-size: 1.5rem; }
+  @media (prefers-reduced-motion: reduce) { .game-inventor .inv-book.inv-turned { animation: none; } }
   .game-inventor .inv-msg { text-align: center; font-weight: 800; color: var(--leaf); min-height: 1.5em; margin-top: 8px; }
   .game-inventor .inv-confirm { background: #fff0ea; border: 2px solid var(--coral); border-radius: 14px; padding: 14px; text-align: center; margin-top: 12px; }
   .game-inventor .inv-fb { padding: 8px 0; border-top: 1px solid var(--line); }
@@ -294,6 +314,97 @@
         ['ties', '🤝 There were lots of ties', 'Add a tie rule. For example, fewer cards wins.'],
         ['none', '✅ Nothing, it worked', 'Make it more exciting. Add one surprise, or a race at the end.'],
       ];
+      // Worked examples that match the dealt kit: one per goal (rules 1–3, and the rule 2 label when "on your turn"
+      // doesn't fit the goal) and one per twist (the twist line). Shown as grey placeholders in steps 3 and 5.
+      const GOAL_EX = {
+        'Collect a set': ['each player gets 5 cards.', 'take one from the pile, then throw one away.', 'you hold three that match.'],
+        'Race to a number': ['everyone starts at 0. Write it down.', 'flip a coin: heads add 2, tails add 1.', 'you reach 20 first.'],
+        'Capture the other players’ pieces': ['each player puts 4 pieces on their side of the grid.', 'move one piece one square. Land on a piece to capture it.', 'you have captured all the other pieces.'],
+        'Build the tallest tower': ['share the pieces out equally.', 'add one piece to your tower. If it falls, start again.', 'your tower is tallest when the pieces run out.'],
+        'Make the longest line': ['draw a grid. Each player picks a mark.', 'put your mark next to one of yours.', 'nobody can move and your line is the longest.'],
+        'Guess a secret': ['one player writes a secret word on paper.', 'ask one yes-or-no question.', 'you guess the secret.'],
+        'Get rid of everything first': ['each player gets 7 cards.', 'put down a card that matches the last one by colour or number.', 'your hand is empty first.'],
+        'Be the last one still in': ['everyone has 3 lives.', 'beat the last number, or lose a life.', 'you are the last one with lives left.'],
+        'Get from one side to the other': ['put your piece on your side of the paper.', 'move 1, 2 or 3 squares forward.', 'your piece reaches the other side first.'],
+        'Score the most points in five rounds': ['write everyone’s name at the top of a score sheet.', 'take 1 point, or flip a coin for 3 points.', 'you have the most points after five rounds.'],
+        'Surround a space': ['draw a grid of dots.', 'join two dots next to each other with a line.', 'you have closed the most boxes.'],
+        'Find something hidden': ['one player hides a coin under one of five scraps of paper.', 'lift one scrap. The hider says “hot” or “cold”.', 'you find it.'],
+        'Match pairs': ['lay the cards face down in rows.', 'turn over two cards. Keep them if they match.', 'you have the most pairs at the end.'],
+        'Work together: everyone wins or everyone loses': ['put 10 coins in a danger pile.', 'do one thing to help the team, then add a coin to the danger pile.', 'you all finish before the danger pile reaches 15.'],
+        'Have the fewest points at the end': ['everyone gets 4 cards face down.', 'swap one of your cards with the pile.', 'your cards add up to the least when someone knocks.'],
+        'Make a pattern before anyone else': ['each player gets 6 cards.', 'swap one card with the middle.', 'you have red, black, red, black in a row.'],
+        'Be the first to fill your row': ['each player draws a row of 5 boxes.', 'flip a coin. Heads: fill one box.', 'all your boxes are full first.'],
+        'Make the other player run out of moves': ['put 12 coins in a row.', 'take 1, 2 or 3 coins.', 'the other player has no coins left to take.'],
+        'Reach the end of a track you draw': ['draw a wiggly track of 20 squares.', 'turn over a card and move that many squares.', 'you reach the last square first.'],
+        'Collect one of each': ['each player gets 4 cards.', 'take a card from the pile or from the player on your left.', 'you hold one of each kind.'],
+        'Get exactly 21': ['each player gets 2 cards.', 'take another card, or stop.', 'your cards add up to 21, or closest without going over.'],
+        'Make the biggest number': ['each player draws three empty boxes.', 'turn over a card and write its number in one of your boxes.', 'your three-digit number is the biggest.'],
+        'Make someone laugh': ['one player is the Stone Face.', 'you have 10 seconds to make the Stone Face laugh. No touching.', 'the Stone Face laughs on your turn.'],
+        'Finish a story together': ['someone says the first sentence of a story.', 'add one sentence that uses your card or thing.', 'the story has an ending everyone likes.'],
+        'Spot it first': ['put two cards face up in the middle.', 'shout “Spot!” if two cards match.', 'you have the most cards when the pile runs out.', 'When a new card is turned over, you'],
+        'Remember the most': ['put 8 things on the table. Everyone looks for 20 seconds, then cover them.', 'name one thing that was there.', 'you name the most things.'],
+        'Get the highest total after three turns': ['everyone starts at 0.', 'turn over a card and add it to your total.', 'your total is the highest after three turns.'],
+        'Get your pieces home first': ['each player puts 3 pieces in their start corner.', 'move one piece 1 or 2 squares toward home.', 'all your pieces are home first.'],
+        'Trick the others into guessing wrong': ['each player gets 3 cards.', 'put one card face down and say what it is. You may fib.', 'all your cards are gone and nobody caught a fib.'],
+        'Empty the middle pile': ['put 15 coins in a pile in the middle.', 'take 1, 2 or 3 coins.', 'you take the last coin.'],
+      };
+      const TWIST_EX = {
+        'Nobody may talk': 'If someone talks, they miss their next turn.',
+        'Every third turn, the direction changes': 'After every third turn, play goes the other way round.',
+        'The youngest player has one special power': 'Once a game, the youngest player may take an extra turn.',
+        'You must use the number 7': 'You may only take cards if they add up to 7.',
+        'Players can trade': 'Before your turn, you may swap one thing with a player who agrees.',
+        'You may only use one hand': 'Keep your other hand on your knee. Use it, and you miss a turn.',
+        'Something happens when the train stops at a station': EX.when,
+        'Each turn has a 10-second limit': 'Someone counts to 10. Not done? Your turn is over.',
+        'One rule changes halfway through': 'Halfway through, the player in last place changes one rule.',
+        'Once per game you can help another player': 'Once a game, you may give another player one of your things.',
+        'Everyone plays at the same time': 'Someone says “Go!” and everyone takes their turn at once.',
+        'The loser of each round makes up a new rule': 'At the end of a round, the last player adds one small rule.',
+        'One card or object is secret until the end': 'One card stays face down under the pile. At the end, it breaks a tie.',
+        'Once per game you can shout "Swap!"': 'Shout “Swap!” to swap places, cards or scores with one player.',
+        'Every turn you must say a word that rhymes with the last one': 'Before your turn, say a word that rhymes with the last word. Can’t? Miss your turn.',
+        'Count in twos': 'Every number goes up in twos: 2, 4, 6, 8.',
+        'The leader has to give something away': 'At the end of each round, the leader gives one thing to the last player.',
+        'Every turn starts with a question to the player on your left': 'Ask the player on your left a question. They answer before you play.',
+        'You can pass once per game': 'Once a game, you may say “Pass” and skip your turn.',
+        'Each player has a secret goal': 'Each player writes a secret goal on paper. Do it, and get 2 extra points.',
+        'The player in last place goes first': 'Each round, whoever is last starts.',
+        'Every five turns, the turn order changes': 'After five turns, the player who went last goes first.',
+        'You must say what you are doing out loud': 'Say each move out loud first. Forget? Take it back.',
+        'One player is the judge who settles arguments': 'The judge settles any argument. A new judge each round.',
+        'Ties are settled with rock, paper, scissors': 'If there is a tie, play rock, paper, scissors.',
+        'You must whisper': 'Everyone whispers. Speak out loud, and you miss a turn.',
+        'Everyone must keep a straight face': 'If you smile or laugh, put one thing in the middle.',
+        'Each turn, flip a coin: heads, you go again': 'At the end of your turn, flip a coin. Heads: go again.',
+        'Two players team up against one': 'Two players share their points. The third player gets an extra turn each round.',
+        'The winner is decided by a vote': 'At the end, everyone votes for the best move. Not your own.',
+        'When the train goes into a tunnel, everyone freezes': 'In a tunnel, nobody moves. The first to move gives a point away.',
+        'Every number must be doubled': 'Double every number before you use it: a 3 counts as 6.',
+        'You can undo one move per game': 'Once a game, you may say “Undo” and take your move back.',
+        'Each player gets one card or thing nobody else sees': 'You may play your secret card once, at any time.',
+        'Something happens on every even turn': 'On turns 2, 4, 6 and so on, everyone passes one thing to the left.',
+        'Players swap one thing before the last round': 'Before the last round, everyone swaps one thing with the player on their right.',
+        'Use a word in French or Arabic on each turn': 'Say one word in French or Arabic on your turn, like “merci” or “shukran”.',
+        'A mistake gives the next player an extra turn': 'If you break a rule, the next player has two turns.',
+        'Grown-ups must use their other hand': 'Grown-ups play with the hand they don’t write with.',
+        'Every player makes a sound effect on their turn': 'Make a sound effect for your move. Everyone copies it.',
+        'The game must end in under five minutes': 'When five minutes are up, the leader wins.',
+        'Each round, a different player adds one small rule': 'At the start of each round, the next player adds one small rule.',
+        'You can take one thing from another player once per game': 'Once a game, you may take one thing from any player.',
+        'Each round starts with a one-sentence story': 'Before each round, someone tells a one-sentence story about the game.',
+        'You may only move forwards, never back': 'Pieces never go back. Stuck? Miss your turn.',
+      };
+      const TURN_LABEL = 'On your turn, you';
+      // The examples for the dealt goal and twist; the Station Swap example when a goal or twist has none (old drafts).
+      const exFor = () => {
+        const g = (draft && GOAL_EX[draft.goal]) || null;
+        return { start: g ? g[0] : EX.start, turn: g ? g[1] : EX.turn, win: g ? g[2] : EX.win, label: (g && g[3]) || TURN_LABEL,
+          when: (draft && TWIST_EX[draft.kit.twist]) || EX.when };
+      };
+      const turnLabel = () => exFor().label;
+      // "the coins", "the cards" … for the optional theme blank.
+      const piecesOf = (m) => (/card/i.test(m) ? 'cards' : /coin/i.test(m) ? 'coins' : /paper|scrap/i.test(m) ? 'paper pieces' : 'pieces');
       const STEPS = ['Kit', 'Goal', 'Rules', 'Play', 'Fix'];
       const CREST = `<svg viewBox="0 0 200 70" aria-hidden="true">
         <defs><linearGradient id="inv-coin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe39a"/><stop offset="1" stop-color="#d9a92c"/></linearGradient></defs>
@@ -310,6 +421,7 @@
         ['turn', 'On your turn', 'textarea', 'What a player does, step by step'],
         ['win', 'How to win', 'textarea', 'When the game ends and who wins'],
         ['special', 'Special rules', 'textarea', 'The twist, and what happens if…'],
+        ['story', 'The story', 'input', 'For example: the coins are dragon eggs'],
         ['note', 'Designer’s note', 'textarea', 'What gave you the idea? What would you add next?'],
         ['by', 'Designed by', 'input', ''],
         ['date', 'Date', 'input', ''],
@@ -367,10 +479,12 @@
         TD.clear(root);
         top();
         // A fan of the kit's card backs shows what you are about to get.
-        const fanKeys = ['materials', 'goal', 'twist', 'theme'];
+        // Deal turns over these three; the goal is picked next, so it shows as a flag beside them.
+        const fanKeys = ['materials', 'twist', 'theme'];
         const fan = h('div', { class: 'inv-fan', 'aria-hidden': 'true' }, fanKeys.map((k, i) => h('div', {
-          class: 'inv-fan-c', style: '--kc:' + KIT[k].color + ';transform:rotate(' + [-12, -4, 4, 12][i] + 'deg) translateY(' + [10, 0, 0, 10][i] + 'px)',
-        }, h('span', null, KIT[k].icon), h('b', null, KIT[k].label.toUpperCase()))));
+          class: 'inv-fan-c', style: '--kc:' + KIT[k].color + ';transform:rotate(' + [-10, 0, 10][i] + 'deg) translateY(' + [8, 0, 8][i] + 'px)',
+        }, h('span', null, KIT[k].icon), h('b', null, KIT[k].label.toUpperCase()))),
+          h('div', { class: 'inv-fan-flag', style: '--kc:' + KIT.goal.color }, h('span', null, '🏁'), h('b', null, 'GOAL'), h('small', null, 'you pick it')));
         const start = h('div', { class: 'card center' },
           fan,
           h('h2', null, 'Make up a new game'),
@@ -444,7 +558,7 @@
         return btn;
       }
       function field(label, key, ph, multi) {
-        const el = multi ? h('textarea', { class: 'field', rows: 2, placeholder: ph }) : h('input', { class: 'field', placeholder: ph, maxLength: key === 'name' ? 40 : 140 });
+        const el = multi ? h('textarea', { class: 'field', rows: 2, placeholder: ph, maxLength: 200 }) : h('input', { class: 'field', placeholder: ph, maxLength: key === 'name' ? 40 : 140 });
         el.value = draft.rules[key] || '';
         el.setAttribute('data-k', key);
         el.addEventListener('input', () => { draft.rules[key] = el.value; saveDraft(); });
@@ -569,23 +683,52 @@
       }
 
       // ---------- step 3: write 3 rules ----------
+      const playerCount = () => (draft.players === 2 ? 2 : 3);
+      const madeBy = () => {
+        const ns = TD.names().slice(0, playerCount());
+        return ns.length > 1 ? ns.slice(0, -1).join(', ') + ' and ' + ns[ns.length - 1] : ns[0];
+      };
       function rulesStep() {
+        const ex = exFor();
         head(3, 'Write 3 rules', 'Talk it over, then fill in the gaps. Short is good.');
         root.appendChild(kitChips());
+        // How many play, and where the rules are written: on paper is fine (two people can write at once).
+        const pSeg = h('div', { class: 'seg' });
+        const drawP = () => {
+          TD.clear(pSeg);
+          [[2, '👥 2 players'], [3, '👥 3 players']].forEach(([v, l]) => pSeg.appendChild(h('button', {
+            class: 'seg-btn' + (playerCount() === v ? ' on' : ''), onclick: () => { draft.players = v; saveDraft(); drawP(); } }, l)));
+        };
+        drawP();
+        const paperBtn = h('button', { class: 'inv-check' + (draft.onPaper ? ' on' : ''), onclick: () => {
+          draft.onPaper = !draft.onPaper; saveDraft(); paperBtn.classList.toggle('on', draft.onPaper);
+          paperBtn.querySelector('.box').textContent = draft.onPaper ? '✓' : ''; paintOpt();
+        } }, h('span', { class: 'box' }, draft.onPaper ? '✓' : ''),
+          h('span', null, '✏️ We wrote the rules on paper', h('small', null, 'Then only the name is needed here. The saved card says “Rules: on paper”.')));
+        root.appendChild(h('div', { class: 'row center mb inv-opts' }, pSeg, paperBtn));
+        const opt = [];
         const card = h('div', { class: 'card inv-rulecard-edit' },
           field('Our game is called', 'name', EX.name),
-          field('1. To start,', 'start', EX.start),
-          field('2. On your turn, you', 'turn', EX.turn, true),
-          field('3. You win when', 'win', EX.win),
-          field('🌀 Our twist (' + draft.kit.twist.toLowerCase() + ') happens like this:', 'when', EX.when, true));
+          field('1. To start,', 'start', ex.start, true),
+          field('2. ' + ex.label, 'turn', ex.turn, true),
+          field('3. You win when', 'win', ex.win, true),
+          field('🌀 Our twist (' + draft.kit.twist.toLowerCase() + ') happens like this:', 'when', ex.when, true),
+          draft.useTheme ? field('🎨 Optional: in our ' + draft.kit.theme.toLowerCase() + ' game, the ' + piecesOf(draft.kit.materials) + ' are…', 'story', 'For example: dragon eggs, planets, lost suitcases') : null);
+        ['start', 'turn', 'win'].forEach((k) => opt.push(card.querySelector('[data-k=' + k + ']').closest('.inv-blank').querySelector('span')));
+        const paintOpt = () => opt.forEach((sp) => sp.classList.toggle('inv-optional', !!draft.onPaper));
+        paintOpt();
         root.appendChild(card);
-        root.appendChild(h('p', { class: 'small muted center' }, 'The grey words are an example. Write your own.'));
+        root.appendChild(h('p', { class: 'small muted center' }, 'The grey words are an example for your kit. Write your own.'));
         const msg = h('div', { class: 'inv-msg' });
         root.appendChild(msg);
         nextRow('Next: play it once ›', () => {
+          if (draft.onPaper) {
+            if (!(draft.rules.name || '').trim()) { msg.style.color = 'var(--coral)'; msg.textContent = 'Give your game a name first.'; nope(root.querySelector('[data-k=name]')); return; }
+            goStep(4); return;
+          }
           const left = ['start', 'turn', 'win'].filter((k) => !(draft.rules[k] || '').trim()).map((k) => ({ start: '1', turn: '2', win: '3' })[k]);
           if (left.length) {
-            msg.style.color = 'var(--coral)'; msg.textContent = 'Fill in rule' + (left.length > 1 ? 's ' + left.slice(0, -1).join(', ') + ' and ' + left[left.length - 1] : ' ' + left[0]) + ' first.';
+            msg.style.color = 'var(--coral)'; msg.textContent = 'Fill in rule' + (left.length > 1 ? 's ' + left.slice(0, -1).join(', ') + ' and ' + left[left.length - 1] : ' ' + left[0]) + ' first, or tick “We wrote the rules on paper”.';
             const first = ['start', 'turn', 'win'].find((k) => !(draft.rules[k] || '').trim());
             nope(root.querySelector('[data-k=' + first + ']'));
             return;
@@ -597,12 +740,14 @@
 
       function rulesCard() {
         const r = draft.rules;
+        const blank = (t) => (t && t.trim() ? t : h('span', { class: 'gap' }, draft.onPaper ? '(on your paper)' : '…'));
         return h('div', { class: 'inv-rulecard' }, h('h3', null, '🎲 ' + (r.name || 'Our game')),
           h('ol', null,
-            h('li', null, h('span', { class: 'gap' }, 'To start, '), r.start),
-            h('li', null, h('span', { class: 'gap' }, 'On your turn, you '), r.turn),
-            h('li', null, h('span', { class: 'gap' }, 'You win when '), r.win)),
-          h('p', null, h('b', null, '🌀 Twist: '), r.when || draft.kit.twist));
+            h('li', null, h('span', { class: 'gap' }, 'To start, '), blank(r.start)),
+            h('li', null, h('span', { class: 'gap' }, turnLabel() + ' '), blank(r.turn)),
+            h('li', null, h('span', { class: 'gap' }, 'You win when '), blank(r.win))),
+          h('p', null, h('b', null, '🌀 Twist: '), r.when || draft.kit.twist),
+          (r.story || '').trim() && draft.useTheme ? h('p', null, h('b', null, '🎨 ' + draft.kit.theme + ': '), 'the ' + piecesOf(draft.kit.materials) + ' are ' + r.story.trim().replace(/\.$/, '') + '.') : null);
       }
 
       // ---------- step 4: play it once ----------
@@ -613,6 +758,25 @@
           h('li', null, 'Play exactly what the rules say, even the odd bits.'),
           h('li', null, 'Stuck? Agree on a quick answer. Write it down.'),
           h('li', null, 'When the game ends, answer the two questions below.'))));
+        // Optional: the iPad keeps score while you test the game. Counts live in the draft until step 5.
+        const names = TD.names().slice(0, playerCount());
+        if (!Array.isArray(draft.score) || draft.score.length !== names.length) draft.score = names.map(() => 0);
+        const tally = h('div', { class: 'inv-tally' });
+        const drawTally = () => {
+          TD.clear(tally);
+          names.forEach((nm, i) => {
+            const n = h('b', null, String(draft.score[i]));
+            const bump = (d) => { draft.score[i] = Math.max(0, draft.score[i] + d); saveDraft(); n.textContent = String(draft.score[i]); if (TD.fx && d > 0) TD.fx.pop(n, { scale: 1.3, sound: 'tap' }); };
+            tally.appendChild(h('div', { class: 'inv-tally-p', style: '--pc:' + TD.COLORS[i] },
+              h('span', null, nm),
+              h('button', { class: 'btn ghost', 'aria-label': nm + ' minus one', onclick: () => bump(-1) }, '−'), n,
+              h('button', { class: 'btn', 'aria-label': nm + ' plus one', onclick: () => bump(1) }, '+')));
+          });
+        };
+        drawTally();
+        root.appendChild(h('details', { class: 'card mt', open: draft.score.some((x) => x > 0) },
+          h('summary', null, '🔢 Keep score here (optional)'), h('p', { class: 'small muted' }, 'Does your game need points? Tap + and − as you play.'), tally,
+          h('div', { class: 'row center mt' }, h('button', { class: 'btn ghost', onclick: () => { draft.score = names.map(() => 0); saveDraft(); drawTally(); } }, 'Clear'))));
         const q = h('div', { class: 'card mt' });
         let nextBtn;
         const draw = () => {
@@ -636,19 +800,36 @@
       }
 
       // ---------- step 5: fix one thing, then save ----------
+      // Which rule a problem usually lives in: that field opens first, the others sit in a fold.
+      const FIX_FIELD = { long: 'win', short: 'win', ties: 'win', runaway: 'turn', nochoice: 'turn', luck: 'turn', confusing: 'turn', none: 'when' };
       function fixStep() {
         const p = PROBLEMS.find((x) => x[0] === draft.problem) || PROBLEMS[PROBLEMS.length - 1];
-        head(5, 'Fix one thing', 'Change one rule. Then play again, or save your game.');
+        const ex = exFor();
+        head(5, 'Fix one thing', 'Change one rule here. Then play again, or save your game.');
         root.appendChild(h('div', { class: 'card inv-fix' },
           h('div', null, h('b', null, 'What happened: '), p[1].replace(/^\S+\s/, '')),
           h('div', { class: 'mt' }, h('b', null, '💡 Idea to try: '), p[2])));
+        const F = {
+          start: () => field('1. To start,', 'start', ex.start, true),
+          turn: () => field('2. ' + ex.label, 'turn', ex.turn, true),
+          win: () => field('3. You win when', 'win', ex.win, true),
+          when: () => field('🌀 Our twist happens like this:', 'when', ex.when, true),
+        };
+        const firstK = FIX_FIELD[p[0]] || 'win';
+        const firstF = F[firstK]();
+        firstF.classList.add('inv-fixme');
         const ch = h('textarea', { class: 'field', rows: 2, placeholder: EX.change });
         ch.value = draft.change || '';
         ch.addEventListener('input', () => { draft.change = ch.value; saveDraft(); });
+        const by = h('input', { class: 'field', maxLength: 60, value: draft.by || madeBy(), 'data-k': 'by' });
+        by.addEventListener('input', () => { draft.by = by.value; saveDraft(); });
         root.appendChild(h('div', { class: 'card' },
-          h('label', { class: 'inv-blank' }, h('span', null, 'We changed this rule:'), ch),
-          h('p', { class: 'small muted' }, 'Want to change a rule you wrote? Tap step 3 at the top.'),
-          field('Our game is called', 'name', EX.name)));
+          h('p', { class: 'small muted' }, draft.onPaper ? 'Rules on paper? Change it there, or write the new rule here.' : 'Change the rule right here. The saved card uses what you write.'),
+          firstF,
+          h('details', { class: 'mt' }, h('summary', null, 'The other rules'), Object.keys(F).filter((k) => k !== firstK).map((k) => F[k]())),
+          h('label', { class: 'inv-blank' }, h('span', null, 'Optional: what did you change, and why?'), ch),
+          field('Our game is called', 'name', EX.name),
+          h('label', { class: 'inv-blank' }, h('span', null, 'Made by'), by)));
         const msg = h('div', { class: 'inv-msg' });
         root.appendChild(msg);
         root.appendChild(h('div', { class: 'row center mt' },
@@ -663,11 +844,16 @@
         const p = PROBLEMS.find((x) => x[0] === draft.problem);
         const g = { id: 'g' + now.toString(36) + TD.rand(1000), created: now, updated: now,
           kit: { materials: draft.kit.materials, goal: draft.goal, twist: draft.kit.twist, theme: draft.useTheme ? draft.kit.theme : null },
-          name: r.name.trim(), players: String(TD.names().length || 3), needs: draft.kit.materials,
-          setup: 'To start, ' + r.start.trim(), turn: 'You ' + r.turn.trim(), win: 'You win when ' + r.win.trim(),
+          name: r.name.trim(), players: String(playerCount()), needs: draft.kit.materials,
+          // A rule left blank because it is on paper says so on the card.
+          setup: (r.start || '').trim() ? 'To start, ' + r.start.trim() : 'On paper.',
+          turn: (r.turn || '').trim() ? (turnLabel() === TURN_LABEL ? 'You ' : turnLabel() + ' ') + r.turn.trim() : 'On paper.',
+          win: (r.win || '').trim() ? 'You win when ' + r.win.trim() : 'On paper.',
           special: 'Twist: ' + ((r.when || '').trim() || draft.kit.twist),
+          story: draft.useTheme && (r.story || '').trim() ? draft.kit.theme + ': the ' + piecesOf(draft.kit.materials) + ' are ' + r.story.trim().replace(/\.$/, '') + '.' : '',
+          paper: !!draft.onPaper,
           note: (draft.change || '').trim() ? 'We changed: ' + draft.change.trim() : '',
-          by: designer(), date: today(),
+          by: (draft.by || '').trim() || madeBy(), date: today(),
           playtest: { fun: { fun: 'Fun', ok: 'OK', notyet: 'Not yet' }[draft.fun] || '', problem: p ? p[1] : '', changes: (draft.change || '').trim(), tests: draft.tests || 1 } };
         lib.push(g); saveLib();
         draft = null; TD.store.del('inventor:draft');
@@ -699,7 +885,7 @@
         const lines = [g.name.toUpperCase(), 'A game by ' + (g.by || '?') + (g.date ? ', ' + g.date : ''), ''];
         if (g.players) lines.push('Players: ' + g.players);
         if (g.needs) lines.push('You need: ' + g.needs);
-        [['How to set up', g.setup], ['On your turn', g.turn], ['How to win', g.win], ['Special rules', g.special], ['Designer’s note', g.note]]
+        [['How to set up', g.setup], ['On your turn', g.turn], ['How to win', g.win], ['Special rules', g.special], ['The story', g.story], ['Designer’s note', g.note]]
           .forEach(([k, v]) => { if (v) lines.push('', k + ':', v); });
         return lines.join('\n');
       }
@@ -740,13 +926,27 @@
           h('div', { class: 'inv-crest', html: CREST }),
           h('h1', null, g.name || 'Untitled game'),
           h('div', { class: 'by' }, 'A game by ' + (g.by || '?') + (g.date ? ' · ' + g.date : '')),
-          h('div', { class: 'meta' }, g.players ? h('span', null, '👥 ' + g.players + ' players') : null, g.needs ? h('span', null, '🧰 ' + g.needs) : null));
-        [['How to set up', g.setup], ['On your turn', g.turn], ['How to win', g.win], ['Special rules', g.special]].forEach(([k, v]) => {
+          h('div', { class: 'meta' }, g.players ? h('span', null, '👥 ' + g.players + ' players') : null, g.needs ? h('span', null, '🧰 ' + g.needs) : null,
+            g.paper ? h('span', null, '📝 Rules: on paper') : null),
+          // The kit it was made from (games saved before round 6 may not have one).
+          g.kit ? h('div', { class: 'inv-chips inv-bookkit' }, ['goal', 'twist', 'theme'].filter((k) => g.kit[k]).map((k) =>
+            h('span', { class: 'inv-chip', style: '--kc:' + KIT[k].color }, KIT[k].icon + ' ' + g.kit[k]))) : null);
+        [['How to set up', g.setup], ['On your turn', g.turn], ['How to win', g.win], ['Special rules', g.special], ['The story', g.story]].forEach(([k, v]) => {
           if (v) { book.appendChild(h('h3', null, k)); book.appendChild(h('p', null, v)); }
         });
         if (g.note) book.appendChild(h('div', { class: 'note' }, h('b', null, 'Designer’s note: '), g.note));
         root.appendChild(book);
         const msg = h('div', { class: 'inv-msg' });
+        // Lay the iPad flat as the rule sheet: bigger type, and turn it to face the person across the table.
+        const turnBtn = h('button', { class: 'btn', onclick: () => {
+          const on = !book.classList.contains('inv-turned');
+          book.classList.toggle('inv-turned', on); turnBtn.textContent = on ? '↻ Turn back' : '↻ Turn to face across';
+          if (on) book.scrollIntoView({ block: 'start', behavior: 'auto' });
+        } }, '↻ Turn to face across');
+        const sheetBtn = h('button', { class: 'btn', onclick: () => {
+          const on = book.classList.toggle('inv-sheet'); sheetBtn.textContent = on ? '🔍 Normal size' : '🔍 Big rule sheet';
+        } }, '🔍 Big rule sheet');
+        root.appendChild(h('div', { class: 'row center mt' }, sheetBtn, turnBtn));
         const actions = h('div', { class: 'row center mt' },
           h('button', { class: 'btn primary big', onclick: () => share(g, msg) }, '📤 Share'),
           h('button', { class: 'btn', onclick: () => editView(id) }, '✏️ Edit'),

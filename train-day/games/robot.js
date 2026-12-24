@@ -32,14 +32,14 @@ TD.register({
     <p>One player is the <b>Coder</b>. Everyone else is a <b>Robot</b>. Take turns.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Robots look away. The Coder taps to see the secret target.</li>
+      <li>Robots look away. The Coder taps to see the secret target. It hides after a few seconds. Press and hold the card to peek.</li>
       <li>The Coder writes a <b>program</b>: one step on each line.</li>
       <li>The Coder hands it over and stays quiet. No pointing.</li>
       <li>Robots read each line out loud and do just that.</li>
       <li>Show the target. Does it match? If not, go on a <b>bug hunt</b>.</li>
     </ol>
     <h3>How to win</h3>
-    <p class="win">The Coder gets stars: 3 if it works first time, 2 after a fix, 1 for a try. Most stars wins.</p>
+    <p class="win">The Coder gets stars: 3 if it works first time, 2 after a fix, 1 for a try. Everyone has the same number of turns as Coder. Most stars wins.</p>
     <h3>Example</h3>
     <div class="rd-robot">
       <svg viewBox="0 0 340 164" role="img" aria-label="A program and the square it draws">
@@ -179,19 +179,45 @@ TD.register({
 .game-robot .rb-lvl { font-size: .8rem; }
 .game-robot .rb-bugs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 8px; }
 .game-robot .rb-bug { min-height: 56px; text-align: left; padding: 8px 12px; border-radius: 12px; border: 2px solid var(--line); background: #fff; box-shadow: 0 3px 0 var(--line); color: var(--ink); }
+.game-robot .rb-bug { display: flex; align-items: center; gap: 8px; }
+.game-robot .rb-bug-t { flex: 1 1 auto; min-width: 0; }
 .game-robot .rb-bug b { display: block; }
+.game-robot .rb-n { flex: 0 0 auto; background: var(--coral); color: #fff; font-weight: 800; border-radius: 999px; padding: 2px 9px; font-variant-numeric: tabular-nums; }
+.game-robot .rb-bugs { grid-auto-rows: 1fr; }
+.game-robot .rb-hold { display: flex; flex-direction: column; }
+.game-robot .rb-hold > .rb-target { flex: 1 1 auto; }
+.game-robot .rb-hold { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: pointer; }
+.game-robot .rb-back { background: repeating-linear-gradient(45deg, #2b6a5c 0 14px, #2f7464 14px 28px); color: #fff; border-color: var(--ink); min-height: 180px; display: flex; flex-direction: column; justify-content: center; }
+.game-robot .rb-back .muted { color: #e6f2ee; }
+.game-robot .rb-back-emoji { font-size: 3rem; line-height: 1; }
+.game-robot .rb-peeking .rb-target { outline: 4px dashed var(--sun); outline-offset: 3px; }
+.game-robot .rb-write { display: grid; gap: 14px; grid-template-areas: "tgt" "tim" "rest"; }
+.game-robot .rb-write-l { grid-area: tgt; } .game-robot .rb-write-t { grid-area: tim; } .game-robot .rb-write-r { grid-area: rest; }
+.game-robot .rb-write-t > p { margin-bottom: 6px; }
+@media (max-width: 520px) { .game-robot .rb-write { grid-template-areas: "tim" "tgt" "rest"; } }
+@media (min-width: 900px) and (orientation: landscape) {
+  .game-robot .rb-write { grid-template-columns: minmax(300px, 1fr) minmax(320px, 1fr); grid-template-areas: "tgt tim" "tgt rest"; align-items: start; }
+}
+.game-robot .rb-key { margin-top: 2px; }
+.game-robot .rb-after { display: flex; gap: 14px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 14px; text-align: left; }
+.game-robot .rb-after p { max-width: 340px; }
+.game-robot .rb-thumb { padding: 8px 12px; box-shadow: 0 3px 0 var(--ink); }
+.game-robot .rb-thumb h2 { font-size: 1.05rem; }
+.game-robot .rb-thumb .rb-svg { width: 140px; margin: 4px auto; }
+.game-robot .rb-nc { background: #fff; border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--ink); }
 .game-robot .rb-bug small { color: var(--muted); font-weight: 600; }
 .game-robot .rb-bug.on { border-color: var(--coral); background: #fff0ea; box-shadow: 0 3px 0 #f0b9a5; }
 .game-robot .rb-hunt { display: grid; gap: 14px; }
 .game-robot .rb-hunt-how h2 { font-size: 1.35rem; margin-bottom: 2px; }
-.game-robot .rb-hunt .rb-bugs { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.game-robot .rb-hunt .rb-bugs { grid-template-columns: 1fr 1fr; }
 @media (min-width: 760px) {
   .game-robot .rb-hunt { grid-template-columns: minmax(260px, 2fr) 3fr; align-items: start; }
   .game-robot .rb-hunt-target { position: sticky; top: 78px; }
   .game-robot .rb-hunt .rb-svg { width: min(100%, 260px); }
 }
 @media (max-width: 759px) { .game-robot .rb-hunt .rb-svg { width: min(44vw, 22vh, 200px); } .game-robot .rb-hunt .rb-target { padding: 12px; } }
-@media (max-width: 520px) { .game-robot .rb-target h2 { font-size: 1.3rem; } .game-robot .rb-moves { font-size: 1.1rem; } }
+@media (max-width: 520px) { .game-robot .rb-bugs, .game-robot .rb-hunt .rb-bugs { grid-template-columns: 1fr 1fr; } .game-robot .rb-bug { padding: 8px; } .game-robot .rb-bug small { font-size: .75rem; } .game-robot .rb-back { min-height: 130px; }
+  .game-robot .rb-target h2 { font-size: 1.3rem; } .game-robot .rb-moves { font-size: 1.1rem; } }
 `));
     }
 
@@ -219,9 +245,9 @@ TD.register({
     const CHALLENGES = [
       // Draw
       { lvl: 'draw', name: 'A square', note: 'Each side about 5 cm.', svg: S('<rect x="50" y="50" width="100" height="100"/>') },
-      { lvl: 'draw', name: 'A smiley face', note: 'A circle about 6 cm wide, two dot eyes, a smile.', svg: S('<circle cx="100" cy="100" r="72"/><circle cx="74" cy="82" r="7" fill="#23303a"/><circle cx="126" cy="82" r="7" fill="#23303a"/><path d="M64 120 Q100 158 136 120"/>') },
+      { lvl: 'draw', name: 'A smiley face', note: 'A circle about 7 cm wide, two dot eyes, a smile.', svg: S('<circle cx="100" cy="100" r="72"/><circle cx="74" cy="82" r="7" fill="#23303a"/><circle cx="126" cy="82" r="7" fill="#23303a"/><path d="M64 120 Q100 158 136 120"/>') },
       { lvl: 'draw', name: 'A house', note: 'A box, a triangle roof on top and a door.', svg: S('<rect x="50" y="90" width="100" height="80"/><path d="M40 90 L100 36 L160 90 Z"/><rect x="88" y="130" width="24" height="40"/>') },
-      { lvl: 'draw', name: 'A staircase', note: 'Four steps going up to the right. Each step about 1 cm.', svg: S('<path d="M30 170 H170 V30 H135 V65 H100 V100 H65 V135 H30 Z"/>') },
+      { lvl: 'draw', name: 'A staircase', note: 'Four steps going up to the right. Each step about 2 cm.', svg: S('<path d="M30 170 H170 V30 H135 V65 H100 V100 H65 V135 H30 Z"/>') },
       { lvl: 'draw', name: 'A star', note: 'A five-pointed star drawn with straight lines.', svg: S(star) },
       { lvl: 'draw', name: 'A train engine', note: 'A long box, a cab at the back, a chimney at the front and two wheels.', svg: S('<rect x="30" y="92" width="120" height="50"/><rect x="118" y="54" width="32" height="38"/><rect x="48" y="66" width="16" height="26"/><circle cx="62" cy="156" r="14"/><circle cx="120" cy="156" r="14"/>') },
       { lvl: 'draw', name: 'A tree', note: 'A rectangle trunk and a round top.', svg: S('<rect x="88" y="120" width="24" height="52"/><circle cx="100" cy="78" r="46"/>') },
@@ -282,7 +308,7 @@ TD.register({
       { lvl: 'moves', name: 'Table drum', moves: 'Tap the table four times. Cross your arms. Nod once.' },
       { lvl: 'moves', name: 'Point around', moves: 'Point up. Point down. Point left. Point right. Fold your hands.' },
       { lvl: 'moves', name: 'Statue', moves: 'Left hand on your right shoulder. Look at the ceiling. Hold still for three seconds.' },
-      { lvl: 'draw', name: 'A triangle', note: 'Each side about 5 cm.', svg: S('<path d="M100 40 L170 160 L30 160 Z"/>') },
+      { lvl: 'draw', name: 'A triangle', note: 'Each side about 7 cm.', svg: S('<path d="M100 40 L170 160 L30 160 Z"/>') },
       { lvl: 'draw', name: 'A door', note: 'A rectangle 3 cm wide and 7 cm tall, with a dot for the handle.', svg: S('<rect x="70" y="30" width="60" height="140"/><circle cx="118" cy="104" r="6" fill="#23303a"/>') },
       { lvl: 'draw', name: 'A plus sign', note: 'Two lines, each about 6 cm, crossing in the middle.', svg: S('<path d="M100 40 V160 M40 100 H160"/>') },
       { lvl: 'draw', name: 'The letter E', note: 'One tall line and three shorter lines going right.', svg: S('<path d="M60 40 V160 M60 40 H140 M60 100 H120 M60 160 H140"/>') },
@@ -402,7 +428,8 @@ TD.register({
     const sfx = (n) => { if (TD.sound) TD.sound(n); };
     // A pause, instant with reduced motion.
     const pause = (ms) => (fxOn() && window.gsap ? new Promise((res) => window.gsap.to({}, { duration: ms / 1000, onComplete: res })) : Promise.resolve());
-    const stopTimers = () => { timers.forEach((t) => t.stop()); timers = []; };
+    let ivs = []; // intervals and window listeners of the current screen
+    const stopTimers = () => { timers.forEach((t) => t.stop()); timers = []; ivs.forEach((f) => f()); ivs = []; };
     const mkTimer = (o) => { const t = TD.timer(o); timers.push(t); return t; };
     let G = null;
     const save = () => G && TD.store.set('robot:game', G);
@@ -444,11 +471,13 @@ TD.register({
       stopTimers();
       TD.clear(root);
       const saved = TD.store.get('robot:game', null);
-      if (saved && saved.rounds.length) {
+      if (saved && (saved.rounds.length || saved.cur)) {
+        const cc = saved.cur && findCh(saved.cur) ? saved.players[saved.coder] : null;
         root.appendChild(h('div', { class: 'card center mb' },
-          h('p', null, 'Score card in progress: ' + saved.players.map((p) => p.name).join(', ') + ', ' + saved.rounds.length + ' challenge' + (saved.rounds.length > 1 ? 's' : '') + '.'),
+          h('p', null, (saved.rounds.length ? 'Score card in progress: ' + saved.players.map((p) => p.name).join(', ') + ', ' + saved.rounds.length + ' challenge' + (saved.rounds.length === 1 ? '' : 's') + '. ' : '')
+            + (cc ? cc.name + ' was in the middle of a challenge as Coder.' : '')),
           h('div', { class: 'row center mt' },
-            h('button', { class: 'btn sun', onclick: () => { G = saved; roles(); } }, 'Carry on'),
+            h('button', { class: 'btn sun', onclick: () => { G = saved; if (G.cur) resumeCur(); else roles(); } }, 'Carry on'),
             h('button', { class: 'btn ghost', onclick: () => { TD.store.del('robot:game'); setup(); } }, 'Start fresh'))));
       }
       const mixNote = h('p', { class: 'small muted' + (cmd === 'mixed' ? '' : ' hidden') }, 'Mixed: the first player may write plain English. Everyone else uses commands only. A fair handicap for a child playing grown-ups.');
@@ -477,6 +506,7 @@ TD.register({
     function roles() {
       stopTimers();
       TD.clear(root);
+      if (G.cur) { G.cur = null; save(); }
       const coder = G.players[G.coder];
       root.appendChild(h('div', { class: 'rb-step' }, 'Challenge ' + (G.rounds.length + 1)));
       root.appendChild(rolesRow());
@@ -498,11 +528,16 @@ TD.register({
       ], 'rb-secret');
     }
 
-    function targetView(ch) {
-      const box = h('div', { class: 'rb-target' },
+    // Draw and Loops targets show where the Robot starts: a red dot in the middle, an arrow pointing up.
+    const START = '<g class="rb-start" stroke="none"><circle cx="100" cy="100" r="7" fill="#e4572e"/><path d="M100 94 V84" stroke="#e4572e" stroke-width="3"/><path d="M100 74 L94 85 H106 Z" fill="#e4572e"/></g>';
+    const onGrid = (ch) => ch.svg && (ch.lvl === 'draw' || ch.lvl === 'loops');
+    function targetView(ch, thumb) {
+      const box = h('div', { class: 'rb-target' + (thumb ? ' rb-thumb' : '') },
         h('div', { class: 'tag muted small' }, lvlName(ch.lvl).toUpperCase()),
         h('h2', null, ch.name));
-      if (ch.svg) box.appendChild(h('div', { html: ch.svg }));
+      if (ch.svg) box.appendChild(h('div', { html: onGrid(ch) ? ch.svg.replace(/<\/svg>$/, START + '</svg>') : ch.svg }));
+      if (onGrid(ch) && !thumb) box.appendChild(h('p', { class: 'small muted rb-key' }, h('b', { style: 'color:#c2401f' }, '● Start'), ' in the middle, facing up. 1 square = 1 cm.'));
+      if (thumb) return box;
       if (ch.moves) box.appendChild(h('p', { class: 'rb-moves mt' }, ch.moves));
       if (ch.note) box.appendChild(h('p', { class: 'muted' }, ch.note));
       if (ch.steps) box.appendChild(h('div', null,
@@ -510,37 +545,91 @@ TD.register({
         h('ol', { class: 'rb-steps' }, ch.steps.map((s) => h('li', null, s)))));
       return box;
     }
+    const findCh = (c) => (c && CHALLENGES.find((x) => x.name === c.name && x.lvl === c.lvl)) || null;
+    // The challenge in progress is saved with its phase, so leaving the page and coming back reopens it.
+    const keepCur = (phase, ch, st, left) => {
+      if (!G) return;
+      G.cur = { phase, name: ch.name, lvl: ch.lvl, st: st || null, left: left == null ? (G.cur && G.cur.left) : left };
+      save();
+    };
+    const readLeft = (t) => {
+      const m = /^(\d+):(\d\d)$/.exec(((t && t.querySelector('.timer-digits')) || {}).textContent || '');
+      return m ? +m[1] * 60 + +m[2] : null;
+    };
+    function resumeCur() {
+      const c = G.cur, ch = findCh(c);
+      if (!ch) { G.cur = null; save(); roles(); return; }
+      const st = c.st || { runs: 1, firstBugs: null };
+      if (c.phase === 'write') secret(ch, c.left);
+      else if (c.phase === 'run') run(ch, st);
+      else reveal(ch, st);
+    }
 
-    async function secret(ch) {
+    async function secret(ch, leftSaved) {
       stopTimers();
       TD.clear(root);
       const coder = G.players[G.coder];
-      await TD.passTo(coder, 'Robots, look away. Only the Coder sees the target.');
+      const secs = leftSaved > 0 ? leftSaved : writeMin * 60;
+      keepCur('write', ch, null, secs);
+      await TD.passTo(coder, 'Robots, look away now. Only ' + coder.name + ' sees the target.');
+      if (!G || !root.isConnected) return;
       TD.clear(root);
-      const holder = h('div');
-      let cur = ch;
-      const paint = () => { TD.clear(holder); holder.appendChild(targetView(cur)); };
+      // The target shows for 8 seconds (longer while the guide talks about it), then turns face down.
+      // Hidden means gone from the page: only a press on the card back draws it again, until the finger lifts.
+      const holder = h('div', { class: 'rb-hold' });
+      let cur = ch, shown = true, peek = false, seenMs = 0;
+      const hideBtn = h('button', { class: 'btn ghost', onclick: () => { shown = false; paint(); } }, '🙈 Hide it');
+      const paint = () => {
+        // The card back keeps the target's height, so the timer and buttons below don't jump when it hides.
+        if (holder.firstChild && !holder.firstChild.classList.contains('rb-back')) holder.style.minHeight = Math.max(parseFloat(holder.style.minHeight) || 0, holder.offsetHeight) + 'px';
+        TD.clear(holder);
+        if (shown || peek) holder.appendChild(targetView(cur));
+        else {
+          holder.appendChild(h('div', { class: 'rb-target rb-back', role: 'button', tabindex: '0', 'aria-label': 'Target hidden. Press and hold to peek.' },
+            h('div', { class: 'rb-back-emoji' }, '🙈'), h('h2', null, 'Target hidden'),
+            h('p', { class: 'muted' }, 'Press and hold here to peek. Let go to hide it.')));
+        }
+        holder.classList.toggle('rb-peeking', peek && !shown);
+        hideBtn.classList.toggle('hidden', !shown);
+      };
+      const press = (on) => { if (shown || peek === on) return; peek = on; paint(); };
+      holder.addEventListener('pointerdown', (e) => { if (!shown) { e.preventDefault(); press(true); } });
+      holder.addEventListener('contextmenu', (e) => e.preventDefault());
+      holder.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); press(true); } });
+      holder.addEventListener('keyup', () => press(false));
+      const up = () => press(false);
+      window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); window.addEventListener('blur', up);
+      ivs.push(() => { window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); window.removeEventListener('blur', up); });
       paint();
       root.appendChild(h('div', { class: 'rb-step' }, 'Secret target · for ' + coder.name + ' only'));
-      root.appendChild(holder);
-      root.appendChild(h('div', { class: 'row center mt' },
-        h('button', { class: 'btn ghost', onclick: () => { cur = deckFor(level).next(); paint(); TD.beep('tick'); } }, '🔄 A different one')));
-      root.appendChild(h('p', { class: 'center mt' }, 'Write your program on paper. One command on each line.'));
+      const t = mkTimer({ seconds: secs, label: secs < writeMin * 60 ? 'Write the program (time left)' : 'Write the program', small: true });
+      const ready = h('button', { class: 'btn primary big rb-ready', onclick: () => run(cur, { runs: 1, firstBugs: null }) }, 'My program is ready');
       const coachList = TD.get('robot').coach;
       let ci = TD.rand(coachList.length);
       const cq = h('span', null, coachList[ci]);
-      root.appendChild(h('div', { class: 'card mt row' }, h('span', { style: 'font-size:1.8rem' }, '🧢'),
-        h('div', { style: 'flex:1 1 200px' }, h('b', { class: 'small muted' }, 'Thinking cap'), h('br'), cq),
-        h('button', { class: 'btn ghost', onclick: () => { ci = (ci + 1) % coachList.length; cq.textContent = coachList[ci]; } }, 'Another')));
-      const t = mkTimer({ seconds: writeMin * 60, label: 'Write the program', small: true });
-      root.appendChild(h('div', { class: 'mt' }, t));
-      root.appendChild(h('div', { class: 'row center mt' },
-        h('button', { class: 'btn primary big', onclick: () => run(cur, { runs: 1, firstBugs: null }) }, 'My program is ready')));
+      root.appendChild(h('div', { class: 'rb-write' },
+        h('div', { class: 'rb-write-l' }, holder,
+          h('div', { class: 'row center mt' }, hideBtn,
+            h('button', { class: 'btn ghost', onclick: () => { cur = deckFor(level).next(); shown = true; seenMs = 0; keepCur('write', cur, null, readLeft(t)); paint(); TD.beep('tick'); } }, '🔄 A different one'))),
+        h('div', { class: 'rb-write-t' },
+          h('p', { class: 'center' }, 'Write your program on paper. One command on each line.'),
+          t),
+        h('div', { class: 'rb-write-r' },
+          h('div', { class: 'row center' }, ready),
+          h('div', { class: 'card mt row' }, h('span', { style: 'font-size:1.8rem' }, '🧢'),
+            h('div', { style: 'flex:1 1 200px' }, h('b', { class: 'small muted' }, 'Thinking cap'), h('br'), cq),
+            h('button', { class: 'btn ghost', onclick: () => { ci = (ci + 1) % coachList.length; cq.textContent = coachList[ci]; } }, 'Another')))));
       root.appendChild(refCard(true));
+      let n = 0;
+      const iv = setInterval(() => {
+        if (shown && !document.querySelector('.td-guide')) { seenMs += 500; if (seenMs >= 8000) { shown = false; paint(); } }
+        if (++n % 4 === 0) { const l = readLeft(t); if (l != null && G && G.cur) { G.cur.left = l; save(); } }
+      }, 500);
+      ivs.push(() => { clearInterval(iv); const l = readLeft(t); if (l != null && G && G.cur && G.cur.phase === 'write') { G.cur.left = l; save(); } });
       tour.part('rb-secret', [
-        { target: () => root.querySelector('.rb-target'), text: 'This is the target. Only you see it. The Robots must draw or do this.', next: true },
+        { target: () => root.querySelector('.rb-target'), text: 'This is the target. Only you see it. It hides itself after a few seconds. Press and hold the card to peek again.', next: true },
         { target: () => root.querySelector('.timer .btn.primary'), text: 'Tap Start. Then write your program on paper, one command on each line.' },
-        { target: () => root.querySelector('.timer').parentNode.nextSibling.querySelector('.btn.primary'), text: 'When it is written, tap here. The Robots follow it exactly. Your go.', next: true },
+        { target: () => root.querySelector('.rb-ready'), text: 'When it is written, tap here. The Robots follow it exactly. Your go.', next: true },
       ]);
     }
 
@@ -548,13 +637,24 @@ TD.register({
       stopTimers();
       TD.clear(root);
       const coder = G.players[G.coder];
+      keepCur('run', ch, st);
       root.appendChild(h('div', { class: 'rb-step' }, ch.name ? 'Run ' + st.runs : ''));
       root.appendChild(rolesRow());
+      const bot = h('div', { class: 'rb-botwrap', html: BOT(G.players[(G.coder + 1) % G.players.length].color) });
+      // A job for the iPad while the Robots work: they tap this when a line makes no sense, and the robot shakes its head.
+      let nc = 0;
+      const ncBtn = h('button', { class: 'btn big rb-nc', onclick: () => {
+        nc++; ncBtn.textContent = '🤖 Does not compute ×' + nc;
+        sfx('nope');
+        if (TD.fx) TD.fx.shake(bot, { px: 8 });
+      } }, '🤖 Does not compute');
       root.appendChild(h('div', { class: 'prompt' },
-        h('div', { html: BOT(G.players[(G.coder + 1) % G.players.length].color) }),
+        bot,
         h('div', { class: 'rb-silent' }, '🤫'),
         h('div', null, 'Robots, run the program'),
-        h('div', { class: 'sub' }, coder.name + ' hands over the paper and stays silent. Read each line out loud, then do it.')));
+        h('div', { class: 'sub' }, coder.name + ' hands over the paper and stays silent. Read each line out loud, then do it.'),
+        h('div', { class: 'row center mt' }, ncBtn),
+        h('div', { class: 'sub small' }, 'A line makes no sense? Tap it, say it out loud, and skip that line.')));
       root.appendChild(h('div', { class: 'card mt' }, robotRules()));
       root.appendChild(h('div', { class: 'row center mt' },
         h('button', { class: 'btn primary big', onclick: () => reveal(ch, st) }, 'Program finished: reveal the target')));
@@ -564,6 +664,7 @@ TD.register({
     function reveal(ch, st) {
       stopTimers();
       TD.clear(root);
+      keepCur('compare', ch, st);
       root.appendChild(h('div', { class: 'rb-step' }, 'Run ' + st.runs + ' · Compare'));
       const tv = targetView(ch);
       tv.classList.add('rb-flipin');
@@ -615,7 +716,7 @@ TD.register({
             const chip = chips.children[BUGS.findIndex((b) => b[0] === k)];
             if (chip && TD.fx) TD.fx.pop(chip, { scale: 1.06, sound: 'tap' });
           },
-        }, h('b', null, label + (found[k] ? ' ×' + found[k] : '')), h('small', null, sub))));
+        }, h('span', { class: 'rb-bug-t' }, h('b', null, label), h('small', null, sub)), found[k] ? h('span', { class: 'rb-n' }, '×' + found[k]) : null)));
         sum.textContent = total() ? 'Bugs found: ' + total() + '.' : 'Tap the kind of each bug you find.';
         again.disabled = !total();
         again.textContent = total() ? 'Run the fixed program' : 'Name a bug first';
@@ -641,6 +742,7 @@ TD.register({
       stopTimers();
       const stars = works ? (st.runs === 1 ? 3 : 2) : 1;
       G.rounds.push({ coder: G.coder, name: ch.name, lvl: ch.lvl, runs: st.runs, firstBugs: st.firstBugs, kinds: st.kinds || {}, stars });
+      G.cur = null;
       const coder = G.players[G.coder];
       G.coder = (G.coder + 1) % G.players.length;
       save();
@@ -653,6 +755,8 @@ TD.register({
         h('div', null, msg),
         h('div', { class: 'sub' }, coder.name + ' gets ' + stars + ' star' + (stars > 1 ? 's' : '') + '. Next Coder: ' + next.name + '. ' +
           G.players.filter((_, i) => i !== G.coder).map((p) => p.name).join(' and ') + (G.players.length > 2 ? ' are the Robots.' : ' is the Robot.'))));
+      root.appendChild(h('div', { class: 'rb-after' }, targetView(ch, true),
+        h('p', null, h('b', null, 'Hold the Robot’s work up next to the iPad.'), h('br'), 'What is the funniest difference? What made it happen?')));
       root.appendChild(h('div', { class: 'row center mt' },
         h('button', { class: 'btn primary big', onclick: roles }, 'Next challenge ›'),
         h('button', { class: 'btn ghost', onclick: scoreCard }, 'Score card')));
@@ -692,34 +796,76 @@ TD.register({
       const ranked = BUGS.filter(([k]) => kinds[k]).sort((a, b) => kinds[b[0]] - kinds[a[0]]);
       if (ranked.length) {
         root.appendChild(h('div', { class: 'card mt' }, h('h3', null, '🐞 Bugs you hunted'),
-          h('div', { class: 'rb-bugs' }, ranked.map(([k, label]) => h('span', { class: 'rb-bug on', style: 'cursor:default' }, h('b', null, label + ' ×' + kinds[k])))),
+          h('div', { class: 'rb-bugs' }, ranked.map(([k, label]) => h('span', { class: 'rb-bug on', style: 'cursor:default' }, h('span', { class: 'rb-bug-t' }, h('b', null, label)), h('span', { class: 'rb-n' }, '×' + kinds[k])))),
           h('p', { class: 'small muted mt' }, 'Which kind of bug comes up most? What could a Coder check before handing over the program?')));
       }
+      // Fair finish: everyone should have the same number of turns as Coder. If not, offer the missing turn first.
+      const turns = G.players.map((_, i) => G.rounds.filter((r) => r.coder === i).length);
+      const even = turns.every((n) => n === turns[0]);
       const best = Math.max(...totals);
       const leaders = G.players.filter((_, i) => totals[i] === best);
       root.appendChild(h('p', { class: 'center mt' }, best ? (leaders.length > 1 ? 'Level: ' + leaders.map((p) => p.name).join(' and ') + '.' : leaders[0].name + ' has the most stars.') : ''));
+      const fewest = Math.min(...turns);
+      // The next player with the fewest turns, counting on from the Coder whose turn it is now.
+      const behind = G.players.map((_, k) => (G.coder + k) % G.players.length).filter((i) => turns[i] === fewest);
+      const unevenBox = h('div', { class: 'card mt center rb-uneven hidden' });
+      const finish = (byAverage) => {
+        root.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+        const players = G.players;
+        // With uneven turns: compare stars per challenge. Someone who never coded can't be compared: no winner.
+        const avg = totals.map((t, i) => (turns[i] ? t / turns[i] : null));
+        let score = totals, msg, why, winners;
+        if (byAverage && turns.some((n) => !n)) {
+          winners = [];
+          msg = 'No winner this time';
+          why = players.filter((_, i) => !turns[i]).map((p) => p.name).join(' and ') + ' did not get a turn as Coder. Stars: '
+            + players.map((p, i) => p.name + ' ' + totals[i] + ' ⭐').join(' · ');
+        } else {
+          if (byAverage) score = avg;
+          const top = Math.max(...score);
+          winners = top > 0 ? players.filter((_, i) => score[i] === top) : [];
+          msg = winners.length ? (winners.length > 1 ? 'A tie: ' + winners.map((p) => p.name).join(' and ') : winners[0].name + ' wins') : 'Game over';
+          const fmt = (v) => (Math.round(v * 10) / 10).toString();
+          why = players.map((p, i) => ({ p, i })).sort((x, y) => score[y.i] - score[x.i])
+            .map(({ p, i }) => p.name + ' ' + (byAverage ? fmt(avg[i]) + ' (' + totals[i] + ' ⭐ in ' + turns[i] + ' challenge' + (turns[i] > 1 ? 's' : '') + ')' : totals[i] + ' ⭐')).join(' · ');
+          if (byAverage) why = 'Stars per challenge: ' + why;
+        }
+        TD.store.del('robot:game');
+        G = { players, coder: 1 % players.length, rounds: [] };
+        save();
+        // The winner's stars light up on the score card first; then a new card starts and the end card shows.
+        const cells = bar.querySelectorAll('.pscore');
+        const lit = winners.map((w) => cells[players.indexOf(w)]).filter(Boolean);
+        if (TD.fx && lit.length) { TD.fx.glowLine(lit, winners.length === 1 ? winners[0].color : null, { sound: 'win-soft' }); if (winners.length === 1) TD.fx.burst(lit[0], winners[0].color); }
+        (lit.length ? pause(900) : Promise.resolve()).then(() => {
+          if (!bar.isConnected) return;
+          roles();
+          TD.gameOver({ title: msg + (winners.length ? '!' : '.'), sub: why + '. A new score card starts with the next Coder.', color: winners.length === 1 ? winners[0].color : null,
+            winner: winners.length ? (winners.length === 1 ? winners[0] : winners) : null, players });
+        });
+      };
+      const finBtn = h('button', { class: 'btn ghost', onclick: (e) => {
+        if (e.currentTarget.disabled) return;
+        if (even || !G.rounds.length) { finish(false); return; }
+        // Uneven turns: ask before finishing.
+        const who = behind.map((i) => G.players[i]);
+        const next = who[0];
+        TD.clear(unevenBox);
+        unevenBox.appendChild(h('h3', null, '⚖️ One more turn first?'));
+        unevenBox.appendChild(h('p', null, who.map((p) => p.name).join(' and ') + (fewest ? (who.length > 1 ? ' have' : ' has') + ' had fewer turns as Coder.' : (who.length > 1 ? " haven't" : " hasn't") + ' been the Coder yet.')
+          + (who.length === 1 ? ' One more challenge for ' + next.name + ' evens it up.' : ' One more challenge each evens it up.')));
+        unevenBox.appendChild(h('div', { class: 'row center mt' },
+          h('button', { class: 'btn primary big', style: '--pc:' + next.color, onclick: () => { G.coder = G.players.indexOf(next); save(); roles(); } }, 'Play ' + next.name + '’s turn'),
+          h('button', { class: 'btn ghost', onclick: () => finish(true) }, 'Finish anyway')));
+        unevenBox.appendChild(h('p', { class: 'small muted mt' }, turns.some((n) => !n)
+          ? 'Finish anyway: nobody wins, because ' + G.players.filter((_, i) => !turns[i]).map((p) => p.name).join(' and ') + ' had no turn.'
+          : 'Finish anyway: stars per challenge decide, so fewer turns is not a loss.'));
+        unevenBox.classList.remove('hidden');
+        unevenBox.scrollIntoView({ block: 'nearest', behavior: TD.fx && TD.fx.still() ? 'auto' : 'smooth' });
+      } }, 'Finish');
       root.appendChild(h('div', { class: 'row center mt' },
-        h('button', { class: 'btn primary big', onclick: roles }, 'Next challenge ›'),
-        h('button', { class: 'btn ghost', onclick: (e) => {
-          if (e.currentTarget.disabled) return;
-          root.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-          const msg = best ? (leaders.length > 1 ? 'A tie: ' + leaders.map((p) => p.name).join(' and ') : leaders[0].name + ' wins') : 'Game over';
-          const players = G.players;
-          TD.store.del('robot:game');
-          G = { players, coder: 1 % players.length, rounds: [] };
-          save();
-          // The leader's stars light up on the score card first; then a new card starts and the end card shows.
-          const cells = bar.querySelectorAll('.pscore');
-          const lit = best ? players.map((p, i) => (totals[i] === best ? cells[i] : null)).filter(Boolean) : [];
-          if (TD.fx && lit.length) { TD.fx.glowLine(lit, leaders.length === 1 ? leaders[0].color : null, { sound: 'win-soft' }); if (leaders.length === 1) TD.fx.burst(lit[0], leaders[0].color); }
-          const why = players.map((p, i) => ({ p, t: totals[i] })).sort((a, b) => b.t - a.t).map((x) => x.p.name + ' ' + x.t + ' ⭐').join(' · ');
-          (lit.length ? pause(900) : Promise.resolve()).then(() => {
-            if (!bar.isConnected) return;
-            roles();
-            TD.gameOver({ title: msg + '!', sub: why + '. A new score card starts with the next Coder.', color: leaders[0].color,
-              winner: best ? (leaders.length === 1 ? leaders[0] : leaders) : null, players });
-          });
-        } }, 'Finish')));
+        h('button', { class: 'btn primary big', onclick: roles }, 'Next challenge ›'), finBtn));
+      root.appendChild(unevenBox);
     }
 
     setup();

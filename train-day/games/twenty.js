@@ -240,6 +240,7 @@
     'Say what you know out loud: "So it is an animal, it is small, it can\'t fly."',
     'Answerer: if a question has no clear answer, tap Sometimes.',
     'Ask about size, where it lives or what it is made of.',
+    'Guessers: write each question on paper with ✅ or ❌ next to it. The numbers on the dots match your list.',
   ];
 
   const DIAGRAM = (() => {
@@ -375,7 +376,14 @@
 .game-twenty .tw-num { font-size:4.4rem; font-weight:800; line-height:1; font-variant-numeric: tabular-nums; color:var(--rail); }
 .game-twenty .tw-of { font-weight:800; color:var(--muted); }
 .game-twenty .tw-pips { display:grid; grid-template-columns: repeat(10, 1fr); gap:5px; margin:10px auto 0; max-width:320px; }
-.game-twenty .tw-pips i { height:14px; border-radius:7px; background:#ece4d5; transition: background .3s; }
+.game-twenty .tw-pips i { height:18px; border-radius:9px; background:#ece4d5; transition: background .3s; font-style:normal; font-size:.62rem; font-weight:800; line-height:18px; text-align:center; color:#8a8170; }
+.game-twenty .tw-pips i.y, .game-twenty .tw-pips i.n, .game-twenty .tw-pips i.g { color:#fff; } .game-twenty .tw-pips i.s { color:#3b2a00; }
+.game-twenty .btn.tw-armed { background:var(--coral); border-color:#a63c1c; color:#fff; box-shadow:0 3px 0 #a63c1c; }
+.game-twenty .tw-far { display:none; }
+.game-twenty .tw-lastmk { display:none; font-weight:800; }
+.game-twenty .tw-trail li.best { font-weight:800; }
+.game-twenty .tw-trail .cut { color:var(--muted); font-variant-numeric: tabular-nums; }
+.game-twenty .tw-trail li.best .cut { color:var(--ink); }
 .game-twenty .tw-pips i.y { background:#2a9d8f; } .game-twenty .tw-pips i.n { background:#e4572e; } .game-twenty .tw-pips i.s { background:#f2b632; } .game-twenty .tw-pips i.g { background:#7b5ea7; }
 .game-twenty .tw-answers { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:10px; }
 .game-twenty .tw-answers .btn { min-height:84px; flex-direction:column; gap:0; font-size:1.15rem; }
@@ -399,6 +407,7 @@
 .game-twenty .tw-markbar .tw-actions { flex-wrap:wrap; }
 .game-twenty .tw-markbar .sm { display:none; }
 @media (max-width: 520px) {
+  .game-twenty .tw-lastmk { display:block; }
   .game-twenty .tw-markbar { padding:8px 8px calc(8px + env(safe-area-inset-bottom)); gap:6px; margin-top:8px; }
   .game-twenty .tw-markbar .lg { display:none; } .game-twenty .tw-markbar .sm { display:inline; }
   .game-twenty .tw-markbar .tw-actions { flex-wrap:nowrap; gap:6px; } .game-twenty .tw-markbar .btn { min-height:46px; padding:6px 8px; }
@@ -474,6 +483,12 @@
   .game-twenty .tw-card.tw-big { min-height:380px; }
   .game-twenty .tw-card.tw-big .art { width:150px; height:150px; font-size:5rem; }
   .game-twenty .tw-card.tw-big .word { font-size:3.2rem; }
+  /* the count again, turned to face the guessers across a flat iPad */
+  .game-twenty .tw-far { display:block; transform:rotate(180deg); font-weight:800; font-size:1.4rem; color:var(--muted); margin-bottom:6px; font-variant-numeric: tabular-nums; }
+}
+/* iPad landscape: the side column is narrow, so the team's buttons stack instead of wrapping to three lines */
+@media (min-width: 760px) and (orientation: landscape) {
+  .game-twenty .tw-ipadlayout .tw-acts { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   .game-twenty *, .tw-sheet-in { animation:none !important; transition:none !important; }
@@ -517,6 +532,27 @@
         return Promise.all([TD.fx.count(b, before[i], v), TD.fx.pop(c, { scale: 1.08 })]);
       }));
       const closeSheets = () => document.querySelectorAll('.tw-sheet').forEach((n) => n.remove());
+      // A bottom sheet over the visible game (no secret, nothing to pass).
+      function sheet(title, body) {
+        closeSheets();
+        const ov = h('div', { class: 'tw-sheet', onclick: (e) => { if (e.target === ov) ov.remove(); } },
+          h('div', { class: 'tw-sheet-in' }, h('div', { class: 'row between mb' }, h('h2', null, title), h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Close')), body));
+        document.body.appendChild(ov);
+        return ov;
+      }
+      // Two taps for a button that ends a round: the first tap changes the label to `sure` for ms, the second acts.
+      // Same shape as the shared TD.confirmTap asked for in round 6 (cross-app C5), so it can be swapped for it.
+      const confirmTap = (btn, sure, act, ms = 3000) => {
+        const label = Array.from(btn.childNodes);
+        let armed = null;
+        const disarm = () => { clearTimeout(armed); armed = null; btn.classList.remove('tw-armed'); TD.clear(btn); label.forEach((n) => btn.appendChild(n)); };
+        btn.addEventListener('click', () => {
+          if (armed) { disarm(); act(); return; }
+          TD.clear(btn); btn.textContent = sure; btn.classList.add('tw-armed');
+          armed = setTimeout(() => { if (btn.isConnected) disarm(); else armed = null; }, ms);
+        });
+        return btn;
+      };
 
       const extra = h('div', { class: 'stack' });
       const seg = (opts, cur, set) => h('div', { class: 'seg' }, opts.map(([v, label]) =>
@@ -605,12 +641,13 @@
           const draw = () => {
             const n = R.log.length;
             save({ ai, card: c, log: R.log });
-            head(ai, n >= 20 ? 'That was question 20' : others.map((p) => p.name).join(' and ') + ' ask. ' + a.name + ' answers.', a);
+            head(ai, n >= 20 ? 'That was question 20' : others.map((p) => p.name).join(' and ') + (others.length === 1 ? ' asks. ' : ' ask. ') + a.name + ' answers.', a);
             const pips = h('div', { class: 'tw-pips' });
-            for (let i = 0; i < 20; i++) pips.appendChild(h('i', { class: R.log[i] || '' }));
+            for (let i = 0; i < 20; i++) pips.appendChild(h('i', { class: R.log[i] || '' }, String(i + 1)));
             const tally = (k) => R.log.filter((x) => x === k).length;
             const left = h('div', { class: 'stack' },
               h('div', { class: 'card center' },
+                h('div', { class: 'tw-far', 'aria-hidden': 'true' }, n + ' of 20 questions'),
                 h('div', { class: 'muted small' }, 'It is ' + ARTICLE[c.cat] + '.'),
                 h('div', { class: 'tw-count' }, h('div', { class: 'tw-num' }, String(n)), h('div', { class: 'tw-of' }, 'of 20', h('br'), 'questions')),
                 pips,
@@ -631,10 +668,11 @@
               h('button', { class: 'btn ghost', onclick: () => TD.passTo(a, 'Only ' + a.name + ' looks.').then(peek) }, '👀 Peek')));
             right.appendChild(h('div', { class: 'tw-actions' },
               h('button', { class: 'btn primary', onclick: guessed }, '🙋 Someone guessed it'),
-              h('button', { class: 'btn sun', onclick: () => end(-1) }, n >= 20 ? 'Show the card' : 'Give up: show it')));
+              n >= 20 ? h('button', { class: 'btn sun', onclick: () => end(-1) }, 'Show the card')
+                : confirmTap(h('button', { class: 'btn sun' }, 'Give up: show it'), 'Sure? Show the card', () => end(-1))));
             root.appendChild(h('div', { class: 'tw-layout' }, left, right));
             tour.part('tw-play', [
-              { target: () => root.querySelector('.tw-answers'), text: 'The others ask yes-or-no questions. ' + a.name + ' says the answer out loud, then taps it.', next: true },
+              { target: () => root.querySelector('.tw-answers'), text: 'The others ask yes-or-no questions and write each one on paper. ' + a.name + ' says the answer out loud, then taps it. Write ✅ or ❌ next to the question.', next: true },
               { target: () => root.querySelector('.tw-actions + .tw-actions .btn.primary'), text: 'When someone names the thing, tap here. Your go.', next: true },
             ]);
           };
@@ -655,11 +693,8 @@
             document.body.appendChild(cov);
           };
           const guessed = () => {
-            const cov = h('div', { class: 'pass-cover', style: '--pc:#1f4e5f' },
-              h('div', { class: 'pass-in' }, h('div', { class: 'pass-emoji' }, '🙋'), h('h2', null, 'Who guessed it?'),
-                h('div', { class: 'row center' }, others.map((p) => h('button', { class: 'btn big', style: 'background:' + p.color + ';color:#fff;border-color:#fff', onclick: () => { cov.remove(); end(players.indexOf(p)); } }, p.name))),
-                h('button', { class: 'btn', onclick: () => cov.remove() }, 'Back')));
-            document.body.appendChild(cov);
+            sheet('🙋 Who named it?', h('div', { class: 'row center', style: 'gap:10px;flex-wrap:wrap' }, others.map((p) =>
+              h('button', { class: 'btn big', style: 'background:' + p.color + ';color:#fff;border-color:' + p.color + ';min-width:140px', onclick: () => { closeSheets(); end(players.indexOf(p)); } }, p.name))));
           };
           const end = (gi) => {
             const n = R.log.length;
@@ -671,12 +706,13 @@
             G.turn++;
             save();
             // The secret card turns over where everyone can see it, and the point rolls onto the scorebar.
-            head(-1, 'The card was…', null);
+            head(-1, 'The card was…', gi >= 0 ? players[gi] : n >= 20 ? a : null);
             const sb = root.querySelector('.scorebar');
             if (sb) sb.update(before, -1);
             const back = h('div', { class: 'tw-card tw-back' }, h('div', { class: 'ring' }, '❓'), h('b', null, 'The card was…'));
             const side = h('div', { class: 'card stack center' }, h('p', { style: 'font-weight:800;font-size:1.15rem' }, msg),
               h('p', { class: 'muted' }, 'Which question helped the most?'),
+              h('p', { class: 'muted' }, a.name + ', which question was hardest to answer?'),
               h('button', { class: 'btn primary big wide', onclick: () => { if (TD.fx) TD.fx.skip(); intro(); } }, G.turn >= G.total ? 'See results' : 'Next round ›'));
             root.appendChild(h('div', { class: 'tw-layout' }, back, side));
             flipCard(back, face(c)).then(() => rollScores(sb, before, G.scores));
@@ -787,15 +823,17 @@
           const cells = [];
           const field = h('div', { class: 'tw-field', 'aria-label': 'Mark the pictures' }, ITEMS.map((it) => {
             if (!B.alive.includes(it)) return h('div', { class: 'tw-it out', title: it.w }, h('span', { class: 'e' }, it.e), h('span', { class: 'n' }, it.w));
-            const el = h('button', { class: 'tw-it tw-mk', 'aria-label': it.w, onclick: () => { M.m[it.w] = M.m[it.w] === 'y' ? 's' : M.m[it.w] === 's' ? undefined : 'y'; TD.beep('tick'); paint(); } },
+            const el = h('button', { class: 'tw-it tw-mk', 'aria-label': it.w, onclick: () => { M.m[it.w] = M.m[it.w] === 'y' ? 's' : M.m[it.w] === 's' ? undefined : 'y'; M.lastTap = it; TD.beep('tick'); paint(); } },
               h('span', { class: 'e' }, it.e), h('span', { class: 'n' }, it.w), h('span', { class: 'mk' }));
             cells.push([it, el]);
             return el;
           }));
           const counts = h('div', { class: 'tw-mcount' });
+          // On a phone the names are hidden under the pictures: say which picture the last tap marked.
+          const lastMk = h('div', { class: 'tw-lastmk', 'aria-live': 'polite' });
           const askBtn = h('button', { class: 'btn primary', onclick: askOwn }, h('span', { class: 'lg' }, '❔ Ask the iPad'), h('span', { class: 'sm' }, '❔ Ask'));
           const note = h('div', { class: 'small muted' });
-          const bar = h('div', { class: 'tw-markbar' }, counts,
+          const bar = h('div', { class: 'tw-markbar' }, counts, lastMk,
             h('div', { class: 'tw-actions' },
               h('button', { class: 'btn ghost', onclick: () => { B.alive.forEach((it) => { const v = M.m[it.w]; M.m[it.w] = v === 'y' ? undefined : v === 's' ? 's' : 'y'; }); paint(); } }, h('span', { class: 'lg' }, '⇄ Swap Yes and No'), h('span', { class: 'sm' }, '⇄ Swap')),
               h('button', { class: 'btn ghost', onclick: () => { B.mark = null; draw(); window.scrollTo(0, 0); } }, 'Cancel'),
@@ -810,6 +848,8 @@
             TD.clear(counts);
             counts.append(h('span', { class: 'lg' }, '✅ Yes ' + c.y + '  ·  〰️ Sometimes ' + c.s + '  ·  ❌ No ' + c.n),
               h('span', { class: 'sm' }, '✅ ' + c.y + '  ·  〰️ ' + c.s + '  ·  ❌ ' + c.n));
+            const L = M.lastTap, lv = L && M.m[L.w];
+            lastMk.textContent = L ? L.e + ' ' + L.w + ': ' + (lv === 'y' ? '✅ Yes' : lv === 's' ? '〰️ Sometimes' : '❌ No') : 'Tap a picture to mark it.';
             const allSame = Math.max(c.y, c.s, c.n) === B.alive.length;
             askBtn.disabled = allSame;
             note.textContent = allSame
@@ -826,7 +866,12 @@
           const sp = { y: 0, n: 0, s: 0 };
           B.alive.forEach((it) => sp[M.m[it.w] || 'n']++);
           const ans = M.m[secret.w] || 'n';
-          const q = M.text.trim() ? '“' + M.text.trim() + '”' : 'Your own question';
+          // An untyped question is described by its marks, so the trail at the end can still be read.
+          const said = (k, label) => {
+            const ws = B.alive.filter((it) => M.m[it.w] === k).map((it) => it.w);
+            return ws.length ? label + ' for ' + ws.length + ' (' + ws.slice(0, 3).join(', ') + (ws.length > 3 ? '…' : '') + ')' : null;
+          };
+          const q = M.text.trim() ? '“' + M.text.trim() + '”' : 'Own question: ' + [said('y', 'Yes'), said('s', 'Sometimes')].filter(Boolean).join(', ');
           B.mark = null;
           record({ q, ans, own: true, yes: B.alive.filter((it) => M.m[it.w] === 'y').map((it) => it.w) }, sp, (it) => (M.m[it.w] || 'n') === ans);
         }
@@ -853,13 +898,6 @@
             h('div', { class: 'small', style: 'font-weight:800;margin-top:4px' }, half ? 'A good split: close to half and half.' : 'Lopsided: one answer would have left most things in.'));
         }
 
-        function sheet(title, body) {
-          closeSheets();
-          const ov = h('div', { class: 'tw-sheet', onclick: (e) => { if (e.target === ov) ov.remove(); } },
-            h('div', { class: 'tw-sheet-in' }, h('div', { class: 'row between mb' }, h('h2', null, title), h('button', { class: 'btn ghost', onclick: () => ov.remove() }, 'Close')), body));
-          document.body.appendChild(ov);
-          return ov;
-        }
         function bestQ() {
           let best = null, bestScore = Infinity;
           QS.forEach(([k]) => {
@@ -896,6 +934,7 @@
           B.asked.push(entry);
           B.justOut = B.alive.filter((it) => !keep(it)).map((it) => it.w);
           B.alive = B.alive.filter(keep);
+          entry.from = before; entry.to = B.alive.length;
           B.last = { q: entry.q, ans: entry.ans, before, after: B.alive.length, split: sp };
           B.hint = 0;
           B.turn = (B.turn + 1) % players.length;
@@ -960,7 +999,12 @@
           b.style.setProperty('--pc', won ? '#2a9d8f' : '#1f4e5f');
           window.scrollTo(0, 0);
           const msg = won ? 'You found it in ' + n + (n === 1 ? ' question!' : ' questions!') : 'Out of questions.';
-          const trail = h('ol', { class: 'small', style: 'padding-left:22px' }, B.asked.map((x) => h('li', null, x.q + ' ', h('b', { style: 'color:' + ANS[x.ans][1] }, ANS[x.ans][0]))));
+          // Each answer with what it did to the field; the biggest cut is in bold. Older saves have no sizes.
+          const cuts = B.asked.map((x) => (x.from != null ? x.from - x.to : -1));
+          const top = Math.max(0, ...cuts);
+          const trail = h('ol', { class: 'small tw-trail', style: 'padding-left:22px' }, B.asked.map((x, i) => h('li', { class: top > 0 && cuts[i] === top ? 'best' : '' },
+            x.q + ' ', h('b', { style: 'color:' + ANS[x.ans][1] }, ANS[x.ans][0]),
+            x.from != null ? h('span', { class: 'cut' }, ' · ' + x.from + ' → ' + x.to + (top > 0 && cuts[i] === top ? ' (biggest cut)' : '')) : null)));
           root.appendChild(h('div', { class: 'tw-layout' },
             h('div', { class: 'tw-card' }, h('div', { class: 'band', style: 'background-color:#1f4e5f' }, "The iPad's secret"),
               h('div', { class: 'art' }, secret.e), h('div', { class: 'word' }, secret.w)),
@@ -970,7 +1014,7 @@
               h('p', { class: 'tw-tip' }, h('span', null, '🔢'), h('span', null, 'Something to think about: there are ' + ITEMS.length + ' things. If every question cut the field exactly in half, how many questions would leave just one? (Try it: ' + ITEMS.length + ', then about ' + Math.round(ITEMS.length / 2) + ', then…)')),
               againRow(players, (ps) => ipad(ps)))));
           // The team plays against the iPad's secret: no winner among the players, so no tally.
-          TD.gameOver({ title: msg, sub: won ? 'It was the ' + secret.w + ' ' + secret.e : 'It was the ' + secret.w + ' ' + secret.e + '. Try questions that split the field in half.', color: won ? '#2a9d8f' : '#1f4e5f' });
+          TD.gameOver({ title: msg, sub: won ? 'It was the ' + secret.w + ' ' + secret.e : 'It was the ' + secret.w + ' ' + secret.e + '. Try questions that split the field in half.', color: won ? '#2a9d8f' : '#1f4e5f', coop: true, peekLabel: '👀 Look back at our questions' });
         }
       }
 
