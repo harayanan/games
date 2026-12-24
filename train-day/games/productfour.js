@@ -98,12 +98,11 @@
 .game-productfour .pf-cell .pf-chip { position: absolute; inset: 9%; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff;
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--pc) 55%, white), var(--pc) 55%, color-mix(in srgb, var(--pc) 70%, black)); background-color: var(--pc);
   box-shadow: 0 3px 4px rgba(0,0,0,.35); font-size: calc(var(--cs) * .3); }
-.game-productfour .pf-cell .pf-chip.new { animation: pf-drop .4s cubic-bezier(.3,1.4,.6,1) both; }
+.game-productfour .pf-cell .pf-chip.wait { visibility: hidden; }
+.game-productfour .pf-cell.td-fx-glow { box-shadow: 0 0 0 4px var(--td-glow), 0 0 16px 3px color-mix(in srgb, var(--td-glow) 60%, transparent); z-index: 1; }
 .game-productfour .pf-cell.last::after { content: ''; position: absolute; inset: -4px; border: 3px solid #fff; border-radius: 13px; }
-.game-productfour .pf-cell.target { box-shadow: 0 0 0 4px var(--tc), inset 0 -3px 0 rgba(140,85,30,.3); animation: pf-pulse .7s ease-in-out infinite alternate; z-index: 1; }
+.game-productfour .pf-cell.target { box-shadow: 0 0 0 4px var(--tc), 0 0 12px 2px color-mix(in srgb, var(--tc) 50%, transparent), inset 0 -3px 0 rgba(140,85,30,.3); z-index: 1; }
 .game-productfour .pf-cell.dim { opacity: .5; }
-.game-productfour .pf-winline { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-.game-productfour .pf-winline line { stroke-dasharray: 2000; stroke-dashoffset: 2000; animation: pf-draw .8s ease-out forwards; }
 .game-productfour .pf-strip { position: relative; display: grid; gap: 6px; padding: 8px 10px; border-radius: 18px;
   background: linear-gradient(180deg, #3b4d59, #24323d); box-shadow: inset 0 2px 0 rgba(255,255,255,.12), 0 6px 14px rgba(0,0,0,.25); }
 .game-productfour .pf-slot { display: flex; flex-direction: column; align-items: stretch; width: var(--sw); }
@@ -111,7 +110,7 @@
 .game-productfour .pf-track.legal::after { content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #7de0b5; box-shadow: 0 0 8px #7de0b5; }
 .game-productfour .pf-track.legal { background: rgba(125,224,181,.16); }
 .game-productfour .pf-num { height: 34px; border: 0; border-radius: 10px; font-weight: 900; font-size: 1.3rem; color: #23303a; background: linear-gradient(180deg, #fffaf0, #e9dcc3); box-shadow: inset 0 -3px 0 rgba(0,0,0,.15); }
-.game-productfour .pf-marker { position: absolute; left: 0; top: 0; width: 36px; height: 36px; pointer-events: none; transition: transform .45s cubic-bezier(.4,1.3,.6,1), opacity .25s; filter: drop-shadow(0 3px 2px rgba(0,0,0,.4)); z-index: 3; }
+.game-productfour .pf-marker { position: absolute; left: 0; top: 0; width: 36px; height: 36px; pointer-events: none; transition: opacity .2s; filter: drop-shadow(0 3px 2px rgba(0,0,0,.4)); z-index: 3; }
 .game-productfour .pf-marker.ghost { transition: none; z-index: 2; }
 .game-productfour .pf-marker svg { width: 100%; height: 100%; display: block; }
 .game-productfour .pf-strip.narrow .pf-track { height: 48px; }
@@ -119,9 +118,6 @@
 .game-productfour .pf-controls { min-height: 104px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
 .game-productfour .pf-preview { background: #fff8e3; border: 2px solid #d9b14a; border-radius: 14px; padding: 8px 14px; text-align: center; font-weight: 800; font-size: 1.15rem; }
 .game-productfour .pf-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
-@keyframes pf-drop { from { transform: translateY(-40%) scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes pf-pulse { from { transform: scale(1); } to { transform: scale(1.07); } }
-@keyframes pf-draw { to { stroke-dashoffset: 0; } }
 .rd-productfour { display: block; width: 100%; max-width: 440px; height: auto; margin: 10px auto; background: #fffdf8; border: 2px solid #e4dccd; border-radius: 14px; }
 /* R3 reduced motion: keep every state change, drop the movement */
 @media (prefers-reduced-motion: reduce) {
@@ -193,7 +189,7 @@
     <p>First game? Tap <b>👀 Show me how</b>. It walks you through the first two turns.</p>
     <h3>On your turn</h3>
     <ol>
-      <li>Move <b>one</b> marker to a different number. Tap above a number for gold, below for blue.</li>
+      <li>Move <b>one</b> marker to a different number. Tap above a number for gold, below for blue. Or drag a marker.</li>
       <li>Multiply the two marked numbers. The answer is called the <b>product</b>.</li>
       <li>Check the times fact in the yellow box, like 6 × 7 = 42.</li>
       <li>Tap <b>Claim</b>. Your counter goes on that square.</li>
@@ -248,7 +244,8 @@
       const dropGuide = () => { if (TD.guideCancel) { TD.guideCancel(); return; } document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove()); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       let hcap = TD.store.get('productfour:hcap', false);
       let onResize = null;
-      const stopAll = () => { dropGuide(); if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
+      let killPlay = null; // ends the last game's slides without letting them finish its turn
+      const stopAll = () => { dropGuide(); if (killPlay) { killPlay(); killPlay = null; } if (TD.fx) TD.fx.undrag(root); if (onResize) { window.removeEventListener('resize', onResize); onResize = null; } };
       const seg = (options, value, onPick) => {
         const el = h('div', { class: 'seg' });
         options.forEach(([v, label]) => el.appendChild(h('button', { class: 'seg-btn' + (v === value ? ' on' : ''), onclick: () => onPick(v) }, label)));
@@ -309,9 +306,6 @@
           grid.appendChild(b);
           return b;
         });
-        const NS = 'http://www.w3.org/2000/svg';
-        const winSvg = document.createElementNS(NS, 'svg');
-        winSvg.setAttribute('class', 'pf-winline');
 
         const slots = F.map((v, fi) => {
           const a = h('button', { class: 'pf-track', 'aria-label': 'Move gold marker to ' + fmt(v), onclick: () => tapSlot(fi, 0) });
@@ -323,6 +317,33 @@
         });
         const markers = [0, 1].map((i) => { const m = h('div', { class: 'pf-marker', html: pinSVG(i) }); strip.appendChild(m); return m; });
         const ghost = h('div', { class: 'pf-marker ghost' }); strip.appendChild(ghost);
+        // Drag a marker along the strip (tapping still works). Legal spots glow while it moves, if the dots are on
+        // for this player; a spot that can't be used sends the marker back with a shake and the reason.
+        const trackOf = (m, fi) => (m === 0 ? slots[fi].a : slots[fi].b);
+        const drags = [0, 1].map((m) => (TD.fx && window.gsap && window.Draggable ? TD.fx.drag(markers[m], {
+          targets: () => F.map((_, fi) => trackOf(m, fi)).filter((_, fi) => fi !== st.pos[m]),
+          legal: (t) => !hintsOn(turnOf()) || G.moves(st).some((mv) => mv.m === m && trackOf(m, mv.fi) === t),
+          onStart: () => { hurry(); draggingM = m; preview = null; msg = ''; confirming = false; paint(); },
+          // The square this spot would claim lights up under the moving marker.
+          onHover: (t) => {
+            cells.forEach((c) => c.classList.remove('target'));
+            const fi = t ? F.findIndex((_, k) => trackOf(m, k) === t) : -1;
+            const mv = fi >= 0 ? G.moves(st).find((x) => x.m === m && x.fi === fi) : null;
+            if (mv && mv.cell >= 0) { cells[mv.cell].classList.add('target'); cells[mv.cell].style.setProperty('--tc', players[turnOf()].color); }
+          },
+          onDrop: (t) => {
+            draggingM = -1;
+            const fi = F.findIndex((_, k) => trackOf(m, k) === t);
+            const mv = G.moves(st).find((x) => x.m === m && x.fi === fi);
+            if (!mv) { tapSlot(fi, m); return false; }
+            dragged[m] = true;
+            preview = Object.assign({ dragged: true }, mv); msg = ''; confirming = false;
+            paint();
+            return true;
+          },
+          onCancel: () => { draggingM = -1; settleMarker(m, true); },
+        }) : null));
+        markers.forEach((el, m) => el.addEventListener('click', () => { if (!drags[m] || !drags[m].active) tapSlot(st.pos[m], m); }));
         let mk = 36; // marker size in px; smaller on a phone
 
         function fit() {
@@ -350,7 +371,11 @@
           let cs;
           if (wide) {
             const H = window.innerHeight - top - 20;
-            cs = Math.floor(Math.max(40, Math.min((H - 24 - gap * 5) / 6, 112)));
+            // The side panel needs room for the whole 1 to 9 strip in one row (slots at least 35px wide), so the
+            // board gives up a little width. The 12-number Advanced strip still splits at the sign, as on a phone.
+            const stripNeed = n <= 9 ? n * 35 + (n - 1) * 3 + 12 : 0;
+            const byWidth = stripNeed ? (W - 20 - stripNeed - 24 - gap * 5) / 6 : 112;
+            cs = Math.floor(Math.max(40, Math.min((H - 24 - gap * 5) / 6, byWidth, 112)));
             layStrip(W - (6 * cs + 5 * gap + 24) - 20);
           } else {
             layStrip(W);
@@ -359,8 +384,7 @@
           }
           grid.style.setProperty('--cs', cs + 'px');
           grid.style.setProperty('--gap', gap + 'px');
-          placeMarkers();
-          drawWin();
+          placeMarkers(true);
         }
 
         function slotPoint(fi, m) {
@@ -368,37 +392,34 @@
           const tr = (m === 0 ? slots[fi].a : slots[fi].b).getBoundingClientRect();
           return [tr.left - sr.left + tr.width / 2 - mk / 2, tr.top - sr.top + tr.height / 2 - mk / 2];
         }
-        function placeMarkers() {
+        // A marker dropped by drag stays where it was dropped while its move waits for Claim. Any other change
+        // (Cancel, a tap elsewhere, Take back) slides it home; a resize puts it home at once.
+        const dragged = [false, false];
+        let draggingM = -1;
+        function settleMarker(m, animate) {
+          if (!dragged[m]) return;
+          dragged[m] = false;
+          const from = TD.fx.where(markers[m]);
+          window.gsap.set(markers[m], { x: 0, y: 0 });
+          if (animate) TD.fx.move(markers[m], null, { from, duration: 0.25 });
+        }
+        function placeMarkers(resized) {
           [0, 1].forEach((m) => {
             const fi = st.pos[m];
-            if (fi === null) { markers[m].style.opacity = 0; return; }
+            if (dragged[m] && draggingM !== m && (resized || !(preview && preview.m === m && preview.dragged))) settleMarker(m, !resized);
+            if (fi === null) { markers[m].style.opacity = 0; markers[m].style.pointerEvents = 'none'; return; }
             const [x, y] = slotPoint(fi, m);
-            const wasHidden = markers[m].style.opacity !== '1';
-            if (wasHidden) markers[m].style.transition = 'none';
             markers[m].style.opacity = 1;
-            markers[m].style.transform = `translate(${x}px, ${y}px)`;
-            if (wasHidden) { void markers[m].offsetWidth; markers[m].style.transition = ''; }
+            markers[m].style.pointerEvents = drags[m] && !result(st) ? 'auto' : 'none';
+            markers[m].style.left = x + 'px'; markers[m].style.top = y + 'px';
           });
-          if (preview) {
+          if (preview && preview.dragged && dragged[preview.m]) ghost.style.opacity = 0;
+          else if (preview) {
             const [x, y] = slotPoint(preview.fi, preview.m);
             ghost.innerHTML = pinSVG(preview.m, true);
-            ghost.style.transform = `translate(${x}px, ${y}px)`;
+            ghost.style.left = x + 'px'; ghost.style.top = y + 'px';
             ghost.style.opacity = 1;
           } else ghost.style.opacity = 0;
-        }
-
-        function drawWin() {
-          while (winSvg.firstChild) winSvg.removeChild(winSvg.firstChild);
-          const res = result(st);
-          if (!res || !res.line) { if (winSvg.parentNode) winSvg.remove(); return; }
-          const cs = parseFloat(grid.style.getPropertyValue('--cs')) || 60, gap = 6, T = 6 * cs + 5 * gap;
-          winSvg.setAttribute('viewBox', `0 0 ${T} ${T}`);
-          const ctr = (c) => [(c % 6) * (cs + gap) + cs / 2, Math.floor(c / 6) * (cs + gap) + cs / 2];
-          const [x1, y1] = ctr(res.line[0]), [x2, y2] = ctr(res.line[res.line.length - 1]);
-          const ln = document.createElementNS(NS, 'line');
-          [['x1', x1], ['y1', y1], ['x2', x2], ['y2', y2], ['stroke', '#ffd23f'], ['stroke-width', cs * 0.12], ['stroke-linecap', 'round'], ['opacity', 0.7]].forEach(([k, v]) => ln.setAttribute(k, v));
-          winSvg.appendChild(ln);
-          grid.appendChild(winSvg);
         }
 
         // Green dots ("Show moves") can be on for everyone, for one player, or for nobody.
@@ -432,7 +453,7 @@
             TD.clear(b);
             if (o >= 0) {
               b.style.setProperty('--pc', players[o].color);
-              b.appendChild(h('span', { class: 'pf-chip' + (i === newCell ? ' new' : '') }, fmt(G.P[i])));
+              b.appendChild(h('span', { class: 'pf-chip' + (i === newCell ? ' wait' : '') }, fmt(G.P[i])));
             } else b.appendChild(document.createTextNode(fmt(G.P[i])));
             if (i === st.lastCell && !res) b.classList.add('last');
             if (preview && preview.cell === i) { b.classList.add('target'); b.style.setProperty('--tc', players[t].color); }
@@ -449,7 +470,6 @@
             });
           });
           placeMarkers();
-          drawWin();
           if (res) return;
           banner.set(players[t], players[t].name + (preview ? (preview.cell < 0 ? ': tap Place it' : ': check, then Claim')
             : ph === 'placeA' ? ': place the gold marker' : ph === 'placeB' ? ': place the blue marker' : ': move one marker'));
@@ -477,13 +497,20 @@
             : ph === 'placeB' ? 'Tap any number in the strip. You claim gold × blue.' : 'Tap above a number to move gold, or below it to move blue.')));
           if (need[0] !== need[1]) controls.appendChild(h('div', { class: 'muted small center' }, players[0].name + ' needs ' + need[0] + ' in a row. ' + players[1].name + ' needs ' + need[1] + '.'));
           controls.appendChild(h('div', { class: 'row center' },
-            h('button', { class: 'btn ghost', disabled: !hist.length, onclick: () => { confirming = true; drawControls(); } }, '↶ Take back'),
+            h('button', { class: 'btn ghost', disabled: !hist.length, onclick: undoAsk }, '↶ Take back'),
             h('button', { class: 'btn ghost pf-hints', onclick: cycleHints }, (hintsFor === 'none' ? '○' : '●') + ' Dots: ' + hintsLabel())));
         }
 
-        function choose(mv) { preview = mv; msg = ''; confirming = false; TD.beep('tick'); paint(); }
+        function choose(mv) { preview = mv; msg = ''; confirming = false; if (TD.sound) TD.sound('tap'); paint(); }
+        // A move that is still sliding finishes at once when someone taps again, so no tap acts on a stale board.
+        let pending = null;
+        killPlay = () => { pending = null; if (TD.fx) TD.fx.skip(); };
+        const hurry = () => { if (!pending) return; const f = pending; pending = null; if (TD.fx) TD.fx.skip(); f(); };
+        // Not allowed: the strip gives a small shake beside the reason.
+        const nope = (el) => { if (TD.fx) TD.fx.shake(el || strip, { px: 5, sound: 'nope' }); };
 
         function tapSlot(fi, m) {
+          hurry();
           if (result(st)) return;
           const ph = G.phase(st);
           const legal = G.moves(st);
@@ -503,11 +530,12 @@
             const p = F[fi] * F[st.pos[1 - m]];
             msg = fmt(F[fi]) + ' × ' + fmt(F[st.pos[1 - m]]) + ' = ' + fmt(p) + ', and ' + fmt(p) + ' is already taken. Try another move.';
           }
-          TD.beep('bad');
           paint();
+          nope(st.pos[m] === fi ? markers[m] : slots[fi].el);
         }
 
         function tapCell(i) {
+          hurry();
           if (result(st)) return;
           const ph = G.phase(st);
           if (ph === 'placeA') { msg = 'First tap a number in the strip to place the gold marker.'; paint(); return; }
@@ -516,31 +544,56 @@
           if (c.length) return choose(c[0]);
           preview = null;
           msg = 'You can\'t make ' + fmt(G.P[i]) + ' from here. One marker must stay where it is. Pick another square.';
-          TD.beep('bad');
           paint();
+          nope(cells[i]);
         }
 
+        // Claim: the marker slides along the strip, then the product square lights up as it lands.
         function commit() {
-          if (!preview) return;
-          const mv = preview;
+          hurry();
+          if (!preview || result(st)) return;
+          const mv = preview, M = markers[mv.m];
+          const placing = st.pos[mv.m] === null;
+          const from = TD.fx && !placing ? TD.fx.where(M) : null;
+          if (dragged[mv.m]) { dragged[mv.m] = false; window.gsap.set(M, { x: 0, y: 0 }); }
           hist.push([mv.m, mv.fi]);
           st = G.replay(starter, hist);
           preview = null; msg = ''; newCell = mv.cell;
           const res = result(st);
-          TD.beep(mv.cell >= 0 ? 'good' : 'tick');
-          if (res) { finish(res); return; }
-          save();
+          if (res) TD.store.del(SAVE); else save();
           paint();
+          const done = () => {
+            const chip = mv.cell >= 0 ? cells[mv.cell].querySelector('.pf-chip') : null;
+            if (chip) chip.classList.remove('wait');
+            if (res) finish(res);
+          };
+          if (!TD.fx) { done(); return; }
+          pending = done;
+          const slide = placing ? TD.fx.land(M, { sound: 'place' }) : TD.fx.move(M, null, { from, duration: 0.4, sound: 'slide' });
+          slide.then(() => {
+            if (pending !== done) return null;
+            const chip = mv.cell >= 0 ? cells[mv.cell].querySelector('.pf-chip') : null;
+            if (!chip) return null;
+            chip.classList.remove('wait');
+            return Promise.all([TD.fx.land(chip, { sound: 'place' }), TD.fx.pop(cells[mv.cell], { scale: 1.08 })]);
+          }).then(() => { if (pending === done) { pending = null; done(); } });
         }
 
+        function undoAsk() { hurry(); if (!hist.length || result(st)) return; confirming = true; drawControls(); }
+
         function undo() {
+          hurry();
           confirming = false;
+          if (!hist.length) return;
+          const [m] = hist[hist.length - 1];
+          const from = TD.fx ? TD.fx.where(markers[m]) : null;
           hist.pop();
           st = G.replay(starter, hist);
           preview = null; msg = '';
-          TD.beep('tick');
           save();
           paint();
+          // The marker slides back to where it was (or lifts off, if this was its first placing).
+          if (TD.fx && st.pos[m] !== null) TD.fx.move(markers[m], null, { from, duration: 0.3, sound: 'slide' });
         }
 
         function finish(res) {
@@ -563,7 +616,17 @@
             color = '#1f4e5f';
             banner.set(null, title);
           }
-          TD.gameOver({ title, sub, color });
+          const w = res.winner >= 0 ? players[res.winner] : null;
+          const card = () => { if (root.isConnected && result(st)) TD.gameOver({ title, sub, color, winner: w, players }); };
+          // The winning line lights up on the board first, then the card comes.
+          if (TD.fx && w && res.line && !resumed) {
+            TD.fx.glowLine(res.line.map((c) => cells[c]), '#ffd23f', { sound: 'chime' })
+              .then(() => { const last = cells[st.lastCell]; if (last) TD.fx.burst(last, w.color); return TD.fx.wait(900); })
+              .then(card);
+          } else {
+            if (TD.fx && w && res.line) TD.fx.glowLine(res.line.map((c) => cells[c]), '#ffd23f');
+            card();
+          }
           TD.clear(over);
           over.classList.remove('hidden');
           over.appendChild(h('p', { style: 'font-weight:800' }, sub));
@@ -577,12 +640,15 @@
         paint();
         fit();
         const res0 = result(st);
+        let resumed = !!res0;
         if (res0) finish(res0);
         else if (!hist.length) {
           if (guideNow) { guideNow = false; runGuide(); } else TD.offerGuide('productfour', runGuide);
         }
 
         // Guided first two turns: place gold on 3, place blue on 4, claim 3 × 4 = 12. Both numbers exist at both levels.
+        resumed = false;
+
         function runGuide() {
           const a = players[starter].name, b = players[1 - starter].name;
           const btn = () => controls.querySelector('.btn.primary');

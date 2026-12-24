@@ -219,6 +219,9 @@
         const save = () => (G.over ? TD.store.del(SAVE) : TD.store.set(SAVE, G));
         let sel = { x: Math.round((G.min + G.max) / 2), y: Math.round((G.min + G.max) / 2) };
         let hint = 0;
+        // A dig is saved at once, then shown (the mark lands, the clue shape spreads out). Taps wait for it.
+        const fx = TD.fx;
+        let showing = false, lastDig = 0;
         save();
 
         // --- geometry ---
@@ -330,13 +333,22 @@
           TD.beep('tick');
         });
 
+        // The selection ring slides to the new point.
         function moveSel(x, y) {
+          const ring = gSel.querySelector('circle');
+          const was = ring ? fx.where(ring) : null;
           sel = { x: Math.max(G.min, Math.min(G.max, x)), y: Math.max(G.min, Math.min(G.max, y)) };
           paint();
+          const now = gSel.querySelector('circle');
+          if (was && now) {
+            const c = fx.where(now), mid = fx.where(gSel);
+            if (Math.hypot(c.x - was.x, c.y - was.y) > 2) fx.move(gSel, null, { from: { x: mid.x + was.x - c.x, y: mid.y + was.y - c.y }, duration: 0.18, lift: 1 });
+          }
         }
         function typedGo() {
           const p = parsePoint(typeIn.value);
           if (!p || p.x < G.min || p.x > G.max || p.y < G.min || p.y > G.max) {
+            fx.shake(typeIn); TD.sound('nope');
             clue.className = 'gh-clue warn';
             clue.textContent = 'Type a point like (−3, 4). Both numbers go from ' + G.min + ' to ' + G.max + '.';
             return;
@@ -353,10 +365,10 @@
 
         let lastClue = null;
         function dig() {
-          if (G.over) return;
+          if (G.over || showing) return;
           if (G.phase === 'hide') {
             G.treasure = { x: sel.x, y: sel.y }; G.phase = 'guess';
-            save(); TD.beep('good');
+            save(); TD.sound('place');
             sel = { x: Math.round((G.min + G.max) / 2), y: Math.round((G.min + G.max) / 2) };
             TD.passTo(players[G.turn], 'The treasure is hidden. ' + players[G.hider].name + ', give the iPad to ' + players[G.turn].name + '.').then(() => { if (!my.dead) { paint(); maybeGuide(); } });
             paint();
@@ -364,15 +376,19 @@
           }
           if (G.phase !== 'guess') return;
           const dup = G.guesses.find((g) => g.x === sel.x && g.y === sel.y);
+          // A quick second tap on Dig here (a double tap) is not a new dig: keep the clue on screen.
+          if (dup && dup === G.guesses[G.guesses.length - 1] && Date.now() - lastDig < 800) return;
           if (dup) {
             clue.className = 'gh-clue warn';
             clue.textContent = fmtPt(dup) + ' was already tried: ' + showDist(G.metric, dup.d) + '. Pick another point.';
-            TD.beep('bad');
+            const old = gMarks.children[G.guesses.indexOf(dup)];
+            fx.shake(old || digBtn, { px: 6 }); TD.sound('nope');
             return;
           }
           const d = clueVal(G.metric, sel, G.treasure);
           const prev = G.guesses[G.guesses.length - 1];
           G.guesses.push({ p: G.turn, x: sel.x, y: sel.y, d });
+          lastDig = Date.now();
           hint = 0;
           if (d === 0) {
             const finder = G.turn;
@@ -380,21 +396,27 @@
             G.found = { p: finder, n: G.guesses.length };
             G.log.push({ r: G.round, p: finder, n: G.guesses.length, x: G.treasure.x, y: G.treasure.y, hider: G.hider });
             if (G.mode === 'player') G.scores[G.hider] += G.guesses.length; else G.scores[finder] += 1;
-            TD.beep('good');
             const last = G.round + 1 >= G.rounds;
             if (last) G.over = true;
             save();
             paint();
-            const n = G.guesses.length;
-            const sub = G.mode === 'player' ? players[G.hider].name + ' scores ' + n + '.' : 'Found with ' + digs(n) + '.';
-            if (last) {
+            // The find shows on the map: the chest pops up, a burst in the finder's colour, their chip on the
+            // treasure track pops. The clue box says the rest; the end card comes after a short look.
+            const chest = gTreasure.querySelector('.gh-chest');
+            const chip = track.querySelectorAll('.gh-chip')[G.round];
+            showing = true;
+            fx.sequence([
+              () => Promise.all([fx.land(chest, { sound: 'chime' }), fx.burst(chest, players[finder].color, { n: 12, spread: 56 })]),
+              () => fx.pop(chip, { scale: 1.2 }),
+              last ? 300 : 0,
+            ]).then(() => {
+              showing = false;
+              if (my.dead || !last) return;
               const best = Math.max(...G.scores);
               const win = players.filter((_, i) => G.scores[i] === best);
               const title = win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' wins!';
               TD.gameOver({ title, sub: whyText(), color: win.length > 1 ? '#1f4e5f' : win[0].color, winner: win.length > 1 ? win : win[0], players });
-            } else {
-              TD.celebrate(players[finder].name + ' found it!', sub + ' The treasure was at ' + fmtPt(G.treasure) + '.', players[finder].color);
-            }
+            });
             return;
           }
           let txt = fmtPt(sel) + ' is ' + showDist(G.metric, d) + (G.metric === 'line' ? ' away in a straight line.' : ' from the treasure.');
@@ -402,10 +424,15 @@
             txt = (d < prev.d ? '🔥 Hotter. ' : d > prev.d ? '🧊 Colder. ' : 'Same distance as last time. ') + txt;
           }
           lastClue = { p: G.turn, txt };
-          TD.beep('tick');
           advanceTurn();
           save();
           paint();
+          // The new mark lands, its clue shape spreads out from it, and the clue line gives a small pop.
+          const newMark = gMarks.lastElementChild;
+          const shape = shapes !== 'off' ? gShapes.lastElementChild : null;
+          showing = true;
+          Promise.all([fx.land(newMark, { sound: 'place' }), shape ? fx.land(shape) : null, fx.pop(clue, { scale: 1.03 })])
+            .then(() => { showing = false; });
         }
 
         function nextRound() {
@@ -501,7 +528,8 @@
           clue.style.setProperty('--pc', lastClue ? players[lastClue.p].color : '#a98652');
           if (G.phase === 'found') {
             clue.className = 'gh-clue found';
-            clue.textContent = '💰 ' + players[G.found.p].name + ' dug at ' + fmtPt(G.treasure) + ' and found it: ' + digs(G.found.n) + '.' + (G.over ? '' : ' Tap Next treasure.');
+            clue.textContent = '💰 ' + players[G.found.p].name + ' dug at ' + fmtPt(G.treasure) + ' and found it: ' + digs(G.found.n) + '.'
+              + (G.mode === 'player' ? ' ' + players[G.hider].name + ' scores ' + G.found.n + '.' : '') + (G.over ? '' : ' Tap Next treasure.');
           } else if (inHide) {
             clue.className = 'gh-clue';
             clue.textContent = 'Tap a hiding place, then tap Hide it here. Nobody else is looking.';
@@ -625,10 +653,8 @@
 .game-gridhunt .gh-lab { font-size: 19px; font-weight: 800; fill: #5b3d1a; font-family: var(--font); }
 .game-gridhunt .gh-axis { font-size: 22px; font-weight: 800; font-style: italic; fill: #5b3d1a; font-family: var(--font); }
 .game-gridhunt .gh-dl { font-weight: 800; font-family: var(--font); }
-.game-gridhunt .gh-pulse { animation: gh-pulse 1.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.game-gridhunt .gh-pulse { animation: gh-pulse 1.4s ease-out 2; transform-box: fill-box; transform-origin: center; }
 @keyframes gh-pulse { 0% { opacity: .9; transform: scale(.8); } 100% { opacity: 0; transform: scale(1.6); } }
-.game-gridhunt .gh-chest { animation: gh-pop .5s ease-out; transform-box: fill-box; transform-origin: center bottom; }
-@keyframes gh-pop { 0% { transform: scale(.2) translateY(20px); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
 .game-gridhunt .gh-side { width: 100%; max-width: 640px; display: flex; flex-direction: column; gap: 10px; }
 .game-gridhunt .gh-clue { --pc: #a98652; min-height: 50px; border-radius: 14px; padding: 10px 14px; font-weight: 800; line-height: 1.3;
   background: #f6ead0; color: #5b3d1a; border: 2.5px solid #e0c893; }

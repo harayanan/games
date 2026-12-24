@@ -385,6 +385,9 @@
 .game-showdown .sd-ans .cur { display: inline-block; width: 3px; height: 1em; background: var(--pc); animation: sd-blink 1s steps(1) infinite; }
 @keyframes sd-blink { 50% { opacity: 0; } }
 .game-showdown .sd-ans.shake { animation: sd-shake .3s; border-color: var(--coral); }
+.game-showdown .sd-ans.nope { border-color: var(--coral); }
+.td-fx-token .sd-tok { display: flex; width: 100%; height: 100%; border-radius: 50%; align-items: center; justify-content: center;
+  color: #fff; font: 900 15px/1 var(--td-font, system-ui, sans-serif); }
 @keyframes sd-shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
 .game-showdown .sd-right { display: flex; flex-direction: column; gap: 10px; }
 .game-showdown .sd-hintrow { display: flex; align-items: center; gap: 10px; }
@@ -542,16 +545,31 @@
       let time = TD.store.get('showdown:time', 'relaxed');
       let steal = TD.store.get('showdown:steal', true);
       let iv = null, keyFn = null;
-      const stop = () => { if (iv) { clearInterval(iv); iv = null; } };
+      let overT = null; // R5: the end card waits for the winner's glow
+      const stop = () => { if (iv) { clearInterval(iv); iv = null; } if (overT) { clearTimeout(overT); overT = null; } };
       const cleanup = () => { stop(); if (keyFn) { document.removeEventListener('keydown', keyFn); keyFn = null; } };
+      const snd = (n) => { if (TD.sound) TD.sound(n); };
+      // R5: a "+n" chip in the player's colour flies from `from` to their score, which then rolls up.
+      const award = (bar, i, from, oldV, newV, color) => {
+        const cell = bar && bar.querySelectorAll('.pscore')[i], num = cell && cell.querySelector('b');
+        if (!num) return Promise.resolve();
+        num.textContent = String(oldV);
+        const chip = '<span class="sd-tok" style="background:color-mix(in srgb, ' + color + ' 80%, #000)">+' + (newV - oldV) + '</span>';
+        return TD.fx.sequence([
+          () => (from ? TD.fx.arc({ html: chip, size: 46 }, from, num, { height: 70 }) : null),
+          () => TD.fx.count(num, oldV, newV),
+          () => TD.fx.pop(cell, { scale: 1.06, sound: 'pop' }),
+        ]);
+      };
       // Guided first question (R4). guiding: the clock waits while the guide talks.
       let guideNow = false, guiding = false;
       const dropGuide = () => {
         guiding = false;
-        document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove());
-        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+        if (TD.guideCancel) TD.guideCancel();
+        else document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove());
       };
-      const leave = () => { cleanup(); dropGuide(); };
+      // R5: every screen change first finishes any motion still running.
+      const leave = () => { if (TD.fx) TD.fx.skip(); cleanup(); dropGuide(); };
       // Hints for: 'all' | 'none' | a player's name (tied to the person, not the seat).
       let hintsFor = TD.store.get('showdown:hintsFor', 'all');
       const hintOK = (players, pi) => hintsFor === 'all' || hintsFor === players[pi].name || (hintsFor !== 'none' && !players.some((q) => q.name === hintsFor));
@@ -667,9 +685,9 @@
               if (!input) return;
               const val = parse(input);
               if (!val) {
-                TD.beep('bad');
+                snd('nope');
                 note.textContent = 'Type a number like 12, ' + MINUS + '3, 2.5 or 3/4.';
-                ans.classList.remove('shake'); void ans.offsetWidth; ans.classList.add('shake');
+                ans.classList.add('nope'); TD.fx.shake(ans);
                 return;
               }
               locked = true;
@@ -683,7 +701,8 @@
               if (k === '/' && (/[./]/.test(input) || !/\d$/.test(input))) return;
               input += k;
             }
-            TD.beep('tick');
+            ans.classList.remove('nope');
+            snd('tap');
             paintAns();
           };
           const K = (label, k, cls) => h('button', { class: 'sd-key' + (cls ? ' ' + cls : ''), onclick: () => press(k), 'aria-label': k }, label);
@@ -705,6 +724,8 @@
 
         function ask(wrap, pi) {
           const lvKey = g.levels[pi], secs = secsFor(g.time, lvKey);
+          const showBtn = wrap.querySelector('.btn.primary.big');
+          const dealFrom = showBtn ? TD.fx.where(showBtn) : null;
           const Q = makeQ(lvKey, seen);
           self._current = Q; // read by the self-test only
           while (wrap.children.length > 1) wrap.removeChild(wrap.lastChild);
@@ -724,11 +745,15 @@
           const right = h('div', { class: 'sd-right' }, E.ans, h('div', { class: 'sd-hintrow' }, E.note, hintBtn), E.pad);
           wrap.appendChild(left);
           wrap.appendChild(right);
+          // R5: the question card is dealt from the button that asked for it. The clock starts once it has landed.
+          let dealing = !!dealFrom && !TD.fx.still();
+          if (dealing) card.style.animation = 'none'; // the CSS deal would fight the flight
+          if (dealing) TD.fx.move(card, null, { from: dealFrom, duration: 0.38, lift: 1.04, sound: 'page' }).then(() => { dealing = false; });
 
           // used: time spent on this question; it does not grow while the guide is open.
           const ms = secs * 1000; let used = 0, tLast = Date.now(), lastS = null;
           const paintT = () => {
-            const now = Date.now(); if (!guiding) used += now - tLast; tLast = now;
+            const now = Date.now(); if (!guiding && !dealing) used += now - tLast; tLast = now;
             const leftMs = Math.max(0, ms - used), frac = leftMs / ms, s = Math.ceil(leftMs / 1000);
             fill.style.width = (frac * 100) + '%';
             train.style.left = 'calc(' + (frac * 100) + '% - ' + (frac * 30) + 'px)';
@@ -746,17 +771,25 @@
           const repaintBar = () => { const bar = wrap.querySelector('.scorebar'); if (bar && bar.update) bar.update(g.scores, pi); };
           const nextLabel = () => { const nextP = g.q < total ? g.players[(g.starter + g.q) % g.players.length] : null; return nextP ? 'Next: ' + nextP.name : 'Final scores'; };
 
+          // R5: points fly from the answer box to the scorer's score, which rolls up. The new score is saved first.
+          const flyPoints = (i, from, oldV) => {
+            const bar = wrap.querySelector('.scorebar');
+            award(bar, i, from, oldV, g.scores[i], g.players[i].color);
+          };
           function submit(timeUp, val, typed) {
             if (done) return;
             done = true;
             E.lock();
             cleanup();
+            TD.fx.skip();
             track.classList.add('hidden');
             const ok = !!val && eqR(val, Q.a);
-            if (ok) { g.right[pi]++; g.scores[pi] += BASE; TD.beep('good'); } else TD.beep('bad');
+            const was = g.scores[pi], from = TD.fx.where(E.ans);
+            if (ok) { g.right[pi]++; g.scores[pi] += BASE; snd('chime'); } else TD.beep('bad');
             g.q++;
             save();
             repaintBar();
+            if (ok) flyPoints(pi, from, was);
             const said = timeUp ? 'Time is up.' : p.name + ' said ' + typedTxt(typed) + '.';
             if (ok) return result(true, timeUp, said, []);
             // Second chance: another player who worked it out on paper may try, for 1 point. Only players at the
@@ -787,9 +820,12 @@
               const ok2 = eqR(val, Q.a);
               tries = tries.concat([{ i, typed, ok: ok2 }]);
               if (ok2) {
+                const was = g.scores[i], from = TD.fx.where(E2.ans);
                 g.scores[i] += 1; g.stole[i] = (g.stole[i] || 0) + 1;
-                save(); repaintBar(); TD.beep('good');
-                return result(false, timeUp, said, tries);
+                save(); repaintBar(); snd('chime');
+                result(false, timeUp, said, tries);
+                flyPoints(i, from, was);
+                return;
               }
               TD.beep('bad');
               if (can.some((j) => !tries.some((t) => t.i === j))) second(can, timeUp, said, tries);
@@ -838,7 +874,13 @@
           // Why: each player's points, made of right answers (2 each) and second chances (1 each).
           const why = ranked.map(([p, i]) => p.name + ' ' + g.scores[i] + ' (' + g.right[i] + ' ✅' + (g.stole[i] ? ', ' + g.stole[i] + ' 🔁' : '') + ')').join(', ')
             + '. ✅ right answer: 2 points. 🔁 second chance: 1 point.';
-          TD.gameOver({ title, sub: why, color: winners[0].color });
+          // R5: the winner's score lights up on the board first, then the end card.
+          const cells = bar.querySelectorAll('.pscore');
+          const wEls = winners.map((p) => cells[g.players.indexOf(p)]).filter(Boolean);
+          TD.fx.glowLine(wEls, winners[0].color);
+          if (wEls[0] && winners.length === 1) TD.fx.burst(wEls[0], winners[0].color);
+          const end = () => { overT = null; TD.gameOver({ title, sub: why, color: winners[0].color, winner: winners.length > 1 ? winners : winners[0], players: g.players }); };
+          if (TD.fx.still()) end(); else overT = setTimeout(end, 900);
         }
 
         turn();

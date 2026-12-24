@@ -56,8 +56,8 @@
   function stickStr(x, y, L, opt) {
     opt = opt || {};
     const id = opt.ids || 'ta';
-    const cls = opt.cls ? ` class="${opt.cls}"` : '';
-    const ring = opt.ring ? `<rect x="${x - 15}" y="${y - 9}" width="30" height="${L + 16}" rx="15" fill="${opt.soft ? opt.ring : 'none'}" fill-opacity="${opt.soft ? '.22' : '0'}" stroke="${opt.ring}" stroke-width="${opt.soft ? 2 : 4}" stroke-opacity="${opt.soft ? '.6' : '.9'}"/>` : '';
+    const cls = (opt.cls ? ` class="${opt.cls}"` : '') + (opt.attr || '');
+    const ring = opt.ring ? `<rect class="ta-ring" x="${x - 15}" y="${y - 9}" width="30" height="${L + 16}" rx="15" fill="${opt.soft ? opt.ring : 'none'}" fill-opacity="${opt.soft ? '.22' : '0'}" stroke="${opt.ring}" stroke-width="${opt.soft ? 2 : 4}" stroke-opacity="${opt.soft ? '.6' : '.9'}"/>` : '';
     if (opt.ghost) {
       return `<g${cls}><rect x="${x - 6}" y="${y + 6}" width="12" height="${L - 6}" rx="5" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="2" stroke-dasharray="5 5"/>` +
         `<ellipse cx="${x}" cy="${y + 8}" rx="9.5" ry="12" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="2" stroke-dasharray="4 4"/></g>`;
@@ -304,8 +304,6 @@
 .game-takeaway .ta-over { order: 6; }
 .game-takeaway .ta-svg { display: block; touch-action: manipulation; height: auto; }
 .game-takeaway .ta-hit { cursor: pointer; }
-.game-takeaway .ta-just { animation: ta-fly .6s ease-out both; }
-@keyframes ta-fly { from { opacity: 1; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-14px); } to { opacity: 1; transform: translateY(0); } }
 .game-takeaway .ta-lift { transform: translateY(-12px); transition: transform .15s; }
 /* race grid */
 .game-takeaway .ta-grid { display: grid; gap: 6px; padding: 10px; border-radius: 20px;
@@ -317,11 +315,10 @@
 .game-takeaway .ta-cell.cov { background: linear-gradient(color-mix(in srgb, var(--oc) 22%, white), color-mix(in srgb, var(--oc) 34%, white)); color: color-mix(in srgb, var(--oc) 70%, black); }
 .game-takeaway .ta-cell.said { background: linear-gradient(color-mix(in srgb, var(--oc) 80%, white), var(--oc)); color: #fff; }
 .game-takeaway .ta-cell.goal:not(.said) { background: linear-gradient(#ffe8a3, #f2b632); color: #5a3a00; }
+.game-takeaway .ta-cell.td-fx-glow { box-shadow: 0 0 0 4px var(--td-glow), 0 0 18px 4px color-mix(in srgb, var(--td-glow) 60%, transparent); z-index: 1; }
 .game-takeaway .ta-cell.can { outline: 4px solid var(--pc); outline-offset: -4px; animation: ta-glow 1.6s ease-in-out infinite; }
 @keyframes ta-glow { 50% { outline-color: color-mix(in srgb, var(--pc) 40%, white); } }
-.game-takeaway .ta-cell.last { animation: ta-pop .45s ease-out both; }
-@keyframes ta-pop { from { transform: scale(.6); } 70% { transform: scale(1.12); } to { transform: scale(1); } }
-.game-takeaway .ta-cell .tr { position: absolute; top: -14px; right: -8px; font-size: 1.7rem; line-height: 1; filter: drop-shadow(0 2px 0 rgba(0,0,0,.25)); pointer-events: none; }
+.game-takeaway .ta-cell .tr { position: absolute; top: -16px; right: -10px; font-size: clamp(1.7rem, 3.2vw, 2.3rem); line-height: 1; filter: drop-shadow(0 2px 0 rgba(0,0,0,.25)); pointer-events: none; }
 .game-takeaway .ta-grid.many .ta-cell .tr { font-size: 1.15rem; top: -10px; right: -7px; }
 /* trail of numbers at the end */
 .game-takeaway .ta-trail { text-align: left; margin-top: 12px; background: #fffdf8; border: 2px solid var(--line); border-radius: 16px; padding: 10px 14px; }
@@ -348,6 +345,17 @@
   .game-takeaway .ta-play { --bh: calc(100dvh - 130px); display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
   .game-takeaway .ta-side { display: flex; flex-direction: column; gap: 10px; grid-column: 2; grid-row: 1; }
   .game-takeaway .ta-board { grid-column: 1; grid-row: 1; }
+  /* Race to 21 or 30 (3 rows): the board spans the width and the panel sits under it in two columns. */
+  .game-takeaway .ta-play.race { --bh: calc(100dvh - 300px); --bw: 1100px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 18px; }
+  .game-takeaway .ta-play.race .ta-board { grid-column: 1 / -1; grid-row: 1; max-width: none; }
+  .game-takeaway .ta-play.race .ta-side { display: contents; }
+  .game-takeaway .ta-play.race .ta-side > * { max-width: none; }
+  .game-takeaway .ta-play.race .turn { grid-column: 1; grid-row: 2; }
+  .game-takeaway .ta-play.race .ta-status { grid-column: 1; grid-row: 3; }
+  .game-takeaway .ta-play.race .ta-actions { grid-column: 2; grid-row: 2 / 4; width: auto; align-self: center; flex-wrap: nowrap; }
+  .game-takeaway .ta-play.race .ta-actions .btn.ta-add { min-width: 104px; min-height: 84px; font-size: 1.8rem; }
+  .game-takeaway .ta-play.race .ta-tools { grid-column: 1 / -1; grid-row: 4; }
+  .game-takeaway .ta-play.race .ta-over { grid-column: 1 / -1; grid-row: 5; }
 }
 @media (max-width: 520px) {
   .game-takeaway .ta-play { --bh: calc(100dvh - 400px); gap: 8px; }
@@ -408,7 +416,8 @@
       let hintsFor = TD.store.get('takeaway:hintsFor', null);
       if (hintsFor === null) hintsFor = TD.store.get('takeaway:show', true) ? 'all' : 'none';
       let guideNow = false;
-      const dropGuide = () => { document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove()); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
+      // Close a running guide or its offer card without marking it seen (core's TD.guideCancel; older cores: Skip).
+      const dropGuide = () => { if (TD.guideCancel) { TD.guideCancel(); return; } document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove()); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       let timers = [];
       const later = (fn, ms) => { timers.push(setTimeout(fn, ms)); };
       const stopTimers = () => { timers.forEach(clearTimeout); timers = []; };
@@ -514,11 +523,15 @@
         const botIdx = P.findIndex((p) => p.bot);
         const clone = (x) => Array.isArray(x) ? x.slice() : x;
         let pos = G.hist.reduce((p, m) => E.apply(p, m), clone(G.start));
-        let sel = null, thinking = false, undoArm = false, justMoved = false, ended = false, guideAsked = false;
+        let sel = null, thinking = false, undoArm = false, ended = false, guideAsked = false;
+        // A move is saved at once, then shown: the train hops along, or the sticks fly to the mover. Input waits
+        // until it has finished; Take back and the hint button finish it at once (settle).
+        let animating = false, gen = 0;
+        const fx = TD.fx;
         const turnOf = (k) => (G.starter + k) % NP;
         const turn = () => turnOf(G.hist.length);
         const over = () => E.done(pos);
-        const canAct = () => !over() && !thinking && !P[turn()].bot;
+        const canAct = () => !over() && !thinking && !animating && !P[turn()].bot;
         const save = () => (over() ? TD.store.del(SAVE) : TD.store.set(SAVE, G));
         // Rings and dots for the player to move? A name nobody here has counts as everyone.
         const showMoves0 = () => hintsFor === 'all' || (hintsFor !== 'none' && (P[turn()].name === hintsFor || !P.some((q) => !q.bot && q.name === hintsFor)));
@@ -531,24 +544,90 @@
         const actions = h('div', { class: 'ta-actions' });
         const tools = h('div', { class: 'ta-tools' });
         const overBox = h('div', { class: 'ta-over hidden' });
-        root.appendChild(h('div', { class: 'ta-play' }, board, h('div', { class: 'ta-side' }, banner, status, actions, tools, overBox)));
+        const raceWide = G.mode === 'race' && G.T <= 30; // 3 rows: in iPad landscape the board spans the width
+        root.appendChild(h('div', { class: 'ta-play' + (raceWide ? ' race' : '') }, board, h('div', { class: 'ta-side' }, banner, status, actions, tools, overBox)));
 
         function move(m) {
-          if (over() || !E.legal(pos, m)) return;
+          if (over() || animating || !E.legal(pos, m)) return;
+          const before = clone(pos);
+          const taken = G.mode === 'race' ? [] : takenSticks(m, before);
           G.hist.push(m);
           pos = E.apply(pos, m);
-          sel = null; undoArm = false; justMoved = true;
+          sel = null; undoArm = false;
           save();
+          const my = ++gen;
+          animating = true;
+          let shown;
+          if (G.mode === 'race') { paint(); shown = hopTrain(before, m.n); } else { paintStatus(); paintActions(); paintTools(); shown = flySticks(taken); }
+          shown.then(() => { if (my === gen) moved(); });
+        }
+        // After a move has been shown: the next turn, or the end.
+        function moved() {
+          animating = false;
           if (over()) { finish(); return; }
-          TD.beep('tick');
           paint();
           maybeBot();
+        }
+        // Finish a move that is still being shown, at once (before Take back or a repaint).
+        function settle() {
+          if (!animating) return;
+          gen++;
+          fx.skip();
+          moved();
         }
         function maybeBot() {
           if (botIdx < 0 || turn() !== botIdx || over()) return;
           thinking = true;
           paint();
-          later(() => { thinking = false; move(E.botMove(pos, G.level)); }, 1100);
+          later(() => { thinking = false; if (turn() === botIdx && !over() && !animating) move(E.botMove(pos, G.level)); else paint(); }, 1100);
+        }
+        // The 🚂 hops from the old total through each number it covers (about 0.6 s in all).
+        function hopTrain(from, n) {
+          const train = board.querySelector('.ta-cell .tr');
+          const cells = Array.from(board.querySelectorAll('.ta-cell'));
+          if (!train || fx.still()) return Promise.resolve();
+          TD.sound('slide');
+          const home = fx.where(train), here = fx.where(cells[pos - 1]);
+          const off = { x: home.x - here.x, y: home.y - here.y };
+          const spot = (k) => {
+            if (k > 0) { const c = fx.where(cells[k - 1]); return { x: c.x + off.x, y: c.y + off.y }; }
+            const c = fx.where(cells[0]), w = cells[0].getBoundingClientRect().width;
+            return { x: c.x + off.x - w, y: c.y + off.y };
+          };
+          const per = Math.max(0.12, Math.min(0.22, 0.6 / n));
+          const steps = [];
+          for (let k = from + 1; k <= from + n; k++) {
+            steps.push(() => Promise.all([
+              fx.arc(train, spot(k - 1), spot(k), { height: 16, duration: per, scale: 1.12 }),
+              fx.wait(per * 700).then(() => fx.pop(cells[k - 1], { scale: 1.07 })),
+            ]));
+          }
+          return fx.sequence(steps);
+        }
+        // The SVG sticks a move takes, from the end of the row inward.
+        function takenSticks(m, before) {
+          const svg = board.querySelector('svg');
+          if (!svg) return [];
+          const out = [];
+          if (G.mode === 'sticks') for (let i = before - 1; i >= before - m.n; i--) out.push(svg.querySelector(`g[data-i="${i}"]`));
+          else for (let j = before[m.h] - 1; j >= before[m.h] - m.n; j--) out.push(svg.querySelector(`g[data-r="${m.h}"][data-j="${j}"]`));
+          return out.filter(Boolean);
+        }
+        // Taken sticks fly to the mover's dot in the status line, a little apart (about 0.6 s in all).
+        function flySticks(els) {
+          if (!els.length) return Promise.resolve();
+          const to = status.querySelector('.lm .dot') || status;
+          const gap = els.length > 4 ? 40 : 60;
+          TD.sound('pick');
+          els.forEach((el) => el.querySelectorAll('.ta-ring').forEach((r) => r.remove()));
+          return Promise.all(els.map((el, i) => fx.wait(i * gap).then(() => fx.capture(el, to, { sound: i === els.length - 1 ? 'capture' : null }))));
+        }
+        // Not allowed: the thing shakes and the status line says why.
+        function nope(el, why) {
+          fx.shake(el);
+          TD.sound('nope');
+          const ins = status.querySelector('.ins');
+          if (ins) ins.textContent = why;
         }
 
         function lastText() {
@@ -601,21 +680,26 @@
           const pc = P[turn()].color;
           const grid = h('div', {
             class: 'ta-grid' + (T > 30 ? ' many' : ''),
-            style: `--pc:${pc};grid-template-columns:repeat(${cols},1fr);width:min(100%, 720px, calc(var(--bh) * ${(cols / rows).toFixed(3)}))`,
+            style: `--pc:${pc};grid-template-columns:repeat(${cols},1fr);width:min(100%, var(--bw, 720px), calc(var(--bh) * ${(cols / rows).toFixed(3)}))`,
           });
           const own = Array(T + 1).fill(-1), said = Array(T + 1).fill(false);
-          let t = 0, lastFrom = 0;
-          G.hist.forEach((m, k) => { lastFrom = t; for (let i = t + 1; i <= t + m.n; i++) own[i] = turnOf(k); t += m.n; said[t] = true; });
+          let t = 0;
+          G.hist.forEach((m, k) => { for (let i = t + 1; i <= t + m.n; i++) own[i] = turnOf(k); t += m.n; said[t] = true; });
           for (let i = 1; i <= T; i++) {
             const can = canAct() && i > pos && i - pos <= G.step;
             const cls = ['ta-cell'];
             if (own[i] >= 0) cls.push(said[i] ? 'said' : 'cov');
             if (i === T) cls.push('goal');
             if (can && showMoves) cls.push('can');
-            if (justMoved && i > lastFrom && i <= pos) cls.push('last');
             const cell = h('button', {
               class: cls.join(' '), style: own[i] >= 0 ? '--oc:' + P[own[i]].color : null,
-              'aria-label': String(i), onclick: () => { if (canAct() && can) move({ n: i - pos }); },
+              'aria-label': String(i), onclick: () => {
+                if (!canAct()) return;
+                if (can) { move({ n: i - pos }); return; }
+                const mx = Math.min(G.step, T - pos);
+                nope(cell, i <= pos ? i + ' is already said. Add 1 to ' + mx + ': tap ' + (pos + 1) + (mx > 1 ? ' to ' + (pos + mx) : '') + '.'
+                  : i + ' is too far. You may add 1 to ' + mx + ', up to ' + (pos + mx) + '.');
+              },
             }, i === T && own[i] < 0 ? '🏁' : String(i));
             if (i === pos) cell.appendChild(h('span', { class: 'tr' }, '🚂'));
             grid.appendChild(cell);
@@ -649,17 +733,18 @@
           let inner = '';
           for (let i = 0; i < N; i++) {
             const [x, y] = xy(i);
-            if (i >= pos) { if (i < pos + last) inner += stickStr(x, y, L, { ghost: true, cls: justMoved ? 'ta-just' : '' }); continue; }
+            if (i >= pos) { if (i < pos + last) inner += stickStr(x, y, L, { ghost: true }); continue; }
             const pick = sel && i >= pos - sel.n;
             const can = i >= pos - 3;
-            inner += stickStr(x, y, L, { cls: pick ? 'ta-lift' : '', ring: pick ? '#f2b632' : can ? ring : null });
+            inner += stickStr(x, y, L, { cls: pick ? 'ta-lift' : '', ring: pick ? '#f2b632' : can ? ring : null, attr: ` data-i="${i}"` });
           }
           const svg = svgBox(W, H, inner);
-          for (let i = Math.max(0, pos - 3); i < pos; i++) {
+          for (let i = 0; i < pos; i++) {
             const [x, y] = xy(i), n = pos - i;
             hitRect(svg, x - SP / 2, y - 12, SP, L + 24, () => {
               if (!canAct()) return;
-              if (sel && sel.n === n) move({ n }); else { sel = { n }; paint(); }
+              if (n > 3) { nope(svg.querySelector(`g[data-i="${i}"]`), 'You may take 1, 2 or 3 sticks. Tap one of the last 3.'); return; }
+              if (sel && sel.n === n) move({ n }); else { sel = { n }; TD.sound('tap'); paint(); }
             });
           }
           return svg;
@@ -679,11 +764,11 @@
             for (let j = 0; j < H0[r]; j++) {
               const x = 108 + j * SP;
               if (j >= size) {
-                if (lm && lm.h === r && j < size + lm.n) inner += stickStr(x, y, L, { ghost: true, cls: justMoved ? 'ta-just' : '' });
+                if (lm && lm.h === r && j < size + lm.n) inner += stickStr(x, y, L, { ghost: true });
                 continue;
               }
               const pick = sel && sel.h === r && j >= size - sel.n;
-              inner += stickStr(x, y, L, { cls: pick ? 'ta-lift' : '', ring: pick ? '#f2b632' : ring, soft: !pick });
+              inner += stickStr(x, y, L, { cls: pick ? 'ta-lift' : '', ring: pick ? '#f2b632' : ring, soft: !pick, attr: ` data-r="${r}" data-j="${j}"` });
             }
           });
           const svg = svgBox(W, H, inner);
@@ -693,7 +778,7 @@
               const x = 108 + j * SP, n = size - j;
               hitRect(svg, x - SP / 2, y - 10, SP, RH - 4, () => {
                 if (!canAct()) return;
-                if (sel && sel.h === r && sel.n === n) move({ h: r, n }); else { sel = { h: r, n }; paint(); }
+                if (sel && sel.h === r && sel.n === n) move({ h: r, n }); else { sel = { h: r, n }; TD.sound('tap'); paint(); }
               }, { r, n });
             }
           });
@@ -730,23 +815,26 @@
           if (undoArm) {
             tools.appendChild(h('b', { class: 'ta-ask' }, 'Take back the last move?'));
             tools.appendChild(h('button', { class: 'btn sun', onclick: () => {
+              settle();
+              if (over()) return;
               undoArm = false;
+              stopTimers(); thinking = false;
               G.hist.pop();
               while (botIdx >= 0 && G.hist.length && turn() === botIdx) G.hist.pop();
               pos = G.hist.reduce((p, m) => E.apply(p, m), clone(G.start));
-              sel = null; justMoved = false;
+              sel = null;
               save(); paint(); maybeBot();
             } }, 'Yes, take it back'));
             tools.appendChild(h('button', { class: 'btn ghost', onclick: () => { undoArm = false; paint(); } }, 'No'));
             return;
           }
           tools.appendChild(h('button', {
-            class: 'btn ghost', disabled: !humanMoves || thinking, onclick: () => { undoArm = true; paint(); },
+            class: 'btn ghost', disabled: !humanMoves || thinking, onclick: () => { settle(); if (over()) return; undoArm = true; paint(); },
           }, '↶ Take back'));
           // Cycles: everyone → each player → nobody.
           const opts = ['all', ...P.filter((q) => !q.bot).map((q) => q.name), 'none'];
           tools.appendChild(h('button', {
-            class: 'btn ghost', onclick: () => { const k = opts.indexOf(hintsFor); hintsFor = opts[(k < 0 ? 0 : k + 1) % opts.length]; TD.store.set('takeaway:hintsFor', hintsFor); paint(); },
+            class: 'btn ghost', onclick: () => { settle(); const k = opts.indexOf(hintsFor); hintsFor = opts[(k < 0 ? 0 : k + 1) % opts.length]; TD.store.set('takeaway:hintsFor', hintsFor); paint(); },
           }, 'Show moves for: ' + (hintsFor === 'all' ? 'everyone' : hintsFor === 'none' ? 'nobody' : hintsFor)));
         }
 
@@ -762,7 +850,6 @@
           board.appendChild(G.mode === 'race' ? boardRace() : G.mode === 'sticks' ? boardSticks() : boardNim());
           paintActions();
           paintTools();
-          justMoved = false;
           maybeGuide();
         }
 
@@ -796,7 +883,20 @@
           overBox.appendChild(clueBox(G));
           const col = ws.length === 1 ? P[ws[0]].color : '#b9860f';
           const title = botWon ? 'The iPad wins' : ws.map((i) => P[i].name).join(' and ') + (ws.length > 1 ? ' win' : ' wins');
-          TD.gameOver({ title, sub: botWon ? 'Tap "Want a clue?" under the board when you are ready.' : overText(), color: col });
+          // The win shows on the board first: Race lights up the totals the winner said; the sticks games give a
+          // small burst in the winner's colour. Then the end card.
+          if (G.mode === 'race' && ws.length === 1) {
+            const said = [];
+            let t = 0;
+            G.hist.forEach((m, k) => { t += m.n; if (turnOf(k) === ws[0]) said.push(board.querySelectorAll('.ta-cell')[t - 1]); });
+            fx.glowLine(said.slice(-6), col, { gap: 0.08, sound: 'chime' });
+            fx.burst(said[said.length - 1], col);
+          } else {
+            TD.sound('chime');
+            fx.burst(board, col, { n: 14, spread: 70 });
+          }
+          later(() => TD.gameOver({ title, sub: botWon ? 'Tap "Want a clue?" under the board when you are ready.' : overText(), color: col,
+            winner: ws.length === 1 ? P[ws[0]] : ws.map((i) => P[i]), players: P }), fx.still() ? 0 : 900);
         }
 
         // Guided first turn: one real move, then the rule that decides the game. Starts on the first human turn.

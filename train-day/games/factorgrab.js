@@ -75,11 +75,14 @@
 .game-factorgrab .fg-tile.stuck { filter: saturate(.3); opacity: .55; }
 .game-factorgrab .fg-tile.own { color: #fff; background: var(--pc); background: linear-gradient(160deg, color-mix(in srgb, var(--pc) 68%, white), var(--pc));
   box-shadow: inset 0 -4px 0 rgba(0,0,0,.25), 0 2px 3px rgba(50,28,8,.25); }
-.game-factorgrab .fg-tile.flip { animation: fg-flip .5s ease-out both; }
 .game-factorgrab .fg-tile.gone { background: #d9cbb3; color: #8d7b62; box-shadow: inset 0 2px 4px rgba(0,0,0,.2); }
 .game-factorgrab .fg-tile.gone::after { content: ''; position: absolute; left: 18%; right: 18%; top: 50%; height: 3px; background: #8d7b62; border-radius: 2px; transform: rotate(-20deg); }
 .game-factorgrab .fg-tile.sel { transform: translateY(-5px) scale(1.06); box-shadow: 0 0 0 4px #ffd23f, 0 8px 12px rgba(50,28,8,.4); z-index: 2; }
-.game-factorgrab .fg-tile.give { box-shadow: 0 0 0 4px var(--oc), inset 0 -4px 0 rgba(140,85,30,.35); animation: fg-pulse .8s ease-in-out infinite alternate; }
+.game-factorgrab .fg-tile.give { box-shadow: 0 0 0 4px var(--oc), 0 0 10px 2px color-mix(in srgb, var(--oc) 45%, transparent), inset 0 -4px 0 rgba(140,85,30,.35); }
+.td-fx-token.fg-fly { box-shadow: none; border-radius: 0; display: flex; align-items: center; justify-content: center; overflow: visible; }
+.td-fx-token.fg-fly .fg-fly-in { color: #fff; font-weight: 900; font-size: 1.2rem; min-width: 40px; height: 40px; padding: 0 8px; border-radius: 10px; display: flex;
+  align-items: center; justify-content: center; box-shadow: inset 0 -3px 0 rgba(0,0,0,.22), 0 3px 6px rgba(0,0,0,.3); font-family: inherit; }
+.game-factorgrab .pscore.td-fx-glow, .game-factorgrab .fg-panel.td-fx-glow { box-shadow: 0 0 0 4px var(--td-glow), 0 0 16px 3px color-mix(in srgb, var(--td-glow) 55%, transparent); }
 .game-factorgrab .fg-tile.last-take::after { content: ''; position: absolute; inset: -5px; border: 3px solid #fff; border-radius: calc(var(--ts) * .22); }
 .game-factorgrab .fg-tile.last-give::after { content: ''; position: absolute; inset: -5px; border: 3px dashed #fff; border-radius: calc(var(--ts) * .22); }
 .game-factorgrab .fg-controls { min-height: 112px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
@@ -90,8 +93,6 @@
 .game-factorgrab .fg-resume { max-width: 520px; margin: 0 auto 14px; display: flex; flex-direction: column; gap: 10px; }
 .game-factorgrab .fg-summary { max-width: 560px; margin: 0 auto; text-align: left; }
 .game-factorgrab .fg-summary p { margin-top: 6px; }
-@keyframes fg-flip { 0% { transform: rotateY(90deg); } 100% { transform: rotateY(0); } }
-@keyframes fg-pulse { from { transform: scale(1); } to { transform: scale(.94); } }
 .rd-factorgrab { display: block; width: 100%; max-width: 440px; height: auto; margin: 10px auto; background: #fffdf8; border: 2px solid #e4dccd; border-radius: 14px; }
 /* R3 reduced motion: keep every state change, drop the movement */
 @media (prefers-reduced-motion: reduce) {
@@ -218,8 +219,10 @@
       const dropGuide = () => { if (TD.guideCancel) { TD.guideCancel(); return; } document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove()); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       let timers = [], onResize = null;
       const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
+      let killPlay = null; // ends the last game's flights without letting them finish its turn
       const stopAll = () => {
         dropGuide();
+        if (killPlay) { killPlay(); killPlay = null; }
         timers.forEach(clearTimeout); timers = [];
         if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
       };
@@ -265,7 +268,7 @@
         TD.clear(root);
         const { N, players, ai, starter } = cfg;
         const hist = cfg.hist.slice();
-        let sel = 0, confirming = false, thinking = false, msg = '', animLen = -1;
+        let sel = 0, confirming = false, thinking = false, msg = '';
         let st = replay(N, starter, hist);
         const ownerAt = (i) => (starter + i) % 2;
         const turnOf = () => ownerAt(hist.length);
@@ -352,11 +355,6 @@
             if (o >= 0) {
               cls.push('own');
               b.style.setProperty('--pc', players[o].color);
-              if (animLen === hist.length && (x === lastX || lastG.includes(x))) {
-                cls.push('flip');
-                const k = x === lastX ? 0 : 1 + lastG.indexOf(x);
-                b.style.animationDelay = (k * 0.12) + 's';
-              } else b.style.animationDelay = '';
               if (x === lastX && !over_) cls.push('last-take');
               if (lastG.includes(x) && !over_) cls.push('last-give');
             } else {
@@ -424,7 +422,21 @@
             toggle));
         }
 
+        // Moves are seen: the number taken flies to its taker's score, its factors fly to the other player's score,
+        // and both scores roll up. A tap while numbers fly finishes the flight first, so no tap acts on a stale board.
+        let pending = null;
+        killPlay = () => { pending = null; if (TD.fx) TD.fx.skip(); };
+        const hurry = () => { if (!pending) return; const f = pending; pending = null; if (TD.fx) TD.fx.skip(); f(); };
+        const scoreEl = (i) => (faceOn ? panels[i].score : bar.querySelectorAll('.pscore b')[i]);
+        const scoreBox = (i) => (faceOn ? panels[i].el : bar.querySelectorAll('.pscore')[i]);
+        function fly(x, i, delay) {
+          const col = players[i].color;
+          return TD.fx.wait(delay).then(() => TD.fx.arc({ html: '<span class="fg-fly-in" style="background:' + col + (faceOn && i === 1 ? ';transform:rotate(180deg)' : '') + '">' + x + '</span>', size: 44, cls: 'fg-fly' },
+            tiles[x], scoreEl(i), { duration: 0.45, height: 36, scale: 1.08 }));
+        }
+
         function tap(x) {
+          hurry();
           if (thinking || isAITurn() || isOver()) return;
           confirming = false;
           if (st.owner[x] >= 0) return;
@@ -432,36 +444,48 @@
             sel = 0;
             msg = x === 1 ? 'Nobody can take 1. It has no smaller factor. Tap another number.'
               : x + ' has no factors left on the board. Tap another number.';
-            TD.beep('bad');
             paint();
+            if (TD.fx) TD.fx.shake(tiles[x], { sound: 'nope' });
             return;
           }
           msg = '';
           sel = x;
-          TD.beep('tick');
+          if (TD.sound) TD.sound('tap');
           paint();
         }
 
         function commit(x) {
+          hurry();
           if (!isLegal(st.owner, x)) return;
-          const from = hist.length;
+          const from = hist.length, taker = turnOf();
+          const before = scores();
           hist.push(x);
           st = replay(N, starter, hist);
-          sel = 0; msg = ''; animLen = hist.length;
-          TD.beep(st.given[from].length === 1 ? 'good' : 'tick');
-          if (isOver()) { finish(); return; }
-          save();
+          sel = 0; msg = '';
+          const over_ = isOver();
+          if (over_) TD.store.del(SAVE); else save();
           paint();
-          maybeAI();
+          const given = st.given[from];
+          const done = () => { [0, 1].forEach((i) => { scoreEl(i).textContent = scores()[i]; }); if (over_) finish(); else maybeAI(); };
+          if (!TD.fx) { done(); return; }
+          pending = done;
+          // The scores wait at their old values until the numbers land.
+          [0, 1].forEach((i) => { scoreEl(i).textContent = before[i]; });
+          const gap = Math.min(0.09, 0.4 / Math.max(1, given.length));
+          const mine = fly(x, taker, 0).then(() => { if (pending !== done) return null; if (TD.sound) TD.sound('place'); return TD.fx.count(scoreEl(taker), before[taker], before[taker] + x, { duration: 0.3 }); });
+          const theirs = Promise.all(given.map((d, k) => fly(d, 1 - taker, 120 + k * gap * 1000)))
+            .then(() => (pending !== done || !given.length ? null : TD.fx.count(scoreEl(1 - taker), before[1 - taker], before[1 - taker] + sum(given), { duration: 0.3 })));
+          Promise.all([mine, theirs]).then(() => { if (pending === done) { pending = null; done(); } });
         }
 
         function undo() {
+          hurry();
           confirming = false;
           if (ai >= 0) { while (hist.length) { const who = ownerAt(hist.length - 1); hist.pop(); if (who !== ai) break; } }
           else hist.pop();
           st = replay(N, starter, hist);
-          sel = 0; msg = ''; animLen = -1;
-          TD.beep('tick');
+          sel = 0; msg = '';
+          if (TD.sound) TD.sound('slide');
           save();
           paint();
           maybeAI();
@@ -497,7 +521,15 @@
           paintPanels(-1, true);
           if (faceOn && sc[0] !== sc[1]) panels[sc[0] > sc[1] ? 0 : 1].el.classList.add('on');
           const sub = players[0].name + ' ' + sc[0] + ', ' + players[1].name + ' ' + sc[1] + '. Leftovers for nobody: ' + (left.length ? left.join(', ') + ' (' + sum(left) + ')' : 'none') + '.';
-          TD.gameOver({ title, sub, color });
+          const w = sc[0] === sc[1] ? null : players[sc[0] > sc[1] ? 0 : 1];
+          const endLen = hist.length;
+          const card = () => { if (root.isConnected && isOver() && hist.length === endLen) TD.gameOver({ title, sub, color, winner: w, players }); };
+          if (TD.fx && w && !resumed) {
+            const box = scoreBox(players.indexOf(w));
+            TD.fx.glowLine([box], w.color, { sound: 'chime' });
+            TD.fx.burst(box, w.color);
+            TD.fx.wait(900).then(card);
+          } else card();
           const listOf = (p) => { const a = []; for (let x = 1; x <= N; x++) if (st.owner[x] === p) a.push(x); return a; };
           TD.clear(over);
           over.classList.remove('hidden');
@@ -513,10 +545,12 @@
         window.addEventListener('resize', onResize);
         paint();
         fit();
+        let resumed = isOver();
         if (isOver()) finish();
         else if (!hist.length && !isAITurn()) {
           if (guideNow) { guideNow = false; runGuide(); } else TD.offerGuide('factorgrab', runGuide);
         } else maybeAI();
+        resumed = false;
 
         // Guided first turn: take 9, see 1 + 3 go to the other player. 9, 3 and 1 are on the board at every level.
         function runGuide() {

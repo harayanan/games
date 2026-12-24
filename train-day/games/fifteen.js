@@ -104,7 +104,6 @@
 .game-fifteen .ff-tray-h span { overflow: hidden; text-overflow: ellipsis; }
 .game-fifteen .ff-tray-tiles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; min-height: 30px; }
 .game-fifteen .ff-mini { --pc:#888; min-width: 30px; height: 30px; padding: 0 4px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; color: #fff; background: var(--pc); box-shadow: inset 0 -3px 0 rgba(0,0,0,.2); }
-.game-fifteen .ff-mini.new { animation: ff-in .3s ease-out; }
 .game-fifteen .ff-mini.win { background: #ffd23f; color: #3b2a00; box-shadow: 0 0 0 2px var(--pc), inset 0 -3px 0 rgba(0,0,0,.15); }
 .game-fifteen .ff-goal { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; font-weight: 700; color: var(--muted); font-size: .95rem; }
 .game-fifteen .ff-goal b { color: var(--ink); font-size: 1.15rem; }
@@ -134,10 +133,11 @@
 .game-fifteen .ff-tile { --pc: #888; position: relative; width: var(--ts); height: var(--ts); border: 0; border-radius: 14px; font-weight: 900; font-size: calc(var(--ts) * .46); color: #4a2c10;
   background: linear-gradient(160deg, #fff7e6, #f0d3a2); box-shadow: inset 0 -5px 0 rgba(140,85,30,.35), 0 4px 6px rgba(50,28,8,.35); transition: transform .15s; }
 .game-fifteen .ff-tile:active { transform: translateY(2px); }
-.game-fifteen .ff-tile.own { color: #fff; background: var(--pc); background: linear-gradient(160deg, color-mix(in srgb, var(--pc) 70%, white), var(--pc)); box-shadow: inset 0 -5px 0 rgba(0,0,0,.25), 0 2px 3px rgba(50,28,8,.3); animation: ff-flip .45s ease-out; }
-.game-fifteen .ff-tile.own.old { animation: none; opacity: .9; }
+.game-fifteen .ff-tile.own { color: #fff; background: var(--pc); background: linear-gradient(160deg, color-mix(in srgb, var(--pc) 70%, white), var(--pc)); box-shadow: inset 0 -5px 0 rgba(0,0,0,.25), 0 2px 3px rgba(50,28,8,.3); }
+.game-fifteen .ff-tile.own.old { opacity: .9; }
 .game-fifteen .ff-tile.last::after { content: ''; position: absolute; inset: -5px; border: 3px solid #fff; border-radius: 17px; }
-.game-fifteen .ff-tile.win { background: linear-gradient(160deg, #fff1b0, #ffd23f); color: #3b2a00; box-shadow: 0 0 0 4px var(--pc), 0 0 18px #ffd23f; animation: ff-glow 1s ease-in-out infinite alternate; }
+.game-fifteen .ff-tile.win { background: linear-gradient(160deg, #fff1b0, #ffd23f); color: #3b2a00; box-shadow: 0 0 0 4px var(--pc), 0 0 14px #ffd23f; }
+.game-fifteen .ff-tile.td-fx-glow { box-shadow: 0 0 0 4px var(--td-glow), 0 0 16px 3px color-mix(in srgb, var(--td-glow) 55%, transparent); }
 .game-fifteen .ff-tile.dim { opacity: .45; }
 .game-fifteen .ff-tile.hint-win { box-shadow: 0 0 0 4px #ffd23f, inset 0 -5px 0 rgba(140,85,30,.35); }
 .game-fifteen .ff-tile.hint-block { box-shadow: 0 0 0 4px #e4572e, inset 0 -5px 0 rgba(140,85,30,.35); }
@@ -153,10 +153,7 @@
 .ff-sq { width: min(78vw, 46vh, 340px); height: auto; display: block; margin: 10px auto; }
 .ff-sq .ff-disc { transform-box: fill-box; transform-origin: center; animation: ff-pop .35s ease-out both; }
 .ff-sq .ff-line { stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: ff-draw .8s ease-out forwards; }
-@keyframes ff-flip { 0% { transform: rotateY(90deg) scale(.9); } 100% { transform: rotateY(0) scale(1); } }
-@keyframes ff-in { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes ff-pop { from { transform: scale(.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-@keyframes ff-glow { from { box-shadow: 0 0 0 4px var(--pc), 0 0 6px #ffd23f; } to { box-shadow: 0 0 0 4px var(--pc), 0 0 22px #ffd23f; } }
 @keyframes ff-draw { to { stroke-dashoffset: 0; } }
 .rd-fifteen { display: block; width: 100%; max-width: 440px; height: auto; margin: 10px auto; background: #fffdf8; border: 2px solid #e4dccd; border-radius: 14px; }
 /* R3 reduced motion: keep every state change, drop the movement */
@@ -285,7 +282,9 @@
       const dropGuide = () => { if (TD.guideCancel) { TD.guideCancel(); return; } document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove()); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
       let timers = [], onResize = null, secretOv = null;
       const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
+      let killPlay = null; // ends the last game's flights without letting them finish its turn
       const stopAll = () => {
+        if (killPlay) { killPlay(); killPlay = null; }
         dropGuide();
         timers.forEach(clearTimeout); timers = [];
         if (onResize) { window.removeEventListener('resize', onResize); onResize = null; }
@@ -526,12 +525,19 @@
           paint();
         }
 
+        // The picked number flies from the board into the player's tray. A tap while it flies finishes the flight
+        // first, so no tap acts on a stale board.
+        let pending = null;
+        killPlay = () => { pending = null; if (TD.fx) TD.fx.skip(); };
+        const hurry = () => { if (!pending) return; const f = pending; pending = null; if (TD.fx) TD.fx.skip(); f(); };
+
         function undo() {
+          hurry();
           confirming = false;
           if (ai >= 0) {
             while (hist.length) { const who = ownerAt(hist.length - 1); hist.pop(); if (who !== ai) break; }
           } else hist.pop();
-          TD.beep('tick');
+          if (TD.sound) TD.sound('slide');
           save();
           hintStep = 0;
           paint(); fit();
@@ -539,18 +545,24 @@
         }
 
         function take(v, fromAI) {
+          hurry();
           if (result() || thinking && !fromAI) return;
           const m = masks();
           if ((m[0] | m[1]) & (1 << (v - 1))) return;
           if (!fromAI && ai >= 0 && turnOf() === ai) return;
+          const who = turnOf();
+          const from = TD.fx ? TD.fx.where(tiles[v]) : null;
           hist.push(v);
           hintStep = 0; confirming = false;
           const res = result();
-          if (res) { finish(res); return; }
-          TD.beep('tick');
-          save();
+          if (res) TD.store.del(SAVE); else save();
           paint(true); fit();
-          maybeAI();
+          const done = () => { if (res) finish(res); else maybeAI(); };
+          const mini = trays[who].tiles.querySelector('.ff-mini.new');
+          if (!TD.fx || !mini) { done(); return; }
+          pending = done;
+          TD.fx.move(mini, null, { from, duration: 0.42, lift: 1.15, sound: 'place' })
+            .then(() => { if (pending === done) { pending = null; done(); } });
         }
 
         function maybeAI() {
@@ -578,7 +590,16 @@
             title = 'A draw';
             sub = 'Nobody made ' + L.t + '. ' + (key === 'medium' ? 'When both players make no mistakes, this game is always a draw.' : '');
           }
-          TD.gameOver({ title, sub, color: res.winner >= 0 ? players[res.winner].color : '#1f4e5f' });
+          const w = res.winner >= 0 ? players[res.winner] : null;
+          const endLen = hist.length;
+          const card = () => { if (root.isConnected && hist.length === endLen && result()) TD.gameOver({ title, sub, color: w ? w.color : '#1f4e5f', winner: w, players }); };
+          // The three numbers that make the total light up on the board first, then the card comes.
+          if (TD.fx && w && !resumed) {
+            const lit = nums.map((v) => tiles[v]);
+            TD.fx.glowLine(lit, '#ffd23f', { sound: 'chime' })
+              .then(() => { TD.fx.burst(lit[lit.length - 1], w.color); return TD.fx.wait(900); })
+              .then(card);
+          } else card();
           TD.clear(over);
           over.classList.remove('hidden');
           over.appendChild(h('div', { class: 'row center' },
@@ -676,10 +697,12 @@
         paint();
         fit();
         const res0 = result();
+        let resumed = !!res0;
         if (res0) finish(res0);
         else if (!hist.length && !(ai >= 0 && turnOf() === ai)) {
           if (guideNow) { guideNow = false; runGuide(); } else TD.offerGuide('fifteen', runGuide);
         } else maybeAI();
+        resumed = false;
 
         // Guided first turn: take 2, see it land in the tray, then the other player takes 9.
         function runGuide() {

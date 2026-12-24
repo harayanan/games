@@ -194,12 +194,14 @@
       if (hintsFor === null) hintsFor = TD.store.get('pig:think', false) ? 'all' : 'none';
       const setHints = (v) => { hintsFor = v; TD.store.set('pig:hintsFor', v); };
       let guideNow = false;
-      const dropGuide = () => { document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove()); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click(); };
+      // Close a running guide or its offer card without marking it seen (older cores: click its Skip).
+      const dropGuide = () => {
+        if (TD.guideCancel) { TD.guideCancel(); return; }
+        document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove()); const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+      };
+      let endPlay = null; // stops the running game's animations and callbacks (Play again, Change players, leaving)
       let plan = TD.store.get('pig:plan', 20);
       const tests = {}; // experiment results for this visit only: key level:target:at -> average turns
-      const timers = [];
-      const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
-      const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
       injectCss();
 
       function seg(options, value, onPick) {
@@ -214,6 +216,7 @@
 
       function setup() {
         dropGuide();
+        if (endPlay) endPlay();
         TD.clear(root);
         const saved = TD.store.get(SAVE, null);
         if (saved && saved.players && !saved.over) {
@@ -240,6 +243,10 @@
 
       function play(players, starter, saved) {
         dropGuide();
+        if (endPlay) endPlay();
+        let alive = true;
+        const onResize = () => { if (!busy) restDice(lastRoll()); };
+        endPlay = () => { alive = false; endPlay = null; window.removeEventListener('resize', onResize); if (TD.fx) TD.fx.skip(); };
         TD.clear(root);
         const S = saved || newState(players, level, target, starter);
         S.players = players;
@@ -249,40 +256,31 @@
         const thinkOn = () => hintsFor === 'all' || (hintsFor !== 'none' && (players[S.turn].name === hintsFor || !players.some((q) => q.name === hintsFor)));
         const save = () => (S.over ? TD.store.del(SAVE) : TD.store.set(SAVE, S));
 
-        // --- dice (CSS 3D cubes) ---
-        const FACE_ROT = { 1: [0, 0], 2: [-90, 0], 3: [0, -90], 4: [0, 90], 5: [90, 0], 6: [0, 180] };
-        const dice = [];
-        const mkDie = () => {
-          const cube = h('div', { class: 'pg-cube' });
-          for (let v = 1; v <= 6; v++) {
-            const f = h('div', { class: 'pg-face pg-f' + v });
-            for (let c = 0; c < 9; c++) f.appendChild(h('i', { class: PIPS[v].includes(c) ? (v === 1 ? 'pip one' : 'pip') : '' }));
-            cube.appendChild(f);
-          }
-          const scene = h('div', { class: 'pg-scene' }, h('div', { class: 'pg-tilt' }, cube));
-          const wrap = h('div', { class: 'pg-diewrap' }, scene, h('div', { class: 'pg-shadow' }));
-          const d = { wrap, scene, cube, ax: 0, ay: 0, v: 1 };
-          d.set = (v, animate) => {
-            const [tx, ty] = FACE_ROT[v];
-            const fwd = (cur, t, turns) => cur + 360 * turns + ((((t - cur) % 360) + 360) % 360);
-            if (animate && !reduce) { d.ax = fwd(d.ax, tx, 1 + TD.rand(2)); d.ay = fwd(d.ay, ty, 1 + TD.rand(2)); }
-            else { d.ax = tx; d.ay = ty; }
-            cube.style.transition = animate && !reduce ? '' : 'none';
-            cube.style.transform = `rotateX(${d.ax}deg) rotateY(${d.ay}deg)`;
-            d.v = v;
-            if (animate && !reduce) { wrap.classList.remove('rolling'); void wrap.offsetWidth; wrap.classList.add('rolling'); }
-          };
-          return d;
-        };
+        // --- dice: TD.fx.dice tumbles them across a felt tray and settles them in about a second ---
         const nDice = two ? 2 : 1;
-        for (let i = 0; i < nDice; i++) dice.push(mkDie());
-        const lastRoll = S.lastDice || (two ? [5, 2] : [6]);
-        dice.forEach((d, i) => d.set(lastRoll[i] || 1, false));
-
+        const diceBox = h('div', { class: 'pg-dice', role: 'img' });
         const ttNum = h('div', { class: 'pg-tt-num' }, '0');
-        const tray = h('div', { class: 'pg-tray' },
-          h('div', { class: 'pg-dice' }, dice.map((d) => d.wrap)),
-          h('div', { class: 'pg-tt' }, h('div', { class: 'pg-tt-label' }, 'Turn total'), ttNum));
+        const ttBox = h('div', { class: 'pg-tt' }, h('div', { class: 'pg-tt-label' }, 'Turn total'), ttNum);
+        const tray = h('div', { class: 'pg-tray' }, diceBox, ttBox);
+        const dieSize = () => {
+          const W = diceBox.clientWidth || 260, H = diceBox.clientHeight || 150;
+          return Math.round(Math.max(40, Math.min(96, H * 0.62, W / (nDice * 1.45 + 0.5))));
+        };
+        // A rolled 1 shows red pips, as on the rule-book dice.
+        const markOnes = () => diceBox.querySelectorAll('.td-die').forEach((d) => d.classList.toggle('pg-one', d.getAttribute('aria-label') === '1'));
+        // Dice at rest (first paint, resume, a turned iPad): an instant throw with no sound.
+        const restDice = (vals) => {
+          if (!TD.fx) return;
+          const sp = TD.fx.speed; TD.fx.speed = 0;
+          try { TD.fx.dice(diceBox, nDice, { values: vals, size: dieSize(), sound: null }); } finally { TD.fx.speed = sp; }
+          markOnes();
+        };
+        const throwDice = (vals) => {
+          if (!TD.fx) return Promise.resolve(vals);
+          diceBox.querySelectorAll('.td-die').forEach((d) => d.classList.remove('pg-one'));
+          return TD.fx.dice(diceBox, nDice, { values: vals, size: dieSize(), from: two ? 'left' : 'right' }).then(() => { markOnes(); return vals; });
+        };
+        const lastRoll = () => S.lastDice || (two ? [5, 2] : [6]);
 
         const bar = TD.scorebar(players);
         const banner = TD.turnBanner();
@@ -314,59 +312,99 @@
           thinkPanel,
           hist));
 
+        // ---- motion: every roll and bank is seen on the board, and the next tap waits for it ----
+        const FX = TD.fx;
+        const scoreEl = (i) => bar.querySelectorAll('.pscore b')[i];
+        const pawnAt = (i) => { const c = track.querySelector('.pg-pawn[data-i="' + i + '"]'); return c && FX ? FX.where(c) : null; };
+        const slidePawn = (i, from) => { const c = track.querySelector('.pg-pawn[data-i="' + i + '"]'); return c && from && FX ? FX.move(c, null, { from, duration: 0.4, lift: 1 }) : null; };
+        const countTo = (el, a, b, d) => (FX ? FX.count(el, a, b, { duration: d }) : ((el.textContent = String(b)), Promise.resolve()));
+        // A rolled 1: the turn total shakes and drains to 0.
+        function loseTT(from) {
+          ttBox.classList.add('lost');
+          if (TD.sound) TD.sound('nope');
+          const shake = FX ? FX.shake(ttNum, { px: 9 }) : Promise.resolve();
+          return shake.then(() => countTo(ttNum, from, 0, 0.4)).then(() => FX && FX.wait(150)).then(() => ttBox.classList.remove('lost'));
+        }
+        // Banking: the turn total flies into the player's score, which rolls up.
+        function flyToScore(i, pts, from) {
+          const sc = scoreEl(i), col = players[i].color;
+          const fly = FX ? FX.arc({ html: '<span class="pg-fly-in" style="background:' + col + '">+' + pts + '</span>', size: 56, cls: 'pg-fly' }, ttNum, sc, { duration: 0.45, scale: 1.1, height: 24 }) : Promise.resolve();
+          return Promise.all([fly, countTo(ttNum, pts, 0, 0.35)])
+            .then(() => { if (TD.sound) TD.sound('place'); return countTo(sc, from, from + pts, 0.4); })
+            .then(() => FX && FX.pop(sc.parentNode, { scale: 1.08 }));
+        }
+        // A tap on the dice while they roll finishes the roll at once.
+        diceBox.addEventListener('click', () => { if (busy && FX) FX.skip(); });
+
         function roll() {
           if (busy || S.over) return;
           busy = true;
-          let vals = dice.map(() => 1 + TD.rand(6));
+          let vals = Array.from({ length: nDice }, () => 1 + TD.rand(6));
           if (rig) { rig = false; vals = two ? [4, 2 + TD.rand(2)] : [3 + TD.rand(4)]; } // the guided first roll shows a normal roll
-          dice.forEach((d, i) => d.set(vals[i], true));
-          TD.beep('tick');
+          const fromTT = S.tt, who = S.turn, fromScore = S.scores[who];
           paintButtons();
-          later(() => {
+          msg.className = 'pg-msg';
+          msg.textContent = '🎲 Rolling…';
+          throwDice(vals).then(() => {
+            if (!alive) return null;
             S.lastDice = vals;
             const ev = step(S, vals);
+            save();
             const p = players[ev.p];
+            const pawn0 = pawnAt(ev.p);
+            let motion;
             if (ev.type === 'add') {
-              TD.beep('tick');
-              msg.className = 'pg-msg';
               msg.textContent = '🎲 +' + ev.sum + (ev.doubles ? '. Doubles: tap Roll again.' : '. Tap Roll again, or Bank to keep ' + S.tt + '.');
-              busy = false;
+              motion = countTo(ttNum, fromTT, S.tt, 0.35).then(() => FX && FX.pop(ttNum, { scale: 1.12 }));
             } else if (ev.type === 'bust') {
-              TD.beep('bad');
               msg.className = 'pg-msg bad';
               msg.textContent = (ev.lost ? `🎲 A 1. ${p.name} loses ${ev.lost} point${ev.lost === 1 ? '' : 's'}.` : `🎲 A 1. No points for ${p.name} this turn.`) + ` ${players[S.turn].name}, tap Roll.`;
-              tray.classList.remove('shake'); void tray.offsetWidth; tray.classList.add('shake');
-              later(() => { busy = false; paintButtons(); }, reduce ? 50 : 900);
+              motion = loseTT(fromTT);
             } else if (ev.type === 'wipe') {
-              TD.beep('bad');
               msg.className = 'pg-msg bad';
               msg.textContent = `Double 1s. ${p.name}'s score goes back to 0. ${players[S.turn].name}, tap Roll.`;
-              tray.classList.remove('shake'); void tray.offsetWidth; tray.classList.add('shake');
-              later(() => { busy = false; paintButtons(); }, reduce ? 50 : 1100);
-            } else if (ev.type === 'win') {
-              busy = false;
+              motion = Promise.all([loseTT(fromTT), countTo(scoreEl(ev.p), fromScore, 0, 0.5)]);
+            } else {
+              const pts = S.scores[ev.p] - fromScore;
               msg.className = 'pg-msg good';
               msg.textContent = `${p.name} reaches ${S.scores[ev.p]}.`;
+              motion = countTo(ttNum, fromTT, pts, 0.3).then(() => flyToScore(ev.p, pts, fromScore));
             }
-            save();
-            paint();
-            if (ev.type === 'win') {
-              const lastT = S.hist[S.hist.length - 1];
-              const others = players.map((q, i) => (i === ev.p ? null : q.name + ' had ' + S.scores[i])).filter(Boolean).join(', ');
-              TD.gameOver({ title: p.name + ' wins!', sub: `${p.name} reached ${S.scores[ev.p]} 🏁 with a turn of ${lastT ? lastT.pts : ev.sum}. ${others}.`, color: p.color });
-            }
-          }, reduce ? 120 : 950);
+            return motion.then(() => {
+              if (!alive) return null;
+              busy = false;
+              paint();
+              const slid = ev.type === 'wipe' || ev.type === 'win' ? slidePawn(ev.p, pawn0) : null;
+              if (ev.type !== 'win') return slid;
+              // The win is seen on the board first: the winner's score glows, a few dots drift out, then the card.
+              const cell = scoreEl(ev.p).parentNode;
+              if (FX) { FX.glowLine([cell], p.color, { sound: 'chime' }); FX.burst(cell, p.color); }
+              return (FX ? FX.wait(900) : Promise.resolve()).then(() => {
+                if (!alive || !S.over) return;
+                const lastT = S.hist[S.hist.length - 1];
+                const others = players.map((q, i) => (i === ev.p ? null : q.name + ' had ' + S.scores[i])).filter(Boolean).join(', ');
+                TD.gameOver({ title: p.name + ' wins!', sub: `${p.name} reached ${S.scores[ev.p]} 🏁 with a turn of ${lastT ? lastT.pts : ev.sum}. ${others}.`, color: p.color, winner: p, players });
+              });
+            });
+          });
         }
 
         function doBank() {
           if (busy) return;
+          const who = S.turn, fromScore = S.scores[who], pawn0 = pawnAt(who);
           const ev = bank(S);
           if (!ev) return;
-          TD.beep('good');
+          busy = true;
+          save();
+          paintButtons();
           msg.className = 'pg-msg good';
           msg.textContent = `${players[ev.p].name} banks ${ev.pts}. Score: ${S.scores[ev.p]}. ${players[S.turn].name}, tap Roll.`;
-          save();
-          paint();
+          flyToScore(ev.p, ev.pts, fromScore).then(() => {
+            if (!alive) return;
+            busy = false;
+            paint();
+            slidePawn(ev.p, pawn0);
+          });
         }
 
         function paintButtons() {
@@ -400,7 +438,7 @@
               s += `<line x1="${x(S.scores[i])}" y1="${cy}" x2="${x(S.scores[i] + S.tt)}" y2="${cy}" stroke="${p.color}" stroke-width="3" stroke-dasharray="4 4"/>` +
                 `<circle cx="${x(S.scores[i] + S.tt)}" cy="${cy}" r="8" fill="#fff" stroke="${p.color}" stroke-width="3"/>`;
             }
-            s += `<circle cx="${x(S.scores[i])}" cy="${cy}" r="${on ? 11 : 9}" fill="${p.color}" stroke="#fff" stroke-width="3"/>`;
+            s += `<circle class="pg-pawn" data-i="${i}" cx="${x(S.scores[i])}" cy="${cy}" r="${on ? 11 : 9}" fill="${p.color}" stroke="#fff" stroke-width="3"/>`;
           });
           track.innerHTML = s + '</svg>';
         }
@@ -538,14 +576,16 @@
         }
 
         paint();
+        restDice(lastRoll());
+        window.addEventListener('resize', onResize);
         if (saved) { msg.textContent = 'Welcome back.'; }
 
         // Guided first turn: one real roll, then a bank. The guided roll is never a 1 or a double.
         const me = () => players[S.turn].name;
         const steps = [
-          { target: () => rollBtn, text: 'Tap Roll to throw the ' + (two ? 'dice.' : 'die.'), wait: reduce ? 300 : 1200 },
-          { target: () => tray, next: true, get text() { return 'You got ' + S.tt + '. It goes in your turn total. Roll again to add more. But a 1 ' + (two ? 'on either die ' : '') + 'loses the whole turn total.'; } },
-          { target: () => bankBtn, get text() { return 'Tap Bank to keep your ' + S.tt + ' points safe.'; }, wait: 500 },
+          { target: () => rollBtn, text: 'Tap Roll to throw the ' + (two ? 'dice.' : 'die.'), until: () => busy || S.tt > 0, wait: 0 },
+          { target: () => tray, next: true, text: (two ? 'Watch the dice land. Their sum goes' : 'Watch the die land. Its number goes') + ' in your turn total. Roll again to add more. But a 1 ' + (two ? 'on either die ' : '') + 'loses the whole turn total.' },
+          { target: () => bankBtn, text: 'Tap Bank to keep your turn total safe.', until: () => !busy && S.tt === 0 && S.hist.length > 0, wait: 200 },
           { next: true, get text() { return 'Banked. Now it is ' + me() + '\'s turn. Everyone else shouts "Roll!" or "Bank!" before each roll. ' + me() + ', your go.'; } },
         ];
         const runGuide = () => { rig = true; return TD.guide(steps, { id: 'pig' }).then(() => { rig = false; }); };
@@ -554,7 +594,7 @@
       }
 
       setup();
-      return () => { timers.forEach(clearTimeout); dropGuide(); };
+      return () => { dropGuide(); if (endPlay) endPlay(); };
     },
   });
 
@@ -568,40 +608,20 @@
 .game-pig .scorebar { margin-bottom: 4px; }
 .game-pig .pg-track-svg { display: block; width: 100%; height: auto; max-height: 104px; margin: 2px 0 8px; }
 .game-pig .pg-tray {
-  --pc: #888; --ds: 104px;
+  --pc: #888;
   display: flex; align-items: center; justify-content: space-around; gap: 16px; padding: 22px 18px; min-height: 190px;
   border: 12px solid transparent; border-radius: 26px;
   background: radial-gradient(ellipse at 45% 35%, #3a9a78, #23705a 60%, #185443) padding-box,
               linear-gradient(135deg, #b98149, #7a4b22 45%, #a46d38 70%, #6c401c) border-box;
   box-shadow: inset 0 6px 18px rgba(0,0,0,.45), 0 6px 0 #5a3618, 0 12px 22px rgba(0,0,0,.22);
 }
-.game-pig .pg-tray.shake { animation: pg-shake .45s; }
-@keyframes pg-shake { 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
-.game-pig .pg-dice { display: flex; gap: 26px; align-items: center; }
-.game-pig .pg-diewrap { position: relative; width: var(--ds); height: calc(var(--ds) + 14px); }
-.game-pig .pg-scene { width: var(--ds); height: var(--ds); perspective: 700px; position: relative; z-index: 1; }
-.game-pig .pg-tilt { width: 100%; height: 100%; transform-style: preserve-3d; transform: rotateX(-16deg) rotateY(-22deg); }
-.game-pig .pg-cube { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform .9s cubic-bezier(.18,.75,.25,1); }
-.game-pig .pg-face {
-  position: absolute; inset: 0; border-radius: 17%; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr);
-  padding: 13%; gap: 2%; backface-visibility: hidden; -webkit-backface-visibility: hidden;
-  background: radial-gradient(circle at 30% 22%, #ffffff, #f7f0e2 55%, #e4d7bf);
-  box-shadow: inset 0 0 0 1.5px rgba(120,95,60,.18), inset -5px -7px 12px rgba(110,85,50,.18);
-}
-.game-pig .pg-f1 { transform: translateZ(calc(var(--ds) / 2)); }
-.game-pig .pg-f6 { transform: rotateY(180deg) translateZ(calc(var(--ds) / 2)); }
-.game-pig .pg-f3 { transform: rotateY(90deg) translateZ(calc(var(--ds) / 2)); }
-.game-pig .pg-f4 { transform: rotateY(-90deg) translateZ(calc(var(--ds) / 2)); }
-.game-pig .pg-f2 { transform: rotateX(90deg) translateZ(calc(var(--ds) / 2)); }
-.game-pig .pg-f5 { transform: rotateX(-90deg) translateZ(calc(var(--ds) / 2)); }
-.game-pig .pg-face i { display: block; border-radius: 50%; }
-.game-pig .pg-face i.pip { background: radial-gradient(circle at 38% 32%, #5a6670, #1b252d 70%); box-shadow: inset 0 1px 2px rgba(0,0,0,.6); margin: 6%; }
-.game-pig .pg-face i.pip.one { background: radial-gradient(circle at 38% 32%, #ff7a64, #b8261a 70%); margin: -8%; }
-.game-pig .pg-shadow { position: absolute; left: 10%; right: 10%; bottom: 0; height: 16px; border-radius: 50%; background: rgba(0,0,0,.35); filter: blur(4px); }
-.game-pig .pg-diewrap.rolling .pg-scene { animation: pg-hop .9s ease-out; }
-.game-pig .pg-diewrap.rolling .pg-shadow { animation: pg-shad .9s ease-out; }
-@keyframes pg-hop { 0% { transform: translateY(0); } 28% { transform: translateY(-46px); } 58% { transform: translateY(0); } 72% { transform: translateY(-10px); } 86%, 100% { transform: translateY(0); } }
-@keyframes pg-shad { 0% { transform: scale(1); opacity: 1; } 28% { transform: scale(.55); opacity: .5; } 58% { transform: scale(1); opacity: 1; } 72% { transform: scale(.85); } 100% { transform: scale(1); } }
+.game-pig .pg-dice { position: relative; flex: 1 1 auto; max-width: 400px; height: 156px; min-height: 0; cursor: pointer; }
+.game-pig .pg-dice.td-dice-tray { background: none; box-shadow: none; border-radius: 14px; }
+.game-pig .pg-dice .td-die.pg-one { color: #c8321f; box-shadow: inset 0 -3px 0 #e2d8c4, 0 0 0 3px #e4572e, 0 4px 6px rgba(0,0,0,.3); }
+.game-pig .pg-tt.lost .pg-tt-num { color: #ffb4a3; }
+.td-fx-token.pg-fly { box-shadow: none; border-radius: 0; display: flex; align-items: center; justify-content: center; overflow: visible; }
+.td-fx-token.pg-fly .pg-fly-in { color: #fff; font-weight: 800; font-size: 1.35rem; padding: 4px 12px; border-radius: 999px; white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(0,0,0,.28); font-family: inherit; }
 .game-pig .pg-tt { text-align: center; color: #fff; min-width: 120px; }
 .game-pig .pg-tt-label { font-weight: 800; font-size: .95rem; opacity: .85; text-transform: uppercase; letter-spacing: .06em; }
 .game-pig .pg-tt-num { font-size: 4rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 3px 0 rgba(0,0,0,.3); }
@@ -652,8 +672,8 @@
 .game-pig .pg-hist-row .pg-mini { width: 26px; height: 26px; font-size: .92rem; border-radius: 6px; }
 .game-pig .pg-hist-res { color: var(--muted); font-weight: 700; }
 @media (max-width: 520px) {
-  .game-pig .pg-tray { --ds: 74px; min-height: 140px; padding: 14px 10px; border-width: 9px; gap: 8px; }
-  .game-pig .pg-dice { gap: 16px; }
+  .game-pig .pg-tray { min-height: 140px; padding: 8px 8px; border-width: 9px; gap: 6px; }
+  .game-pig .pg-dice { height: 124px; }
   .game-pig .pg-tt { min-width: 84px; }
   .game-pig .pg-tt-num { font-size: 3rem; }
   .game-pig .pg-tt-label { font-size: .75rem; }
@@ -662,7 +682,6 @@
   .game-pig .pg-hist-rolls { order: 3; flex-basis: 100%; }
   .game-pig .pg-hist-res { margin-left: auto; }
 }
-@media (prefers-reduced-motion: reduce) { .game-pig .pg-cube { transition: none; } }
 .rd-pig { display: block; width: 100%; max-width: 340px; height: auto; margin: 8px 0; font-family: inherit; font-size: 15px; fill: #23303a; }
 .rd-pig .rd-h { font-weight: 800; font-size: 15px; }
 .rd-pig .rd-s { font-size: 13px; fill: #66707a; }

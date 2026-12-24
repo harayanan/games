@@ -240,8 +240,21 @@
       // Guided first round (R4) and per-player hints.
       let guideNow = false;
       const dropGuide = () => {
-        document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove());
-        const sk = document.querySelector('.td-guide-skip'); if (sk) sk.click();
+        if (TD.guideCancel) TD.guideCancel();
+        else document.querySelectorAll('.td-guide-offer').forEach((e) => e.remove());
+      };
+      const snd = (n) => { if (TD.sound) TD.sound(n); };
+      // R5: a "+n" chip in the player's colour flies from `from` to their score, which then rolls up.
+      const award = (bar, i, from, oldV, newV, color) => {
+        const cell = bar && bar.querySelectorAll('.pscore')[i], num = cell && cell.querySelector('b');
+        if (!num) return Promise.resolve();
+        num.textContent = String(oldV);
+        const chip = '<span class="dd-ptok" style="background:color-mix(in srgb, ' + color + ' 80%, #000)">+' + (newV - oldV) + '</span>';
+        return TD.fx.sequence([
+          () => (from ? TD.fx.arc({ html: chip, size: 46 }, from, num, { height: 70 }) : null),
+          () => TD.fx.count(num, oldV, newV),
+          () => TD.fx.pop(cell, { scale: 1.06, sound: 'pop' }),
+        ]);
       };
       // Hints for: 'all' | 'none' | a player's name (tied to the person, not the seat).
       let hintsFor = TD.store.get('digitdash:hintsFor', 'all');
@@ -258,6 +271,7 @@
 
       function setup() {
         token.dead = true; token = { dead: false };
+        if (TD.fx) TD.fx.skip();
         dropGuide();
         TD.clear(root);
         const saved = TD.store.get(SAVE, null);
@@ -307,6 +321,7 @@
       function play(players, saved) {
         token.dead = true; token = { dead: false };
         const my = token;
+        if (TD.fx) TD.fx.skip();
         dropGuide();
         TD.clear(root);
         let D = saved;
@@ -386,6 +401,7 @@
           paper ? null : bar, goalBox, spinArea, banner, rowsBox, resultBox, h('div', { class: 'row center dd-a-rest' }, hintsBtn)));
 
         function spin() {
+          TD.fx.skip();
           if (busy || D.over) return;
           if (!(D.phase === 'intro' || D.phase === 'ready')) return;
           const k = TD.rand(10);
@@ -395,7 +411,7 @@
           save();
           busy = true;
           spinTo(k, true);
-          TD.beep('tick');
+          snd('slide');
           digitTile.classList.add('spinning');
           paint();
           later(() => {
@@ -403,41 +419,115 @@
             busy = false;
             digitTile.classList.remove('spinning');
             digitTile.classList.remove('pop'); void digitTile.offsetWidth; digitTile.classList.add('pop');
-            TD.beep('good');
+            snd('pop');
             if (paper && D.rolls.length >= D.N) { finishRound(); save(); }
             paint();
+            if (D.over) endGame();
           }, reduce ? 80 : 1350);
         }
 
+        // R5 helpers: find a box on screen; a digit tile that flies between two places.
+        const slotAt = (box, pIdx, s) => box.querySelector('.dd-prow[data-pi="' + pIdx + '"] .dd-slot[data-s="' + s + '"]');
+        const digitFly = (v, from, to, hideTo) => {
+          if (!from || !to || TD.fx.still()) return Promise.resolve();
+          const sz = Math.round(to.getBoundingClientRect ? to.getBoundingClientRect().width : 48) || 48;
+          if (hideTo) to.style.visibility = 'hidden';
+          return TD.fx.sequence([
+            () => TD.fx.arc({ html: '<span class="dd-tok" style="font-size:' + Math.round(sz * 0.6) + 'px">' + v + '</span>', size: sz, cls: 'dd-tokw' }, from, to, { duration: 0.42, height: 50, sound: 'place' }),
+            () => { if (hideTo) to.style.visibility = ''; },
+          ]);
+        };
+
         function place(pIdx, slot) {
+          TD.fx.skip();
           if (busy || D.phase !== 'place') return;
           if (D.order[D.pi] !== pIdx) return;
           const b = D.boards[pIdx];
           if (b[slot] != null) return;
-          b[slot] = D.rolls[D.rolls.length - 1];
+          const v = D.rolls[D.rolls.length - 1];
+          const from = TD.fx.where(digitTile);
+          b[slot] = v;
           D.placed.push([pIdx, slot]);
           D.lastSlot = [pIdx, slot];
-          popNext = true;
+          popNext = TD.fx.still(); // with motion on, the digit flies in instead of the box popping
           D.pi++;
-          TD.beep('tick');
+          let before = null;
           if (D.pi >= D.order.length) {
-            if (D.rolls.length >= D.N) finishRound();
+            if (D.rolls.length >= D.N) { before = D.scores.slice(); finishRound(); }
             else D.phase = 'ready';
           }
           save();
           paint();
+          if (D.phase !== 'done') {
+            // R5: the spun digit travels from its tile into the chosen box.
+            digitFly(v, from, slotAt(rowsBox, pIdx, slot), true);
+            return;
+          }
+          // R5: the round is over. Result rows come in one by one, then each player's points fly into their score.
+          const rows = Array.from(resultBox.querySelectorAll('.dd-prow'));
+          const steps = [rows.map((r, k) => () => TD.fx.wait(k * 70).then(() => TD.fx.land(r)))];
+          if (before && !paper) {
+            const cells = bar.querySelectorAll('.pscore b');
+            players.forEach((_, i) => { if (cells[i]) cells[i].textContent = String(before[i]); });
+            // All the points fly at once, so the round's end stays short.
+            steps.push(D.order.filter((i) => D.scores[i] !== before[i]).map((i) => () =>
+              award(bar, i, TD.fx.where(resultBox.querySelector('.dd-prow[data-pi="' + i + '"] .dd-pts')), before[i], D.scores[i], players[i].color)));
+          }
+          TD.fx.sequence(steps).then(() => { if (D.over && !my.dead) endGame(); });
         }
 
         function undo() {
+          TD.fx.skip();
           if (busy || !D.placed || !D.placed.length) return;
           if (!(D.phase === 'place' || D.phase === 'ready')) return;
           const [p, s] = D.placed.pop();
+          const v = D.boards[p][s];
+          const old = slotAt(rowsBox, p, s);
+          const from = old ? TD.fx.where(old) : null;
           D.boards[p][s] = null;
           D.pi--;
           D.phase = 'place';
           D.lastSlot = null;
           save();
           paint();
+          // R5: the digit goes back from the box to its tile.
+          if (from) digitFly(v, from, digitTile, false);
+        }
+
+        // R5: a tap on a box that can't take the digit: the row or box wobbles and the banner says why.
+        function notAllowed(pi, rowEl, e) {
+          if (busy || D.phase === 'done' || paper) return;
+          const lastD = D.rolls[D.rolls.length - 1];
+          let msg = null, who = null, el = rowEl;
+          if (D.phase === 'intro' || D.phase === 'ready') { msg = 'Tap Spin first. Then place the new digit.'; }
+          else if (D.order[D.pi] !== pi) { who = players[D.order[D.pi]]; msg = 'It is ' + who.name + '\'s turn to place the ' + lastD + '.'; }
+          else {
+            const hit = Array.from(rowEl.querySelectorAll('.dd-slot.full')).find((b) => { const r = b.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+            if (!hit) return;
+            who = players[pi]; el = hit; msg = 'That box is full. A placed digit never moves. Tap an empty box.';
+          }
+          snd('nope');
+          TD.fx.shake(el);
+          banner.set(who, msg);
+        }
+
+        function endGame() {
+          if (paper) {
+            later(() => { if (!my.dead) TD.gameOver({ title: 'All ' + D.goals.length + ' rounds done', sub: 'Compare your papers with the best answers.', color: '#1f4e5f' }); }, 400);
+            return;
+          }
+          const top = Math.max(...D.scores), win = players.filter((_, i) => D.scores[i] === top);
+          // R5: the winner's score lights up on the board first, then the end card.
+          const cells = bar.querySelectorAll('.pscore');
+          const wEls = win.map((p) => cells[players.indexOf(p)]).filter(Boolean);
+          TD.fx.glowLine(wEls, win[0].color);
+          if (wEls[0] && win.length === 1) TD.fx.burst(wEls[0], win[0].color);
+          later(() => {
+            if (my.dead) return;
+            TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' wins!',
+              sub: whyLine() + ' 🏆 best answer in a round: 2 points. ⭐ matched the best: 1 more.', color: win[0].color,
+              winner: win.length > 1 ? win : win[0], players });
+          }, TD.fx.still() ? 0 : 900);
         }
 
         function finishRound() {
@@ -457,18 +547,7 @@
           }
           D.results.push(res);
           D.phase = 'done';
-          if (D.round + 1 >= D.goals.length) {
-            D.over = true;
-            later(() => {
-              if (my.dead) return;
-              if (paper) TD.gameOver({ title: 'All ' + D.goals.length + ' rounds done', sub: 'Compare your papers with the best answers.', color: '#1f4e5f' });
-              else {
-                const top = Math.max(...D.scores), win = players.filter((_, i) => D.scores[i] === top);
-                TD.gameOver({ title: win.length > 1 ? 'A tie: ' + win.map((p) => p.name).join(' and ') : win[0].name + ' wins!',
-                  sub: whyLine() + ' 🏆 best answer in a round: 2 points. ⭐ matched the best: 1 more.', color: win[0].color });
-              }
-            }, 400);
-          }
+          if (D.round + 1 >= D.goals.length) D.over = true; // the caller runs endGame() once the results are shown
         }
 
         // Each player's points with where they came from: best answers (🏆), matches with the best (⭐), head start.
@@ -504,6 +583,7 @@
               class: 'dd-slot' + (v != null ? ' full' : '') + (opts.active && v == null ? ' open' : '') + (last ? ' pop' : '') + (s === G.n ? ' rej' : ''),
               disabled: !opts.active || v != null,
               'aria-label': (s === G.n ? 'Reject box' : 'Box ' + (s + 1)) + (v != null ? (opts.hide ? ': filled' : ': ' + v) : ''),
+              'data-s': s,
               onclick: () => opts.onTap && opts.onTap(s),
             }, v != null ? (opts.hide ? '•' : String(v)) : '');
             return b;
@@ -578,11 +658,13 @@
               const p = players[pi];
               const active = D.phase === 'place' && !busy && D.order[D.pi] === pi;
               const doneThis = D.phase === 'place' && D.order.indexOf(pi) < D.pi;
-              rowsBox.appendChild(h('div', { class: 'dd-prow live' + (active ? ' active' : ''), style: '--pc:' + p.color },
+              const rowEl = h('div', { class: 'dd-prow live' + (active ? ' active' : ''), style: '--pc:' + p.color, 'data-pi': pi,
+                onclick: (e) => { if (!e.target.closest('.dd-slot.open')) notAllowed(pi, rowEl, e); } },
                 h('div', { class: 'dd-pname' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name,
                   doneThis ? h('span', { class: 'small muted' }, ' ✓ placed') : null),
                 // Only the player placing now sees their digits, so nobody can copy. All rows show at the end of the round.
-                tpl(id, D.boards[pi], { active, hide: !active && D.order.length > 1, onTap: (s) => place(pi, s), lastSlot: popNext && D.lastSlot && D.lastSlot[0] === pi ? D.lastSlot[1] : null })));
+                tpl(id, D.boards[pi], { active, hide: !active && D.order.length > 1, onTap: (s) => place(pi, s), lastSlot: popNext && D.lastSlot && D.lastSlot[0] === pi ? D.lastSlot[1] : null }));
+              rowsBox.appendChild(rowEl);
             });
           }
           popNext = false;
@@ -598,7 +680,7 @@
           if (!paper) {
             D.order.forEach((pi) => {
               const p = players[pi], r = res.players[pi];
-              resultBox.appendChild(h('div', { class: 'dd-prow' + (r.win ? ' win' : ''), style: '--pc:' + p.color },
+              resultBox.appendChild(h('div', { class: 'dd-prow' + (r.win ? ' win' : ''), style: '--pc:' + p.color, 'data-pi': pi },
                 h('div', { class: 'dd-pname' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name,
                   h('span', { class: 'dd-pts' }, '+' + r.pts),
                   r.win ? h('span', { class: 'dd-badge' }, '🏆 Best answer') : null,
@@ -621,8 +703,8 @@
           }
         }
 
-        if (paper && D.phase === 'ready' && D.rolls.length >= D.N) { finishRound(); save(); }
-        paint();
+        if (paper && D.phase === 'ready' && D.rolls.length >= D.N) { finishRound(); save(); paint(); if (D.over) endGame(); }
+        else paint();
 
         // Guided first spin: spin, read the goal, place the digit, then what happens next.
         if (!saved && D.round === 0 && D.rolls.length === 0) {
@@ -640,7 +722,7 @@
       }
 
       setup();
-      return () => { token.dead = true; timers.forEach(clearTimeout); dropGuide(); };
+      return () => { token.dead = true; timers.forEach(clearTimeout); if (TD.fx) TD.fx.skip(); dropGuide(); };
     },
   });
 
@@ -702,6 +784,12 @@
 .game-digitdash .dd-slot:disabled { opacity: 1; pointer-events: none; }
 .game-digitdash .dd-slot.full { background: linear-gradient(160deg, #fffdf7, #f0e2c4 70%, #e2cfa6); box-shadow: 0 4px 0 #bca274, 0 6px 10px rgba(80,55,20,.18); transform: translateY(-2px); }
 .game-digitdash .dd-slot.pop { animation: dd-pop .3s ease-out; }
+/* R5: the digit that flies from the spun tile into a box, and the points chip */
+.td-fx-token.dd-tokw { border-radius: 12px; box-shadow: none; }
+.td-fx-token .dd-tok { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; border-radius: 12px; font-weight: 800; color: #23303a;
+  font-family: var(--td-font, system-ui, sans-serif); background: linear-gradient(160deg, #fffdf7, #f0e2c4 70%, #e2cfa6); box-shadow: 0 4px 0 #bca274, 0 8px 14px rgba(80,55,20,.25); }
+.td-fx-token .dd-ptok { display: flex; width: 100%; height: 100%; border-radius: 50%; align-items: center; justify-content: center;
+  color: #fff; font: 900 15px/1 var(--td-font, system-ui, sans-serif); }
 .game-digitdash .dd-slot.rej { background: repeating-linear-gradient(45deg, #f7e1da, #f7e1da 6px, #fbeee9 6px, #fbeee9 12px); box-shadow: inset 0 0 0 2px #e4572e55; }
 .game-digitdash .dd-slot.rej.full { background: #fbeee9; color: #b3261e; text-decoration: line-through; box-shadow: inset 0 0 0 2px #e4572e; transform: none; }
 .game-digitdash .dd-slot.rej.open { box-shadow: 0 0 0 3px var(--pc); }
